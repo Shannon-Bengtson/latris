@@ -186,8 +186,8 @@ def _check_even(table, order, groups, name):
                 "spacing to be checked; subtract a starting value from the column, give every= (the spacing), "
                 "or gaps='by-position' to count rows"
             )
-    ordered = table[[*groups, order]].copy()
-    ordered[order] = values = _wide(values)
+    ordered = table[[*groups, order]].reset_index(drop=True)  # by position: a table's index may repeat
+    ordered[order] = values = _wide(ordered[order])
     ordered = ordered.sort_values([*groups, order], kind="mergesort")
     keys = [ordered[g] for g in groups] if groups else [pd.Series(0, index=ordered.index)]
     if pd.api.types.is_integer_dtype(values):
@@ -198,8 +198,16 @@ def _check_even(table, order, groups, name):
         spread = steps.groupby([k[steps.index] for k in keys], sort=False).agg(lambda s: s.max() - s.min())
         uneven = spread[spread != 0]
     else:
-        steps = _by_group(ordered, groups, order).diff()
-        spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
+        try:
+            steps = _by_group(ordered, groups, order).diff()
+            spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
+        except OverflowError as exc:
+            # Dates further apart than a length of time can be held in (about 292 years, for dates
+            # kept to the nanosecond).
+            raise ValueError(
+                f"{name}: the dates in {order!r} are too far apart for their spacing to be checked; give "
+                "every= (the spacing), or gaps='by-position' to count rows"
+            ) from exc
         tolerance = _tolerance(values, steps.abs().min() if numeric else None, name)
         wide = spread.notna() & (spread != spread * 0) if tolerance is None else spread > tolerance
         uneven = spread[wide]
@@ -230,7 +238,15 @@ def _back(table, column, order, groups, every, count):
         earlier = work.copy()
         whole = _whole(work[order], one)
         if whole is None:
-            earlier[order] = earlier[order] + _step(work[order], every, count, order, "")
+            earlier[order] = _add(earlier[order], _step(work[order], every, count, order, ""))
+            # A date whose step on is past what dates hold is no row's earlier step. Nor is a whole
+            # number in a floating-point column that a step takes to 2**53 or past it: such a column
+            # holds none that large (they would not be matched exactly), and up there two times can
+            # round to one.
+            reached = earlier[order].notna()
+            if pd.api.types.is_float_dtype(earlier[order]) and _tolerance(work[order], one, "") is None:
+                reached &= earlier[order].abs() < 2**53
+            earlier = earlier[reached]
         else:
             # Whole numbers stepping by a whole number are stepped exactly, whatever their size. A
             # time whose step on is past what the column's type holds is no row's earlier step:
@@ -271,6 +287,25 @@ def _back(table, column, order, groups, every, count):
             )
             values = matched[column].set_axis(left.index).sort_index()
     return values.set_axis(table.index)
+
+
+def _add(times, step):
+    """``times`` a ``step`` on. For dates, a missing date where the step passes the end of what the
+    column's dates hold (dates kept to the nanosecond end in 2262): no row is there, which is an answer
+    and not an error."""
+    try:
+        return times + step
+    except (OverflowError, pd.errors.OutOfBoundsDatetime):
+        if not pd.api.types.is_datetime64_any_dtype(times):
+            raise
+
+    def one(time):
+        try:
+            return (time + step).as_unit(times.dt.unit)
+        except (OverflowError, pd.errors.OutOfBoundsDatetime):
+            return pd.NaT
+
+    return times.map(one).astype(times.dtype)
 
 
 def _wide(values):
@@ -370,7 +405,7 @@ def _gap_before(table, order, groups, every):
         gap = (grouped.cumcount() > 0) & (apart != whole if whole < 2**64 else True)
         return gap.sort_index().set_axis(table.index)
     previous = _by_group(ordered, groups, order).shift(1)
-    expected = previous + step
+    expected = _add(previous, step)
     gap = previous.notna() & ~_same_step(expected, ordered[order], _tolerance(work[order], step, ""))
     return gap.sort_index().set_axis(table.index)
 

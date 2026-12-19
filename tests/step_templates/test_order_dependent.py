@@ -1012,3 +1012,128 @@ def test_pandas_own_unsigned_type_is_matched_within_groups():
     twice = middle.assign(g="a")  # now the last two rows are one group's same time
     with pytest.raises(ValueError, match="share their"):
         lag(twice, column="x", order="t", by="g", every=1)
+
+
+# The second review of the whole-number change, round 1.
+#
+# One group at even times 1, 2, 3 (and two groups, "a" and "b", at 1 and 2), stored under an index
+# whose labels repeat. Worked by hand, with a step of one row:
+#     t   x   y        lag   diff   pct   total   mean of 2   filled forward
+#     1   1   1         -     -      -     1        -           1
+#     2   2   -         1     1      1     3        1.5         1
+#     3   4   -         2     2      1     7        3           1
+REPEATED = {
+    "lag": [NAN, 1, 2],
+    "difference": [NAN, 1, 2],
+    "percent_change": [NAN, 1, 1],
+    "cumulative_sum": [1, 3, 7],
+    "rolling": [NAN, 1.5, 3],
+    "fill_missing": [1, 1, 1],
+}
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+@pytest.mark.parametrize(
+    "times",
+    [
+        pd.Series([1, 2, 3], dtype="int64"),
+        pd.Series([1.5, 2.5, 3.5]),
+        pd.Series([2**60, 2**60 + 1, 2**60 + 2], dtype="int64"),
+        pd.Series(pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"])),
+    ],
+    ids=["whole", "fractions", "large", "dates"],
+)
+def test_an_index_whose_labels_repeat_is_answered_when_spacing_is_checked(name, times):
+    """Without ``every=`` the spacing of each group is checked first. That check read rows by their
+    index labels, and a table whose labels repeat raised pandas' own "cannot reindex" error."""
+    table = pd.DataFrame({"t": times.to_numpy(), "x": [1.0, 2.0, 4.0], "y": [1.0, NAN, NAN]}, index=[1, 1, 2])
+    result = TEMPLATES[name](table, **NEEDS[name], order="t")
+    assert list(result.index) == [1, 1, 2]
+    assert _same(list(result[OUT[name]]), REPEATED[name])
+    # Two groups under one repeated label, each a row short of the table above.
+    both = pd.DataFrame(
+        {
+            "g": ["a", "b", "a", "b"],
+            "t": times.to_numpy()[[0, 0, 1, 1]],
+            "x": [1.0, 1.0, 2.0, 2.0],
+            "y": [1.0, 1.0, NAN, NAN],
+        },
+        index=[0, 0, 0, 0],
+    )
+    grouped = TEMPLATES[name](both, **NEEDS[name], order="t", by="g")
+    assert _same(list(grouped[OUT[name]]), [v for v in REPEATED[name][:2] for _ in range(2)])
+    # And uneven spacing under repeated labels is still refused as uneven.
+    uneven = table.assign(t=times.to_numpy()[[0, 1, 1]] + (times.to_numpy()[[0, 0, 2]] - times.to_numpy()[0]))
+    with pytest.raises(ValueError, match="aren't evenly spaced"):
+        TEMPLATES[name](uneven, **NEEDS[name], order="t")
+
+
+def test_whole_numbers_in_a_floating_point_column_stepped_to_2_to_the_53_match_no_row():
+    """Floating-point numbers hold every whole number only below 2**53. Two times a step takes to
+    2**53 or past it can round to one number: with times 2**53 - 2 and 2**53 - 1 and a step of 2, both
+    came to 2**53, and pandas refused the match with its own "merge keys are not unique" error. No
+    row of the table is up there, so they are no row's earlier step."""
+    top = float(2**53)
+    table = pd.DataFrame({"t": [top - 2, top - 1], "x": [1.0, 2.0], "y": [1.0, NAN]})
+    two = {"order": "t", "every": 2}
+    assert _same(list(lag(table, column="x", **two)["x_lag1"]), [NAN, NAN])  # they are 1 apart, not 2
+    assert _same(list(lag(table, column="x", periods=-1, **two)["x_lead1"]), [NAN, NAN])
+    assert _same(list(difference(table, column="x", **two)["x_diff1"]), [NAN, NAN])
+    assert _same(list(percent_change(table, column="x", **two)["x_pct1"]), [NAN, NAN])
+    alone = rolling(table, column="x", window=2, statistic="sum", min_periods=1, **two)
+    assert _same(list(alone["x_rolling2_sum"]), [1, 2])  # each row alone in its window
+    assert _same(list(fill_missing(table, column="y", method="forward", limit=1, **two)["y"]), [1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", **two)["x_cumsum"]), [1, NAN])
+    # A step of 1 is there, and is found.
+    assert _same(list(lag(table, column="x", order="t", every=1)["x_lag1"]), [NAN, 1])
+    assert _same(list(lag(table, column="x", order="t", every=1, periods=-1)["x_lead1"]), [2, NAN])
+    # The same at the other end of the exact range, where a lead steps down past -2**53.
+    low = pd.DataFrame({"t": [-(top - 2), -(top - 1)], "x": [1.0, 2.0]})
+    assert _same(list(lag(low, column="x", periods=-1, **two)["x_lead1"]), [NAN, NAN])
+    assert _same(list(lag(low, column="x", order="t", every=1)["x_lag1"]), [2, NAN])
+
+
+@pytest.mark.parametrize("unit", ["ns", "us"])
+def test_a_date_step_past_the_end_of_what_dates_hold_matches_no_row(unit):
+    """Dates kept to the nanosecond run from 1677 to 11 April 2262. A day on from the last one doesn't
+    exist; adding it raised pandas' overflow error, where the answer is that no row is there."""
+    last = pd.DataFrame({"t": pd.to_datetime(["2262-04-10", "2262-04-11"]).astype(f"datetime64[{unit}]")})
+    last["x"], last["y"] = [1.0, 2.0], [1.0, NAN]
+    daily = {"order": "t", "every": "1D"}
+    assert _same(list(lag(last, column="x", **daily)["x_lag1"]), [NAN, 1])
+    assert _same(list(lag(last, column="x", periods=-1, **daily)["x_lead1"]), [2, NAN])
+    assert _same(list(difference(last, column="x", **daily)["x_diff1"]), [NAN, 1])
+    assert _same(list(percent_change(last, column="x", **daily)["x_pct1"]), [NAN, 1])
+    assert _same(list(rolling(last, column="x", window=2, statistic="mean", **daily)["x_rolling2_mean"]), [NAN, 1.5])
+    assert _same(list(fill_missing(last, column="y", method="forward", limit=1, **daily)["y"]), [1, 1])
+    assert _same(
+        list(fill_missing(last.assign(y=[NAN, 2.0]), column="y", method="backward", limit=1, **daily)["y"]), [2, 2]
+    )
+    assert _same(list(cumulative_sum(last, column="x", **daily)["x_cumsum"]), [1, 3])
+    # The first dates: a day before 22 September 1677 doesn't exist to the nanosecond either.
+    first = pd.DataFrame({"t": pd.to_datetime(["1677-09-22", "1677-09-23"]).astype(f"datetime64[{unit}]")})
+    first["x"] = [1.0, 2.0]
+    assert _same(list(lag(first, column="x", **daily)["x_lag1"]), [NAN, 1])
+    assert _same(list(lag(first, column="x", periods=-1, **daily)["x_lead1"]), [2, NAN])
+    # A step that passes the end from a row that isn't the last: 2200 plus a century.
+    years = pd.DataFrame(
+        {"t": pd.to_datetime(["2100-01-01", "2200-01-01", "2250-01-01"]).astype(f"datetime64[{unit}]")}
+    )
+    years["x"] = [1.0, 2.0, 4.0]
+    century = {"order": "t", "every": "100YS"}
+    assert _same(list(lag(years, column="x", **century)["x_lag1"]), [NAN, 1, NAN])
+    assert _same(list(cumulative_sum(years, column="x", **century)["x_cumsum"]), [1, 3, NAN])  # 2250 follows a gap
+    # With a time zone.
+    zoned = last.assign(t=last["t"].dt.tz_localize("UTC"))
+    assert _same(list(lag(zoned, column="x", **daily)["x_lag1"]), [NAN, 1])
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_dates_too_far_apart_to_subtract_are_refused_in_words_when_spacing_is_checked(name):
+    # To the nanosecond a length of time holds about 292 years: 1680 to 2000 is more, and subtracting
+    # them raised pandas' overflow error.
+    table = pd.DataFrame({"t": pd.to_datetime(["1680-01-01", "2000-01-01", "2260-01-01"]).astype("datetime64[ns]")})
+    table["x"], table["y"] = [1.0, 2.0, 4.0], [1.0, NAN, NAN]
+    with pytest.raises(ValueError, match=f"{name}: the dates in 't' are too far apart for their spacing"):
+        TEMPLATES[name](table, **NEEDS[name], order="t")
+    assert len(TEMPLATES[name](table, **NEEDS[name], order="t", gaps="by-position")) == 3
