@@ -6,7 +6,9 @@ complexity, type and route guards). This report looks at the whole codebase from
 a periodic review would: known vulnerabilities in the dependencies, risky patterns, how complexity,
 size, duplication, dead code (and code only the tests call) and type errors stand, how far each ratchet
 list has shrunk, and which
-docs still call work planned or not built while naming a closed issue (`--docs`). It runs
+docs still call work planned or not built while naming a closed issue (`--docs`), and, where the
+repository has a library of textbook models, how much of what Latris can do that library checks
+(``scripts/library_coverage.py``). It runs
 from ``.github/workflows/health.yml`` (weekly, and on demand), writes Markdown to stdout and to the
 job summary, and exits 1 only on what can go wrong without any change to this repository: a known
 vulnerability in a dependency, or a test that fails with today's releases of the dependencies.
@@ -498,6 +500,21 @@ def stale_status(rep: Report, docs: list[str], repo: str) -> None:
     rep.note("Stale status lines", f"{'⚠️ ' if rows else '✅ '}{len(rows)}")
 
 
+LIBRARY = "src/latris/replications"  # the library of textbook models, where a repository has one
+
+
+def library_coverage(rep: Report) -> None:
+    """How much of Latris the library of textbook models covers; reported only (``library_coverage.py``)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("library_coverage", Path(__file__).with_name("library_coverage.py"))
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up while it is being loaded
+    spec.loader.exec_module(module)
+    module.section(rep, root=ROOT)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--title", default="Health report")
@@ -509,6 +526,8 @@ def main() -> int:
     ap.add_argument("--suite-minutes", default="",
                     help="a file holding the most minutes the suite may take; the number only goes down")
     ap.add_argument("--skip-tests", action="store_true", help="leave out the test run (quicker, for trying it)")
+    ap.add_argument("--skip-library", action="store_true",
+                    help="leave out the library coverage (it builds every textbook model)")
     ap.add_argument("--tests", default="tests", help="the tests folder, for the code only the tests call")
     ap.add_argument("--docs", action="append", default=[], help="docs to check status lines in (repeat)")
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name, for a bare #123")
@@ -529,6 +548,8 @@ def main() -> int:
         steps.append(lambda: npm_dependencies(rep, Path(args.npm)))
     if not args.skip_tests:
         steps.append(lambda: tests_and_coverage(rep, args.pytest_args.split(), args.suite_minutes))
+    if not args.skip_library and (ROOT / LIBRARY).is_dir():
+        steps.append(lambda: library_coverage(rep))
     steps += [lambda: security_patterns(rep, args.src), lambda: complexity(rep, args.src),
               lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src),
               lambda: test_only_code(rep, args.src, args.tests), dup,
