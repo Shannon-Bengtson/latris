@@ -229,6 +229,7 @@ def _spec_records(paths: ProjectPaths, model_type: str | None, name: Callable[[s
             SpecFinding(
                 statement=f.statement, category=f.category, detail=f.detail,
                 targets=[n for n in (name(t) for t in f.target_ids) if n],
+                origin=f.origin, checked=formalisms.spec_check_of(f),
             )
             for f in (list_findings(model_type=model_type, root=paths.root) if model_type else [])
         ],

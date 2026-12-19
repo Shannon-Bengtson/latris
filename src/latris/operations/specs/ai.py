@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.ai_chains import ChainStepRecord
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
@@ -72,6 +72,8 @@ class PromptInput(BaseModel):
 
 
 class PromptField(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     name: str
     type: str
     required: bool
@@ -348,6 +350,8 @@ def chains_list(inp: NoInput, ctx: OpContext) -> Chains:
 class ChainState(BaseModel):
     """A chain in progress. ``call`` is the step just run (its proposal pending), or none when the chain
     has finished or stopped."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     session_id: str
     chain_name: str

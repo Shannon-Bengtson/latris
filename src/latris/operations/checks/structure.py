@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pydantic import ConfigDict, with_config
+
 from latris.operations.checks.problem import Problem
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_or_default
@@ -30,6 +32,7 @@ if TYPE_CHECKING:
     from latris.repo.layout import ProjectPaths
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class Structure:
     """One model type's structure check: its problems, the score derived from them, and whether it is ready."""

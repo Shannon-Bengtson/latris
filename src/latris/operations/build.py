@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from pydantic import ConfigDict, with_config
+
 from latris.diff.semantic import SemanticEvent
 from latris.operations import formalisms
 from latris.operations.batch import batch
@@ -44,6 +46,7 @@ if TYPE_CHECKING:
     from latris.schema.imports import ImportKind
 
 
+@with_config(ConfigDict(json_schema_serialization_defaults_required=True))  # every field is sent
 @dataclass
 class BuildResult:
     factors: int = 0
@@ -656,10 +659,12 @@ class _Build:
         spec, result, target_id = self.spec, self.result, self._target_id
         # Findings first: an assumption, a challenge or a decision can be about one.
         for i, f in enumerate(spec.findings if self.model_type else (), 1):  # refused by the check with no type
-            finding, _ = record_new_finding(
-                f.statement, f.category, self.model_type, detail=f.detail,
-                target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
-            )
+            with stamped_as(f.origin):
+                finding, _ = record_new_finding(
+                    f.statement, f.category, self.model_type, detail=f.detail,
+                    target_ids=[t for t in (target_id(x) for x in f.targets) if t], root=self.root,
+                )
+            formalisms.keep_check(f, finding.id, self.root)  # checked in the original, never here
             self.placed[("findings", i)] = finding.id
             result.findings += 1
         for a in _assumptions(spec.assumptions):

@@ -368,3 +368,46 @@ def test_a_link_too_large_for_its_source_texts_says_what_it_left_out(checked: Pa
 def test_links_made_before_checks_travelled_still_open() -> None:
     old = {"v": 1, "name": "x", "question": "q", "spec": {"factors": [{"label": "A"}]}}
     assert share_link.decode_payload(_pack(old)).spec.factors[0].label == "A"
+
+
+def test_a_checked_finding_travels_as_checked_in_the_original(built: Path, tmp_path: Path, monkeypatch) -> None:
+    """#93: a finding a person checked arrives as checked by them, in the original model: never as checked
+    by whoever opens the link, and never as proposed."""
+    from latris.operations import maturity
+    from latris.operations.provenance_view import check_words
+
+    finding = list_findings(model_type="cld", root=built)[0]
+    maturity.mark_checked(finding.id, root=built)
+    original = list_findings(model_type="cld", root=built)[0].checked
+    assert original is not None and original.given_in is None
+
+    payload = share_link.decode_payload(share_link.make_link(root=built).url.split("#", 1)[1])
+    assert payload.spec.findings[0].checked is not None
+
+    for var in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+        monkeypatch.setenv(var, "Someone Opening")
+    copy = _project(tmp_path / "copy")
+    build_from_spec(payload.spec, root=copy)  # a person opens it: only a person's build keeps a check
+    arrived = list_findings(model_type="cld", root=copy)[0]
+    assert arrived.checked is not None
+    assert (arrived.checked.author.name, arrived.checked.at) == (original.author.name, original.at)
+    assert arrived.checked.given_in  # the model it was checked in, so it never reads as checked here
+    assert maturity.rung(arrived.id, root=copy) == "checked"
+    assert check_words(arrived.checked).endswith(f", in {arrived.checked.given_in}")
+
+    agents = _project(tmp_path / "agents")
+    build_from_spec(payload.spec, verified_by="ai", root=agents)  # an AI agent's own build keeps none
+    assert list_findings(model_type="cld", root=agents)[0].checked is None
+
+
+def test_an_unchecked_finding_arrives_proposed(built: Path, tmp_path: Path) -> None:
+    payload = share_link.decode_payload(share_link.make_link(root=built).url.split("#", 1)[1])
+    assert payload.spec.findings[0].checked is None
+    copy = _project(tmp_path / "copy")
+    build_from_spec(payload.spec, root=copy)
+    arrived = list_findings(model_type="cld", root=copy)[0]
+    assert arrived.checked is None
+
+    from latris.operations import maturity
+
+    assert maturity.rung(arrived.id, root=copy) == "proposed"

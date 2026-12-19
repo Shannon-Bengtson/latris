@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
@@ -66,7 +64,7 @@ class Register(BaseModel):
     """The register in a line (``summary``) and every claim with what it says and how it stands."""
 
     summary: str
-    predictions: list[dict[str, Any]]
+    predictions: list[PredictionView]
 
 
 @operation("prediction.list", cli="prediction list", route=("GET", BASE), step=STEP, output=Register,
@@ -76,7 +74,8 @@ def list_(inp: NoInput, ctx: OpContext) -> Register:
     from latris.operations import outcomes
 
     found = outcomes.scored(root=ctx.root)
-    return Register(summary=outcomes.summary(found), predictions=[outcomes.describe(s) for s in found])
+    views = [PredictionView.model_validate(outcomes.describe(s)) for s in found]
+    return Register(summary=outcomes.summary(found), predictions=views)
 
 
 class PredictionResolveInput(BaseModel):

@@ -27,7 +27,8 @@ text describes:
 
 Since #147 a link carries resolved challenges and other closed entries with
 their outcomes, and the sign-offs (PROVENANCE.md → "Taken from somewhere
-else"). Finding approvals and the git history still stay behind.
+else"). Since #93 a finding's check travels too (below); the git history
+still stays behind.
 
 On import (`latris build --spec`, or the app opening `/open#…`), the prose is
 written fresh, so the "prose out of date" mechanism (`interpret
@@ -135,9 +136,17 @@ label carried checks, never import approvals, and run the same prose checks.
   PROVENANCE.md → "Taken from somewhere else"). Names travel, email
   addresses don't. A source check (the verdict on a citation) is still
   re-verified against its quote, as above.
+- **Findings keep their check** (#93). A finding a person checked carries it
+  (`SpecFinding.checked`, with its `origin`); a person's build keeps it as
+  checked by that person, on that date, in the original model
+  (`Check.given_in`), so the copy shows it as checked in the original, never
+  as checked here and never as proposed. An AI agent's build keeps no check,
+  as for every other thing. A sign-off on a finding travels with the
+  sign-offs.
 
 Still open: a structured "carried" label on the evidence link and in the
-report (today it's in the check's note);
+report (today it's in the check's note; it needs a stored field, so it waits
+on a decision, linked from #93);
 parts 4 and 5; and the app's `/open` import and connector, if they don't go
 through `build_from_spec`.
 

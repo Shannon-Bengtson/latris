@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -158,24 +159,40 @@ def test_the_second_round_sends_the_earlier_review_and_the_replies():
 
 
 class FakeGitHub:
-    def __init__(self, comments: list[dict] | None = None, state: str = "open") -> None:
+    def __init__(self, comments: list[dict] | None = None, state: str = "open", *, body: str = PR["body"],
+                 issues: dict[int, dict] | None = None, files: dict[str, str] | None = None) -> None:
         self.posted: list[str] = []
         self.labels: list[str] = []
-        self._comments, self._state = comments or [], state
+        self._comments, self._state, self._body = comments or [], state, body
+        self._issues, self._files = issues or {}, {"AGENTS.md": "Never weaken a test.", **(files or {})}
 
     def call(self, method: str, path: str, body=None, *, text_as: str = ""):  # noqa: ANN001, ANN201
+        self.paths = [*getattr(self, "paths", []), path]
         if method == "GET" and "diff" in text_as:
             return DIFF
+        if method == "GET" and path.startswith("/issues/"):
+            number = int(path.rsplit("/", 1)[1])
+            if number == PR["number"] and number not in self._issues:  # the pull request, as an issue
+                return {"state": self._state, "title": PR["title"], "pull_request": {}}
+            if number not in self._issues:
+                raise pr_review.urllib.error.HTTPError(path, 404, "Not Found", None, None)  # type: ignore[arg-type]
+            return self._issues[number]
+        if method == "GET" and path == "":
+            return {"default_branch": "main"}
         if method == "GET":
-            return {**PR, "state": self._state}
+            return {**PR, "state": self._state, "body": self._body}
         self.posted.append(body["body"])
         return {}
 
     def comments(self, number: int) -> list[dict]:
         return self._comments
 
+    def other(self, repo: str) -> FakeGitHub:
+        self.others = [*getattr(self, "others", []), repo]
+        return self
+
     def file(self, path: str) -> str:
-        return "Never weaken a test." if path == "AGENTS.md" else ""
+        return self._files.get(path, "")
 
     def set_label(self, number: int, label: str) -> None:
         self.labels.append(label)
@@ -266,7 +283,7 @@ def test_the_reviewer_is_given_the_rule_on_what_an_author_decides_alone(run, mon
     sent = {}
     monkeypatch.setattr(pr_review, "own_notes", lambda: notes)
     monkeypatch.setattr(pr_review, "build_messages",
-                        lambda pr, diff, rules, *rest: sent.update(rules) or [{"role": "user", "content": ""}])
+                        lambda pr, diff, rules, *rest, **kw: sent.update(rules) or [{"role": "user", "content": ""}])
     run(FakeGitHub())
     assert sent[pr_review.DECISIONS_NAME] == "## What an agent decides alone\n\nA minor choice: make it."
     assert "Choices I made" in pr_review.SYSTEM and "no linked issue" in pr_review.SYSTEM
@@ -276,3 +293,171 @@ def test_a_closed_pull_request_is_left_alone(run):
     github = FakeGitHub(state="closed")
     run(github)
     assert github.posted == [] and github.labels == []
+
+
+# -- the work it was asked to do ----------------------------------------------------------------------
+
+
+def test_linked_issues_are_this_repositorys_closed_or_part_of_in_order():
+    body = ("Closes #12\nPart of #9, #12 and #30.\nfixes: #4\nRefs #77\nPart of latris#5 and owner/other#6\n"
+            "See #8 for background.")
+    assert pr_review.linked_issues(body) == [12, 9, 30, 4]
+    assert pr_review.linked_issues(None) == []
+    assert len(pr_review.linked_issues(" ".join(f"Closes #{n}" for n in range(1, 30)))) == pr_review.MAX_ISSUES
+
+
+def test_rests_on_docs_are_this_repositorys_engineering_and_design_docs():
+    body = ("## What and why\nSee `docs/engineering/NOT_THIS.md`.\n\n## Rests on\n\n"
+            "`docs/engineering/DATA.md` → \"Templates\"; [schema](docs/engineering/SCHEMA_NOTES.md#one-vocabulary); "
+            "[elsewhere](https://github.com/owner/lib/blob/main/docs/design/GIS.md); "
+            "[other repo](https://github.com/owner/other/blob/main/docs/engineering/X.md); "
+            "`docs/product/PLANS.md`; `CLAUDE.md` → \"Rules\"; `docs/engineering/../../secret.md`; "
+            "`docs/engineering/DATA.md` again.\n\n## Waits on\n\n#3\n")
+    assert pr_review.rests_on_docs(body, "owner/lib") == [
+        "docs/engineering/DATA.md", "docs/engineering/SCHEMA_NOTES.md", "docs/design/GIS.md"]
+    assert pr_review.rests_on_docs("### Rests on\n\nnone\n", "owner/lib") == []
+    assert pr_review.rests_on_docs("no section", "owner/lib") == []
+
+
+def test_the_reviewer_is_sent_the_linked_issues_and_the_docs_they_rest_on(run, monkeypatch):
+    task = {"title": "Count the links", "user": {"login": "owner"},
+            "body": "## Done when\n\nA count.\n\n## Out of scope\n\nSorting.\n\n## Rests on\n\n"
+                    "`docs/engineering/DATA.md`, `docs/engineering/GONE.md`, `docs/engineering/BIG.md`\n"}
+    a_pull_request = {"title": "A PR", "user": {"login": "owner"}, "body": "x", "pull_request": {}}
+    github = FakeGitHub(body="Closes #3\nPart of #4\nCloses #5", issues={3: task, 4: a_pull_request},
+                        files={"docs/engineering/DATA.md": "A step's settings are keyword-only.",
+                               "docs/engineering/BIG.md": "x" * 200})
+    monkeypatch.setattr(pr_review, "DOCS_LIMIT", 100)
+    sent = {}
+    real = pr_review.build_messages
+
+    def keep(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        messages = real(*args, **kwargs)
+        sent["text"] = messages[1]["content"]
+        return messages
+
+    monkeypatch.setattr(pr_review, "build_messages", keep)
+    run(github)
+    text = sent["text"]
+    material = text[text.index("BEGIN MATERIAL TO REVIEW"):text.index("END MATERIAL TO REVIEW")]
+    assert "Issue #3: Count the links (opened by owner)" in material and "## Out of scope" in material
+    assert "Issue #4" not in material and "Issue #5" not in material  # a pull request; one that can't be read
+    assert "Design doc docs/engineering/DATA.md:" in material and "keyword-only" in material
+    assert "GONE.md:" not in material  # not on the default branch
+    assert "not sent (too large): docs/engineering/BIG.md" in material
+    assert material.index("Issue #3") < material.index("The diff:")
+    assert "`docs/engineering/BIG.md`" in github.posted[0]  # named as not read
+    assert '"Done when"' in pr_review.SYSTEM and "design doc" in pr_review.SYSTEM
+
+
+def test_without_linked_issues_nothing_more_is_sent():
+    _, user = pr_review.build_messages(PR, DIFF, {}, [], [], 1)
+    assert "The issues this pull request" not in user["content"] and "Design doc" not in user["content"]
+
+
+# --- a piece, reviewed on its issue before the nightly batch takes it ---------------------------------
+
+def _owner(body: str, at: str) -> dict:
+    return {"user": {"login": "owner"}, "body": body, "created_at": at}
+
+
+def _bot(body: str, at: str) -> dict:
+    return {"user": {"login": pr_review.BOT}, "body": body, "created_at": at}
+
+
+HANDOVER = _owner("<!-- agent-handover\nlatris agent/issue-7 1111111aaaa\nlatris-app agent/issue-7 2222222bbbb\n-->\n"
+                  "## In short\nCounts the links.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+                  "2026-12-18T10:00:00Z")
+ISSUE = {"state": "open", "title": "Count the links", "user": {"login": "owner"},
+         "body": "## Done when\nThe count is shown.\n\n## Rests on\nnone\n"}
+
+
+def _capture(monkeypatch) -> list:
+    sent: list = []
+
+    def reviewer(messages, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        sent.append(messages)
+        return ANSWER
+
+    monkeypatch.setattr(pr_review, "ask_reviewer", reviewer)
+    return sent
+
+
+def test_review_on_an_issue_reviews_its_handed_over_piece_and_labels_nothing(run, monkeypatch):
+    github = FakeGitHub([HANDOVER], issues={7: ISSUE})
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setenv("MOONSHOT_API_KEY", "k")
+    monkeypatch.setattr(pr_review, "GitHub", lambda token, repo: github)
+    sent = _capture(monkeypatch)
+    assert pr_review.review("owner/latris", 7, again=False, dry_run=False) == 0
+    text = sent[0][1]["content"]
+    assert "handed over on issue #7" in text and "Counts the links." in text and "Generated by" not in text
+    assert "Issue #7: Count the links" in text  # the piece's own issue is the work it was asked to do
+    assert "latris-app, a private repository, which is not sent" in text
+    assert github.others == ["owner/latris"]  # the private branch is never read
+    assert "/compare/main...1111111aaaa" in github.paths  # the head handed over, not the branch's tip
+    assert github.labels == []  # an issue's labels say who acts next
+    assert "Reviewed at latris `1111111`" in github.posted[0]
+    assert "<!-- piece-review disputed round=1 latris@1111111aaaa -->" in github.posted[0]
+
+
+def test_a_piece_built_on_another_is_read_from_where_its_own_work_starts(run, monkeypatch):
+    """The piece underneath has its own review: this one's diff starts at the commit its hand-over names."""
+    stacked = {**HANDOVER, "body": HANDOVER["body"].replace(
+        "-->", "on latris#5 latris@2222222bbbb\nfrom latris 2222222bbbb\n-->", 1)}
+    assert pr_review.handover_bases(stacked["body"]) == (["latris#5"], {"latris": "2222222bbbb"})
+    assert pr_review.handover_bases(HANDOVER["body"]) == ([], {})
+    github = FakeGitHub([stacked], issues={7: ISSUE})
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setenv("MOONSHOT_API_KEY", "k")
+    monkeypatch.setattr(pr_review, "GitHub", lambda token, repo: github)
+    sent = _capture(monkeypatch)
+    assert pr_review.review("owner/latris", 7, again=False, dry_run=False) == 0
+    assert "/compare/2222222bbbb...1111111aaaa" in github.paths
+    assert "/compare/main...1111111aaaa" not in github.paths
+    assert "built on the work of latris#5" in sent[0][1]["content"]
+    assert "<!-- piece-review disputed round=1 latris@1111111aaaa -->" in github.posted[0]  # the mark is unchanged
+
+
+def test_review_on_an_issue_with_no_hand_over_reviews_nothing(run):
+    github = FakeGitHub([], issues={7: ISSUE})
+    assert run(github, AssertionError("the reviewer was asked")) == 0
+    assert "Nothing to review" in github.posted[0] and github.labels == []
+
+
+def test_a_pieces_rounds_start_again_after_the_batch_sends_it_back(run):
+    earlier = [HANDOVER, _bot("round one <!-- second-review round 1 -->", "2026-12-18T10:10:00Z"),
+               _bot("round two <!-- second-review round 2 -->", "2026-12-18T11:00:00Z"),
+               _owner("<!-- agent-sent-back -->\nFails against #9.", "2026-12-18T17:00:00Z"),
+               {**HANDOVER, "created_at": "2026-12-19T10:00:00Z"}]
+    github = FakeGitHub(earlier, issues={7: ISSUE})
+    assert run(github) == 0
+    assert "round 1:" in github.posted[0]
+
+
+def test_a_pieces_missing_review_still_carries_its_mark(run):
+    github = FakeGitHub([HANDOVER], issues={7: ISSUE})
+    assert run(github, pr_review.ReviewUnavailable("the reviewer's API could not be reached")) == 0
+    assert "<!-- piece-review missing round=1 latris@1111111aaaa -->" in github.posted[0]
+    assert github.labels == []
+
+
+def test_the_piece_marks_are_the_ones_nightly_batch_writes():
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    spec = importlib.util.spec_from_file_location("nightly_batch", scripts / "nightly_batch.py")
+    assert spec and spec.loader
+    nightly_batch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nightly_batch)
+    sys.path.remove(str(scripts))  # the script put its own folder on the path to find release_report
+    assert pr_review.HANDOVER == nightly_batch.HANDOVER and pr_review.SENT_BACK == nightly_batch.SENT_BACK
+    assert pr_review.HEAD_LINE.pattern == nightly_batch.HEAD_LINE.pattern
+    assert set(pr_review.PUBLIC_REPOS) == set(nightly_batch.REPOS) - {"latris-app"}
+    heads = {"latris": "1111111aaaa", "latris-site": "3333333cccc"}
+    mark = pr_review.piece_mark("passed", 2, heads)
+    assert nightly_batch.piece_review(mark) == {"verdict": "passed", "round": 2, "heads": heads}
+
+
+def test_the_reviewer_is_asked_for_every_place_a_fault_occurs():
+    # A fault fixed where the review pointed and left elsewhere came back night after night (#356, #357).
+    assert "naming in \"evidence\" every place it occurs" in pr_review.SYSTEM
+    assert "every place it occurs is fixed" in pr_review.SECOND_ROUND
