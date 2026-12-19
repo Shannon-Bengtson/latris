@@ -206,18 +206,22 @@ states one of two things, and which:
 
 - **Observed.** On a person's own machine the record lists the undeclared reads the runner saw, and
   says it cannot see them all. Evidence, not a guarantee, and not a security boundary.
-- **Isolated.** Where the step runs with only its declared inputs present and no network, it could
-  not have read anything else.
+- **Isolated.** Where the run happens with only the recipe's declared data present and no network,
+  no step could have read anything from outside the run. Within the run, a step reading data that is
+  another step's is caught only when the runner sees it (the table above).
 
 The design makes the declared route the easy one: a step is handed loaded data and has no reason to
 open a file. It is also the only one. **A step reads only what it is handed:** data comes in at the top
 of a recipe, under `datasets:`, and reaches a step as an argument (a large table lazily, so only the
 part a step uses is read). When the runner sees a step open a file for reading, connect to the network
-or start a process, it stops the run there and says what to add at the top. Reads the runner makes for
-the step (its declared inputs, read lazily), its code and imports, and what libraries read for
-themselves (the Python installation, its packages, the system's shared data) are allowed. On a machine
-where the run isn't isolated the rule catches what the runner sees, which is not every read (the table
-above); in an isolated run nothing else is there to read. Tracked in
+or start a process, it stops the run there and says what to add at the top. The runner listens only
+while the step's function runs, after its module and the imports at its top have loaded (so a library
+that starts a process as it loads doesn't count); a step's own chart function is held to the same
+rule. Allowed: the store objects of the step's own declared inputs, by their exact paths, read lazily;
+its code and imports; and what libraries read for themselves (the Python installation, its packages,
+the system's shared data). The rule catches what the runner sees, which is not every read (the table
+above). An isolated run adds a wall around the whole run: nothing from outside the recipe's data is
+there to read. Tracked in
 [#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
 [#396](https://github.com/Shannon-Bengtson/latris/issues/396).
 
@@ -244,10 +248,11 @@ whole run, so `isolated` in its records means the run, not each step, could see 
 data; the read rule still stops a step reaching for anything it wasn't handed
 ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
 
-Wherever the CLI does: a laptop over a small working extent, a cluster over everything (dask inside
-the steps). Where heavy work runs is the runner's choice, not the step's: a step uses dask's default
-threads, and a step that starts its own process pool or cluster is stopped by the read rule like any
-other process. Same recipe, same record. A **working run** computes, keeps and shows every step; a
+Wherever the CLI does: today a laptop, over a small working extent or everything it can hold. Where
+heavy work runs is the runner's choice, not the step's: a step uses dask's default threads, and a step
+that starts its own process pool or cluster is stopped by the read rule like any other process. A
+runner that hands dask a cluster, or spreads steps over workers, is later work; the run request above
+leaves room for it. Same recipe, same record. A **working run** computes, keeps and shows every step; a
 **full run** computes and stores the outputs and the steps marked `keep`.
 
 ## Seeing each step
