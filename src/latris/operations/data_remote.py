@@ -159,7 +159,7 @@ def push(*, root: Path | None = None) -> Transfer:
     for fp in needed:
         here = store.has(base, fp)
         # The remote is told the object's length: a file of another length under the object's name is part
-        # of the object, left by a write that failed, and is written again (repo/store_remote.py).
+        # of the object, left by a move that failed, and is sent again (repo/store_remote.py).
         if remote.has(fp, store.size(base, fp) if here else None):
             done.already_there += 1
         elif not here:

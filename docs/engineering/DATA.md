@@ -56,9 +56,10 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   a credential (a URL carrying a user name, a password, a query or a fragment is refused). A remote
   is laid out as the local store is, `objects/<first 2 hex>/<remaining 62 hex>` under its place. An
   object is checked against its fingerprint as it arrives on either side, and a changed one is never
-  kept. Nothing under an object's name on a remote is ever removed (a remote is shared, and no
-  filesystem library removes "only if unchanged"); a part of an object that a failed write leaves
-  there is told by its length, written over by the next push and refused by a pull
+  kept. Nothing under an object's name on a remote is ever removed or written in place (a remote is
+  shared, and no filesystem library acts "only if unchanged"): a name is given only by moving a
+  checked copy onto it. A part of an object that a failed move leaves there is told by its length,
+  replaced by the next push and refused by a pull
   (`repo/store_remote.py`). "The objects a commit refers to" is one function,
   `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends;
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,

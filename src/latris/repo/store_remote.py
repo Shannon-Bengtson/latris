@@ -13,17 +13,17 @@ Both keep the store's promises on arrival: an object is written under a temporar
 hashed there, and moved to its name only when it is whole and is the object it claims to be. One that
 arrived changed is refused, never kept.
 
-**Nothing under an object's name is ever removed.** A remote is shared: another copy of the project may
-publish the same object at any moment, and no filesystem library offers "remove this only if it is still
-what I read", so a removal could always take away an object someone else had just put there. A folder's
-move is one step, so a folder never holds part of an object under its name. A filesystem library's move
-may be a copy and a delete; when it fails, what is under the object's name is hashed: bytes that are the
-object stay, and otherwise the whole object is written over the name from the checked temporary copy
-(writing an object's own bytes can't harm one another writer publishes meanwhile). If that fails too, or
-the place can't be reached, the move's error is raised and a part of the object may be left under its
-name. It doesn't pass for the object: the sender tells ``has`` the object's length, a file of another
-length under the name doesn't count, and the next ``write`` puts the whole object over it. A pull of
-what was left refuses it by its hash.
+**An object's name is only ever given by a move, and nothing under it is removed or written in place.**
+A remote is shared: another copy of the project may publish the same object at any moment, and no
+filesystem library offers "do this only if the name still holds what I read". A removal could take away
+an object someone else had just put there, and so could writing over the name in place, if that write
+stopped part-way. So the one thing done to an object's name is the filesystem's own move of the checked
+temporary copy onto it: one step for a folder and for most places, and where it isn't (a library whose
+move is a copy and a delete) the only publication the place has. When a move fails, what is under the
+name is hashed: bytes that are the object stand, whoever put them there; otherwise the move's error is
+raised and part of the object may be left under its name. It doesn't pass for the object: the sender
+tells ``has`` the object's length, a file of another length under the name doesn't count, and the next
+``write`` moves the whole object onto it. A pull of what was left refuses it by its hash.
 An object read *from* a remote is checked by the local store as it arrives (``store.receive``).
 
 This module reads and writes the remote's place only. The local store's folder is ``repo/store.py``'s.
@@ -192,32 +192,15 @@ class _FilesystemRemote:
             return False
         return size is None or int(self._do("read", self._fs.size, target)) == size
 
-    def _mend(self, fingerprint: str, target: str, tmp: str) -> bool:
-        """Put the object right under its name, after a move into *target* failed or when what is there
-        isn't the object's length; say whether the object is now there.
-
-        Not every filesystem moves in one step: one that copies and then deletes can stop with part of
-        the object under its name. And the remote is shared: another copy of the project may publish the
-        same object at any moment. So nothing under the name is ever removed. What is there is hashed,
-        and bytes that are the object are kept, whoever put them there. Otherwise the whole object is
-        written over the name from the temporary copy, which was checked: writing an object's own bytes
-        can't harm one another writer publishes meanwhile. When that fails too, what is there is left:
-        it isn't the object's length, so ``has`` doesn't take it for the object when it is told the
-        length, and the next write mends it."""
-        expected = fingerprint_hex(fingerprint)
+    def _is_the_object(self, fingerprint: str, target: str) -> bool:
+        """After a move onto *target* failed: whether what is under the name is the object all the same
+        (another copy of the project published it first, or the move did its work before it failed).
+        Only looks. What is there is never removed and never written over in place: either could destroy
+        an object another writer had just published (the module's docstring says what happens to a part
+        left there)."""
         try:
-            if self._hash_at(target) == expected:
-                return True
-            with contextlib.suppress(Exception):
-                if self._fs.exists(tmp):
-                    out = self._fs.open(target, "wb")
-                    try:
-                        for chunk in self._blocks(tmp):
-                            out.write(chunk)
-                    finally:
-                        out.close()
-            return self._hash_at(target) == expected
-        except Exception:  # noqa: BLE001 - the place can't be reached to look or to mend: the write's error stands
+            return self._hash_at(target) == fingerprint_hex(fingerprint)
+        except Exception:  # noqa: BLE001 - the place can't be reached to look: the move's error stands
             return False
 
     def _hash_at(self, path: str) -> str | None:
@@ -263,20 +246,20 @@ class _FilesystemRemote:
             _arrived(fingerprint, sent.hexdigest(), landed.hexdigest())
             if self.has(fingerprint, size):
                 return
-            if self.has(fingerprint):  # something of another length is under the name: part of the object
-                if not self._mend(fingerprint, target, tmp):
-                    raise RemoteError(
-                        f"the remote {self.location!r} holds part of the object {fingerprint} under its name, "
-                        "left by a write that failed, and the whole object couldn't be written over it; "
-                        "push again when the remote can be written to"
-                    )
-                return
+            part = self.has(fingerprint)  # something of another length is under the name: part of the object
             self._do("write to", self._fs.makedirs, target.rsplit("/", 1)[0], exist_ok=True)
             try:
                 self._do("write to", self._fs.mv, tmp, target)
-            except BaseException:
-                if not self._mend(fingerprint, target, tmp):
-                    raise
+            except BaseException as exc:
+                if self._is_the_object(fingerprint, target):
+                    return
+                if part and isinstance(exc, Exception):
+                    raise RemoteError(
+                        f"the remote {self.location!r} holds part of the object {fingerprint} under its name, "
+                        f"left by a write that failed, and the whole object couldn't be moved onto it ({exc}); "
+                        "push again when the remote can be written to"
+                    ) from exc
+                raise
         finally:
             with contextlib.suppress(Exception):
                 if self._fs.exists(tmp):

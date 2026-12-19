@@ -702,10 +702,10 @@ is refused, and keys come from the environment or the filesystem library's own c
 the remote lacks, `pull` the ones missing here. What is needed is read from the commit, never from the
 working files, so an edit that isn't committed sends no data anywhere. Each object is checked against its fingerprint as it
 arrives, written under a temporary name first, and given its name only when it is whole and matches. Nothing
-under an object's name on a remote is ever removed, since another copy of the project may have just put it
-there. On a URL remote whose move fails where it can't be put right, part of an object can be left under its
-name: `push` compares lengths, so it isn't counted as there and the next `push` writes the whole object
-over it, and `pull` refuses it. Both answer `ok`, `remote`,
+under an object's name on a remote is ever removed or written in place, since another copy of the project
+may have just put it there. On a URL remote whose move fails where it can't be put right, part of an object can be left under its
+name: `push` compares lengths, so it isn't counted as there and the next `push` moves the whole object
+onto it, and `pull` refuses it. Both answer `ok`, `remote`,
 `needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
 `already_there` (how many the destination held), `missing` (the ones the side they were to come from
 doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
