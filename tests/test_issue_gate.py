@@ -346,6 +346,40 @@ def test_an_approval_that_recorded_the_text_survives_comments_and_mentions():
     assert "approving again" in issue_gate.judge(issue, by_hand, OWNER, set(), touched=days_later)
 
 
+def test_approving_an_edited_task_again_applies_the_label_again(monkeypatch, capsys):
+    """Adding a label that is already there records nothing, and the approval is read from the newest
+    time the label was applied: so a second approval takes the label off and puts it on again."""
+    edited = TASK.replace("passes", "passes twice")
+    first = (issue_gate.APPROVAL_MARK + "\n" + issue_gate.APPROVAL_TEXT + "yes”\n"
+             + f"<!-- approved-text {issue_gate.text_print(TASK)} -->" + issue_gate.SIGNATURE)
+    timeline = [commented(OWNER, "2026-12-11T09:00:00Z", first, app="claude"),
+                labelled(OWNER, "2026-12-11T09:00:01Z", app="claude")]
+    issue = {"number": 5, "state": "open", "body": edited,
+             "labels": [{"name": "agent-ready"}, {"name": "enhancement"}]}
+    assert "approving again" in issue_gate.judge(issue, timeline, OWNER, set())
+    clock = iter(f"2026-12-11T12:00:0{n}Z" for n in range(9))
+
+    def gh(*args, stdin=None, **_kwargs):  # GitHub, as far as the timeline goes
+        path = args[-3] if args[-2] == "-f" or args[-2] == "-F" else args[-1]
+        if "DELETE" in args:
+            assert path.endswith("/labels/agent-ready")
+            issue["labels"] = [label for label in issue["labels"] if label["name"] != "agent-ready"]
+        elif path.endswith("/comments"):
+            timeline.append(commented(OWNER, next(clock), stdin, app="claude"))
+        elif path.endswith("/labels") and not any(label["name"] == "agent-ready" for label in issue["labels"]):
+            issue["labels"].append({"name": "agent-ready"})
+            timeline.append(labelled(OWNER, next(clock), app="claude"))
+        return "{}"
+
+    monkeypatch.setattr(issue_gate.release_report, "_gh", gh)
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: issue)
+    monkeypatch.setattr(issue_gate, "queue_line", lambda _repo: "")
+    assert issue_gate.approve("o/r", [5], "yes, again") == 0
+    assert "#5: agent-ready." in capsys.readouterr().out
+    assert issue_gate.approved_text(timeline, OWNER) == issue_gate.text_print(edited)
+    assert issue_gate.judge(issue, timeline, OWNER, set(), touched="2026-12-14T20:00:00Z") == ""
+
+
 def test_the_queue_line_tells_what_can_start_from_what_waits(monkeypatch):
     repo = "Shannon-Bengtson/latris"
     ready = [{"number": 20, "body": TASK}, {"number": 21, "body": TASK + "\n## Waits on\n\n#20.\n"},
