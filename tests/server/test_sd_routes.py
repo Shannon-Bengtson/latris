@@ -221,3 +221,29 @@ def test_compare_answers_a_threshold_and_records_it(client, sd_bathtub_root):
     bad = client.post("/api/sd/compare", json={"variable": "Water", "scenarios": ["Faster drain"], "runs": 20,
                                                "final_time": 10, "thresholds": ["Water < 60 at 25"]})
     assert bad.status_code == 422 and "the run covers 0 to 10" in bad.json()["detail"]
+
+
+def test_simulate_comparison_is_typed_and_sends_what_was_computed(client, sd_bathtub_root):
+    """The typed comparison (#191, #385) is the recorded payload, key for key: describing it changes nothing,
+    the baseline's run leaves out what only a scenario has, and a scenario's why is its `rationale`."""
+    pytest.importorskip("scipy")
+    from latris.operations import sd as sd_ops
+    from latris.operations import sd_scenarios
+
+    sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2", "Water=50"], description="Wider plughole",
+                              rationale="plumber's quote", origin="ai-proposed", root=sd_bathtub_root)
+    sent = client.post("/api/sd/simulate", json={"final_time": 5, "scenarios": ["Faster drain"], "record": False})
+    assert sent.status_code == 200
+    comparison = sent.json()["result"]["comparison"]
+    computed, _ = sd_ops.simulate_scenarios(["Faster drain"], [], final_time=5, root=sd_bathtub_root)
+    assert comparison == computed
+
+    baseline, scenario = comparison["scenarios"]
+    assert scenario["rationale"] == "plumber's quote" and "reason" not in scenario
+    assert {o["attribute"] for o in scenario["overrides"]} == {"constant", "initial_value"}
+    assert not {"description", "rationale", "origin", "checked", "source_id", "overrides",
+                "change_vs_baseline"} & set(baseline)
+
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    assert schemas["Simulation"]["properties"]["comparison"] == {"$ref": "#/components/schemas/SimulationComparison"}
+    assert "rationale" in schemas["ComparedRun"]["properties"] and "reason" not in schemas["ComparedRun"]["properties"]

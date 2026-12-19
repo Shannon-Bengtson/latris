@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.sd_inference import SDSimulationResult
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
-from latris.operations.specs._formalism import DatasetUsed
+from latris.operations.specs._formalism import AsGiven, DatasetUsed
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.roles import RoleEntry
 from latris.schema.sd import (
@@ -22,6 +22,7 @@ from latris.schema.sd import (
     SDTableEntry,
     TablePoint,
 )
+from latris.schema.settings import SDSettings
 
 ORIGIN_HELP = "Where the value comes from (human-direct, human-elicited, data-derived, literature, ai-proposed, …)."
 Method = Literal["euler", "rk2", "rk4", "adaptive"]
@@ -410,6 +411,71 @@ class SimulateInput(RunClock):
                                  help="Thin each series to about this many points (e.g. 50 for a quick read).")
 
 
+class SeriesSummary(AsGiven):
+    """One variable's trajectory in one run. Nothing is given for a variable the run has no values for."""
+
+    start: float | None = None
+    end: float | None = None
+    peak: float | None = None
+    peak_time: float | None = None
+    min: float | None = None
+    min_time: float | None = None
+
+
+class ScenarioChange(BaseModel):
+    """A value a scenario changes: the constant or stock, its new value and what the baseline has."""
+
+    target_id: str
+    label: str
+    attribute: Literal["constant", "initial_value"]
+    value: float
+    units: str
+    baseline: str  # the baseline's value with its units, as text
+
+
+class EndChange(BaseModel):
+    """A variable's end value in a scenario, less its end value in the baseline."""
+
+    end: float
+    end_pct: float | None  # null when the baseline ends at 0
+
+
+class ComparedRun(AsGiven):
+    """One run of a comparison: the baseline first, then each scenario. A scenario's run also says what the
+    scenario is (its ``rationale``, grounding and ``overrides``) and its ``change_vs_baseline``; the
+    baseline's leaves those out."""
+
+    name: str
+    success: bool
+    message: str
+    warnings: list[str]
+    series: dict[str, list[float]]  # by variable ID, at the comparison's ``times``
+    summary: dict[str, SeriesSummary]
+    description: str = ""
+    rationale: str = ""
+    origin: ProvenanceOrigin | None = None
+    checked: bool = False
+    source_id: str | None = None
+    overrides: list[ScenarioChange] = []
+    change_vs_baseline: dict[str, EndChange] = {}
+
+
+class SimulationComparison(BaseModel):
+    """Every run of a simulation side by side, as the recorded result holds it: the series (thinned to the
+    points in ``times``), each variable's summary, and each scenario's changes."""
+
+    times: list[float]
+    time_units: str
+    labels: dict[str, str]
+    units: dict[str, str]
+    roles: dict[str, str]
+    method: str
+    algorithm: str
+    library_version: str
+    settings: SDSettings
+    scenarios: list[ComparedRun]
+
+
 class Simulation(BaseModel):
     """A run of the baseline and any scenarios: ``baseline`` is the baseline's full run (its series by
     variable ID, with labels, roles and units); ``comparison`` every run's end values and changes, as the
@@ -417,7 +483,7 @@ class Simulation(BaseModel):
 
     success: bool
     baseline: SDSimulationResult
-    comparison: dict[str, Any]
+    comparison: SimulationComparison
     run_id: str | None
 
 
