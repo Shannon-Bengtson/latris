@@ -93,8 +93,8 @@ Optional extras:
 
 | Extra | Brings in | For |
 |-------|-----------|-----|
-| `server` | FastAPI, uvicorn, pandas, scipy, pgmpy | The API server (`python -m latris.server`) |
-| `data` | pandas, scipy | Dataset wrangling and statistics |
+| `server` | FastAPI, uvicorn, pandas, scipy, pyarrow, pgmpy | The API server (`python -m latris.server`) |
+| `data` | pandas, scipy, pyarrow | Dataset wrangling and statistics; running recipes |
 | `quant` | pgmpy | Quantitative inference (also in `server`) |
 | `dev` | pytest, xdist, ruff, build | Running the test suite |
 

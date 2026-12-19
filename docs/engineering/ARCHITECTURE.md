@@ -222,6 +222,7 @@ src/latris/
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
+│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
 │   ├── compose.py     # Gather→Build bridge: node/edge suggestions from data, refs, AI
@@ -448,7 +449,9 @@ both; a read answers its result (the CLI's `--json` wraps it as `{"result"}`). W
 operation through `OpContext`, so identity rules hold on every surface.
 
 `tests/test_operation_parity.py` runs every example through the CLI and the route and compares
-the JSON. The few commands that aren't operations are listed there with why: they read this
+the JSON. An operation may have a command and no route (`route=None`): it is listed there in
+`NO_ROUTE` with why (`data run` runs a project's own step code, which no route does:
+[DATA.md](DATA.md) → "Where it runs"). The few commands that aren't operations are listed there with why: they read this
 machine (`init`, `doctor`, `data add`), hold a key (`ai key`), talk to the shared copy with
 credentials (`sync push`, `version publish`, ...), or write a document rather than a result
 (`export md`, `export dot`).

@@ -79,6 +79,7 @@ def _fixture(base: Path) -> Path:
     edge_ops.remove_edge("Burnout -> Workload", root=root)
     _elicitation(root, b.id)
     _provenance(root)
+    _recipe(root)
     _sd(root)
     _bn(root)
     _formalisms(root)
@@ -204,6 +205,22 @@ def _provenance(root: Path) -> None:
         provenance.record_signoff(target_id="Burnout", role="Reviewer", root=root)
         provenance.record_session(__import__("datetime").date(2026, 1, 2), ["Ana"], root=root)
         outcomes.add_prediction("Burnout falls.", "a year", root=root)
+
+
+def _recipe(root: Path) -> None:
+    """A recipe over the roster, with the name the data examples use: one step, which sorts it by hours."""
+    from latris.operations import recipes
+    from latris.operations.specs.data import EXAMPLE_RECIPE
+    from latris.repo.layout import ProjectPaths
+
+    steps = ProjectPaths(root).data_steps_dir
+    steps.mkdir(parents=True, exist_ok=True)
+    (steps / "tidy.py").write_text(
+        "def by_hours(table, *, ascending=True):\n    return table.sort_values('hours', ascending=ascending)\n",
+        encoding="utf-8")
+    recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted"], root=root, steps=[
+        {"name": "sorted", "run": "steps/tidy.py:by_hours", "inputs": {"table": "roster"},
+         "params": {"ascending": False}}])
 
 
 def _mock_network(monkeypatch) -> None:
@@ -583,8 +600,12 @@ def test_the_cli_and_the_route_give_the_same_json(name: str, i: int, two_copies,
     assert result.output.strip(), (result.exception, result.output)
     cli = json.loads(result.output)
     assert "error" not in cli, cli
+    if op.route is None:  # the command line's alone (NO_ROUTE): its JSON is still what its output model describes
+        assert name in NO_ROUTE
+        assert _as_declared(op, cli) == [], "the command's JSON isn't what its output model describes"
+        return
 
-    method, path = op.route  # type: ignore[misc]
+    method, path = op.route
     url = path.format(**{p: inputs[p] for p in op.path_params})
     rest = {k: v for k, v in inputs.items() if k not in op.path_params}
     client = TestClient(create_app(project_root=route_root))
@@ -622,9 +643,17 @@ def _differences(a: Any, b: Any, at: str = "") -> list[str]:
     return [] if a == b else [f"{at}: route {str(a)[:60]!r} ≠ cli {str(b)[:60]!r}"]
 
 
+# The operations with a command and no route, and why. Anything else is on both surfaces.
+NO_ROUTE = {
+    "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
+                "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
+}
+
+
 def test_every_operation_has_a_command_a_route_and_an_example() -> None:
-    """The parity above covers every operation: none is on one surface only, and each has an example."""
-    assert [n for n, op in OPERATIONS.items() if op.route is None] == []
+    """The parity above covers every operation: none is on one surface only unless ``NO_ROUTE`` says why,
+    and each has an example."""
+    assert sorted(n for n, op in OPERATIONS.items() if op.route is None) == sorted(NO_ROUTE)
     assert [n for n, op in OPERATIONS.items() if not op.example_inputs()] == []
 
 

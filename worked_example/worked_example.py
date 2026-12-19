@@ -275,6 +275,7 @@ def deterministic(clock: DemoClock) -> Iterator[None]:
     import latris.operations.bn_montecarlo as bn_montecarlo
     import latris.operations.elicitation as elicitation
     import latris.operations.monte_carlo as monte_carlo
+    import latris.operations.recipes as recipes
     import latris.operations.sd_montecarlo as sd_montecarlo
     import latris.operations.sync as sync
     import latris.schema.common as common
@@ -318,7 +319,7 @@ def deterministic(clock: DemoClock) -> Iterator[None]:
         mp.setattr(elicitation, "date", _Date)
         mp.setattr(ids, "ULID", _ULID())
         # What a run records about how long it took (a result's seconds, an AI call's latency).
-        for timed in (ai_call, bn_compare, bn_montecarlo, monte_carlo, sd_montecarlo):
+        for timed in (ai_call, bn_compare, bn_montecarlo, monte_carlo, recipes, sd_montecarlo):
             mp.setattr(timed, "time", _Time())
         try:
             yield
@@ -2878,6 +2879,51 @@ def build_example(ex: WorkedExample) -> None:
             "content, in a folder the project's .gitignore leaves out. Nothing puts objects in it yet; these "
             "say what it holds and re-hash every object against its name.")
     ex.run(["data", "store", "status"])
+    ex.run(["data", "store", "verify"])
+    ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
+            "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
+            "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
+            "band, average each band, and set each person against their band (a branch and a join). Writing a "
+            "recipe by command comes later; this one is written through the library.")
+    _steps_dir = est_root / "data" / "steps"
+    _steps_dir.mkdir(parents=True, exist_ok=True)
+    (_steps_dir / "survey.py").write_text(
+        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n\n\n'
+        "def banded(table, *, width=10):\n"
+        '    """Each person\'s age band: the lower edge of a band `width` years wide."""\n'
+        '    table["age_band"] = (table["Age"] // width * width).astype("int64")\n'
+        "    return table\n\n\n"
+        "def band_means(table, *, column):\n"
+        '    """The mean of `column` in each age band, to one decimal place."""\n'
+        '    return table.groupby("age_band")[column].mean().round(1).to_frame("band_mean")\n\n\n'
+        "def against_band(table, means, *, column):\n"
+        '    """Each person\'s `column` less the mean of their age band."""\n'
+        '    out = table.merge(means, on="age_band", how="left")\n'
+        '    out["above_band"] = (out[column] - out["band_mean"]).round(1)\n'
+        "    return out\n",
+        encoding="utf-8", newline="")
+    from latris.operations import recipes as _recipes
+    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative"],
+                           root=est_root, steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10},
+         "rationale": "Decades: wide enough that each band holds over a hundred people."},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}, "key": ["age_band"]},
+        {"name": "relative", "run": "steps/survey.py:against_band", "inputs": {"table": "banded", "means": "means"},
+         "params": {"column": "Heart health"}},
+    ])
+    ex.run(["data", "recipe", "list"])
+    ex.run(["data", "recipe", "show", "heart-by-age"])
+    ex.note("Before running, the wiring is held to the functions: every input and setting must name a parameter, "
+            "and every parameter without a default must be given. Nothing is run to find out.")
+    ex.run(["data", "recipe", "check", "heart-by-age"])
+    ex.note("A run hands each step its inputs as tables, stores what it returns in the data store and records "
+            "it in data/runs.jsonl: the fingerprint of each input and of the output, the settings, the rows and "
+            "each column's statistics. A table's fingerprint is over its names, types and values, so running "
+            "again gives the same ones.")
+    ex.run(["data", "run", "heart-by-age"])
+    ex.run(["data", "run", "heart-by-age", "--output", "means"])
+    ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
