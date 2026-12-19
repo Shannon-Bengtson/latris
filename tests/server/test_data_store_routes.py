@@ -30,7 +30,7 @@ def _corrupt(root: Path, fingerprint: str) -> None:
 def test_status_of_an_empty_store(client: TestClient) -> None:
     r = client.get("/api/data/store")
     assert r.status_code == 200
-    assert r.json() == {"location": ".graph-tooling/store", "objects": 0, "total_bytes": 0, "needed": 0,
+    assert r.json() == {"location": ".graph-tooling/store", "objects": 0, "total_bytes": 0, "needed": [],
                         "missing": []}
 
 

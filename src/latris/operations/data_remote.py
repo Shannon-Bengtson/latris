@@ -84,6 +84,13 @@ def get_remote(*, root: Path | None = None) -> DataRemote | None:
             f"data/remote.yaml doesn't name a remote that can be used: {problems}. Name it again with "
             "`latris data remote set <url-or-path>`"
         ) from None
+    except ValueError:
+        # Not YAML at all (or not text): the parser's own message quotes the line it stopped at, which
+        # may be the place with a key in it. Nothing of the file is repeated.
+        raise ValueError(
+            "data/remote.yaml can't be read: it isn't valid YAML. Name the remote again with "
+            "`latris data remote set <url-or-path>`"
+        ) from None
 
 
 def kind_of(location: str) -> Literal["folder", "url"]:

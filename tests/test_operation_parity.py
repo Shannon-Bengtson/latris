@@ -661,8 +661,51 @@ def test_a_command_with_no_route_runs_its_example_and_has_no_route(name: str, i:
     assert "error" not in cli, cli
     assert _as_declared(op, cli if op.mutates else cli["result"]) == []
     described = TestClient(create_app(project_root=route_root)).get("/openapi.json").json()
-    command = "/".join(op.cli[1:])
-    assert not [path for path in described["paths"] if path.rstrip("/").endswith(f"/data/{command}")], name
+    assert _routes_for(described, op) == [], name
+
+
+def _routes_for(described: dict, op) -> list[str]:
+    """The routes a server offers for a command-only operation: none, if it is one. Looked for three ways,
+    since a route can be built from the operation or written by hand: a route that says it is the
+    operation (every built one does), a path spelt as the command, and any way of changing something at
+    the path of the thing the command acts on (``data remote set`` acts on ``/api/data/remote``, which
+    may be read and nothing else)."""
+    words = list(op.cli)
+    spelt = "/api/" + "/".join(words)
+    acted_on = "/api/" + "/".join(words[:-1]) if len(words) > 2 else None
+    found = []
+    for path, methods in described["paths"].items():
+        for method, route in methods.items():
+            if not isinstance(route, dict):
+                continue
+            where = path.rstrip("/")
+            if (
+                route.get("x-latris-operation") == op.name
+                or where == spelt
+                or (where == acted_on and method.lower() not in ("get", "head", "options"))
+            ):
+                found.append(f"{method.upper()} {path}")
+    return found
+
+
+def test_the_look_for_a_command_only_operations_route_finds_one() -> None:
+    """The guard above is only as good as what it would catch: a route built from the operation, one
+    spelt as the command, and one that changes the thing the command acts on. Reading it is not a route
+    for the command."""
+    op = OPERATIONS["data.remote.set"]
+
+    def api(path: str, method: str, **extra: object) -> dict:
+        return {"paths": {path: {method: {"summary": "x", **extra}}}}
+
+    assert _routes_for(api("/api/anything", "post", **{"x-latris-operation": "data.remote.set"}), op)
+    assert _routes_for(api("/api/data/remote/set", "post"), op)
+    assert _routes_for(api("/api/data/remote", "put"), op) == ["PUT /api/data/remote"]
+    assert _routes_for(api("/api/data/remote", "post"), op)
+    assert _routes_for(api("/api/data/remote/", "patch"), op)
+    assert _routes_for(api("/api/data/remote", "get"), op) == []
+    assert _routes_for(api("/api/data", "post"), op) == []  # adding a dataset is another command's
+    push = OPERATIONS["data.push"]
+    assert _routes_for(api("/api/data/push", "post"), push) and _routes_for(api("/api/data", "post"), push) == []
 
 
 def test_every_operation_has_a_place() -> None:

@@ -103,11 +103,12 @@ def _store_status(s: Any) -> None:
     if not s.needed:
         console.print("[dim]the current commit refers to no stored objects[/dim]")
         return
-    console.print(f"the current commit refers to {s.needed} object{'' if s.needed == 1 else 's'}; "
+    console.print(f"the current commit refers to {len(s.needed)} object{'' if len(s.needed) == 1 else 's'}; "
                   + (f"[yellow]{len(s.missing)} missing here[/yellow] (`latris data pull`)" if s.missing
                      else "all are here"))
-    for fp in s.missing:
-        console.print(f"  {escape(fp)}")
+    missing = set(s.missing)
+    for fp in s.needed:
+        console.print(f"  {escape(fp)}  " + ("[yellow]missing[/yellow]" if fp in missing else "here"))
 
 
 def _store_verify(v: Any) -> None:

@@ -674,7 +674,7 @@ The app's data workspace has the full set of cleaning and reshaping
 operations (`/api/datasets/*`).
 
 ```bash
-latris data store status    # the data store: how many objects and their size; what the project needs, what is missing here
+latris data store status    # the data store: how many objects and their size; which objects the commit needs, which are missing here
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
 latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
 latris data remote show
@@ -710,7 +710,9 @@ onto it, and `pull` refuses it. Both answer `ok`, `remote`,
 `already_there` (how many the destination held), `missing` (the ones the side they were to come from
 doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
 anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
-and `missing` (the fingerprints the commit refers to that aren't here). `data remote show` is also
+(the fingerprints of the objects the commit refers to; in a push's or a pull's answer `needed` is how
+many) and `missing` (the ones of those that aren't here), and prints each needed object as here or
+missing. `data remote show` is also
 `GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
 the machine it runs on reach a place the caller names, and whether a server should do that for whoever
 calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). Nothing refers to a

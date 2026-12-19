@@ -58,14 +58,14 @@ STORE = "/api/data/store"
 
 
 class StoreStatus(BaseModel):
-    """The project's local store: how many objects it holds and their total size, how many objects the
-    current commit refers to (``needed``), and which of those aren't here (``missing``; `data pull` fetches
-    them)."""
+    """The project's local store: how many objects it holds and their total size, which objects the
+    current commit refers to (``needed``, their fingerprints), and which of those aren't here (``missing``;
+    `data pull` fetches them)."""
 
     location: str  # the store's folder, from the project's root
     objects: int
     total_bytes: int
-    needed: int
+    needed: list[str]
     missing: list[str]
 
 
@@ -89,8 +89,8 @@ class StoreVerification(BaseModel):
 @operation("data.store.status", cli="data store status", route=("GET", STORE), step=STEP, output=StoreStatus,
            examples=[{}])
 def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
-    """How many objects the data store holds and their total size; how many the current commit refers to,
-    and which of those are missing here."""
+    """How many objects the data store holds and their total size; which objects the current commit
+    refers to, and which of those are missing here."""
     from latris.operations import data_remote
     from latris.repo import store
     from latris.repo.project import require_project
@@ -98,7 +98,7 @@ def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
     paths = require_project(ctx.root)
     st = store.status(paths.root)
     return StoreStatus(location=store.location(), objects=st.objects, total_bytes=st.total_bytes,
-                       needed=len(data_remote.needed_objects(paths.root)),
+                       needed=data_remote.needed_objects(paths.root),
                        missing=data_remote.missing_objects(paths.root))
 
 

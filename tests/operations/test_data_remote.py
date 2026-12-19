@@ -188,6 +188,44 @@ def test_a_key_written_into_the_file_by_hand_is_never_repeated(
     assert answer.status_code == 422 and "topsecret" not in answer.text
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        b'location: "s3://key:topsecret@bucket/x\n',  # a quote never closed
+        b"location: s3://key:topsecret@ bucket/x: [\n",  # not a mapping YAML can read
+        b"- s3://key:topsecret@bucket/x\n",  # a list, not a remote
+        b"location: {user: key, password: topsecret}\n",  # a mapping where a place belongs
+        b"location: ../remote\nsig: topsecret\n",  # a field a remote doesn't have
+        b"location: s3://bucket/x\n\xff\xfe topsecret\n",  # not text
+    ],
+    ids=["open-quote", "bad-mapping", "list", "nested", "extra-field", "not-text"],
+)
+def test_a_remote_file_that_cannot_be_read_is_refused_without_repeating_any_of_it(
+    text: bytes, empty_project_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second review: a file that isn't YAML was refused with the parser's message, which quotes the
+    line it stopped at, key and all. Whatever is wrong with the file, nothing of it is repeated."""
+    root = empty_project_root
+    (root / "data").mkdir(exist_ok=True)
+    (root / "data" / "remote.yaml").write_bytes(text)
+    for act in (data_remote.get_remote, data_remote.push, data_remote.pull):
+        with pytest.raises(ValueError, match="latris data remote set") as refused:
+            act(root=root)
+        assert "topsecret" not in str(refused.value) and "key" not in str(refused.value)
+        chain = refused.value.__cause__ or (None if refused.value.__suppress_context__ else refused.value.__context__)
+        assert chain is None  # no earlier error rides along to be printed with its quoted line
+    monkeypatch.chdir(root)
+    runner = CliRunner()
+    for command in (["data", "remote", "show"], ["--json", "data", "remote", "show"], ["data", "push"], ["data", "pull"]):
+        said = runner.invoke(cli, command)
+        assert said.exit_code != 0 and "topsecret" not in said.output, command
+    answer = TestClient(create_app(project_root=root)).get("/api/data/remote")
+    assert answer.status_code == 422 and "topsecret" not in answer.text
+    # Naming the remote again puts it right.
+    data_remote.set_remote("../remote", root=root)
+    assert data_remote.get_remote(root=root).location == "../remote"
+
+
 def test_push_and_pull_without_a_remote_say_how_to_set_one(empty_project_root: Path) -> None:
     for act in (data_remote.push, data_remote.pull):
         with pytest.raises(ValueError, match="latris data remote set"):
@@ -315,16 +353,23 @@ def test_a_url_remote_round_trips_through_the_filesystem_library(project: Path, 
 
 def test_status_says_what_the_project_needs_and_what_is_missing(project: Path, tmp_path: Path) -> None:
     data_remote.push(root=project)
+    needed = sorted(_sha(data) for data in OBJECTS)  # which objects, by name, not only how many
     here = TestClient(create_app(project_root=project)).get("/api/data/store").json()
-    assert here["needed"] == 3 and here["missing"] == [] and here["objects"] == 3
+    assert here["needed"] == needed and here["missing"] == [] and here["objects"] == 3
 
     clone = _clone(project, tmp_path / "clone")
     client = TestClient(create_app(project_root=clone))
     there = client.get("/api/data/store").json()
-    assert there["needed"] == 3 and there["missing"] == data_remote.needed_objects(project) and there["objects"] == 0
+    assert there["needed"] == needed and there["missing"] == needed and there["objects"] == 0
+
+    # One object arrives by hand: the commit still needs all three, and two are missing.
+    store.put_bytes(clone, OBJECTS[0])
+    partly = client.get("/api/data/store").json()
+    assert partly["needed"] == needed and partly["missing"] == sorted(_sha(data) for data in OBJECTS[1:])
 
     assert data_remote.pull(root=clone).ok
-    assert client.get("/api/data/store").json()["missing"] == []
+    after = client.get("/api/data/store").json()
+    assert after["needed"] == needed and after["missing"] == []
 
 
 def test_the_remote_can_be_read_through_the_api_and_changed_only_by_command(empty_project_root: Path) -> None:
@@ -358,11 +403,16 @@ def test_the_commands_and_their_exit_codes(project: Path, tmp_path: Path, monkey
     monkeypatch.chdir(clone)
     status = runner.invoke(cli, ["data", "store", "status"])
     assert status.exit_code == 0 and "3 missing here" in status.output
+    said = status.output.replace("\n", "")
+    assert all(f"{_sha(data)}  missing" in said for data in OBJECTS)  # each needed object, and that it isn't here
     pulled = runner.invoke(cli, ["data", "pull"])
     assert pulled.exit_code == 1
     flat = pulled.output.replace("\n", "")
     assert "pulled 2 objects" in flat and "refused" in flat and bad in flat
     assert "changed on the remote" not in pulled.output
+    said = runner.invoke(cli, ["data", "store", "status"]).output.replace("\n", "")  # two arrived, one was refused
+    assert "1 missing here" in said and f"{bad}  missing" in said
+    assert all(f"{_sha(data)}  here" in said for data in OBJECTS[1:])
 
     made = runner.invoke(cli, ["--json", "data", "remote", "set", "../other"])
     assert made.exit_code == 0, made.output

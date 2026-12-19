@@ -60,7 +60,8 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   shared, and no filesystem library acts "only if unchanged"): a name is given only by moving a
   checked copy onto it. A part of an object that a failed move leaves there is told by its length,
   replaced by the next push and refused by a pull
-  (`repo/store_remote.py`). "The objects a commit refers to" is one function,
+  (`repo/store_remote.py`; whether a part may be left at all, on the kinds of place whose move isn't
+  one step, is asked in [#425](https://github.com/Shannon-Bengtson/latris/issues/425)). "The objects a commit refers to" is one function,
   `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends;
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
