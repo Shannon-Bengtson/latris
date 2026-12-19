@@ -264,11 +264,14 @@ def test_client_pack_puts_the_diagram_right_after_the_answer(project: Path) -> N
     store, _, _ = interpret_ops.initialise_sections(root=project)
     answer = next(s for s in store.sections if s.section_type == "answer_to_question")
     interpret_ops.update_prose(answer.id, "Volunteers leave because of workload.", root=project)
-    out = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
-    answer = out.index("\n### Answer to Modelling Question")
-    diagram = out.index("\n### Diagram")
-    assert out.index("\n## Summary") < answer < out.index("\n## The model") < diagram
-    assert "interpretation continues" not in out
+    # The client pack's answer heads its opening (tests/exporters/test_client_opening.py); the publication
+    # pack keeps the section's own name.
+    for pack, heading in (("client", "The answer"), ("publication", "Answer to Modelling Question")):
+        out = md_exporter.render(ProjectPaths(project), pack=pack, ai=False)
+        answer = out.index(f"\n### {heading}")
+        diagram = out.index("\n### Diagram")
+        assert out.index("\n## Summary") < answer < out.index("\n## The model") < diagram
+        assert "interpretation continues" not in out
     # Packs for the modelling team keep the interpretation in one piece.
     review = md_exporter.render(ProjectPaths(project), pack="review", ai=False)
     assert "\n## Answer to Modelling Question" not in review
@@ -349,16 +352,21 @@ def test_reader_packs_merge_interpretation_across_model_types_and_skip_unwritten
         sec(3, "confidence_assessment", "cld", "Moderate."),
         sec(4, "sensitivity", "cld"),  # claims only: not written up
     ]), root=project)
-    out = md_exporter.render(ProjectPaths(project), pack="client", ai=False)
-    assert out.count("### Key Findings") == 1 and "(CLD)" not in out and "(DAG)" not in out
-    assert "**Causal Loop Diagram**" in out and "**Directed Acyclic Graph**" in out
-    assert "Sensitivity" not in out and "Claims (from analysis)" not in out and "Loop map:" not in out
-    assert "_State:" not in out and out.count("was drafted with AI and hasn't yet been edited by a person") == 1
-    # Findings sit with the analysis, confidence with how sure we are.
-    analysis = out.split("\n## What the analysis shows", 1)[1].split("\n## ", 1)[0]
-    confident = out.split("\n## How confident we are", 1)[1].split("\n## ", 1)[0]
-    assert "Burnout feeds back." in analysis and "Moderate." in confident
-    assert out.index("Workload drives leaving.") < out.index("\n## The model")
+    for pack in ("client", "publication"):
+        out = md_exporter.render(ProjectPaths(project), pack=pack, ai=False)
+        assert out.count("### Key Findings") == 1 and "(CLD)" not in out and "(DAG)" not in out
+        assert "**Causal Loop Diagram**" in out and "**Directed Acyclic Graph**" in out
+        assert "Sensitivity" not in out and "Claims (from analysis)" not in out and "Loop map:" not in out
+        assert "_State:" not in out
+        assert out.count("was drafted with AI and hasn't yet been edited by a person") == 1
+        # Findings sit with the analysis.
+        analysis = out.split("\n## What the analysis shows", 1)[1].split("\n## ", 1)[0]
+        confident = out.split("\n## How confident we are", 1)[1].split("\n## ", 1)[0]
+        summary = out.split("\n## Summary", 1)[1].split("\n## ", 1)[0]
+        assert "Burnout feeds back." in analysis
+        # Confidence sits with how sure we are; the client pack opens with it instead.
+        assert out.count("Moderate.") == 1 and "Moderate." in (summary if pack == "client" else confident)
+        assert out.index("Workload drives leaving.") < out.index("\n## The model")
 
 
 def test_reader_packs_say_when_nothing_is_written_up(project: Path) -> None:

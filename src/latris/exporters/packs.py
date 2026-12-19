@@ -18,6 +18,11 @@ class PackConfig:
     # (title and context). A chunk is a section name or one of ``PART_CHUNKS``. Empty: no parts — the
     # report follows ``sections`` and every section is a ``##``.
     parts: tuple[tuple[str | None, tuple[str, ...]], ...] = ()
+    # What a parted pack's report opens with, wherever its parts place the "interpretation" chunk:
+    # (interpretation section, heading, the line shown while that section is unwritten), in reading order.
+    # These sections make up the "interpretation" chunk and are shown nowhere else in the report. Empty:
+    # the "interpretation" chunk is the answer alone, and the other sections sit in the later parts.
+    opening: tuple[tuple[str, str, str], ...] = ()
 
 
 # Pieces of a section a part can place on its own (see ``PackConfig.parts``): the person's own expectation
@@ -30,6 +35,15 @@ SUMMARY, THE_MODEL, ANALYSIS, CONFIDENCE, APPENDIX = (
     "What the analysis shows",
     "How confident we are",
     "Technical appendix",
+)
+
+
+# What the person deciding reads first: the answer, how sure, what would change it, and what to do.
+DECISION_OPENING = (
+    ("answer_to_question", "The answer", "No answer to the modelling question has been written for this model yet."),
+    ("confidence_assessment", "How sure we are", "How sure the answer is has not been written for this model yet."),
+    ("sensitivity", "What would change it", "What would change the answer has not been written for this model yet."),
+    ("implications", "What to do", "No recommendation has been written for this model yet."),
 )
 
 
@@ -87,6 +101,7 @@ PACKS: dict[str, PackConfig] = {
                           "exclusions")),
             (APPENDIX, ("edges", "nodes", "evidence", "decisions", "modelling_approach", "methods", "references")),
         ),
+        opening=DECISION_OPENING,
     ),
     "audit": PackConfig(
         name="audit",

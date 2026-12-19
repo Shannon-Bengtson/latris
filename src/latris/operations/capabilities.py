@@ -217,7 +217,10 @@ def _report_capabilities() -> dict[str, Any]:
         "board_ready_prose": (
             "The client and publication packs include an interpretation: the answer to the modelling "
             "question, implications, confidence and open questions, each written from claims Latris "
-            "extracts from the model. `latris interpret initialise`, then for each section either "
+            "extracts from the model. The client report opens with four sections, in this order: "
+            "`answer_to_question`, `confidence_assessment`, `sensitivity` and `implications`; once any "
+            "section is written, one of these left unwritten is shown as not written, so write all four. "
+            "`latris interpret initialise`, then for each section either "
             "`latris interpret generate-prose <section>` (needs an AI key) or read its claims with "
             "`latris interpret show <section>` and write the prose yourself with "
             "`latris interpret set-prose <section> \"...\" --by ai`."
