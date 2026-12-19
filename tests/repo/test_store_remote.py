@@ -403,3 +403,34 @@ def test_a_failed_move_that_cannot_be_looked_into_raises_the_moves_error(
         remote.write(_sha(data), iter([data]))
     monkeypatch.undo()
     remote._fs.rm(remote._base, recursive=True)
+
+
+def test_an_interrupted_move_is_passed_on_and_leaves_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ctrl-C during the move stops the push, even when the move had done its work: an interruption is
+    never answered as if the write had simply succeeded. The temporary copy is cleared either way."""
+    pytest.importorskip("fsspec")
+    remote = store_remote.open_remote("memory://remote-interrupted", tmp_path)
+    data = b"whole object"
+    fp = _sha(data)
+    real_mv = remote._fs.mv
+
+    def interrupted_before(*_a: object, **_kw: object) -> None:
+        raise KeyboardInterrupt
+
+    def interrupted_after(source: str, target: str, **kw: object) -> None:
+        real_mv(source, target, **kw)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(remote._fs, "mv", interrupted_before)
+    with pytest.raises(KeyboardInterrupt):
+        remote.write(fp, iter([data]))
+    assert _everything_at(remote, tmp_path) == []  # nothing under the name, and no temporary file
+    monkeypatch.setattr(remote._fs, "mv", interrupted_after)
+    with pytest.raises(KeyboardInterrupt):
+        remote.write(fp, iter([data]))
+    monkeypatch.undo()
+    assert _everything_at(remote, tmp_path) == [remote._object(fp)]  # the move had published it
+    assert b"".join(remote.read(fp)) == data
+    remote._fs.rm(remote._base, recursive=True)

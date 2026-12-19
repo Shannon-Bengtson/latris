@@ -250,10 +250,10 @@ class _FilesystemRemote:
             self._do("write to", self._fs.makedirs, target.rsplit("/", 1)[0], exist_ok=True)
             try:
                 self._do("write to", self._fs.mv, tmp, target)
-            except BaseException as exc:
+            except Exception as exc:  # an interruption (Ctrl-C) is not looked into: it is passed on
                 if self._is_the_object(fingerprint, target):
                     return
-                if part and isinstance(exc, Exception):
+                if part:
                     raise RemoteError(
                         f"the remote {self.location!r} holds part of the object {fingerprint} under its name, "
                         f"left by a write that failed, and the whole object couldn't be moved onto it ({exc}); "
