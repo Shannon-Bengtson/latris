@@ -32,6 +32,20 @@ def keep(table, *, above=0):
 
 def count(table):
     return table.groupby("team").size().to_frame("people")
+
+
+def numbered(table):
+    table.insert(0, "row", range(1, len(table) + 1))
+    return table
+
+
+def capped(table, *, most):
+    """Hours above ``most`` become ``most``; row 1 is dropped and a row 9 added."""
+    table["hours"] = table["hours"].clip(upper=most)
+    table.loc[table["row"] == 3, "team"] = None
+    table = table[table["row"] != 1]
+    table.loc[len(table) + 1] = [9, "green", 10]
+    return table
 '''
 
 
@@ -179,7 +193,7 @@ def ran(root: Path) -> Path:
     return root
 
 
-def test_view_route_gives_the_change_for_a_step_with_a_key(ran: Path) -> None:
+def test_view_route_is_side_by_side_when_the_key_cannot_match_the_input(ran: Path) -> None:
     r = TestClient(create_app(project_root=ran)).get(VIEW.format(step="long"))
     assert r.status_code == 200, r.text
     body = r.json()
@@ -191,6 +205,52 @@ def test_view_route_gives_the_change_for_a_step_with_a_key(ran: Path) -> None:
     assert body["output"]["rows"] == 2 and body["inputs"][0]["table"]["rows"] == 3
     assert body["output"]["sample"]["sampled"] is True
     assert body["output"]["sample"]["rows"] == [{"team": "red", "hours": 55}, {"team": "blue", "hours": 60}]
+
+
+def test_view_route_and_command_give_the_whole_change(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A keyed step that changes cells, drops a row and adds one: every part of the change, as the route
+    and the command's JSON give it. The roster is (red, 40), (red, 55), (blue, 60), numbered 1 to 3."""
+    recipes.create_recipe("capped", datasets={"roster": "roster"}, outputs=["capped"], root=root, steps=[
+        {"name": "numbered", "run": "steps/roster.py:numbered", "inputs": {"table": "roster"}},
+        {"name": "capped", "run": "steps/roster.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 50},
+         "key": ["row"]}])
+    assert recipes.run("capped", root=root)[0].succeeded
+    r = TestClient(create_app(project_root=root)).get("/api/data/recipes/capped/steps/capped/view")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["comparison"], body["key"]) == ("change", ["row"])
+    assert "matched by row" in body["explanation"]
+    change = dict(body["change"])
+    columns = {c["name"]: c for c in change.pop("columns")}
+    assert change == {
+        "input": "table", "key": ["row"], "rows_before": 3, "rows_after": 3, "rows_matched": 2, "rows_added": 1,
+        "rows_removed": 1, "row_order_changed": False, "cells_compared": 4, "cells_changed": 3, "listed": 10,
+        "largest": [  # 60 → 50 before 55 → 50
+            {"key": {"row": 3}, "column": "hours", "before": 60, "after": 50, "difference": -10},
+            {"key": {"row": 2}, "column": "hours", "before": 55, "after": 50, "difference": -5}],
+        "other_changes": [{"key": {"row": 3}, "column": "team", "before": "blue", "after": None, "difference": None}],
+        "added_keys": [{"row": 9}], "removed_keys": [{"row": 1}],
+    }
+    assert list(columns) == ["row", "team", "hours"]
+    assert {n: (c["status"], c["is_key"], c["cells_changed"]) for n, c in columns.items()} == {
+        "row": ("in_both", True, 0), "team": ("in_both", False, 1), "hours": ("in_both", False, 2)}
+    hours = columns["hours"]
+    assert (hours["type_before"], hours["type_after"]) == ("int64", "int64")
+    assert (hours["before"]["minimum"], hours["before"]["maximum"], hours["before"]["mean"]) == (40, 60, 155 / 3)
+    assert (hours["after"]["minimum"], hours["after"]["maximum"], hours["after"]["mean"]) == (10, 50, 110 / 3)
+    assert (columns["team"]["before"]["missing"], columns["team"]["after"]["missing"]) == (0, 1)
+    assert {"change.largest", "change.cells_changed", "change.columns"} <= set(body["whole_table"])
+    assert body["inputs"][0]["table"]["rows"] == 3 and body["output"]["rows"] == 3
+
+    monkeypatch.chdir(root)
+    as_json = json.loads(runner.invoke(cli, ["--json", "data", "view", "capped", "capped"]).output)
+    assert as_json["result"] == body
+    one = json.loads(runner.invoke(cli, ["--json", "data", "view", "capped", "capped", "--listed", "1"]).output)
+    assert [c["difference"] for c in one["result"]["change"]["largest"]] == [-10]
+    assert one["result"]["change"]["cells_changed"] == 3  # the count doesn't follow what is listed
+    shown = " ".join(runner.invoke(cli, ["data", "view", "capped", "capped"]).output.split())
+    assert "3 rows before, 3 after · 1 added · 1 removed · 3 of 4 cells changed" in shown
+    assert "Largest changes (every row)" in shown and "rows added (1; the first 1): row=9" in shown
 
 
 def test_view_route_takes_sample_and_listed_and_holds_them_to_their_range(ran: Path) -> None:

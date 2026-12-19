@@ -217,11 +217,19 @@ def _recipe(root: Path) -> None:
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True, exist_ok=True)
     (steps / "tidy.py").write_text(
-        "def by_hours(table, *, ascending=True):\n    return table.sort_values('hours', ascending=ascending)\n",
+        "def by_hours(table, *, ascending=True):\n    return table.sort_values('hours', ascending=ascending)\n\n\n"
+        "def numbered(table):\n    table.insert(0, 'row', range(1, len(table) + 1))\n    return table\n\n\n"
+        "def capped(table, *, most):\n    table['hours'] = table['hours'].clip(upper=most)\n"
+        "    return table[table['row'] != 1]\n",
         encoding="utf-8")
-    recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted"], root=root, steps=[
+    # `capped` has a key and changes cells and drops a row, so `data view` has a change to give on both surfaces.
+    recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted", "capped"], root=root,
+                          steps=[
         {"name": "sorted", "run": "steps/tidy.py:by_hours", "inputs": {"table": "roster"},
-         "params": {"ascending": False}}])
+         "params": {"ascending": False}},
+        {"name": "numbered", "run": "steps/tidy.py:numbered", "inputs": {"table": "roster"}},
+        {"name": "capped", "run": "steps/tidy.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 45},
+         "key": ["row"]}])
     assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
 
 

@@ -276,6 +276,37 @@ def test_a_whole_number_past_what_a_float_holds_is_compared_exactly(root: Path) 
     assert (only.key, only.before, only.after, only.difference) == ({"id": 77}, 2**60 + 77, 2**60 + 78, 1)
 
 
+def test_whole_numbers_a_float_cannot_tell_apart_are_ranked_exactly() -> None:
+    # 2**60, 2**60 + 1 and 2**60 + 2 are one float: ranked through floats, every size here would be 0 and
+    # the first row would win. The larger change is in the later row, and in the later column.
+    big = 2**60
+    before = pd.DataFrame({"k": [1, 2, 3], "n": [big, big, big], "u": pd.array([big] * 3, dtype="uint64")})
+    after = pd.DataFrame({"k": [1, 2, 3], "n": [big + 1, big + 2, big - 3],
+                          "u": pd.array([big, big + 4, big], dtype="uint64")})
+    assert float(big) == float(big + 1) == float(big + 2)
+    first = step_view._change("table", before, after, ["k"], 1)
+    assert [(c.key["k"], c.column, c.difference) for c in first.largest] == [(2, "u", 4)]
+    assert first.cells_changed == 4
+    every = step_view._change("table", before, after, ["k"], 10)
+    assert [(c.key["k"], c.column, c.difference) for c in every.largest] == [
+        (2, "u", 4), (3, "n", -3), (2, "n", 2), (1, "n", 1)]
+    # At the ends of the type, where a difference doesn't fit the type itself.
+    low, high = -2**63, 2**63 - 1
+    ends = step_view._change("table", pd.DataFrame({"k": [1, 2], "n": [low, 0]}),
+                             pd.DataFrame({"k": [1, 2], "n": [high, 5]}), ["k"], 1)
+    assert [(c.key["k"], c.difference) for c in ends.largest] == [(1, 2**64 - 1)]
+
+
+def test_a_whole_number_and_a_fraction_are_ranked_by_the_difference_shown() -> None:
+    before = pd.DataFrame({"k": [1, 2, 3], "n": [10, 20, 30], "x": [1.0, 2.0, 3.0]})
+    after = pd.DataFrame({"k": [1, 2, 3], "n": [10.5, 20.0, 27.0], "x": [1.0, 2.25, 3.0]})
+    change = step_view._change("table", before, after, ["k"], 10)
+    assert [(c.key["k"], c.column, c.difference) for c in change.largest] == [(3, "n", -3.0), (1, "n", 0.5),
+                                                                             (2, "x", 0.25)]
+    sizes = [abs(c.difference) for c in change.largest if c.difference is not None]
+    assert sizes == sorted(sizes, reverse=True)
+
+
 # ── A key that doesn't fit ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -465,6 +496,26 @@ from tests.properties import PROPERTY  # noqa: E402
 _VALUE = st.one_of(st.none(), st.sampled_from([0.0, 1.0, -2.5, 1e12, float("inf")]))
 _TEXT = st.one_of(st.none(), st.sampled_from(["a", "b", ""]))
 _ROW = st.tuples(_VALUE, _TEXT)
+_WHOLE = st.one_of(st.integers(-3, 3), st.integers(2**60 - 3, 2**60 + 3), st.sampled_from([-2**63, 2**63 - 1]))
+
+
+@PROPERTY
+@given(before=st.lists(_WHOLE, min_size=1, max_size=8), after=st.lists(_WHOLE, min_size=1, max_size=8),
+       listed=st.integers(1, 8))
+def test_whole_number_changes_are_listed_in_the_order_of_their_exact_differences(
+        before: list[int], after: list[int], listed: int) -> None:
+    """Whatever the whole numbers, near zero, past where a float tells them apart or at the ends of the
+    type: the changes listed are the largest by Python's own exact arithmetic, the earlier row first among
+    equals."""
+    n = min(len(before), len(after))
+    was = pd.DataFrame({"k": range(n), "n": pd.array(before[:n], dtype="int64")})
+    now = pd.DataFrame({"k": range(n), "n": pd.array(after[:n], dtype="int64")})
+    change = step_view._change("table", was, now, ["k"], listed)
+    expected = sorted(((abs(after[k] - before[k]), k) for k in range(n) if after[k] != before[k]),
+                      key=lambda pair: (-pair[0], pair[1]))[:listed]
+    assert [(abs(c.difference or 0), c.key["k"]) for c in change.largest] == expected
+    assert [c.difference for c in change.largest] == [after[k] - before[k] for _, k in expected]
+    assert change.cells_changed == sum(after[k] != before[k] for k in range(n))
 
 
 @PROPERTY

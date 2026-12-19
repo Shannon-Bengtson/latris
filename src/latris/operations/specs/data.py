@@ -281,7 +281,8 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
 
 # ── Seeing a step (docs/engineering/DATA.md → "Seeing each step") ──────────────────────────────────────
 
-EXAMPLE_STEP = "sorted"  # the step of the recipe the parity fixture writes and runs
+EXAMPLE_STEP = "sorted"  # a step of the recipe the parity fixture writes and runs: no key, so side by side
+EXAMPLE_KEYED_STEP = "capped"  # one with a key, which changes cells and drops a row: a change
 
 
 class ViewInput(BaseModel):
@@ -297,9 +298,10 @@ class ViewInput(BaseModel):
 
 
 @operation("data.view", cli="data view", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/view"), step=STEP,
-           output=StepView, examples=[{"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_STEP}])
+           output=StepView, examples=[{"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_STEP},
+                                      {"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_KEYED_STEP}])
 def view(inp: ViewInput, ctx: OpContext) -> StepView:
-    """Show what a step did in its newest run: its output, and what it changed.
+    """Show what a step did in its newest successful run: its output, and what it changed.
 
     The output: its columns and types, how many rows, each column's statistics, and a sample of rows. When
     the step reads one table and has a key that identifies a row in both, the change: rows added and
@@ -307,7 +309,8 @@ def view(inp: ViewInput, ctx: OpContext) -> StepView:
     with their keys. Without a key, input and output are side by side and it is not called a change. Counts,
     statistics and the lists of changes are over the whole table; only the rows shown are a sample, and are
     labelled so. A key that names more than one row of the output is refused, naming the duplicates.
-    Reads the run's record and the stored tables; runs no step."""
+    When a newer run of the step failed, the view is of the run before it and says so. Reads the run's
+    record and the stored tables; runs no step."""
     from pathlib import Path
 
     from latris.operations import step_view

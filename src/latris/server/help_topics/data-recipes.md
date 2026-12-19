@@ -47,7 +47,7 @@ For each step Latris stores the output in the data store, outside git, and adds 
 
 ## Seeing what a step did
 
-`latris data view <recipe> <step>` shows what a step did the last time it ran. You don't need to read its code to use it.
+`latris data view <recipe> <step>` shows what a step did the last time it ran successfully. You don't need to read its code to use it. If the step has failed since, the view is of the run before the failure and says so.
 
 It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at.
 

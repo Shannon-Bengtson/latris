@@ -389,17 +389,38 @@ def _unequal(x: Any, y: Any) -> bool:
         return True
 
 
-def _sizes(before: pd.Series, after: pd.Series, where: np.ndarray, missing: np.ndarray) -> np.ndarray:
-    """The absolute difference of two aligned number columns at the rows *where*, for ranking; ``NaN``
-    where there is none (a missing side, or infinity less infinity)."""
+def _is_whole(kind: str) -> bool:
+    return _base_type(kind).startswith(("int", "uint"))
+
+
+def _largest_of(before: pd.Series, after: pd.Series, differs: np.ndarray, kind_before: str, kind_after: str,
+                listed: int) -> tuple[list[tuple[int | float, int]], np.ndarray]:
+    """Of one column's changed cells (*differs*, over two aligned columns): the (size, row) of its *listed*
+    largest changes between two numbers, largest first and the earlier row first among equals; and the rows
+    of its first *listed* changes that have no size.
+
+    A size is the absolute difference as ``_difference`` gives it, so the ranking and the differences
+    shown agree: exact for two whole numbers, however large (never through a float, where 2**60 + 1 and
+    2**60 + 2 are one number), and float arithmetic otherwise."""
+    import heapq
+
     import numpy as np
 
-    size = np.full(len(before), np.nan)
-    rows = where & ~missing
-    if rows.any():
+    if not (_is_number(kind_before) and _is_number(kind_after)):
+        return [], np.flatnonzero(differs)[:listed]
+    rows = np.flatnonzero(differs & ~(_missing(before) | _missing(after)))
+    if _is_whole(kind_before) and _is_whole(kind_after):
+        was, now = _values(before.iloc[rows]), _values(after.iloc[rows])
+        sizes: list[int | float] = [abs(int(y) - int(x)) for x, y in zip(was, now, strict=True)]
+    else:
         with np.errstate(invalid="ignore", over="ignore"):
-            size[rows] = np.abs(after[rows].to_numpy(dtype="float64") - before[rows].to_numpy(dtype="float64"))
-    return size
+            sizes = np.abs(after.iloc[rows].to_numpy(dtype="float64")
+                           - before.iloc[rows].to_numpy(dtype="float64")).tolist()
+    sized = [(size, row) for size, row in zip(sizes, rows.tolist(), strict=True) if size == size]  # not NaN
+    best = heapq.nsmallest(listed, sized, key=lambda pair: (-pair[0], pair[1]))
+    has_size = np.zeros(len(differs), dtype=bool)
+    has_size[[row for _, row in sized]] = True
+    return best, np.flatnonzero(differs & ~has_size)[:listed]
 
 
 def _difference(before: Any, after: Any) -> int | float | None:
@@ -508,7 +529,7 @@ def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[
     row_keys = now[key]
 
     columns: list[ColumnChange] = []
-    sized: list[tuple[float, int, int, str]] = []  # (-size, row, column's place, column)
+    sized: list[tuple[int | float, int, int, str]] = []  # (-size, row, column's place, column)
     unsized: list[tuple[int, int, str]] = []  # (row, column's place, column)
     total = compared = 0
     for place, name in enumerate(after.columns):
@@ -530,15 +551,8 @@ def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[
         total += entry.cells_changed
         if not entry.cells_changed or not listed:
             continue
-        size = np.full(len(now), np.nan)
-        if _is_number(kind_before) and _is_number(kind_after):
-            size = _sizes(was[name], now[name], differs, _missing(was[name]) | _missing(now[name]))
-        with_size = np.flatnonzero(differs & ~np.isnan(size))
-        if len(with_size) > listed:  # the largest of this column: all the whole table's largest can hold of it
-            order = np.lexsort((with_size, -size[with_size]))[:listed]
-            with_size = with_size[order]
-        sized.extend((-float(size[row]), int(row), place, name) for row in with_size)
-        without = np.flatnonzero(differs & np.isnan(size))[:listed]
+        best, without = _largest_of(was[name], now[name], differs, kind_before, kind_after, listed)
+        sized.extend((-size, row, place, name) for size, row in best)
         unsized.extend((int(row), place, name) for row in without)
     for name in before.columns:
         if name not in after.columns:
