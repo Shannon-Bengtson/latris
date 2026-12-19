@@ -340,6 +340,26 @@ class ProjectPaths:
         """Per-dataset action log file."""
         return self.data_actions_dir / f"{dataset_id}.yaml"
 
+    # Recipes (docs/engineering/DATA.md → "The recipe"): one file per recipe, the step code beside them,
+    # and the record of every step's run.
+    @property
+    def data_recipes_dir(self) -> Path:
+        return self.data_dir / "recipes"
+
+    def data_recipe(self, name: str) -> Path:
+        """A recipe's file, named for the recipe."""
+        return self.data_recipes_dir / f"{safe_filename_stem(name)}.yaml"
+
+    @property
+    def data_steps_dir(self) -> Path:
+        """Where a project's step code lives: plain Python files a recipe's steps name."""
+        return self.data_dir / "steps"
+
+    @property
+    def data_runs_jsonl(self) -> Path:
+        """The record of every step's run, appended to and never edited (``operations/recipes.py``)."""
+        return self.data_dir / "runs.jsonl"
+
     # Analysis
     @property
     def tests_dir(self) -> Path:
