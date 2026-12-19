@@ -151,6 +151,43 @@ def test_a_credential_is_never_written(empty_project_root: Path) -> None:
     assert not (empty_project_root / "data" / "remote.yaml").exists()
 
 
+@pytest.mark.parametrize("location", ["s3://?sig=topsecret", "s3://#access_token=topsecret", "s3://[topsecret",
+                                      "x://key:topsecret@"])
+def test_a_malformed_url_carrying_a_key_is_refused_without_repeating_it(
+    location: str, empty_project_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ValueError) as refused:
+        data_remote.set_remote(location, root=empty_project_root)
+    assert "topsecret" not in str(refused.value)
+    assert not (empty_project_root / "data" / "remote.yaml").exists()
+    monkeypatch.chdir(empty_project_root)
+    said = CliRunner().invoke(cli, ["data", "remote", "set", location])
+    assert said.exit_code != 0 and "topsecret" not in said.output
+
+
+@pytest.mark.parametrize("written", ["s3://key:topsecret@bucket/x", "https://example.org/store?sig=topsecret",
+                                     "s3://?sig=topsecret"])
+def test_a_key_written_into_the_file_by_hand_is_never_repeated(
+    written: str, empty_project_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same fault one step along: a remote file edited by hand to carry a key was refused when read,
+    with the value quoted in the error, on the command line and from the route."""
+    root = empty_project_root
+    (root / "data").mkdir(exist_ok=True)
+    (root / "data" / "remote.yaml").write_text(f'location: "{written}"\n', encoding="utf-8")
+    for act in (data_remote.get_remote, data_remote.push, data_remote.pull):
+        with pytest.raises(ValueError, match="never a credential") as refused:
+            act(root=root)
+        assert "topsecret" not in str(refused.value) and "latris data remote set" in str(refused.value)
+    monkeypatch.chdir(root)
+    runner = CliRunner()
+    for command in (["data", "remote", "show"], ["--json", "data", "remote", "show"], ["data", "push"], ["data", "pull"]):
+        said = runner.invoke(cli, command)
+        assert said.exit_code != 0 and "topsecret" not in said.output, command
+    answer = TestClient(create_app(project_root=root)).get("/api/data/remote")
+    assert answer.status_code == 422 and "topsecret" not in answer.text
+
+
 def test_push_and_pull_without_a_remote_say_how_to_set_one(empty_project_root: Path) -> None:
     for act in (data_remote.push, data_remote.pull):
         with pytest.raises(ValueError, match="latris data remote set"):
@@ -342,3 +379,85 @@ def test_no_remote_is_said_plainly(empty_project_root: Path, monkeypatch: pytest
     assert "no remote" in runner.invoke(cli, ["data", "remote", "show"]).output
     push = runner.invoke(cli, ["data", "push"])
     assert push.exit_code != 0 and "data remote set" in push.output.replace("\n", " ")
+
+
+# ── A part of an object left on the remote ─────────────────────────────────────────────────────────────
+
+
+def test_a_part_left_under_an_objects_name_is_not_already_there_and_a_push_mends_it(project: Path) -> None:
+    """The second review: a push asked only whether a file was under the object's name, so part of an
+    object left there by a failed write was "already there" for good. A push now tells the remote the
+    object's length, and writes the whole object over a file of another length."""
+    fingerprints = sorted(data_remote.needed_objects(project))
+    assert data_remote.push(root=project).ok
+    big = _sha(OBJECTS[1])
+    target = _remote_object(project, big)
+    target.write_bytes(OBJECTS[1][:1000])  # as a move that stopped part-way would leave it
+
+    again = data_remote.push(root=project)
+
+    assert again.ok and again.copied == [big] and again.already_there == len(fingerprints) - 1
+    assert target.read_bytes() == OBJECTS[1]
+    assert data_remote.push(root=project).copied == []
+
+
+def test_a_push_after_a_write_that_could_not_be_mended_sends_the_object_again(
+    empty_project_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a URL remote: the move stops part-way, the mending write fails, and nothing can be removed. The
+    push says so. Once the place can be written to, the next push sends the whole object, and never calls
+    the part "already there"."""
+    fsspec = pytest.importorskip("fsspec")
+    from latris.repo import store_remote
+
+    root = empty_project_root
+    data = OBJECTS[1]
+    fp = store.put_bytes(root, data)
+    _refer_to(root, [fp])
+    location = "memory://remote-after-a-failed-mending"
+    data_remote.set_remote(location, root=root)
+    memory = fsspec.filesystem("memory")
+    target = "/".join((location.removeprefix("memory:/"), "objects", fingerprint_hex(fp)[:2], fingerprint_hex(fp)[2:]))
+    real_open, real_mv, real_rm = memory.open, memory.mv, memory.rm
+    state = {"down": True, "writes": 0}
+    removed: list[str] = []
+
+    def mv(source: str, dest: str, **kw: object) -> None:
+        if not state["down"]:
+            return real_mv(source, dest, **kw)
+        with real_open(dest, "wb") as out:  # a move that copies, then deletes, and stops part-way
+            out.write(data[:1000])
+        raise OSError("the copy stopped")
+
+    def open_(path: str, mode: str = "rb", **kw: object):
+        if state["down"] and mode == "wb" and "/objects/" in path:
+            raise OSError("no room left")
+        return real_open(path, mode, **kw)
+
+    def rm(path: str, **kw: object) -> None:
+        removed.append(path)
+        if state["down"] and "/objects/" in path:
+            raise OSError("can't remove")
+        return real_rm(path, **kw)
+
+    cls = type(memory)
+    monkeypatch.setattr(cls, "mv", lambda self, s, d, **kw: mv(s, d, **kw))
+    monkeypatch.setattr(cls, "open", lambda self, path, mode="rb", **kw: open_(path, mode, **kw))
+    monkeypatch.setattr(cls, "rm", lambda self, path, **kw: rm(path, **kw))
+    try:
+        with pytest.raises(store_remote.RemoteError, match="the copy stopped"):
+            data_remote.push(root=root)
+        assert not [path for path in removed if "/objects/" in path]
+        with real_open(target, "rb") as left:
+            assert left.read() == data[:1000]  # part of the object is under its name
+
+        state["down"] = False  # the place can be written to again
+        again = data_remote.push(root=root)
+        assert again.ok and again.copied == [fp] and again.already_there == 0
+        with real_open(target, "rb") as whole:
+            assert whole.read() == data
+        assert data_remote.push(root=root).already_there == 1
+    finally:
+        monkeypatch.undo()
+        if memory.exists(location):
+            memory.rm(location, recursive=True)

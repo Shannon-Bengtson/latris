@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from pydantic import ValidationError
+
 from latris.operations.commit import auto_commit
 from latris.repo import git, store, store_remote
 from latris.repo.project import require_project
@@ -71,7 +73,17 @@ def missing_objects(root: Path) -> list[str]:
 def get_remote(*, root: Path | None = None) -> DataRemote | None:
     """The project's remote, or ``None`` when none is set."""
     path = require_project(root).data_remote_yaml
-    return load_model(DataRemote, path) if path.exists() else None
+    if not path.exists():
+        return None
+    try:
+        return load_model(DataRemote, path)
+    except ValidationError as exc:
+        # Said without the file's value: a place written there by hand may carry a key, and this is printed.
+        problems = "; ".join(str(e.get("msg", "")).removeprefix("Value error, ") for e in exc.errors())
+        raise ValueError(
+            f"data/remote.yaml doesn't name a remote that can be used: {problems}. Name it again with "
+            "`latris data remote set <url-or-path>`"
+        ) from None
 
 
 def kind_of(location: str) -> Literal["folder", "url"]:
@@ -145,9 +157,12 @@ def push(*, root: Path | None = None) -> Transfer:
     needed = needed_objects(base)
     done = Transfer(remote=remote.location, needed=len(needed))
     for fp in needed:
-        if remote.has(fp):
+        here = store.has(base, fp)
+        # The remote is told the object's length: a file of another length under the object's name is part
+        # of the object, left by a write that failed, and is written again (repo/store_remote.py).
+        if remote.has(fp, store.size(base, fp) if here else None):
             done.already_there += 1
-        elif not store.has(base, fp):
+        elif not here:
             done.missing.append(fp)
         else:
             try:

@@ -10,16 +10,20 @@ its place, so a folder remote can be read by eye and copied with any tool. Two k
   business (the environment, its own configuration): none is read from the project.
 
 Both keep the store's promises on arrival: an object is written under a temporary name, read back and
-hashed there, and moved to its name only when it is whole and is the object it claims to be. So a remote
-never holds a partial object under a fingerprint, and one that arrived changed is refused, never kept.
-A folder's move is one step. A filesystem library's may be a copy and a delete; when that fails, what is
-under the object's name is hashed: bytes that are the object stay (another copy of the project may have
-pushed it at the same moment); otherwise the whole object is written over the name from the checked
-temporary copy, and only if that fails too is what is there removed. No filesystem library offers "remove
-this only if it is still what I read", so in that last case an object another writer publishes in the
-same instant can be removed with it; the next push sends it again, and a pull meanwhile reports it missing,
-never wrong. If the place can't be reached at all the move's error is raised, and a pull of what was left
-refuses it by its hash.
+hashed there, and moved to its name only when it is whole and is the object it claims to be. One that
+arrived changed is refused, never kept.
+
+**Nothing under an object's name is ever removed.** A remote is shared: another copy of the project may
+publish the same object at any moment, and no filesystem library offers "remove this only if it is still
+what I read", so a removal could always take away an object someone else had just put there. A folder's
+move is one step, so a folder never holds part of an object under its name. A filesystem library's move
+may be a copy and a delete; when it fails, what is under the object's name is hashed: bytes that are the
+object stay, and otherwise the whole object is written over the name from the checked temporary copy
+(writing an object's own bytes can't harm one another writer publishes meanwhile). If that fails too, or
+the place can't be reached, the move's error is raised and a part of the object may be left under its
+name. It doesn't pass for the object: the sender tells ``has`` the object's length, a file of another
+length under the name doesn't count, and the next ``write`` puts the whole object over it. A pull of
+what was left refuses it by its hash.
 An object read *from* a remote is checked by the local store as it arrives (``store.receive``).
 
 This module reads and writes the remote's place only. The local store's folder is ``repo/store.py``'s.
@@ -54,8 +58,10 @@ class Remote(Protocol):
 
     location: str
 
-    def has(self, fingerprint: str) -> bool:
-        """Whether the remote holds the object."""
+    def has(self, fingerprint: str, size: int | None = None) -> bool:
+        """Whether the remote holds the object. With *size*, the object's length in bytes, a file of
+        another length under the object's name doesn't count: it is part of the object, left by a write
+        that failed where it couldn't be put right. Whoever has the object knows its length and gives it."""
 
     def read(self, fingerprint: str) -> Iterator[bytes]:
         """The object's bytes, a block at a time; ``MissingObjectError`` when the remote lacks it.
@@ -95,8 +101,12 @@ class _FolderRemote:
     def _object(self, fingerprint: str) -> Path:
         return self._folder.joinpath(*_place(fingerprint_hex(fingerprint)))
 
-    def has(self, fingerprint: str) -> bool:
-        return self._object(fingerprint).is_file()
+    def has(self, fingerprint: str, size: int | None = None) -> bool:
+        target = self._object(fingerprint)
+        try:
+            return target.is_file() and (size is None or target.stat().st_size == size)
+        except OSError:
+            return False
 
     def read(self, fingerprint: str) -> Iterator[bytes]:
         target = self._object(fingerprint)
@@ -115,9 +125,11 @@ class _FolderRemote:
         tmp = Path(tmp_name)
         try:
             sent = hashlib.sha256()
+            size = 0
             with os.fdopen(fd, "wb") as out:
                 for chunk in chunks:
                     sent.update(chunk)
+                    size += len(chunk)
                     out.write(chunk)
                 out.flush()
                 os.fsync(out.fileno())
@@ -125,7 +137,7 @@ class _FolderRemote:
             for chunk in _blocks(tmp):
                 landed.update(chunk)
             _arrived(fingerprint, sent.hexdigest(), landed.hexdigest())
-            if not target.exists():
+            if not self.has(fingerprint, size):  # absent, or a file of another length: replaced in one step
                 target.parent.mkdir(parents=True, exist_ok=True)
                 atomic_replace(tmp, target)
         finally:
@@ -174,20 +186,24 @@ class _FilesystemRemote:
         except Exception as exc:  # noqa: BLE001 - every filesystem raises its own; say which remote and what
             raise RemoteError(f"can't {what} the remote {self.location!r}: {exc}") from exc
 
-    def has(self, fingerprint: str) -> bool:
-        return bool(self._do("read", self._fs.isfile, self._object(fingerprint)))
+    def has(self, fingerprint: str, size: int | None = None) -> bool:
+        target = self._object(fingerprint)
+        if not self._do("read", self._fs.isfile, target):
+            return False
+        return size is None or int(self._do("read", self._fs.size, target)) == size
 
-    def _settle_failed_move(self, fingerprint: str, target: str, tmp: str) -> bool:
-        """After a move into *target* failed: put the object right there, and say whether it now is.
+    def _mend(self, fingerprint: str, target: str, tmp: str) -> bool:
+        """Put the object right under its name, after a move into *target* failed or when what is there
+        isn't the object's length; say whether the object is now there.
 
         Not every filesystem moves in one step: one that copies and then deletes can stop with part of
         the object under its name. And the remote is shared: another copy of the project may publish the
-        same object at any moment. So nothing is removed while it can be helped. What is under the name
-        is hashed, and bytes that are the object are kept, whoever put them there. Otherwise the whole
-        object is written over the name from the temporary copy, which was checked: writing an object's
-        own bytes can't harm one another writer publishes meanwhile. Only when that fails too, and what
-        is under the name still isn't the object, is it removed, since a partial object left under a
-        fingerprint would be taken as there by every later push."""
+        same object at any moment. So nothing under the name is ever removed. What is there is hashed,
+        and bytes that are the object are kept, whoever put them there. Otherwise the whole object is
+        written over the name from the temporary copy, which was checked: writing an object's own bytes
+        can't harm one another writer publishes meanwhile. When that fails too, what is there is left:
+        it isn't the object's length, so ``has`` doesn't take it for the object when it is told the
+        length, and the next write mends it."""
         expected = fingerprint_hex(fingerprint)
         try:
             if self._hash_at(target) == expected:
@@ -200,13 +216,9 @@ class _FilesystemRemote:
                             out.write(chunk)
                     finally:
                         out.close()
-            if self._hash_at(target) == expected:
-                return True
-            if self._fs.exists(target):
-                self._fs.rm(target)
-        except Exception:  # noqa: BLE001 - the place can't be reached to look or to mend: the move's error stands
+            return self._hash_at(target) == expected
+        except Exception:  # noqa: BLE001 - the place can't be reached to look or to mend: the write's error stands
             return False
-        return False
 
     def _hash_at(self, path: str) -> str | None:
         """The SHA-256 of the file at *path* on the remote, or ``None`` when there is none."""
@@ -236,10 +248,12 @@ class _FilesystemRemote:
         try:
             self._do("write to", self._fs.makedirs, f"{self._base}/tmp", exist_ok=True)
             sent = hashlib.sha256()
+            size = 0
             out = self._do("write to", self._fs.open, tmp, "wb")
             try:
                 for chunk in chunks:
                     sent.update(chunk)
+                    size += len(chunk)
                     self._do("write to", out.write, chunk)
             finally:
                 self._do("write to", out.close)
@@ -247,13 +261,22 @@ class _FilesystemRemote:
             for chunk in self._blocks(tmp):
                 landed.update(chunk)
             _arrived(fingerprint, sent.hexdigest(), landed.hexdigest())
-            if not self.has(fingerprint):
-                self._do("write to", self._fs.makedirs, target.rsplit("/", 1)[0], exist_ok=True)
-                try:
-                    self._do("write to", self._fs.mv, tmp, target)
-                except BaseException:
-                    if not self._settle_failed_move(fingerprint, target, tmp):
-                        raise
+            if self.has(fingerprint, size):
+                return
+            if self.has(fingerprint):  # something of another length is under the name: part of the object
+                if not self._mend(fingerprint, target, tmp):
+                    raise RemoteError(
+                        f"the remote {self.location!r} holds part of the object {fingerprint} under its name, "
+                        "left by a write that failed, and the whole object couldn't be written over it; "
+                        "push again when the remote can be written to"
+                    )
+                return
+            self._do("write to", self._fs.makedirs, target.rsplit("/", 1)[0], exist_ok=True)
+            try:
+                self._do("write to", self._fs.mv, tmp, target)
+            except BaseException:
+                if not self._mend(fingerprint, target, tmp):
+                    raise
         finally:
             with contextlib.suppress(Exception):
                 if self._fs.exists(tmp):

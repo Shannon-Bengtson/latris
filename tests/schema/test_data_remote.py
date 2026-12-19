@@ -51,3 +51,31 @@ def test_an_unknown_field_is_refused() -> None:
 def test_a_url_is_told_from_a_folder() -> None:
     assert is_url("s3://bucket/x") and is_url("file:///srv/x")
     assert not is_url("../data") and not is_url(r"C:\data") and not is_url("/srv/data")
+
+
+@pytest.mark.parametrize("location", [
+    "s3://?sig=topsecret",  # no place at all, only a query
+    "s3://#access_token=topsecret",
+    "s3://topsecret@",
+    "x://key:topsecret@",
+    "s3://[topsecret",  # not a URL any library can read
+    "s3://bucket/project?",
+    "s3://bucket/project#",
+])
+def test_a_refused_url_is_never_repeated_however_malformed(location: str) -> None:
+    """The second review: a URL with no place was called "not a URL" with the URL quoted, key and all."""
+    from latris.schema.data_remote import validate_location
+
+    with pytest.raises(ValueError) as refused:
+        validate_location(location)
+    assert "topsecret" not in str(refused.value) and location not in str(refused.value)
+    assert "never a credential" in str(refused.value)
+
+
+@pytest.mark.parametrize("location", ["s3://", "://", "://topsecret"])
+def test_a_url_with_no_place_is_refused_without_quoting_it(location: str) -> None:
+    from latris.schema.data_remote import validate_location
+
+    with pytest.raises(ValueError, match="not a URL") as refused:
+        validate_location(location)
+    assert "topsecret" not in str(refused.value) and repr(location) not in str(refused.value)

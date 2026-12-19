@@ -30,15 +30,20 @@ def validate_location(value: str) -> str:
     if any(ch in location for ch in "\n\r\0"):
         raise ValueError("a remote's place is one line")
     if is_url(location):
-        parts = urlsplit(location)
-        if not parts.scheme or not (parts.netloc or parts.path):
-            raise ValueError(f"not a URL: {location!r} (expected scheme://place, such as s3://bucket/project)")
-        if "@" in parts.netloc or parts.query or parts.fragment:
+        # Nothing raised here repeats the URL: a refused one may carry a key, and an error is printed. So
+        # the credential is looked for first, and a URL that can't be read is refused without quoting it.
+        try:
+            parts = urlsplit(location)
+        except ValueError:
+            parts = None
+        if parts is None or "@" in parts.netloc or parts.query or parts.fragment or "?" in location or "#" in location:
             raise ValueError(
-                "a remote is a place, never a credential: give the URL without a user name, password, "
-                "query or fragment, and keep keys in the environment or the filesystem library's own "
-                "configuration"
+                "a remote is a place, never a credential: give a URL of the form scheme://place (such as "
+                "s3://bucket/project) without a user name, password, query or fragment, and keep keys in the "
+                "environment or the filesystem library's own configuration"
             )
+        if not parts.scheme or not (parts.netloc or parts.path):
+            raise ValueError("not a URL (expected scheme://place, such as s3://bucket/project)")
     return location
 
 
