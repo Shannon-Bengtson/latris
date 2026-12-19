@@ -34,7 +34,8 @@ The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cu
 - The result goes in the column ``into`` (each template has a default name for it; ``fill_missing``
   fills ``column`` itself). Another column already in the table is refused as ``into`` unless
   ``overwrite=True``; ``into`` naming ``column`` replaces it.
-- Dates and whole numbers in ``order`` match a step exactly; numbers with fractions match within a
+- Dates and whole numbers in ``order`` match a step exactly (a column of integers at any size, to
+  the ends of its type); numbers with fractions match within a
   billionth of the largest value, since ``0.2 + 0.1`` isn't exactly ``0.3``, and never more than a
   thousandth of the step, so a missing step is a gap however large the values are; values too large
   beside the step for floating-point numbers to tell steps apart are refused. Steps are taken at

@@ -878,7 +878,114 @@ def test_a_step_past_the_end_of_whole_numbers_matches_no_row():
     assert _same(list(lag(unsigned, column="x", order="t", every=2**63)["x_lag1"]), [NAN, 1])  # 0 is a step before
     assert _same(list(lag(unsigned, column="x", order="t", every=2**63, periods=-1)["x_lead1"]), [2, NAN])
     assert _same(list(lag(unsigned, column="x", order="t", every=2**63, periods=2)["x_lag2"]), [NAN, NAN])
-    # A step of 1 at the end of the range is refused before any stepping: too fine for numbers that size.
+    # A step of 1 at the very end of the range: whole numbers are stepped exactly at any size.
     ends = pd.DataFrame({"t": pd.Series([2**63 - 3, 2**63 - 2, 2**63 - 1], dtype="int64"), "x": [1.0, 2.0, 3.0]})
-    with pytest.raises(ValueError, match="too large for steps of 1"):
-        lag(ends, column="x", order="t", every=1, periods=-1)
+    assert _same(list(lag(ends, column="x", order="t", every=1, periods=-1)["x_lead1"]), [2, 3, NAN])
+    assert _same(list(lag(ends, column="x", order="t", every=1)["x_lag1"]), [NAN, 1, 2])
+
+
+# One group's table at small whole-number times: rows at 0, 10, 20 and 40 (no row at 30).
+#     t     x    y
+#     0     1    1
+#    10     2    -
+#    20     4    -
+#    40     8    -
+WHOLE = {
+    "lag": [NAN, 1, 2, NAN],
+    "difference": [NAN, 1, 2, NAN],
+    "percent_change": [NAN, 1, 1, NAN],  # a fraction: doubled is 1
+    "rolling": [NAN, 1.5, 3, NAN],  # the mean of a row and the one a step before
+    "fill_missing": [1, 1, NAN, NAN],  # forward by at most one step
+    "cumulative_sum": [1, 3, 7, NAN],  # missing from the first row after a gap
+}
+
+
+def _whole_table(start: int, kind: str) -> pd.DataFrame:
+    times = pd.Series([start, start + 10, start + 20, start + 40], dtype=kind)
+    return pd.DataFrame({"t": times, "x": [1.0, 2.0, 4.0, 8.0], "y": [1.0, NAN, NAN, NAN]})
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+@pytest.mark.parametrize(
+    ("kind", "start"),
+    [
+        ("int64", 0),
+        ("int64", 2**53 + 1),  # past where floating-point numbers hold every whole number
+        ("int64", 2**60 + 7),
+        ("int64", 2**63 - 41),  # the last row is the largest int64
+        ("int64", -(2**63)),  # the first is the smallest
+        ("uint64", 2**63 - 20),  # across the end of int64
+        ("uint64", 2**64 - 41),
+        ("Int64", 2**60 + 7),  # pandas' own whole-number types
+        ("UInt64", 2**64 - 41),
+    ],
+)
+def test_whole_numbers_are_stepped_exactly_at_any_size(name, kind, start):
+    """An integer column stepping by a whole number is matched exactly wherever on the number line it
+    sits: the same answers at 2**60 as at 0, where floating-point arithmetic would lose the last digits."""
+    table = _whole_table(start, kind)
+    extra = {"limit": 1} if name == "fill_missing" else {}
+    got = TEMPLATES[name](table, **NEEDS[name], order="t", every=10, **extra)
+    column = "y" if name == "fill_missing" else next(c for c in got.columns if c not in table.columns)
+    assert _same(list(got[column]), WHOLE[name])
+
+
+def test_whole_numbers_one_apart_past_2_to_the_53_are_not_the_same_step():
+    # 2**60 and 2**60 + 1025 are 1025 apart, not 1024: as floating-point numbers they would be within
+    # rounding of a step of 1024, and the second was taken for the step after the first.
+    table = pd.DataFrame({"t": pd.Series([2**60, 2**60 + 1025], dtype="int64"), "x": [1.0, 2.0]})
+    assert _same(list(lag(table, column="x", order="t", every=1024)["x_lag1"]), [NAN, NAN])
+    exact = pd.DataFrame({"t": pd.Series([2**60, 2**60 + 1024], dtype="int64"), "x": [1.0, 2.0]})
+    assert _same(list(lag(exact, column="x", order="t", every=1024)["x_lag1"]), [NAN, 1])
+    # A whole step written with a decimal point (1024.0) is the same whole step.
+    assert _same(list(lag(exact, column="x", order="t", every=1024.0)["x_lag1"]), [NAN, 1])
+    assert _same(list(lag(table, column="x", order="t", every=1024.0)["x_lag1"]), [NAN, NAN])
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_uneven_whole_numbers_past_2_to_the_53_are_seen_as_uneven(name):
+    # Steps of 1 and then 2: as floating-point numbers both differences round to the same.
+    uneven = pd.DataFrame({"t": pd.Series([2**60, 2**60 + 1, 2**60 + 3], dtype="int64"), "x": [1.0, 2.0, 4.0]})
+    uneven["y"] = [1.0, NAN, NAN]
+    with pytest.raises(ValueError, match="aren't evenly spaced"):
+        TEMPLATES[name](uneven, **NEEDS[name], order="t")
+    even = uneven.assign(t=pd.Series([2**60, 2**60 + 1, 2**60 + 2], dtype="int64"))
+    assert len(TEMPLATES[name](even, **NEEDS[name], order="t")) == 3
+
+
+def test_a_step_larger_than_the_columns_type_holds_is_no_rows_step():
+    # From the smallest int64 to the largest is 2**64 - 1, more than an int64 holds, and a step all the same.
+    ends = pd.DataFrame({"t": pd.Series([-(2**63), 2**63 - 1], dtype="int64"), "x": [1.0, 2.0]})
+    assert _same(list(lag(ends, column="x", order="t", every=2**64 - 1)["x_lag1"]), [NAN, 1])
+    assert _same(list(lag(ends, column="x", order="t", every=2**64 - 1, periods=-1)["x_lead1"]), [2, NAN])
+    assert _same(list(lag(ends, column="x", order="t", every=2**64)["x_lag1"]), [NAN, NAN])
+    assert _same(list(cumulative_sum(ends, column="x", order="t", every=2**64 - 1)["x_cumsum"]), [1, 3])
+    # A narrow column and a step far past it: nothing is a step away, and it is an answer, not an error.
+    narrow = pd.DataFrame({"t": pd.Series([-128, -127], dtype="int8"), "x": [1.0, 2.0]})
+    for periods in (1, -1, 2, -2):
+        out = lag(narrow, column="x", order="t", every=2**62, periods=periods)
+        assert _same(list(out.iloc[:, -1]), [NAN, NAN])
+    small = pd.DataFrame({"t": pd.Series([0, 1], dtype="uint8"), "x": [1.0, 2.0]})
+    assert _same(list(lag(small, column="x", order="t", every=2**63, periods=-1)["x_lead1"]), [NAN, NAN])
+
+
+@pytest.mark.parametrize("name", ORDER_DEPENDENT)
+def test_the_smallest_whole_number_counts_at_its_full_size(name):
+    # The size of -2**63 doesn't fit an int64. Half-steps beside numbers that large can't be told
+    # apart, which is refused; the column used to be measured as if it held only small numbers.
+    table = pd.DataFrame({"t": pd.Series([-(2**63), 0], dtype="int64"), "x": [1.0, 2.0], "y": [1.0, NAN]})
+    with pytest.raises(ValueError, match="too large for steps of 0.5"):
+        TEMPLATES[name](table, **NEEDS[name], order="t", every=0.5)
+
+
+def test_pandas_own_unsigned_type_is_matched_within_groups():
+    # UInt64 past the end of int64, with a group column: the rows are matched on both.
+    table = pd.DataFrame(
+        {
+            "g": ["a", "a", "b"],
+            "t": pd.Series([2**64 - 11, 2**64 - 6, 2**64 - 1], dtype="UInt64"),
+            "x": [1.0, 2.0, 3.0],
+        }
+    )
+    assert _same(list(lag(table, column="x", order="t", by="g", every=5)["x_lag1"]), [NAN, 1, NAN])
+    assert _same(list(cumulative_sum(table, column="x", order="t", by="g", every=5)["x_cumsum"]), [1, 3, 3])

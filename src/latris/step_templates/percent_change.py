@@ -188,12 +188,20 @@ def _check_even(table, order, groups, name):
     ordered = table[[*groups, order]].copy()
     ordered[order] = values = _wide(values)
     ordered = ordered.sort_values([*groups, order], kind="mergesort")
-    steps = _by_group(ordered, groups, order).diff()
     keys = [ordered[g] for g in groups] if groups else [pd.Series(0, index=ordered.index)]
-    spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
-    tolerance = _tolerance(values, steps.abs().min() if numeric else None, name)
-    wide = spread.notna() & (spread != spread * 0) if tolerance is None else spread > tolerance
-    uneven = spread[wide]
+    if pd.api.types.is_integer_dtype(values):
+        # Whole numbers are subtracted as whole numbers: as floating-point numbers, those past 2**53
+        # lose their last digits and uneven spacing would pass for even.
+        grouped = _by_group(ordered, groups, order)
+        steps = (ordered[order] - grouped.shift(1, fill_value=0))[grouped.cumcount() > 0]
+        spread = steps.groupby([k[steps.index] for k in keys], sort=False).agg(lambda s: s.max() - s.min())
+        uneven = spread[spread != 0]
+    else:
+        steps = _by_group(ordered, groups, order).diff()
+        spread = steps.groupby(keys, sort=False).agg(lambda s: s.max() - s.min())
+        tolerance = _tolerance(values, steps.abs().min() if numeric else None, name)
+        wide = spread.notna() & (spread != spread * 0) if tolerance is None else spread > tolerance
+        uneven = spread[wide]
     if len(uneven):
         where = f" in group {uneven.index[0]!r}" if groups else ""
         raise ValueError(
@@ -217,25 +225,31 @@ def _back(table, column, order, groups, every, count):
         ordered = work.sort_values(keys, kind="mergesort")
         values = _by_group(ordered, groups, column).shift(count).sort_index()
     else:
-        step = _step(work[order], every, count, order, "")
+        one = _step(work[order], every, 1, order, "")
         earlier = work.copy()
-        if pd.api.types.is_integer_dtype(earlier[order]) and isinstance(step, numbers.Integral):
-            # A time whose step on is past what whole numbers hold is no row's earlier step. Adding
-            # would wrap round (2**62 + 2**62 is -2**63) onto another row's time, so those rows are
-            # left out before the step is added.
-            low, high = (0, 2**64 - 1) if earlier[order].dtype == "uint64" else (-(2**63), 2**63 - 1)
-            step = int(step)
+        whole = _whole(work[order], one)
+        if whole is None:
+            earlier[order] = earlier[order] + _step(work[order], every, count, order, "")
+        else:
+            # Whole numbers stepping by a whole number are stepped exactly, whatever their size. A
+            # time whose step on is past what the column's type holds is no row's earlier step:
+            # adding would wrap round (2**62 + 2**62 is -2**63) onto another row's time, so those
+            # rows are left out before the step is added.
+            kind = earlier[order].dtype
+            low, high = (0, 2**64 - 1) if kind == "uint64" else (-(2**63), 2**63 - 1)
+            step = whole * count
             bound = high - step if step > 0 else low - step  # the last time a step from which still fits
             if not low <= bound <= high:
                 earlier = earlier.iloc[:0]  # no time is within a step of the end
             else:
-                bound = earlier[order].dtype.type(bound)  # compared in the column's own type
+                bound = kind.type(bound)  # compared in the column's own type
                 earlier = earlier[earlier[order] <= bound if step > 0 else earlier[order] >= bound]
-            # An unsigned column can't have a negative number added to it, so the size is taken away.
-            size = earlier[order].dtype.type(abs(step)) if len(earlier) else 0
-            earlier[order], step = (earlier[order] + size if step > 0 else earlier[order] - size), 0
-        earlier[order] = earlier[order] + step
-        tolerance = _tolerance(work[order], _step(work[order], every, 1, order, ""), "")
+            # Added as unsigned 64-bit numbers, which go round at 2**64: a step may be larger than a
+            # signed number holds (from -2**63 to 2**63 - 1 is 2**64 - 1), and since the result fits
+            # the column's type, going round and back gives exactly it.
+            moved = earlier[order].to_numpy().astype("uint64") + step % 2**64
+            earlier[order] = moved.astype(kind)
+        tolerance = _tolerance(work[order], one, "")
         if tolerance is None:
             values = work[keys].merge(earlier, on=keys, how="left", validate="one_to_one")[column]
         else:
@@ -266,9 +280,24 @@ def _wide(values):
         return values
     if pd.api.types.is_float_dtype(values):
         return values.astype("float64")
-    if pd.api.types.is_integer_dtype(values) and values.dtype != "uint64":
-        return values.astype("int64")
+    if pd.api.types.is_integer_dtype(values):
+        # uint64 stays unsigned (half its range doesn't fit int64); pandas' own whole-number types
+        # (Int64, UInt64) become numpy's, taken through ``view`` so that the type is the one pandas
+        # can match rows on.
+        kind = "uint64" if str(values.dtype).lower() == "uint64" else "int64"
+        return pd.Series(values.to_numpy(dtype=kind).view(kind), index=values.index, name=values.name)
     return values
+
+
+def _whole(values, step):
+    """``step`` as a whole number when ``values`` are whole numbers (an integer column) and the step
+    is one too: those are stepped and matched exactly, whatever their size. ``None`` otherwise."""
+    if not pd.api.types.is_integer_dtype(values) or isinstance(step, bool) or not isinstance(step, numbers.Real):
+        return None
+    if isinstance(step, numbers.Integral):
+        return int(step)
+    step = float(step)
+    return int(step) if step - step == 0 and step.is_integer() else None  # not for NaN or infinity
 
 
 def _tolerance(values, step, name):
@@ -276,17 +305,23 @@ def _tolerance(values, step, name):
     one step of size ``step``.
 
     ``None`` (they must be equal) for dates and for whole numbers stepping by a whole number, which
-    are exact. For numbers with fractions: a billionth of the largest value, so that rounding (0.2 +
-    0.1 is 0.30000000000000004) doesn't make a gap, and never more than a thousandth of the step, so
+    are exact: an integer column at any size, a column of floating-point numbers that are all whole
+    below 2**53 (past it they can't hold every whole number). For numbers with fractions: a billionth
+    of the largest value, so that rounding (0.2 + 0.1 is 0.30000000000000004) doesn't make a gap, and
+    never more than a thousandth of the step, so
     that a missing step is never taken for one that is there however large the values are. Values
     so large beside the step that floating-point numbers can't tell one step from the next within
     that are refused."""
     if pd.api.types.is_datetime64_any_dtype(values) or step is None or pd.isna(step):
         return None
+    if _whole(values, step) is not None:
+        return None
     step = abs(float(step))
-    largest = max(step, float(values.abs().max()))
-    whole = pd.api.types.is_integer_dtype(values) or bool((values % 1 == 0).all())
-    if whole and step.is_integer() and largest < 2**53:
+    # The largest size, from the two ends as floating-point numbers: the size of -2**63 doesn't fit
+    # an int64, so taking sizes first would wrap it round.
+    ends = [abs(float(end)) for end in (values.min(), values.max()) if not pd.isna(end)]
+    largest = max(step, *ends)
+    if bool((values % 1 == 0).all()) and step.is_integer() and largest < 2**53:
         return None
     limit = step * 1e-3
     if largest * 8 * 2.0**-52 > limit:
@@ -322,8 +357,18 @@ def _gap_before(table, order, groups, every):
     work = table[keys].reset_index(drop=True)
     work[order] = _wide(work[order])
     ordered = work.sort_values(keys, kind="mergesort")
-    previous = _by_group(ordered, groups, order).shift(1)
     step = _step(work[order], every, 1, order, "")
+    whole = _whole(work[order], step)
+    if whole is not None:
+        # Whole numbers: how far each row is past the one before it, exactly. Taken as unsigned
+        # 64-bit numbers, which go round at 2**64, so the true distance (rows are in order, so it is
+        # between 1 and 2**64 - 1) comes out whatever the column's type and however far apart they are.
+        grouped = _by_group(ordered, groups, order)
+        before = grouped.shift(1, fill_value=0).to_numpy().astype("uint64")
+        apart = pd.Series(ordered[order].to_numpy().astype("uint64") - before, index=ordered.index)
+        gap = (grouped.cumcount() > 0) & (apart != whole if whole < 2**64 else True)
+        return gap.sort_index().set_axis(table.index)
+    previous = _by_group(ordered, groups, order).shift(1)
     expected = previous + step
     gap = previous.notna() & ~_same_step(expected, ordered[order], _tolerance(work[order], step, ""))
     return gap.sort_index().set_axis(table.index)

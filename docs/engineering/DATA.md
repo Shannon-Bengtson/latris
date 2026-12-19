@@ -332,7 +332,8 @@ refused with a `ValueError` that says what to give. The order-dependent ones (`l
 without `every` a group whose spacing isn't constant is refused unless `gaps="by-position"` says
 counting rows is meant. The result goes in the column `into` (each has a default name); another
 column already in the table is refused there unless `overwrite=True`, and `into` naming the column read
-replaces it. Dates and whole numbers in `order` match a step exactly; numbers with
+replaces it. Dates and whole numbers in `order` match a step exactly (a column of integers at any
+size, to the ends of its type); numbers with
 fractions match within a billionth of the largest value, since 0.2 + 0.1 isn't exactly 0.3, and never
 more than a thousandth of the step, so a missing step is a gap however large the values are; values
 too large beside the step for floating-point numbers to tell steps apart are refused. Steps are taken
