@@ -47,4 +47,4 @@ Every version of a section's prose is kept, whether the AI or a person wrote it.
 
 If the model changes after prose is generated, refresh claims and regenerate affected sections before exporting.
 
-The client report opens with four of these sections, in this order: the answer, the confidence assessment ("How sure we are"), sensitivity ("What would change it") and implications ("What to do"). One that hasn't been written is shown as not written, so write all four before sending a client report. The publication report opens with the answer.
+The client report opens with four of these sections, in this order: the answer, the confidence assessment ("How sure we are"), sensitivity ("What would change it") and implications ("What to do"). Once any section is written, one of these four that hasn't been is shown as not written, so write all four before sending a client report. The publication report opens with the answer.

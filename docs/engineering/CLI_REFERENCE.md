@@ -530,8 +530,10 @@ leave out the change log (`history`). The `client` report's Summary opens
 with four interpretation sections under plain headings, in this order: The
 answer (`answer_to_question`), How sure we are (`confidence_assessment`),
 What would change it (`sensitivity`) and What to do (`implications`). None
-of the four is printed again further down, and one that hasn't been written
-keeps its heading with a line saying so. They show only findings a person has checked or signed off,
+of the four is printed again further down. Once any interpretation section
+is written up, one of the four that hasn't been keeps its heading with a
+line saying so; while none is, the report has no opening and says once that
+the interpretation hasn't been written up. They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
 earlier ones. `--report-url` adds a link to the
