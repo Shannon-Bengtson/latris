@@ -242,7 +242,9 @@ data; the read rule still stops a step reaching for anything it wasn't handed
 ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
 
 Wherever the CLI does: a laptop over a small working extent, a cluster over everything (dask inside
-the steps). Same recipe, same record. A **working run** computes, keeps and shows every step; a
+the steps). Where heavy work runs is the runner's choice, not the step's: a step uses dask's default
+threads, and a step that starts its own process pool or cluster is stopped by the read rule like any
+other process. Same recipe, same record. A **working run** computes, keeps and shows every step; a
 **full run** computes and stores the outputs and the steps marked `keep`.
 
 ## Seeing each step
