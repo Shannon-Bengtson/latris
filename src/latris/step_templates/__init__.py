@@ -13,6 +13,8 @@ The convention every template follows:
 - **Data arguments are ordinary parameters; settings are keyword-only.**
 - **The input is never changed in place**, and the output keeps the input's rows in the input's
   order (with its index).
+- **No column name is special.** A template adds no helper column to a table it works on (it keeps
+  what it needs in separate Series), so a column called ``value`` or ``index`` is a column like any other.
 - **The docstring says in words what the function does and every choice it makes**, so someone who
   doesn't read the code can tell what it will do.
 - **A setting that is wrong or missing raises ``ValueError``** saying what to give. A required

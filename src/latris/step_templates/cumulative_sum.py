@@ -54,11 +54,13 @@ def cumulative_sum(
         into = f"{column}_cumsum"
     _refuse_existing(table, into, column, overwrite, name)
     keys = [*groups, order]
-    work = table[keys].reset_index(drop=True)
     gap = _gap_before(table, order, groups, every).reset_index(drop=True)
-    work["value"] = table[column].reset_index(drop=True).where(~gap)
-    ordered = work.sort_values(keys, kind="mergesort")
-    totals = _by_group(ordered, groups, "value").cumsum(skipna=False)
+    # The values to total are kept beside the table's columns, not among them, so a column of
+    # the table named like a helper can't be overwritten.
+    values = table[column].reset_index(drop=True).where(~gap)
+    ordered = table[keys].reset_index(drop=True).sort_values(keys, kind="mergesort")
+    within = [ordered[g] for g in groups] if groups else [pd.Series(0, index=ordered.index)]
+    totals = values.loc[ordered.index].groupby(within, sort=False).cumsum(skipna=False)
     result = table.copy()
     result[into] = totals.sort_index().set_axis(table.index)
     return result
@@ -177,18 +179,20 @@ def _back(table, column, order, groups, every, count):
         else:
             # Numbers with fractions: 0.2 + 0.1 isn't exactly 0.3, so match the nearest row within
             # the tolerance instead of exactly.
-            row = "__latris_row__"
-            left = work[keys].astype({order: "float64"}).assign(**{row: range(len(work))})
+            # merge_asof gives one row for each row on its left, in the left's order, so the
+            # rows are put back by position; no helper column is added that a column of the
+            # table could share a name with.
+            left = work[keys].astype({order: "float64"}).sort_values(order, kind="mergesort")
             earlier = earlier.astype({order: "float64"})
             matched = pd.merge_asof(
-                left.sort_values(order, kind="mergesort"),
+                left,
                 earlier.sort_values(order, kind="mergesort"),
                 on=order,
                 by=groups or None,
                 tolerance=tolerance,
                 direction="nearest",
             )
-            values = matched.set_index(row)[column].sort_index().reset_index(drop=True)
+            values = matched[column].set_axis(left.index).sort_index()
     return values.set_axis(table.index)
 
 

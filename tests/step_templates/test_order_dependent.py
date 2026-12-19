@@ -329,6 +329,46 @@ def test_fractional_steps_give_the_answer_whole_ones_do(name, offset):
     assert not got[out[-1]].isna().all(), "every row a gap: the steps weren't matched"
 
 
+# A column named like something a template uses inside (the batch's review, #389): cumulative_sum
+# kept the values to total in a helper column "value", so a table ordered or grouped by a column of
+# that name was totalled in the wrong order, and the fractional match kept row numbers in
+# "__latris_row__". The templates now add no helper column; whatever the table's columns are called,
+# the answer is the one the same table gives under plain names.
+AWKWARD_NAMES = ["value", "__latris_row__", "index", "level_0", "key_0", "0", "_merge", "t_x", "v_y"]
+SPACINGS = {
+    "whole steps": ({"t": "int64"}, 1.0, {"every": 1}),
+    "fractional steps": ({}, 0.1, {"every": 0.1}),
+    "by position": ({}, 0.1, {"gaps": "by-position"}),
+}
+
+
+@pytest.mark.parametrize("name", list(FRACTIONAL_RUNS))
+@pytest.mark.parametrize("spacing", list(SPACINGS))
+@pytest.mark.parametrize("awkward", AWKWARD_NAMES)
+def test_a_column_named_like_a_helper_changes_nothing(name, spacing, awkward):
+    dtypes, scale, settings = SPACINGS[spacing]
+    table = _fractional(scale=scale).astype(dtypes)
+    plain = {"column": "v", "order": "t", "by": "place"}
+    template = lag if name == "lead" else TEMPLATES[name]
+    rest = {**FRACTIONAL_RUNS[name], **settings, "into": "out"}
+    want = template(table, **{**rest, **plain})["out"]
+    assert want.notna().any(), "nothing to compare"
+    for role, column in plain.items():
+        renamed = table.rename(columns={column: awkward})
+        before = renamed.copy(deep=True)
+        got = template(renamed, **{**rest, **plain, role: awkward})
+        pd.testing.assert_series_equal(got["out"], want, obj=f"{name}, {role}={awkward!r}")
+        pd.testing.assert_frame_equal(got[list(renamed.columns)], before, obj=f"{name}, {role}={awkward!r}")
+
+
+def test_a_running_total_ordered_by_a_column_named_value():
+    # The review's case: totalled in x's own order this gave [11, 1, 111].
+    table = pd.DataFrame({"value": [3, 1, 2], "x": [10, 1, 100]})
+    assert list(cumulative_sum(table, column="x", order="value")["x_cumsum"]) == [111, 1, 101]
+    table = pd.DataFrame({"value": ["a", "b", "a"], "t": [2, 1, 1], "x": [10, 1, 100]})
+    assert list(cumulative_sum(table, column="x", order="t", by="value")["x_cumsum"]) == [110, 1, 100]
+
+
 def test_a_fractional_step_finds_the_row_before_it():
     table = pd.DataFrame({"t": [0.1, 0.2, 0.3], "x": [1.0, 2.0, 3.0]})
     assert _same(list(lag(table, column="x", order="t", every=0.1)["x_lag1"]), [NAN, 1, 2])
