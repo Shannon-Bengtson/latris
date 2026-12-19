@@ -13,7 +13,7 @@ Changed bytes are never served quietly: ``verify`` re-hashes an object, and a fa
 never returns its bytes. The store's folder is in the project's ``.gitignore`` (``latris init`` writes the
 line; the first write here adds it to a project that lacks it), so nothing in it reaches a commit.
 
-Nothing uses the store yet: recipes (#358) and datasets (#363) will. Remotes are #361.
+A recipe's run keeps each step's output here (``operations/recipes.py``); datasets will (#363). Remotes are #361.
 """
 
 from __future__ import annotations

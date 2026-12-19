@@ -114,3 +114,70 @@ def _store_verify(v: Any) -> None:
 
 command(store_app, "data.store.status", human=_store_status)
 command(store_app, "data.store.verify", human=_store_verify)
+
+
+# ---------- recipes ----------
+
+recipe_app = typer.Typer(help="Recipes: steps wired into a graph, run with `latris data run`.",
+                         no_args_is_help=True)
+app.add_typer(recipe_app, name="recipe")
+
+
+def _recipes(items: list[Any]) -> None:
+    if not items:
+        console.print("[dim](no recipes)[/dim]")
+        return
+    t = Table(show_header=True, header_style="bold")
+    for col in ("Recipe", "Steps", "Outputs"):
+        t.add_column(col)
+    for r in items:
+        t.add_row(escape(r.name), str(r.steps), escape(", ".join(r.outputs)) or "—")
+    console.print(t)
+
+
+def _recipe(r: Any) -> None:
+    console.print(f"[bold]{escape(r.name)}[/bold] — {len(r.steps)} step{'' if len(r.steps) == 1 else 's'}"
+                  + ("" if r.in_order else " [red](the steps form a cycle: listed as written)[/red]"))
+    for d in r.datasets:
+        console.print(f"  dataset {escape(d.name)}: {escape(d.dataset or 'not registered')} [dim]{d.dataset_id}[/dim]")
+    for i, s in enumerate(r.steps, 1):
+        console.print(f"{i}. [bold]{escape(s.name)}[/bold]{' (output)' if s.output else ''} — {escape(s.run)}")
+        for read in s.reads:
+            console.print(f"     {escape(read.argument)} ← {read.kind} {escape(read.source)}")
+        for name, value in s.params.items():
+            console.print(f"     {escape(name)} = {escape(repr(value))}")
+        if s.key:
+            console.print(f"     key: {escape(', '.join(s.key))}")
+    console.print(f"[dim]outputs: {escape(', '.join(r.outputs)) or 'none'} · {r.id}[/dim]")
+
+
+def _recipe_check(c: Any) -> None:
+    if c.ok:
+        console.print(f"[green]ok[/green] — {escape(c.recipe)}: {c.checked} step{'' if c.checked == 1 else 's'} "
+                      "fit their functions")
+        return
+    console.print(f"[red]{escape(c.recipe)} can't run[/red] — {len(c.problems)} "
+                  f"problem{'' if len(c.problems) == 1 else 's'}")
+    for p in c.problems:
+        console.print(f"  ({p.kind}) {escape(p.message)}")
+
+
+def _ran(r: Any, sha: str | None) -> None:
+    for s in r.steps:
+        if s.succeeded:
+            console.print(f"[green]ran[/green] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
+                          f"{s.output[:19]}… · {s.duration_seconds}s")
+        else:
+            console.print(f"[red]failed[/red] {escape(s.step)}: {escape(s.error or '')}")
+    if r.succeeded:
+        console.print(f"[green]done[/green] {escape(r.recipe)}: {escape(', '.join(r.outputs))} stored"
+                      + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+    else:
+        console.print(f"[red]stopped[/red] {escape(r.recipe)}: the steps before it keep their records"
+                      + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+
+
+command(recipe_app, "data.recipe.list", human=_recipes)
+command(recipe_app, "data.recipe.show", human=_recipe)
+command(recipe_app, "data.recipe.check", human=_recipe_check)
+command(app, "data.run", human=_ran)

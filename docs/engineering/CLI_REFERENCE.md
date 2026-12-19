@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data remove`, `data show`, `data store status`, `data store verify` |
+| *Data* (track) | `data add`, `data list`, `data recipe check`, `data recipe list`, `data recipe show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -680,11 +680,52 @@ latris data store verify    # re-hash every object; exits 1 and names each that 
 
 The data store keeps bytes beside the project and outside git, each object named by its
 fingerprint (`sha256:` and the hash of its content), in `.graph-tooling/store/`, which the project's
-`.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). Nothing puts objects in it yet:
-recipes and datasets will. `--json` prints what the routes answer: `GET /api/data/store` and
+`.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). A recipe's run puts each step's
+output there; datasets will follow. `--json` prints what the routes answer: `GET /api/data/store` and
 `GET /api/data/store/verify`. `verify` answers as `check integrity` does: `ok` (every object
 sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
 `stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
+
+### Recipes
+
+```bash
+latris data recipe list              # the project's recipes: steps and outputs
+latris data recipe show <recipe>     # its steps in running order, with what each reads
+latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
+latris data run <recipe> [--output NAME]   # run it: the steps its outputs need, each recorded
+```
+
+A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
+([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,
+named as `run: steps/<file>.py:<function>`; `inputs` says where each of its data arguments comes from
+(a dataset of the recipe, or another step) and `params` are its settings. **The function's signature is
+the contract**: its ordinary parameters are data inputs, and its keyword-only parameters (after a `*`)
+are settings.
+
+`data recipe check` reads each step's file without importing it and lists every problem at once, each
+with the `step` it is about, a `kind` and a `message` that says what to change: an input or a setting
+that names no parameter (`unknown_parameter`), a setting wired as data or the reverse (`wrong_kind`), a
+required parameter given nothing (`missing_parameter`), a name that refers to nothing (`unknown_name`), a
+step name used twice (`duplicate_step`), a step named like a dataset (`ambiguous_name`), steps that form
+a cycle (`cycle`), a recipe with no outputs (`no_outputs`), a file or function that isn't there
+(`step_file`).
+
+`data run` refuses a recipe that doesn't pass that check before anything runs (exit 2). Otherwise it
+runs the steps the outputs need (or the one `--output`, which must be one of the recipe's outputs) in
+dependency order. Each step is handed its inputs as pandas tables, its own copies. What it returns must
+be a table (a pandas `DataFrame`; a named index becomes columns, an unnamed one is dropped); it is
+stored in the data store as Parquet, and a record is appended to `data/runs.jsonl` and committed: the
+step, the project's commit, the fingerprint of each input and of the output, the settings, the rows,
+each column's type and statistics, who ran it and how long it took. A step that raises stops the run
+(exit 1): its record holds the error, and the steps before it keep theirs. A table's fingerprint is
+over its column names, types and values, in row and column order, so the same table has the same
+fingerprint whatever wrote it, and a run repeated on the same data gives the same fingerprints.
+
+`list`, `show` and `check` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}` and
+`/api/data/recipes/{recipe}/check`) and `--json` prints what they answer. `data run` has a command and
+no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
+datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
+recipe by command comes next; until then it is a file written by hand or by an agent.
 
 ## FCM (Fuzzy Cognitive Maps)
 

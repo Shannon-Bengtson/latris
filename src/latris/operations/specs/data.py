@@ -1,4 +1,4 @@
-"""Datasets: what is registered and what it holds (``latris data …``, ``/api/datasets``).
+"""Datasets, the data store, recipes and running one (``latris data …``, ``/api/datasets``, ``/api/data``).
 
 Registering one is ``latris data add <file>`` on the command line and an upload in the app
 (``server/routes/datasets.py``): a file on the caller's machine is not an input a route can take. The data
@@ -7,15 +7,20 @@ workspace's cleaning and reshaping routes are there too.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from latris.operations.spec import Arg, Done, NoInput, OpContext, operation
-from latris.schema import Dataset
+from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.schema import Dataset, StepRun
+from latris.schema._base import SchemaModel
 
 BASE = "/api/datasets"
 STEP = "data"
+
+
+class _Shown(SchemaModel):
+    """A response-only shape: strict, and its fields with a default are always sent."""
 
 
 @operation("data.list", cli="data list", route=("GET", BASE), step=STEP, output=list[Dataset], examples=[{}])
@@ -104,3 +109,169 @@ def store_verify(inp: NoInput, ctx: OpContext) -> StoreVerification:
     v = store.verify_all(root)
     problems = [StoreProblem(fingerprint=p.fingerprint, kind=p.kind, message=p.message) for p in v.problems]
     return StoreVerification(ok=v.ok, checked=v.checked, problems=problems)
+
+
+# ── Recipes (docs/engineering/DATA.md → "The recipe", "Running a recipe") ──────────────────────────────
+
+RECIPES = "/api/data/recipes"
+EXAMPLE_RECIPE = "tidy"  # the recipe the parity fixture writes
+
+
+class RecipeInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+
+
+class RecipeLine(_Shown):
+    """A recipe in the list: its name, how many steps it has and what it keeps."""
+
+    id: str
+    name: str
+    steps: int
+    outputs: list[str]
+
+
+class Reads(_Shown):
+    """One data input of a step: the function's argument, and the dataset or step it comes from
+    (``unknown`` when the name refers to neither)."""
+
+    argument: str
+    source: str
+    kind: Literal["dataset", "step", "unknown"]
+
+
+class StepShown(_Shown):
+    """A step as ``data recipe show`` gives it: the function it runs, what it reads and its settings."""
+
+    id: str
+    name: str
+    run: str
+    reads: list[Reads]
+    params: dict[str, Any]  # the step's settings: whatever its function takes, as the recipe writes them
+    key: list[str]
+    keep: bool
+    output: bool  # whether the recipe keeps its result
+
+
+class RecipeDataset(_Shown):
+    """A dataset a recipe reads: the name its steps use, and the registered dataset (``dataset`` is its
+    registered name, None when it isn't registered here)."""
+
+    name: str
+    dataset_id: str
+    dataset: str | None
+
+
+class RecipeShown(_Shown):
+    """A recipe with its steps in running order (each after everything it reads). ``in_order`` is False
+    when the steps form a cycle; they are then listed as the file has them."""
+
+    id: str
+    name: str
+    datasets: list[RecipeDataset]
+    steps: list[StepShown]
+    outputs: list[str]
+    in_order: bool
+
+
+class RecipeProblem(_Shown):
+    """One reason a recipe is refused: the step it is about (None: the recipe itself), its kind, and what
+    is wrong and what to change."""
+
+    step: str | None
+    kind: Literal["duplicate_step", "ambiguous_name", "unknown_name", "cycle", "no_outputs", "step_file",
+                  "unknown_parameter", "wrong_kind", "missing_parameter"]
+    message: str
+
+
+class RecipeCheck(_Shown):
+    """Whether a recipe can run, shaped as ``check integrity`` is: ``ok`` when nothing refuses it, how many
+    steps were ``checked``, and the ``problems``."""
+
+    ok: bool
+    recipe: str
+    checked: int
+    problems: list[RecipeProblem]
+
+
+class RecipeRun(_Shown):
+    """What ``data run`` did: the record of each step it ran, in order, and the fingerprint of each output
+    it produced. When ``succeeded`` is False the last step failed and its record says why."""
+
+    recipe: str
+    succeeded: bool
+    steps: list[StepRun]
+    outputs: dict[str, str]
+
+
+@operation("data.recipe.list", cli="data recipe list", route=("GET", RECIPES), step=STEP, output=list[RecipeLine],
+           examples=[{}])
+def recipe_list(inp: NoInput, ctx: OpContext) -> list[RecipeLine]:
+    """List the project's recipes."""
+    from latris.operations import recipes
+
+    return [RecipeLine(id=r.id, name=r.name, steps=len(r.steps), outputs=r.outputs)
+            for r in recipes.list_recipes(ctx.root)]
+
+
+@operation("data.recipe.show", cli="data recipe show", route=("GET", f"{RECIPES}/{{recipe}}"), step=STEP,
+           output=RecipeShown, examples=[{"recipe": EXAMPLE_RECIPE}])
+def recipe_show(inp: RecipeInput, ctx: OpContext) -> RecipeShown:
+    """Show a recipe: its steps in running order, with what each reads."""
+    from latris.operations import datasets, recipes
+
+    recipe = recipes.get_recipe(inp.recipe, ctx.root)
+    registered = {d.id: d.name for d in datasets.list_datasets(ctx.root)}
+    step_names = {s.name for s in recipe.steps}
+    order = recipes.ordered(recipe)
+
+    def kind(source: str) -> Literal["dataset", "step", "unknown"]:
+        return "step" if source in step_names else "dataset" if source in recipe.datasets else "unknown"
+
+    return RecipeShown(
+        id=recipe.id, name=recipe.name, outputs=recipe.outputs, in_order=order is not None,
+        datasets=[RecipeDataset(name=n, dataset_id=i, dataset=registered.get(i)) for n, i in recipe.datasets.items()],
+        steps=[StepShown(id=s.id, name=s.name, run=s.run, params=s.params, key=s.key, keep=s.keep,
+                         output=s.name in recipe.outputs,
+                         reads=[Reads(argument=a, source=src, kind=kind(src)) for a, src in s.inputs.items()])
+               for s in (order if order is not None else recipe.steps)],
+    )
+
+
+@operation("data.recipe.check", cli="data recipe check", route=("GET", f"{RECIPES}/{{recipe}}/check"), step=STEP,
+           output=RecipeCheck, fails_when=lambda r: 0 if r.ok else 1, examples=[{"recipe": EXAMPLE_RECIPE}])
+def recipe_check(inp: RecipeInput, ctx: OpContext) -> RecipeCheck:
+    """Say whether a recipe can run, running nothing: each way its wiring doesn't fit its functions.
+
+    A step's ordinary parameters are data inputs and its keyword-only parameters are settings. A recipe is
+    refused when an input or a setting names no parameter, a required one is given nothing, a name refers to
+    nothing, a step name is used twice, or the steps form a cycle. Step files are read, never imported.
+    Exits non-zero when anything is wrong."""
+    from latris.operations import recipes
+
+    recipe, problems = recipes.check(inp.recipe, ctx.root)
+    return RecipeCheck(ok=not problems, recipe=recipe.name, checked=len(recipe.steps),
+                       problems=[RecipeProblem(step=p.step, kind=p.kind, message=p.message) for p in problems])  # type: ignore[arg-type]
+
+
+class RunInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    output: str | None = Opt(None, "--output", help="Run only what this output needs (default: every output).")
+
+
+# No route: running a recipe runs the project's own code, which is the command line's until running it
+# where Latris is hosted is decided (docs/engineering/DATA.md → "Where it runs").
+@operation("data.run", cli="data run", route=None, step=STEP, mutates=True, output=RecipeRun,
+           fails_when=lambda r: 0 if r.succeeded else 1, examples=[{"recipe": EXAMPLE_RECIPE}])
+def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
+    """Run a recipe: the steps its outputs need, in dependency order, recording each.
+
+    Each step is handed its inputs as pandas tables. Its output is stored in the data store as Parquet, and
+    a record of the run is appended to data/runs.jsonl and committed: the step, the fingerprint of each
+    input and of the output, the settings, rows, each column's statistics, who ran it and how long it took.
+    A recipe whose wiring doesn't fit its functions is refused before anything runs (see `data recipe
+    check`). A step that raises stops the run and exits non-zero; the steps before it keep their records."""
+    from latris.operations import recipes
+
+    outcome, sha = recipes.run(inp.recipe, output=inp.output, root=ctx.root)
+    return Done(RecipeRun(recipe=outcome.recipe.name, succeeded=outcome.succeeded, steps=outcome.runs,
+                          outputs=outcome.outputs), sha)

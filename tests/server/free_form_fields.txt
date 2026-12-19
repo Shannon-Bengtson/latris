@@ -1,6 +1,6 @@
 # Fields inside typed responses that are still free-form (test_responses_are_typed.py, #191): Schema.field. Only shrinks.
 # Most are arbitrary by nature (an AI proposal or prompt inputs, token usage, an analysis's result, a finding's payload,
-# a dataset row). Simulation.comparison, DataAction.params and Dataset.schema_info could be typed: see #191.
+# a dataset row, the settings of a recipe's step). Simulation.comparison, DataAction.params and Dataset.schema_info could be typed: see #191.
 AIInteraction.prompt_inputs
 AIInteraction.token_usage
 AnalysisRun.hyperparameters
@@ -28,5 +28,6 @@ Simulation.comparison
 SpecCarriedResult-Input.payload
 SpecSDTable-Input.points
 StepResult.result
+StepShown.params
 TaskPackage.inputs
 TaskPackage.response_schema

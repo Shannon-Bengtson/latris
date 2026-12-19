@@ -32,4 +32,4 @@ Operations that add a column (a ratio, a percentage change, a derived column, sp
 
 Latris is moving data out of git. Its new home is the data store: a folder beside the project, outside git, where each object is named by the fingerprint of its content (`sha256:` followed by its hash). The same bytes are kept once, and a name can never point at changed bytes. The store is in the project's `.gitignore`, so nothing in it reaches a commit.
 
-Nothing puts data in the store yet. `latris data store status` says how many objects it holds and their total size; `latris data store verify` re-hashes every object and names each one whose bytes no longer match its fingerprint (it exits non-zero when one fails).
+A recipe's run puts each step's output there (see the Recipes topic); datasets will follow. `latris data store status` says how many objects it holds and their total size; `latris data store verify` re-hashes every object and names each one whose bytes no longer match its fingerprint (it exits non-zero when one fails).
