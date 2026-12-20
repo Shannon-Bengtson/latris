@@ -717,6 +717,7 @@ def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | Non
 
 SUITE_JOB = re.compile(r"^tests \(ubuntu-latest\b")  # ci.yml's test job on Linux, the one that runs coverage
 SUITE_STEP = re.compile(r"^Run tests\b")  # its step that runs pytest ("Run tests with coverage")
+SUITE_WHERE = "the test step (`Run tests with coverage`) of the Linux test job"  # the two above, in words
 SUITE_PAGES = 3  # pages of a hundred runs a week; a busier week is cut short and says so
 
 
@@ -790,14 +791,14 @@ def ci_suite_time(rep: Report, repo: str, workflow: str, limit_file: str = "", *
     before = [r.minutes for r in found if r.created < now - week]
     limit = read_minutes_limit(limit_file)
     if not this:
-        rep.add(f"No pull-request run of `{workflow}` in the past {FLAKY_DAYS} days ran its test step to the end "
-                "on Linux, so the suite's time isn't known this week.")
+        rep.add(f"No pull-request run of `{workflow}` in the past {FLAKY_DAYS} days ran {SUITE_WHERE} to the end, "
+                "so the suite's time isn't known this week.")
         rep.note("CI suite time", "not measured: no runs")
         return
     median = _median([r.minutes for r in this])
     slowest = max(this, key=lambda r: r.minutes)
     runs = f"{len(this)} pull-request run{'' if len(this) == 1 else 's'}"
-    rep.add(f"The test step (`Run tests`, with coverage) of {runs} of `{workflow}` on `ubuntu-latest` in the past "
+    rep.add(f"{SUITE_WHERE[0].upper()}{SUITE_WHERE[1:]} in {runs} of `{workflow}` in the past "
             f"{FLAKY_DAYS} days took **{median:.1f} minutes** at the median; the slowest took {slowest.minutes:.1f} "
             f"([{slowest.branch}]({slowest.url})).")
     if before:
