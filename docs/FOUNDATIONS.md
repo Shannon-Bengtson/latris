@@ -842,7 +842,9 @@ A result is first written for someone checking the analysis. What a reader
 who has to decide something is shown comes from one module of deterministic
 code (`latris.operations.reader`), never from a prompt, so prose written from
 a result can only repeat what the result supports. Process tracing's word
-beside a posterior uses it today; the reports do not yet.
+beside a posterior and a result's reader's form (`latris results show
+--reader`) use it, on the scale the project chose; a report words process
+tracing with it, and doesn't yet show the reader's form of other results.
 
 - **Counts beside percentages.** A probability is given as a count out of a
   round number of cases with the group named, beside the percentage ("about
