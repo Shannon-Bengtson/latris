@@ -186,9 +186,9 @@ key is written only while the project has a threshold
 (`ProjectFoundation.OMIT_WHEN_EMPTY`, applied by `repo/yaml_io.dump_model`),
 so a project that records none is written exactly as before and an earlier
 Latris still opens it. A project that does record one is not read by an
-earlier Latris, which refuses the key it doesn't know. Whether that case
-should raise the schema version instead is an open decision
-([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
+earlier Latris, which refuses the key it doesn't know; that is expected
+(see "Schema version": a new optional field doesn't raise the version,
+[#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris
@@ -229,6 +229,14 @@ refused at the one door every operation and route goes through
 (`repo/project.py::check_schema_version`), with the reason and what to do:
 an earlier one is carried over with `latris export spec` there and `latris
 build --spec` here; a newer one needs a newer Latris.
+
+A new optional field is not a breaking change and doesn't raise the version:
+a project saved before the field existed reads as not having it, so this
+Latris opens every project of its version. The other direction isn't kept:
+an earlier Latris isn't expected to open a project a newer one wrote, and
+one that holds a field it doesn't know is refused there with an error about
+that field rather than "upgrade Latris"
+([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
 **Current: v8** (was v7). v8 is a hard break with nothing added
 ([#154](https://github.com/Shannon-Bengtson/latris/issues/154)): the readers kept for older records are
