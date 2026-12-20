@@ -178,7 +178,7 @@ def fingerprint(step: Step, inputs: Mapping[str, str], code: CodeIdentity, env: 
 
     identity = {
         "rules": RULES,
-        "table_rules": table_rules,
+        "table_rules": table_rules.decode("utf-8"),
         "run": step.run,
         "data": dict(inputs),
         "settings": settings_of(step),
