@@ -1,7 +1,7 @@
 """The reader's form (operations/reader.py): numbers worded for a reader, and the scales of probability words.
 
 The band edges below are written out from each scale's published source, not read from the module:
-ICD 203 (2015), section D.6.a(2), and the IPCC's guidance note on uncertainties (Mastrandrea et al. 2010),
+ICD 203 (2015), section D.6.e(2)(a), and the IPCC's guidance note on uncertainties (Mastrandrea et al. 2010),
 Table 1 with its additional terms. The properties hold the rule the module exists for: what a reader is
 shown never contradicts the exact number. Settings: ``tests/properties.py``.
 """
@@ -19,8 +19,15 @@ from latris.operations import reader
 from tests.properties import PROPERTY
 
 # ── the scales, against their sources ────────────────────────────────
+# Read against the primary documents on 2026-12-20 (#417), every word and every edge, and matched:
+# ICD 203 (ODNI, signed 2 January 2015, as amended; https://www.dni.gov/files/documents/ICD/ICD-203.pdf),
+# section D.6.e(2)(a), the table on page 5 of the PDF; it also gives a second row of synonyms (remote ... nearly
+# certain), which Latris doesn't use. Mastrandrea et al. (2010), the AR5 guidance note
+# (https://www.ipcc.ch/site/assets/uploads/2017/08/AR5_Uncertainty_Guidance_Note.pdf), Table 1 "Likelihood
+# Scale" and its footnote on the additional terms, page 3. The section was D.6.a(2) before that reading; no
+# band or word changed. The two Gigerenzer papers cited for the counts scale were not read (no reachable copy).
 
-ICD203 = [  # ICD 203, D.6.a(2): the seven expressions and their percentages
+ICD203 = [  # ICD 203, D.6.e(2)(a): the seven expressions and their percentages
     ("almost no chance", 1, 5), ("very unlikely", 5, 20), ("unlikely", 20, 45), ("roughly even chance", 45, 55),
     ("likely", 55, 80), ("very likely", 80, 95), ("almost certain", 95, 99),
 ]

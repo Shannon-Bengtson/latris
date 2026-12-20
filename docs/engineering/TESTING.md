@@ -109,7 +109,8 @@ smallest that does. They cover what examples and replications can't reach: the i
   probability; a word is a band the shown percentage falls in (the narrowest, on the IPCC's scale), and
   ICD 203 words a probability and its complement alike; a rounded value lies within its rounded range; a
   change's two counts and its relative figure agree. The scales' band edges are example tests, written
-  out from the published tables.
+  out from the published tables and read against the primary documents (the date and pages are in the
+  test's comment).
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.
