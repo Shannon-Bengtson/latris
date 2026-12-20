@@ -211,12 +211,19 @@ def _recipe_check(c: Any) -> None:
 
 
 def _seen(s: Any) -> str:
-    return f"{s.kind} {s.what}" + (f" ({s.mode})" if s.mode else "")
+    said = [s.mode] if s.mode else []
+    if getattr(s, "outside", False):
+        said.append("outside the project")
+    return f"{s.kind} {s.what}" + (f" ({', '.join(said)})" if said else "")
 
 
 def _ran(r: Any, sha: str | None) -> None:
     for s in r.steps:
         held = f" · {len(s.checks)} check{'' if len(s.checks) == 1 else 's'} held" if s.checks else ""
+        if s.step in r.reused:
+            console.print(f"[cyan]reused[/cyan] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
+                          f"{s.output[:19]}… · unchanged since run [dim]{s.id}[/dim]")
+            continue
         if s.succeeded:
             console.print(f"[green]ran[/green] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
                           f"{s.output[:19]}… · {s.duration_seconds}s{held}")

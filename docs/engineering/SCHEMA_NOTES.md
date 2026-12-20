@@ -186,9 +186,9 @@ key is written only while the project has a threshold
 (`ProjectFoundation.OMIT_WHEN_EMPTY`, applied by `repo/yaml_io.dump_model`),
 so a project that records none is written exactly as before and an earlier
 Latris still opens it. A project that does record one is not read by an
-earlier Latris, which refuses the key it doesn't know. Whether that case
-should raise the schema version instead is an open decision
-([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
+earlier Latris, which refuses the key it doesn't know; that is expected
+(see "Schema version": a new optional field doesn't raise the version,
+[#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris
@@ -221,6 +221,35 @@ with it. The ladder (`operations/maturity.py`) and the element-scoped AI
 context find their target the same way. Design and what comes next:
 [`PROVENANCE.md`](PROVENANCE.md).
 
+### A source's type
+
+A source (`Reference`) may say what kind of publication it is: `type`, one
+of the item types of CSL 1.0.2 (the Citation Style Language), spelt as CSL
+spells them (`article-journal`, `article-newspaper`, `report`, `book`,
+`chapter`, `thesis`, `paper-conference`, `webpage`, `dataset`, …; the list
+is `schema/references.CSL_TYPES`). CSL's words are the ones Zotero, Mendeley
+and EndNote share and that map to BibTeX's entry types and back, so a later
+connection to a reference manager needs no table of Latris's own. A source
+with none is untyped; nothing is guessed for an existing project.
+
+It is set three ways: `latris ref add --type` (a word outside CSL's list is
+refused, naming the closest); `ref import` maps each BibTeX or BibLaTeX
+entry type (`@article` → `article-journal`, `@techreport`/`@report` →
+`report`, `@inproceedings` → `paper-conference`, a BibLaTeX `@article`
+with `entrysubtype = newspaper` → `article-newspaper`; `@misc` and a type
+not known stay untyped: `operations/references.BIBTEX_TO_CSL`); and
+`ref import-doi` takes what the DOI service (OpenAlex) says: its Crossref
+type when it gives one, otherwise its own type, with an article, a review
+or a letter typed by where it appeared (a journal or a conference), and
+left untyped where the service doesn't say plainly
+(`operations/references.csl_type_of_work`).
+
+`type` is written to `references.yaml` only while it is set (`Reference.OMIT_WHEN_EMPTY`,
+which `repo/yaml_io.dump_model` applies to a model anywhere in a file), so a
+library with no typed source is written exactly as before. It doesn't raise
+the schema version: a new optional field doesn't
+([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
+
 ## Schema version
 
 Lives at `.graph-tooling/version` in every project. Single integer. Bumped
@@ -229,6 +258,14 @@ refused at the one door every operation and route goes through
 (`repo/project.py::check_schema_version`), with the reason and what to do:
 an earlier one is carried over with `latris export spec` there and `latris
 build --spec` here; a newer one needs a newer Latris.
+
+A new optional field is not a breaking change and doesn't raise the version:
+a project saved before the field existed reads as not having it, so this
+Latris opens every project of its version. The other direction isn't kept:
+an earlier Latris isn't expected to open a project a newer one wrote, and
+one that holds a field it doesn't know is refused there with an error about
+that field rather than "upgrade Latris"
+([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
 **Current: v8** (was v7). v8 is a hard break with nothing added
 ([#154](https://github.com/Shannon-Bengtson/latris/issues/154)): the readers kept for older records are
