@@ -349,6 +349,22 @@ Three scheduled runs look at what a push doesn't:
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
   what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
+
+  Its **Library coverage** section (`scripts/library_coverage.py`) measures how much of Latris the library
+  of textbook models checks, two ways. The *capability map* takes what each model type can do from the
+  registries (every analysis a formalism records, one per method where it offers several, and the measures
+  a replication can read from the map itself) and says which library models check each against a published
+  result, opening with the gaps as sentences ("never checked"); a model checks an analysis when one of its
+  checks whose `basis` is `published` reads a result of that kind (an `exact` or `closed_form` value is
+  worked out, not taken from a source, so it credits nothing, and what it reads counts as unread). With
+  the projects that run keeps, it then names the analyses that are checked only in part: a library model
+  checks them, and their recorded result holds figures (a part with a decimal number in it) that no check
+  reads, such as a decision tree's value of information. The
+  *library's own coverage* runs `latris replicate check` under coverage and gives the share of statements
+  the library alone runs for every module of `operations/formalisms/`, least covered first, and for the
+  fifteen least covered of the `operations` modules those import. It is reported only: no limit
+  and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
+  building the library), and `--skip-library` leaves it out of the health report.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
