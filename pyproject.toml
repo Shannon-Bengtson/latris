@@ -306,6 +306,8 @@ filterwarnings = [
     "error::EncodingWarning",
     # Not ours to fix: litellm opens a file of its own with no encoding named as it is imported.
     "ignore::EncodingWarning:litellm.*",
+    # Nor this: plotly opens its own validator file with no encoding named as a figure is first built.
+    "ignore::EncodingWarning:plotly.*",
 ]
 markers = [
     "slow: marks tests as slow (run with --slow to include)",

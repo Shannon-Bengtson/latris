@@ -361,3 +361,24 @@ def test_the_command_prints_the_numbers(root: Path, monkeypatch) -> None:
     as_json = CliRunner().invoke(app, ["--json", "data", "chart", "river", "doubled", "level"])
     assert as_json.exit_code == 0, as_json.output
     _figure_reads_back(charts.Chart.model_validate(json.loads(as_json.output)["result"]["chart"]))
+
+
+def test_a_figure_plotly_cant_build_is_refused_saying_why(root: Path, monkeypatch) -> None:
+    # The nightly batch of 2026-12-20 saw `latris data chart` exit 1 and print nothing when plotly failed (a
+    # warning made an error): a chart that fails says so, with plotly's own reason.
+    import plotly.graph_objects as go
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+
+    def broken(*args, **kwargs):
+        raise EncodingWarning("'encoding' argument not specified")
+
+    monkeypatch.setattr(go, "Figure", broken)
+    with pytest.raises(ValueError, match=r"the histogram of number was worked out, but plotly \S+ couldn't build "
+                                         r"its figure: EncodingWarning: 'encoding' argument not specified"):
+        charts.chart_table(_table(), ["number"])
+    monkeypatch.chdir(root)
+    result = CliRunner().invoke(app, ["data", "chart", "river", "doubled", "level"])
+    assert result.exit_code == 2
+    assert "couldn't build its figure: EncodingWarning" in " ".join(result.output.split())

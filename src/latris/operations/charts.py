@@ -502,7 +502,20 @@ def _require_plotly() -> None:
 
 
 def _with_figure(chart: Chart) -> Chart:
-    """*chart* with its Plotly figure, built from its numbers alone."""
+    """*chart* with its Plotly figure, built from its numbers alone. A figure plotly can't build is refused
+    saying so, with plotly's own reason, rather than failing with whatever plotly raised."""
+    try:
+        figure = _figure(chart)
+    except Exception as exc:  # anything plotly raises, a warning made an error included
+        import plotly
+
+        raise ValueError(f"the {chart.kind} of {', '.join(chart.columns)} was worked out, but plotly "
+                         f"{plotly.__version__} couldn't build its figure: {type(exc).__name__}: {exc}") from exc
+    return chart.model_copy(update={"figure": figure})
+
+
+def _figure(chart: Chart) -> str:
+    """Plotly's JSON for *chart*'s figure."""
     import plotly.graph_objects as go
 
     together = len({s.table for s in chart.series}) > 1
@@ -538,7 +551,7 @@ def _with_figure(chart: Chart) -> Chart:
         figure.update_layout(bargap=0, barmode="overlay")
     elif chart.kind == "bar" and together:
         figure.update_layout(barmode="group")
-    return chart.model_copy(update={"figure": figure.to_json()})
+    return figure.to_json()
 
 
 def _axis_titles(chart: Chart) -> tuple[str, str]:
