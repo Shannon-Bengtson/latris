@@ -2,8 +2,10 @@
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
 issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
-(`latris data recipe`, `latris data run`); a step's fingerprint doesn't cover its code or environment
-yet, and nothing is reused from the store. What it replaces is in "What this replaces". The order of work is
+(`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read, and a
+table step's view (`latris data view`: its output, and what it changed where its key matches rows); a
+step's fingerprint doesn't cover its code or environment yet, nothing is reused from the store, a failed
+check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -109,7 +111,12 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 
 - **A check** is a condition on every run's output: nothing became missing, the units are as stated,
   every date found its climatology day, no row was duplicated by a join. A failed check stops the
-  step's output being used without a person's say.
+  step's output being used without a person's say. A step lists its checks in its recipe entry: a
+  built-in one by name with its settings (`no-new-missing`, `rows-unchanged`, `key-unique`,
+  `columns-present`, `in-range`), or a function under `data/steps/` that takes the output and returns a
+  list of problems. A run records each check's result. A failed check marks the output as failed: the
+  steps downstream don't run and nothing reads it, until the step or the check changes, or a person
+  accepts the failure as a decision about that run.
 - **A test** is the Test stage applied to a step ([MODEL_TESTING.md](MODEL_TESTING.md)): what to
   give the step, what to read from its output, and a criterion that holds or doesn't. The same kinds
   apply, because a step, like a model, turns inputs into outputs: `direction` and `monotonic` (more
@@ -234,48 +241,9 @@ rule. Allowed: the store objects of the step's own declared inputs, by their exa
 its code and imports; and what libraries read for themselves (the Python installation, its packages,
 the system's shared data). The rule catches what the runner sees, which is not every read (the table
 above). An isolated run adds a wall around the whole run: nothing from outside the recipe's data is
-there to read. The rule is tracked in
-[#395](https://github.com/Shannon-Bengtson/latris/issues/395); lazy tables are below.
-
-### A large table, lazily
-
-A table read whole only to keep one year, one region or two columns wastes memory and time, and on a
-machine with a memory limit it fails. So a step can be handed a table **lazily**. It asks in its
-signature, where the rest of its contract is: the data input is annotated as a pyarrow dataset.
-
-```python
-import pyarrow.dataset as ds
-
-
-def one_year(table: ds.Dataset, *, year):
-    """One year's levels, read without the rest."""
-    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
-```
-
-- **What it is handed** is a scan over the input's Parquet object in the store, and over nothing
-  else: that one file, by its exact path. Only the columns the step selects and the row groups its
-  filter can't rule out are read. A row group is skipped by the smallest and largest value it holds
-  of each column, so a filter saves most on a table stored in the order it filters by.
-- **What asks** is the annotation `pyarrow.dataset.Dataset` on an ordinary parameter, under whatever
-  name the file imports it. An input with any other annotation, or none, is a pandas table of the
-  step's own, as before. An annotation on a setting asks for nothing. The recipe file says nothing
-  about it: its format is unchanged.
-- **What it returns** is a table, like every step: the step turns what it read into pandas.
-- **The record is unchanged by laziness.** An input's fingerprint is the whole table's, however
-  little of it was read, and the output is fingerprinted and stored as any other. A step gives the
-  same output fingerprint lazily and eagerly.
-- **The object is checked first**, like any read from the store: its bytes are re-hashed against
-  their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
-- **A dataset** is still read from its committed file
-  ([#363](https://github.com/Shannon-Bengtson/latris/issues/363)), so when a step asks for one lazily
-  its table is put in the store first, once a run, and scanned there. Until datasets live in the
-  store, laziness saves the most on what a step reads from another step.
-- **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
-  stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
-  already used (`operations/recipes.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
-  they were.
-
-Grids are lazy by another route (dask, above); lazy outputs aren't built.
+there to read. Tracked in
+[#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
+[#396](https://github.com/Shannon-Bengtson/latris/issues/396).
 
 ### The record
 
@@ -332,6 +300,30 @@ Views go by data type, not by operation.
 The library computes what a view shows and writes it as a file anyone can open; an app draws it its
 own way.
 
+**For tables this is `latris data view <recipe> <step>`** (`operations/step_view.py`; the route
+`GET /api/data/recipes/{recipe}/steps/{step}/view`; `--html` for the file). It reads the newest successful
+run's record and the tables that run stored, and runs nothing. What it settles that the list above leaves
+open (the names of its options and of the parts of its answer, and how the largest changes are ranked, are
+as built and are confirmed or changed at the pull request, as "Decided since" has it:
+[#423](https://github.com/Shannon-Bengtson/latris/issues/423),
+[#424](https://github.com/Shannon-Bengtson/latris/issues/424)):
+
+- **The change is against one input.** A step that reads several tables has them side by side with its
+  output.
+- **A key must identify a row of the output**, since that is what a step's `key` says: a key that names
+  more than one is refused, with the duplicated keys named. A key that can't match the *input's* rows (no
+  such column there, another type, more than one row with one key, as before a step that removes
+  duplicates) gives side by side, saying why.
+- **A cell is changed when its value is**: a missing value equals a missing one and nothing else; two
+  numbers of one type are compared exactly at that type; a category is its value. A column's type
+  changing is said on the column, not counted as a change to each cell.
+- **Largest means the largest absolute difference between two numbers**, ranked over every changed cell
+  of the whole table by the difference shown: exact for two whole numbers, however large. A change with no size (to or from a missing value, text, a date) is listed apart, in
+  row order.
+- **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
+  the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
+- **The sample is the first rows**, in the table's order.
+
 ## Trust
 
 Evidence about a step, in separate dimensions, because they are separate claims:
@@ -374,9 +366,36 @@ it underneath. A record says "from template X, version N, unmodified" by compari
 from", with the edit. A template claims a tested behaviour over the inputs it says it supports, and
 nothing wider.
 
+They live in `src/latris/step_templates/`, one file per template, and follow one convention, written
+at the top of that package: one public function and its `TEMPLATE` name and `VERSION`; nothing imported
+from Latris; data as ordinary arguments and settings keyword-only; the input never changed and the
+output in the input's row order; a docstring that says every choice; a wrong or missing setting
+refused with a `ValueError` that says what to give. The order-dependent ones (`lag`, `difference`,
+`percent_change`, `cumulative_sum`, `rolling`, `fill_missing`) take `order` (required), `by` and
+`every`: a value never comes from another group, two rows for one place and time are refused, and
+without `every` a group whose spacing isn't constant is refused unless `gaps="by-position"` says
+counting rows is meant. The result goes in the column `into` (each has a default name); another
+column already in the table is refused there unless `overwrite=True`, and `into` naming the column read
+replaces it. Dates and whole numbers in `order` match a step exactly (a column of integers at any
+size, to the ends of its type); numbers with
+fractions match within a billionth of the largest value, since 0.2 + 0.1 isn't exactly 0.3, and never
+more than a thousandth of the step, so a missing step is a gap however large the values are; values
+too large beside the step for floating-point numbers to tell steps apart are refused. Steps are taken
+at full width (float64, int64) whatever number type the column has.
+
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
 over regions, a lag by place and time.
+
+Today's operations that don't depend on row order are templates in `src/latris/step_templates/` too
+(renaming, casting, filtering, sorting, filling with one value, rescaling, encoding, reshaping and the
+rest), with a stated default for each choice the old engine left unsaid (which row `deduplicate`
+keeps, the quantile method of `remove_outliers`, the `ddof` of `standardise`). Those that remove rows keep the rest in their order,
+with their index. Hand edits (`set_cells`, `add_rows`, `remove_rows`) find a row by its key, never by
+its position, so an edit still finds its row after rows before it are added, removed or sorted, and
+each carries its rationale. Their settings use the library's words (`into` with `overwrite`,
+`rationale`, `statistic`, `remove_`; the package's docstring lists them). A derived column has no
+template: it is a step someone writes.
 
 ## What this replaces
 

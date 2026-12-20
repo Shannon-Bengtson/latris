@@ -276,7 +276,12 @@ def tests(inp: NoInput, ctx: OpContext) -> TocJudgements:
     return TocJudgements(priors=pt.get_priors(root=ctx.root).entries, tests=pt.get_tests(root=ctx.root).entries)
 
 
-Verdict = Literal["very likely", "likely", "uncertain", "unlikely", "very unlikely"]
+
+
+# The word beside a link's posterior: the seven of the reader's form's default scale, ICD 203
+# (operations/reader.py; tests/operations/test_process_tracing.py holds the two lists together).
+Verdict = Literal["almost no chance", "very unlikely", "unlikely", "roughly even chance", "likely", "very likely",
+                  "almost certain"]
 
 
 class TraceTest(BaseModel):

@@ -94,12 +94,20 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 is the one operation with `route=None` (`tests/test_operation_parity.py::NO_ROUTE`): don't give it, or
-anything else that executes a step, a route. A data input annotated as a pyarrow dataset is handed lazily,
-as a scan over its one object in the store (`_lazy_inputs`, `_scan`); the record is the same either way, so
-never record or fingerprint anything by how an input was handed. Each step's output goes to the store as Parquet and a
-`StepRun` is appended to `data/runs.jsonl` (never edited). A table's fingerprint is defined once, in
+anything else that executes a step, a route. Each step's output goes to the store as Parquet and a
+`StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
+built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
+and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
+run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
+remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
+the hook only keeps the events, which the listener reads outside it, and it is never marked traceable
+(that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
-fingerprints stop matching. Design: `docs/engineering/DATA.md`.
+fingerprints stop matching. `operations/step_view.py` is a step's view (`data view`): it reads a run's
+record and the stored tables and never loads a step's file, which is why it has a route. Counts,
+statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
+added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
+view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
 
 ## Public Python API
 
@@ -123,7 +131,8 @@ resolve by ID, prefix, or the two labels as `From -> To`.
 
 Evidence, assumptions, decisions, questions, challenges and sign-offs
 are about a target: the model, a factor, a link, a finding, a mapping,
-a milestone, a version, a source, a dataset, a result, a saved scenario or a test
+a milestone, a version, a source, a dataset, a result, a saved scenario, a test or a
+decision threshold (`schema/thresholds.py`, stored with the project; `operations/thresholds.py`)
 (`schema/targets.py`, the registry; every `IDKind` is placed there). A
 new kind of target is a registry entry, a way to find it in
 `operations/targets.py` and a way to open it in `operations/maturity.py`;
@@ -176,6 +185,16 @@ in a caller. The shared words are `target`, `attribute`, `rationale` and
 `statement`, as options and as API fields; `--reason`, `--why` and the
 like fail `tests/cli/test_entry_verbs.py` and
 `tests/server/test_one_vocabulary.py`.
+
+## Numbers worded for a reader
+
+`operations/reader.py` is the one module that words a number for a reader:
+rounding to what the spread supports, a probability as a count beside its
+percentage, a range and a change in words, and a word beside a probability
+from a published scale (`SCALES`; a new scale is one entry, and the methods
+registry lists it from there). Don't round for a reader or pick a
+probability word anywhere else, and never in a prompt. Design:
+`docs/engineering/REPORT-SURFACE.md` → "The reader's form".
 
 ## Root parameter convention
 

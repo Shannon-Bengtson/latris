@@ -161,6 +161,7 @@ def check_integrity(*, root: Path | None = None) -> IntegrityReport:
     _check_evidence(check)
     _check_findings(check)
     _check_audit_logs(check)
+    _check_thresholds(check)
     return IntegrityReport(check.problems)
 
 
@@ -380,7 +381,26 @@ def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
         held = load_raw(paths.tests_yaml)
         tests = held.get("tests") if isinstance(held, dict) else None
         present.update(str(t["id"]) for t in tests or [] if isinstance(t, dict) and t.get("id"))
+    present.update(str(t["id"]) for t in _thresholds(paths) if t.get("id"))
     return present
+
+
+def _thresholds(paths: ProjectPaths) -> list[dict[str, Any]]:
+    """The project's decision thresholds as stored, read leniently."""
+    held = load_raw(paths.project_yaml) if paths.project_yaml.exists() else None
+    rows = held.get("decision_thresholds") if isinstance(held, dict) else None
+    return [t for t in rows or [] if isinstance(t, dict)]
+
+
+def _check_thresholds(check: _Pass) -> None:
+    """A decision threshold is about a factor of the model: one whose factor has been removed is kept (it
+    is what the person said the decision turns on) and listed, so it is moved to another factor or removed."""
+    for t in _thresholds(check.paths):
+        if t.get("factor_id") not in check.element_ids:
+            check.add("warning", "threshold_factor_removed",
+                      "a decision threshold is about a factor that is no longer in the model "
+                      "(`latris threshold remove`, or add it again on the factor that replaced it)",
+                      check.paths.project_yaml, [str(t.get("id"))])
 
 
 def _check_audit_logs(check: _Pass) -> None:

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ConfigDict, with_config
 
@@ -63,6 +63,7 @@ class BuildResult:
     challenges: int = 0
     decisions: int = 0
     signoffs: int = 0
+    thresholds: int = 0  # decision thresholds recorded
     tests: list[str] = field(default_factory=list)  # ids of the tests recorded
     tests_summary: str = ""  # where they stand once run: "3 tests: 2 passed, 1 failed."
     interpretation: int = 0
@@ -80,10 +81,8 @@ class BuildResult:
     commit_sha: str = ""
 
 
-CARRIED_CHECK_NOTE = (
-    "carried over from the original model by a share link; its quote was found in the source text this copy "
-    "holds, but no one has checked it here"
-)
+CARRIED_CHECK_NOTE = "carried over from the original model by a share link"
+CARRIED_QUOTE_NOTE = "; its quote was found in the source text this copy holds"
 
 
 def load_spec(text: str) -> BuildSpec:
@@ -229,6 +228,12 @@ class _SpecCheck:
             for c in _citations(items):
                 if c.key not in self.keys:
                     self.problems.append(f"{where}: no source with key {c.key!r} (add it under sources)")
+        for i, t in enumerate(spec.thresholds, 1):
+            if not self.known_factor(t.factor):
+                self.problems.append(f"thresholds[{i}]: no factor named {t.factor!r}")
+            for c in _citations(t.sources + t.contradicts):
+                if c.key not in self.keys:
+                    self.problems.append(f"thresholds[{i}]: no source with key {c.key!r} (add it under sources)")
 
     def outcome(self, model_type: str | None) -> None:
         spec, problems = self.spec, self.problems
@@ -363,6 +368,7 @@ def build_from_spec(
         build.factors()
         build.links()
         build.outcome_and_model_blocks()
+        build.thresholds()  # once the model has its values: a threshold's units are read against the factor's
         build.tests()  # before the records: an assumption or a decision can be about a test
         build.records()
         if spec.interpretation and model_type:
@@ -379,9 +385,13 @@ def build_from_spec(
                           format=import_format)
         build.carried()  # last: a sign-off covers the model as it now is
     if result.carried_checks:
+        people = (f"{build.inherited_checks} of them a person's check, kept as made there"
+                  if build.inherited_checks else "none of them a person's check")
+        quoted = ("each with its quote found in the source text carried with it"
+                  if build.quoted_checks == result.carried_checks
+                  else f"{build.quoted_checks} of them with a quote, found in the source text carried with it")
         result.info.append(f"{result.carried_checks} source check(s) carried over from the original model, "
-                           "each with its quote found in the source text carried with it; no one has checked "
-                           "them here")
+                           f"{quoted} ({people})")
     if result.dropped_checks:
         result.notes.append(f"{result.dropped_checks} source check(s) from the original model left unchecked: "
                             "the quote each rests on isn't in the source text this copy holds")
@@ -448,10 +458,12 @@ class _Build:
         # person's build, no for an AI agent's own, which could name anyone.
         self.keeps_people = False
         self.left_closed = 0  # closed entries an AI agent's own build didn't write
+        self.inherited_checks = 0  # carried citation checks a person made in the original, kept as theirs
+        self.quoted_checks = 0  # carried citation checks that rest on a quote, found again here
         self.made: list[str] = []  # the factors, links and sources this build added
         # Where the spec's names lead: factors by label, links by their ends' labels. Filled as they're added.
         self.node_ids = {e.label.casefold(): e.id for e in substrate.entities}
-        # ("tests" or "findings", place in the spec) → what the build recorded there
+        # ("tests", "findings" or "thresholds", place in the spec) → what the build recorded there
         self.placed: dict[tuple[str, int], str] = {}
         self.edge_ids = {
             (next(n.label for n in substrate.entities if n.id == e.from_id).casefold(),
@@ -512,8 +524,13 @@ class _Build:
 
         Anyone can hand-craft a link, so the quote is looked up again in what this build holds for the
         source (the extract the link carried). A ``supports`` needs a quote found there; any check whose
-        quote isn't found is dropped. What's kept is labelled as carried over, not as checked here.
+        quote isn't found is dropped. What's kept is kept as it was made: the verdict, and the person's
+        check behind it when there was one (``SpecCheck.checked``), as made in the original model
+        (``Check.given_in``), like the check of a factor or a link. It is never a check by whoever builds,
+        and an AI agent's build keeps the verdict without the check. Changing the verdict afterwards clears
+        the check, as in any model.
         """
+        from latris.operations._actor import carry
         from latris.operations._quotes import locate_quote
         from latris.operations.evidence import set_evidence_support_verdict
 
@@ -524,11 +541,19 @@ class _Build:
         if (check.verdict == "supports" and not quote) or (quote and not found):
             self.result.dropped_checks += 1
             return
-        set_evidence_support_verdict(
-            target, attribute, key, new_verdict=check.verdict, quote=quote, root=self.root,
-            rationale=CARRIED_CHECK_NOTE,
-        )
+        person = formalisms.carried_check(check)
+        carry(person)
+        try:
+            set_evidence_support_verdict(
+                target, attribute, key, new_verdict=check.verdict, quote=quote, root=self.root,
+                rationale=CARRIED_CHECK_NOTE + (CARRIED_QUOTE_NOTE if quote else ""),
+                checked_by="human" if person is not None else None,
+            )
+        finally:
+            carry(None)
         self.result.carried_checks += 1
+        self.inherited_checks += person is not None
+        self.quoted_checks += quote is not None
 
     def context(self) -> None:
         context = self.spec.context
@@ -644,6 +669,35 @@ class _Build:
         if spec.outcome and not plugin and self.model_type:
             set_role(spec.outcome, self.model_type, "outcome", root=self.root)
             result.outcome = spec.outcome
+
+    def thresholds(self) -> None:
+        """The decision thresholds the spec carries, with the sources cited for each; one that can't be
+        written as it stands (its units can't be read against the factor's) is noted."""
+        from latris.operations._actor import written_by_person
+        from latris.operations.thresholds import add_threshold, load
+
+        def same(t: Any) -> tuple:
+            return (t.direction, t.value, t.units or "", t.time)
+
+        here = {(x.factor_id, *same(x)): x.id for x in load(self.paths)} if self.reuse else {}
+        for i, t in enumerate(self.spec.thresholds, 1):
+            already = here.get((self.node_ids.get(t.factor.casefold(), t.factor), *same(t)))
+            if already is not None:
+                self.placed[("thresholds", i)] = already  # reusing: the project's own record of it stands
+                continue
+            try:
+                with stamped_as(t.origin), written_by_person(self._person(t.by)):
+                    made, _ = add_threshold(
+                        t.factor, t.direction, t.value, units=t.units, time=t.time, description=t.description,
+                        checked=formalisms.spec_checked(t, self.verified_by), root=self.root,
+                    )
+            except ValueError as exc:
+                self.result.notes.append(f"thresholds[{i}] not recorded: {exc}")
+                continue
+            self.placed[("thresholds", i)] = made.id
+            self.result.thresholds += 1
+            self._cite(made.id, "value", t.sources)
+            self._cite(made.id, "value", t.contradicts, against=True)
 
     def tests(self) -> None:
         """The tests of the model the spec carries; one that can't be written as it stands is noted."""

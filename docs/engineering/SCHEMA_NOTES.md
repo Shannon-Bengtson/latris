@@ -88,6 +88,7 @@ be addressed:
 | a result | `analysis-run_…` | none |
 | a scenario | `scenario_…` | `description`, `values` |
 | a test | `test_…` | `statement`, `criterion`, `failure` (what a waiver is a decision about) |
+| a decision threshold | `threshold_…` | `description`, `value` |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
@@ -104,7 +105,7 @@ Every other ID kind is placed too, with the reason: entries, the records a
 passes what it was given through `resolve` and stores the ID it returns:
 nothing (the model), a factor's label, a link as `From -> To`, a source's
 citation key, a dataset's or a scenario's name, an ID or an unambiguous
-start of one. Where a name is two things (a factor and a dataset called
+start of one (a test and a decision threshold are named by their IDs). Where a name is two things (a factor and a dataset called
 the same) it says so and asks for the kind, written before the name:
 `dataset:Survey`, `scenario:Programme`.
 What names nothing, or an attribute the thing can't have, is refused and
@@ -140,6 +141,54 @@ what it asked then (`definition`, a hash) and the model is what it was
 or removed. A failure a person accepts is a decision about the test's
 `failure`; it covers that failure and no later one. Design and what is
 built: [MODEL_TESTING.md](MODEL_TESTING.md).
+
+### Decision thresholds
+
+A decision threshold (`DecisionThreshold`, `schema/thresholds.py`) is the
+number a decision turns on: the factor it is about (`factor_id`), which
+side of the value is meant (`direction`: `above` or `below`), the `value`
+with its `units` (as the person wrote them; empty for the factor's own or a
+pure number), optionally a `time` on the model's clock, and a
+`description` in the person's words. They are stored with the project, in
+`project.yaml` (`ProjectFoundation.decision_thresholds`), in the order they
+were added. A threshold is on a factor and nothing else.
+
+It carries the provenance fields like a factor's value does (its `origin`,
+its `checked`, the `author` and the `agent` that wrote it) and stands on
+the same ladder. It has **no reason field of its own**: where the number
+comes from is evidence about it (on its `value` or its `description`), what
+it takes for granted is an assumption about it, and who set it and why is a
+decision about it, added with the ordinary commands. One with none of those
+standing is accepted and reported as it is: an item of the gate into
+Interpret (`operations/completeness.unsupported_thresholds`, never
+blocking), and one line in the report.
+
+`latris threshold add` refuses a factor the model doesn't have, and units
+that convert to the factor's own in none of the model types that give it
+units (`operations/thresholds.factor_units` asks every type with a
+predictor). A threshold is about the factor, not about one model type's
+reading of it: where two types hold the factor in units that don't convert
+to each other, units that convert to either are accepted. A factor no type
+gives units takes the threshold's as written.
+Removing a threshold follows the rule for every target: its evidence goes
+with it and what was argued about it stays. Removing the *factor* keeps the
+threshold (it is what the person said the decision turns on), and `check
+integrity` lists it (`threshold_factor_removed`, a warning).
+
+A build spec carries them both ways (`thresholds`: the factor by its label,
+the sources cited for the number, the origin and the check); an entry about
+one names it by its place, `thresholds[1]`. A threshold whose factor is gone
+stays out of a spec.
+
+The field is an addition to `project.yaml`, and the schema version is
+unchanged: a project saved before it existed reads as having none, and the
+key is written only while the project has a threshold
+(`ProjectFoundation.OMIT_WHEN_EMPTY`, applied by `repo/yaml_io.dump_model`),
+so a project that records none is written exactly as before and an earlier
+Latris still opens it. A project that does record one is not read by an
+earlier Latris, which refuses the key it doesn't know. Whether that case
+should raise the schema version instead is an open decision
+([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris
@@ -304,9 +353,9 @@ or leaves out one it can.
 | Committed dataset files | *(arbitrary content)* | `data/files/<name>` |
 | Dataset action log | `DataActionLog` | `data/actions/{dataset_id}.yaml` |
 | Dataset versions | `DatasetVersionLibrary` | `data/versions.yaml` |
-| Recipes | `Recipe` (its `Step`s inside; one file per recipe) | `data/recipes/<name>.yaml` |
+| Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s; one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
-| Step runs | `StepRun` (one per line; appended, never edited) | `data/runs.jsonl` |
+| Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read) | `data/runs.jsonl` |
 | Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`) | `analysis/runs.jsonl` |
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |

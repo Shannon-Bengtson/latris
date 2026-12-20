@@ -1498,6 +1498,25 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["evidence", "edit", _first("evidence"), "--statement",
             "WHO identifies transport as the primary urban PM2.5 source (section 3)."])
 
+    ex.note("A decision threshold is the number the decision turns on: a factor, above or below, a value. "
+            "It is a target like any other, so where the number comes from is said with the same commands "
+            "as for a factor's value, naming the threshold by its ID. One with nothing attached is accepted, "
+            "and listed as having no source or reasoning.")
+    ex.run(["threshold", "add", "Air Quality Index", "below", "50", "--time", "5",
+            "--description", "The city's own target for the index, five years on."])
+    from latris.operations.thresholds import list_thresholds
+    threshold_id = list_thresholds(root=ex.root)[0]["id"]
+    ex.run(["threshold", "list"])
+    ex.run(["decision", "add", "Hold the model to the city's published target",
+            "--rationale", "It is the line the health team reports against.", "--target", threshold_id])
+    ex.run(["question", "add", "Is the target an annual mean or a daily peak?", "--target", threshold_id])
+    ex.run(["threshold", "show", threshold_id])
+    ex.run(["provenance", threshold_id])
+    ex.note("A threshold names a factor of the model, and one added by mistake is removed.")
+    ex.run(["threshold", "add", "Congestion levels", "above", "10"], expect_fail=True)
+    ex.run(["threshold", "add", "Respiratory Health", "above", "--", "-1"])
+    ex.run(["threshold", "remove", list_thresholds(root=ex.root)[1]["id"]])
+
     # ── 7.5 Bayesian Network ──────────────────────────────────────────
     ex.section(
         "Bayesian Network",
@@ -2888,8 +2907,7 @@ def build_example(ex: WorkedExample) -> None:
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)
     (_steps_dir / "survey.py").write_text(
-        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n'
-        "import pyarrow.dataset as ds\n\n\n"
+        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n\n\n'
         "def banded(table, *, width=10):\n"
         '    """Each person\'s age band: the lower edge of a band `width` years wide."""\n'
         '    table["age_band"] = (table["Age"] // width * width).astype("int64")\n'
@@ -2902,22 +2920,24 @@ def build_example(ex: WorkedExample) -> None:
         '    out = table.merge(means, on="age_band", how="left")\n'
         '    out["above_band"] = (out[column] - out["band_mean"]).round(1)\n'
         "    return out\n\n\n"
-        "def from_band(table: ds.Dataset, *, lowest, column):\n"
-        '    """`column` for the age bands from `lowest` up. The table is handed lazily: only what is asked for is read."""\n'
-        '    part = table.to_table(columns=["Age", "age_band", column], filter=ds.field("age_band") >= lowest)\n'
-        "    return part.to_pandas()\n",
+        "def bands_are_decades(output):\n"
+        '    """A check: every age band starts on a decade. Returns the problems it finds, none when it holds."""\n'
+        '    odd = sorted(set(output.loc[output["age_band"] % 10 != 0, "age_band"]))\n'
+        '    return [f"age bands that don\'t start on a decade: {odd}"] if odd else []\n',
         encoding="utf-8", newline="")
     from latris.operations import recipes as _recipes
-    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative", "oldest"],
+    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative"],
                            root=est_root, steps=[
         {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10},
-         "rationale": "Decades: wide enough that each band holds over a hundred people."},
+         "rationale": "Decades: wide enough that each band holds over a hundred people.",
+         "checks": [{"check": "rows-unchanged"}, {"check": "no-new-missing"}]},
         {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
-         "params": {"column": "Heart health"}, "key": ["age_band"]},
+         "params": {"column": "Heart health"}, "key": ["age_band"], "checks": [{"check": "key-unique"}]},
         {"name": "relative", "run": "steps/survey.py:against_band", "inputs": {"table": "banded", "means": "means"},
-         "params": {"column": "Heart health"}},
-        {"name": "oldest", "run": "steps/survey.py:from_band", "inputs": {"table": "banded"},
-         "params": {"lowest": 60, "column": "Heart health"}},
+         "params": {"column": "Heart health"},
+         "checks": [{"check": "rows-unchanged", "params": {"against": "table"}},
+                    {"check": "no-new-missing", "params": {"against": "table", "columns": ["band_mean"]}},
+                    {"run": "steps/survey.py:bands_are_decades"}]},
     ])
     ex.run(["data", "recipe", "list"])
     ex.run(["data", "recipe", "show", "heart-by-age"])
@@ -2927,13 +2947,57 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A run hands each step its inputs as tables, stores what it returns in the data store and records "
             "it in data/runs.jsonl: the fingerprint of each input and of the output, the settings, the rows and "
             "each column's statistics. A table's fingerprint is over its names, types and values, so running "
-            "again gives the same ones. The last step asks for its table lazily, by annotating the input as a "
-            "pyarrow dataset: it is handed a scan over the stored table and reads only the columns and rows it "
-            "keeps. Its record is like any other, and its input's fingerprint is the whole table's.")
+            "again gives the same ones. Each step lists checks, conditions held on every run's output: built-in "
+            "ones by name (the join must keep every person and find every band its mean) and one of the "
+            "project's own, a function that returns the problems it finds. The record has each check's result, "
+            "and what Latris saw the step read beyond what it was handed (nothing, here).")
     ex.run(["data", "run", "heart-by-age"])
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
+    ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
+            "don't run. Here the survey is held to ages it doesn't keep to.")
+    _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"},
+         "checks": [{"check": "in-range", "params": {"column": "Age", "minimum": 18, "maximum": 39}}]},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}},
+    ])
+    ex.run(["data", "run", "under-forties"], expect_fail=True)
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
+    ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
+            "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
+            "as a sample. This step has no key, so nothing says which row of its input is which row of its "
+            "output: the two are side by side, and it isn't called a change.")
+    ex.run(["data", "view", "heart-by-age", "banded", "--sample", "3"])
+    ex.note("A step with a key (the columns that identify a row) gets a view of what it changed. Here a second "
+            "recipe rounds each band's mean to a whole number, keyed by age band: the view counts the rows "
+            "added and removed and the cells changed, gives each column's statistics before and after, and "
+            "lists the largest changes with their keys. Those are worked out over the whole table, never the "
+            "sample.")
+    (_steps_dir / "rounding.py").write_text(
+        '"""A step that rounds. A plain function: nothing here needs Latris."""\n\n\n'
+        "def whole(table, *, column):\n"
+        '    """`column` rounded to a whole number."""\n'
+        "    table[column] = table[column].round(0)\n"
+        "    return table\n",
+        encoding="utf-8", newline="")
+    _recipes.create_recipe("heart-rounded", datasets={"survey": "survey"}, outputs=["rounded"],
+                           root=est_root, steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10}},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}, "key": ["age_band"]},
+        {"name": "rounded", "run": "steps/rounding.py:whole", "inputs": {"table": "means"},
+         "params": {"column": "band_mean"}, "key": ["age_band"]},
+    ])
+    ex.run(["data", "run", "heart-rounded"])
+    ex.run(["data", "view", "heart-rounded", "rounded"])
+    ex.note("`means` has a key too, but its input has many people in each age band, so the key can't match the "
+            "input's rows to the output's: side by side again, and the view says why.")
+    ex.run(["data", "view", "heart-rounded", "means", "--sample", "2"])
+    ex.note("--html writes the same view as one self-contained page, to open in a browser or send to someone; "
+            "--json (and the route) gives the same numbers for an app to draw its own way.")
+    _step_page = Path(_tempfile.gettempdir()) / "latris_demo_step.html"
+    ex.run(["data", "view", "heart-rounded", "rounded", "--listed", "2", "--html", str(_step_page)])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

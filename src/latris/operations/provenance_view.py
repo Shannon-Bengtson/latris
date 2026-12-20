@@ -331,6 +331,12 @@ def _said_and_stands(v: EntryView, tracking: bool = True) -> str:
     return f"{v.statement}{why}{note}" + (f" [{'; '.join(notes)}]" if notes and tracking else "")
 
 
+def entry_words(v: EntryView, *, tracking: bool = True) -> str:
+    """An entry in one line, as a block words it: what it says and why, and (with ``tracking``) who it
+    is by and what became of it. For a surface that places a thing's entries itself."""
+    return _said_and_stands(v, tracking)
+
+
 def block_standing(b: Block, *, for_reader: bool = False) -> str:
     """How the thing itself stands, in one phrase: its origin, its check, and that it is signed off.
     For a reader outside the work, who checked it and when is left out, and so is an origin that is

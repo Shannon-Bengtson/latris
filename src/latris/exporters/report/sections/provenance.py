@@ -119,31 +119,63 @@ def section_person_input(rep: ReportContext) -> None:
     report = checkpoint_report(root=rep.paths.root)
     if all(s.state == "not_needed" for s in report.checkpoints) and not any(s.entry for s in report.checkpoints):
         return
-    rep.out.append("## What the person reviewed")
-    rep.out.append("")
-    rep.out.append(
+    intro = [
         "_An AI built this model, stopping at each phase to check with the person who asked for it. This is "
-        "what they said — their words as relayed, not a sign-off — and where the AI carried on without them._"
-    )
-    rep.out.append("")
-    for s in report.checkpoints:
-        name = _CHECKPOINT_NAMES[s.id]
-        e = s.entry
-        if s.state == "answered" and e is not None:
-            via = f" via {e.agent}" if e.agent else ""
-            rep.out.append(f"- **{name}:** “{md_escape(e.answers or '')}”  "
-                           f"_{_actor_name(e.author)}{via}, {e.at.date().isoformat()}_")
-        elif s.state == "skipped" and e is not None:
-            rep.out.append(f"- **{name}:** not asked — {md_escape(e.rationale or '')}")
-        elif s.state == "not_asked":
-            rep.out.append(f"- **{name}:** not asked — the person asked the AI to just build.")
-        elif s.state == "open":
-            rep.out.append(f"- **{name}:** not asked yet.")
-        elif s.state == "not_needed" and s.id == "framing":
-            rep.out.append(f"- **{name}:** on record (above).")
-        else:
-            rep.out.append(f"- **{name}:** not reached.")
-    rep.out.append("")
+        "what they said — their words as relayed, not a sign-off — and where the AI carried on without them._",
+        "",
+    ]
+    rep.out += ["## What the person reviewed", "", *intro]
+    if rep.detail_last:
+        # A reader outside the work is told what the person said, and how many checkpoints passed without
+        # them; each checkpoint's own line is in the appendix, where the pack's parts place this chunk.
+        rep.out += [*_checkpoints_in_short(report.checkpoints), ""]
+        rep.begin("person_input_detail")
+        rep.out += ["## What the person reviewed, checkpoint by checkpoint", "", *intro]
+    rep.out += [*(_checkpoint_line(s) for s in report.checkpoints), ""]
+
+
+def _checkpoint_line(s: Any, *, skipped: str = "not asked") -> str:
+    name = _CHECKPOINT_NAMES[s.id]
+    e = s.entry
+    if s.state == "answered" and e is not None:
+        via = f" via {e.agent}" if e.agent else ""
+        return (f"- **{name}:** “{md_escape(e.answers or '')}”  "
+                f"_{_actor_name(e.author)}{via}, {e.at.date().isoformat()}_")
+    if s.state == "skipped" and e is not None:
+        return f"- **{name}:** {skipped} — {md_escape(e.rationale or '')}"
+    if s.state == "not_asked":
+        return f"- **{name}:** not asked — the person asked the AI to just build."
+    if s.state == "open":
+        return f"- **{name}:** not asked yet."
+    if s.state == "not_needed" and s.id == "framing":
+        return f"- **{name}:** on record (above)."
+    return f"- **{name}:** not reached."
+
+
+_NUMBER_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def _in_words(n: int) -> str:
+    return _NUMBER_WORDS[n] if n < len(_NUMBER_WORDS) else str(n)
+
+
+def _checkpoints_in_short(checkpoints: list[Any]) -> list[str]:
+    """The checkpoints for a reader outside the work: the ones the person answered or had skipped, each
+    named, and the rest as one count. One line when the person was asked at none."""
+    said = [s for s in checkpoints if s.state in ("answered", "skipped") and s.entry is not None]
+    # The framing of a model whose question, reader and expectation the person wrote themselves.
+    on_record = [s for s in checkpoints if s.state == "not_needed" and s.id == "framing"]
+    rest = len(checkpoints) - len(said) - len(on_record)
+    if not said:
+        if on_record:
+            return ["The framing (the decision, the reader and the expected answer) is on record above. The "
+                    f"author was not asked to review at any of the other {_in_words(rest)} checkpoints."]
+        return [f"The author was not asked to review at any of the {_in_words(rest)} checkpoints."]
+    out = [_checkpoint_line(s, skipped="skipped") for s in checkpoints if s in said or s in on_record]
+    if rest:
+        out += ["", "The author was not asked to review at the other checkpoint." if rest == 1 else
+                f"The author was not asked to review at the other {_in_words(rest)} checkpoints."]
+    return out
 
 
 def section_questions(rep: ReportContext) -> None:

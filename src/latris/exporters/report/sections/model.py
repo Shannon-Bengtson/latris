@@ -46,6 +46,7 @@ def section_foundation(rep: ReportContext) -> None:
         except git_repo.GitError:
             pass
         rep.out.append("")
+        _decision_thresholds(rep)
         # Pre-modelling intuition (foundation.predictions) — surfaced near
         # the top so readers can compare the person's own expectation with
         # the model's answer (a parted pack places it beside the answer).
@@ -61,6 +62,43 @@ def section_foundation(rep: ReportContext) -> None:
             rep.out.append("")
             rep.out.append(rep.foundation.predictions.strip())
             rep.out.append("")
+
+
+NO_THRESHOLD_SUPPORT = "No source or reasoning is recorded for this threshold."
+
+
+def _decision_thresholds(rep: ReportContext) -> None:
+    """The numbers the decision turns on, each in a sentence with what the person says it is and what it
+    rests on. A pack for a reader names its sources, assumptions, decisions and open questions; the record
+    lists every entry about it, in the words ``latris provenance`` uses. A threshold with nothing about it
+    says so."""
+    thresholds = list(rep.foundation.decision_thresholds)
+    if not thresholds:
+        return
+    from latris.operations import provenance_view as pv
+    from latris.operations.thresholds import words
+
+    labels = {e.id: e.label for e in rep.substrate.entities}
+    rep.out += ["## What the decision turns on", ""]
+    blocks = pv.blocks(thresholds, "threshold", root=rep.paths.root)
+    for t, block in zip(thresholds, blocks, strict=True):
+        said = f"- **{md_escape(words(t, labels.get(t.factor_id)))}.**"
+        if t.description.strip():
+            said += f" {md_escape(t.description.strip())}"
+        rep.out.append(said)
+        standing = {kind: [v for v in block.entries.get(kind, []) if v.stands]
+                    for kind in ("evidence", "assumption", "decision", "question")}
+        if not any(standing[kind] for kind in ("evidence", "assumption", "decision")):
+            rep.out.append(f"  - {NO_THRESHOLD_SUPPORT}")
+        if rep.reader:
+            for kind, heading in (("evidence", "Sources"), ("assumption", "Assumptions"),
+                                  ("decision", "Decisions"), ("question", "Open questions")):
+                if standing[kind]:
+                    rep.out.append(f"  - {heading}: " + "; ".join(
+                        md_escape(pv.entry_words(v, tracking=False)) for v in standing[kind]))
+    rep.out.append("")
+    if not rep.reader:
+        recorded_about(rep, thresholds, "threshold", "What is recorded about each decision threshold")
 
 
 def section_structure(rep: ReportContext) -> None:
@@ -83,16 +121,19 @@ def section_diagram(rep: ReportContext) -> None:
     # ---------- Diagram (Mermaid sketch) ----------
     if rep.include("diagram"):
 
+        def _emit_legend(legend: list[str]) -> None:
+            rep.out.append("Feedback loops:")
+            rep.out.append("")
+            rep.out.extend(f"- {line}" for line in legend)
+            rep.out.append("")
+
         def _emit_diagram(source: str, legend: list[str]) -> None:
             rep.out.append("```mermaid")
             rep.out.append(source.rstrip("\n"))
             rep.out.append("```")
             rep.out.append("")
             if legend:
-                rep.out.append("Feedback loops:")
-                rep.out.append("")
-                rep.out.extend(f"- {line}" for line in legend)
-                rep.out.append("")
+                _emit_legend(legend)
 
         blocks = diagram_blocks(rep.paths, rep.model_type)
         if blocks:
@@ -102,7 +143,7 @@ def section_diagram(rep: ReportContext) -> None:
                 if block.heading:
                     rep.out.append(f"### {block.heading}")
                     rep.out.append("")
-                _emit_diagram(block.source, block.legend)
+                _emit_diagram(block.source, block.plain_legend if rep.detail_last else block.legend)
         drew = bool(blocks)
         if drew:
             link = app_url(rep.paths, rep.model_type) if rep.app_link and not rep.report_url else None
@@ -113,6 +154,16 @@ def section_diagram(rep: ReportContext) -> None:
                     "inside it."
                 )
                 rep.out.append("")
+        if rep.detail_last:
+            # How many routes each loop takes is a modeller's count: the pack's parts place it in its appendix.
+            rep.begin("diagram_detail")
+            counted = [b for b in blocks if b.legend != b.plain_legend]
+            if counted:
+                rep.out += ["## Feedback loops and their routes", ""]
+            for block in counted:
+                if block.heading:
+                    rep.out += [f"### {block.heading}", ""]
+                rep.out += [*(f"- {line}" for line in block.legend), ""]
 
 
 def section_modelling_approach(rep: ReportContext) -> None:

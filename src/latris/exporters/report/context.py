@@ -189,6 +189,8 @@ class ReportContext:
     reader: bool = False
     # The pack groups its sections into parts (``PackConfig.parts``).
     parted: bool = False
+    # The pack keeps the modeller's material for its last part (``PackConfig.modeller_detail_last``).
+    detail_last: bool = False
 
 
 def recorded_about(rep: ReportContext, things: list[Any], kind: str, heading: str) -> None:
@@ -286,6 +288,41 @@ def demote(lines: list[str]) -> list[str]:
             fenced = not fenced
         elif not fenced and _HEADING.match(line):
             line = "#" + line
+        out.append(line)
+    return out
+
+
+def links_in_words(lines: list[str], links: list[tuple[str, str]], factors: tuple[str, ...] = ()) -> list[str]:
+    """A link named the way a command takes it ("From -> To", as a person or an AI typed it into a
+    decision, or as a result lists it) put in words: "the link from From to To". Only the model's own links
+    are reworded, by their factors' names; any other arrow in someone's prose is theirs. So a name that is
+    only the end of a longer word ("XFrom -> To"), or of a longer factor's name (``factors``: every factor
+    of the model; "Long From -> To" where "Long From" is one and has no link to To), is left as typed.
+    Fenced blocks (a diagram's source, a chart's marker) are left alone."""
+    named = sorted({(a, b) for a, b in links if a and b}, key=lambda ab: -len(ab[0]) - len(ab[1]))
+    if not named:
+        return lines
+    words = {f"{a} -> {b}": (a, b) for a, b in named}
+    # Not inside a longer word: a letter or digit straight before or after means another name.
+    raw = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(label) for label in words) + r")(?!\w)")
+
+    def said(match: re.Match[str]) -> str:
+        a, b = words[match.group(0)]
+        upto, onward = match.string[: match.start() + len(a)], match.string[match.end() - len(b):]
+        if any(len(f) > len(a) and upto.endswith(f) for f in factors) or any(
+                len(f) > len(b) and onward.startswith(f) for f in factors):
+            return match.group(0)  # an arrow between other factors, which is not a link of the model
+        before = match.string[: match.start()].rstrip("*_ ")
+        # A capital where the label opens a line, a list item, a table cell or a sentence.
+        opens = before.lstrip() in ("", "-") or before.endswith((".", "|", "“"))
+        return f"{'T' if opens else 't'}he link from {a} to {b}"
+
+    out, fenced = [], False
+    for line in lines:
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and " -> " in line:
+            line = raw.sub(said, line)
         out.append(line)
     return out
 
