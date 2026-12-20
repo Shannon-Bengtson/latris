@@ -132,15 +132,17 @@ def _settings_set(r, sha) -> None:
 # ── runs ───────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _change(c: dict | None) -> str:
-    if not c:
+def _change(c) -> str:
+    if c is None:
         return ""
-    pct = f" ({c['end_pct']:+.3g}%)" if c.get("end_pct") is not None else ""
-    return f"{c['end']:+.6g}{pct}"
+    if c.end is None:  # only in a comparison read back from JSON: computed here, a non-finite end is a float
+        return "—"
+    pct = f" ({c.end_pct:+.3g}%)" if c.end_pct is not None else ""
+    return f"{c.end:+.6g}{pct}"
 
 
 def _simulation(r, sha) -> None:
-    base, payload = r.baseline, r.comparison
+    base, runs = r.baseline, r.comparison.scenarios
     times, series, labels, roles, units = base.times, base.series, base.labels, base.roles, base.units
     span = f"{times[0]:g}–{times[-1]:g} {base.time_units}" if times else "(no output)"
     console.print(f"[bold]Simulation[/bold] {span} · {base.algorithm} · {len(times)} report point(s)\n")
@@ -152,24 +154,25 @@ def _simulation(r, sha) -> None:
             t.add_row(escape(labels[vid]), roles[vid], f"{vals[0]:.6g}", f"{vals[-1]:.6g}", f"{min(vals):.6g}",
                       f"{max(vals):.6g}", escape(units[vid]))
     console.print(t)
-    for sc in payload["scenarios"][1:]:
-        title = f"\n[bold]Scenario {escape(sc['name'])}[/bold]"
-        console.print(title + (f" — {escape(sc['description'])}" if sc.get("description") else ""))
-        for o in sc["overrides"]:
-            console.print(f"  {escape(o['label'])}: {escape(o['baseline'])} → {o['value']:g} {escape(o['units'])}")
+    for sc in runs[1:]:
+        title = f"\n[bold]Scenario {escape(sc.name)}[/bold]"
+        console.print(title + (f" — {escape(sc.description)}" if sc.description else ""))
+        for o in sc.overrides:
+            console.print(f"  {escape(o.label)}: {escape(o.baseline)} → {o.value:g} {escape(o.units)}")
         ct = _table("Variable", ("Baseline end", "right"), ("Scenario end", "right"), ("Change", "right"), "Units")
         for vid in order:
-            end = (sc["summary"].get(vid) or {}).get("end")
+            summary = sc.summary.get(vid)
+            end = summary.end if summary else None
             if not series[vid] or end is None:
                 continue
             ct.add_row(escape(labels[vid]), f"{series[vid][-1]:.6g}", f"{end:.6g}",
-                       _change(sc.get("change_vs_baseline", {}).get(vid)), escape(units[vid]))
+                       _change(sc.change_vs_baseline.get(vid)), escape(units[vid]))
         console.print(ct)
-    for sc in payload["scenarios"]:
-        for w in sc.get("warnings", []):
-            console.print(f"[yellow]⚠ {escape(sc['name'])}: {escape(w)}[/yellow]")
-        if not sc.get("success", True):
-            console.print(f"[red]{escape(sc['name'])} failed:[/red] {escape(sc.get('message', ''))}")
+    for sc in runs:
+        for w in sc.warnings:
+            console.print(f"[yellow]⚠ {escape(sc.name)}: {escape(w)}[/yellow]")
+        if not sc.success:
+            console.print(f"[red]{escape(sc.name)} failed:[/red] {escape(sc.message)}")
     if r.run_id:
         console.print(f"\n[green]recorded[/green] · run [cyan]{r.run_id[:18]}…[/cyan] · {_sha(sha)}")
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from latris.operations.foundations import FOUNDATIONS, foundations_for_report
 from latris.repo.project import require_project
 from latris.schema.model_types import MODEL_TYPE_REGISTRY
@@ -49,3 +51,83 @@ def test_evidence_entry_included_when_references_exist(empty_project_root):
                           authors=["Sterman, John"], year=2000, root=empty_project_root)
     selected = foundations_for_report(require_project(empty_project_root))
     assert [f.id for f in selected] == ["evidence-source-check"]
+
+
+def test_every_scale_of_probability_words_is_listed_with_its_reference():
+    from latris.operations import reader
+
+    by_id = {f.id: f for f in FOUNDATIONS}
+    for scale in reader.SCALES.values():
+        entry = by_id[f"probability-words-{scale.id}"]
+        assert entry.citation == scale.reference and scale.name in entry.method
+        assert scale.definition in entry.used_for and entry.limits == scale.edges
+        assert entry.applies_to == ("*",)
+    assert "Directive 203" in by_id["probability-words-icd203"].citation
+    assert "Mastrandrea" in by_id["probability-words-ipcc"].citation
+
+
+def test_a_report_cites_a_scale_only_when_it_shows_a_result_worded_with_it(empty_project_root):
+    from latris.operations import edges, nodes, references, toc
+    from latris.operations import process_tracing as pt
+
+    root = empty_project_root
+    references.add_reference("ster2000", "Business Dynamics", authors=["Sterman, John"], year=2000, root=root)
+    scales = lambda: [f.id for f in foundations_for_report(require_project(root))  # noqa: E731
+                      if f.id.startswith("probability-words-")]
+    assert scales() == []  # references alone bring the evidence entry, and no scale
+    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
+    assert scales() == []  # a theory of change with no trace recorded
+    pt.set_test("Mentoring -> Attainment", "grades rise", p_if_true=0.9, p_if_false=0.3, found=True, root=root)
+    pt.trace(root=root)
+    assert scales() == ["probability-words-icd203"]
+
+
+def test_a_trace_recorded_with_the_old_words_brings_no_citation_for_them(empty_project_root, monkeypatch):
+    """A report shows a recorded trace with the words it was recorded with. One from before the scale
+    ("uncertain") is not worded by ICD 203, so the Methods section doesn't say it is; recorded again, it is."""
+    from latris.operations import edges, nodes, toc
+    from latris.operations import process_tracing as pt
+    from latris.operations.foundations import render_methods_section
+
+    root = empty_project_root
+    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
+    pt.set_test("Mentoring -> Attainment", "grades rise", p_if_true=0.9, p_if_false=0.3, found=True, root=root)
+    with monkeypatch.context() as before:
+        before.setattr(pt, "verdict", lambda p: "uncertain")
+        pt.trace(root=root)
+    ids = lambda: [f.id for f in foundations_for_report(require_project(root))]  # noqa: E731
+    assert "toc-process-tracing" in ids()  # the method is cited
+    assert not [i for i in ids() if i.startswith("probability-words-")]  # the scale is not
+    assert "Directive 203" not in "\n".join(render_methods_section(require_project(root)))
+    pt.trace(root=root)
+    assert "probability-words-icd203" in ids()
+    assert "Directive 203" in "\n".join(render_methods_section(require_project(root)))
+
+
+def test_an_old_word_the_scale_also_uses_brings_no_citation_either(empty_project_root, monkeypatch):
+    """Four of the five words used before are words of ICD 203 too, for other numbers: 90% was "likely" and
+    is "very likely". The citation goes by the word and its number together, not by the word alone."""
+    from latris.operations import edges, nodes, toc
+    from latris.operations import process_tracing as pt
+
+    root = empty_project_root
+    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
+        nodes.add_node(label, kind="variable", root=root)
+        toc.set_level(label, level, root=root)
+    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
+    pt.set_prior("Mentoring -> Attainment", 0.9, root=root)
+    with monkeypatch.context() as before:
+        before.setattr(pt, "verdict", lambda p: "likely")  # what 90% read on the bands used before
+        payload, _ = pt.trace(root=root)
+    assert payload["links"][0]["posterior"] == pytest.approx(0.9) and payload["links"][0]["verdict"] == "likely"
+    scales = lambda: [f.id for f in foundations_for_report(require_project(root))  # noqa: E731
+                      if f.id.startswith("probability-words-")]
+    assert scales() == []
+    pt.trace(root=root)
+    assert scales() == ["probability-words-icd203"]

@@ -118,6 +118,7 @@ from latris.schema.provenance import (
     Signoff,
     SignoffLog,
 )
+from latris.schema.recipes import ColumnSummary, Recipe, Step, StepRun
 from latris.schema.references import (
     Reference,
     ReferenceLibrary,
@@ -161,6 +162,10 @@ from latris.schema.views import View
 
 __all__ = [
     "DataRemote",
+    "ColumnSummary",
+    "Recipe",
+    "Step",
+    "StepRun",
     "Fingerprint",
     "fingerprint_of",
     "validate_fingerprint",

@@ -61,7 +61,8 @@ def _simulation(p: dict[str, Any]) -> list[str]:
     scenarios = p["scenarios"]
     for sc in scenarios[1:]:
         changes = "; ".join(f"{o['label']} {o['baseline']} → {o['value']:g} {o['units']}" for o in sc["overrides"])
-        why = f" _{sc['reason']}_" if sc.get("reason") else ""
+        rationale = sc.get("rationale") or sc.get("reason")  # `reason` in a result recorded before #385
+        why = f" _{rationale}_" if rationale else ""
         desc = f" — {sc['description']}" if sc.get("description") else ""
         out.append(
             f"- **{sc['name']}**{desc}: {changes}.{why} ({_grounding(sc.get('origin'), sc.get('checked'))})"

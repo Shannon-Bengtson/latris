@@ -68,6 +68,9 @@ dependencies = [
 data = [
     "pandas>=2.0",
     "scipy>=1.11",
+    # Parquet, for the tables a recipe's run keeps in the data store (docs/engineering/DATA.md).
+    # 15 is the oldest the recipe and table tests were run on (with pandas 2.0).
+    "pyarrow>=15",
 ]
 # Quantitative modelling backends (probabilistic/numerical inference).
 # Heavy and optional — gated behind this extra, never in the core install.
@@ -87,6 +90,7 @@ server = [
     "watchfiles>=1.0",
     "pandas>=2.0",
     "scipy>=1.11",
+    "pyarrow>=15",
     "python-multipart>=0.0.7",
     # Quantitative inference must be available wherever the server runs.
     "pgmpy>=1.1",

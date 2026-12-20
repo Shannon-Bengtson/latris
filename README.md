@@ -93,8 +93,8 @@ Optional extras:
 
 | Extra | Brings in | For |
 |-------|-----------|-----|
-| `server` | FastAPI, uvicorn, pandas, scipy, pgmpy | The API server (`python -m latris.server`) |
-| `data` | pandas, scipy | Dataset wrangling and statistics |
+| `server` | FastAPI, uvicorn, pandas, scipy, pyarrow, pgmpy | The API server (`python -m latris.server`) |
+| `data` | pandas, scipy, pyarrow | Dataset wrangling and statistics; running recipes |
 | `quant` | pgmpy | Quantitative inference (also in `server`) |
 | `remote` | fsspec | A data store remote that is a URL (object storage, HTTP); a folder remote needs nothing |
 | `dev` | pytest, xdist, ruff, build | Running the test suite |
@@ -288,9 +288,9 @@ pip install "latris[server,data]"
 **Ask before you build — and at each phase.** Latris records the situation a
 model is built in and puts it at the top of the report, but only if someone
 asks for it. Unless the request already says, ask the person, in one message
-of at most three short questions: the background (what's happening, and what
-decision this informs), who will read it, and what they expect the answer to
-be. Add anything they share as sources. Then, as you build, `latris checkpoint
+of at most four short questions: the background (what's happening, and what
+decision this informs), who will read it, what they expect the answer to
+be, and whether there is a number the decision turns on. Add anything they share as sources. Then, as you build, `latris checkpoint
 show` (also printed after `build` and `gate communicate`) gives the next
 checkpoint — the structure once the map is connected, the values that matter
 most, whether the result surprises them, the report's reader — with questions
@@ -402,6 +402,8 @@ latris build --spec model.yaml
 latris project set background "Food bank lost a third of its volunteers since 2023."
 latris project set audience "The food bank's board"
 latris project set predictions "Rostering changes pushed people out."   # their prior, in their words
+#   a number the decision turns on, once its factor exists (then cite or explain it, by the ID it prints):
+#   latris threshold add "Volunteers" above 40 --description "Enough to open every day"
 latris node add "Workload" --kind variable
 latris node add "Burnout" --kind state
 latris attr set "Workload" description "Hours asked of each volunteer."
@@ -445,8 +447,8 @@ Choosing a report — pick the pack for whoever will read it
 
 | Pack | For | What's in it |
 |---|---|---|
-| `client` | a client, board or funder | **answer first**, in parts: Summary (answer, size, the findings a person has checked), The model (diagrams), What the analysis shows (current results, written-up findings), How confident we are (confidence, contested links, what the person reviewed, assumptions, exclusions), then a Technical appendix (links, factors, evidence, methods, sources) — only written-up interpretation and current results; no internal IDs, bylines or change log |
-| `publication` | a paper or public write-up | as `client`, with full references |
+| `client` | a client, board or funder | **answer first**, in parts: Summary (opens with the answer, how sure we are, what would change it and what to do, each from the interpretation; once any of the interpretation is written, a part that isn't is marked as not written, and with none written the report says so once; then size and the findings a person has checked), The model (diagrams), What the analysis shows (current results, written-up findings), How confident we are (model testing, contested links, what the person reviewed, assumptions, exclusions), then a Technical appendix (links, factors, evidence, methods, sources) — only written-up interpretation and current results; no internal IDs, bylines or change log. What only a modeller reads is kept for the appendix (each link's marks, how many routes a loop takes, the network measures, every checkpoint one by one) and said in plain words above it, with one sentence counting the links an AI proposed that nobody has reviewed |
+| `publication` | a paper or public write-up | the same parts as `client`, with full references; its Summary has the answer alone, and the interpretation's other sections sit with the analysis and the confidence under their own names |
 | `review` | a reviewer checking the model | evidence, open challenges and questions, findings |
 | `workshop` | a stakeholder session | structure, assumptions, open questions, session notes |
 | `audit` | an auditor / the modelling team | everything, including decisions, sign-offs and data |
