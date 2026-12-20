@@ -222,6 +222,8 @@ src/latris/
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
+│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read
+│   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
 │   ├── compose.py     # Gather→Build bridge: node/edge suggestions from data, refs, AI
@@ -303,6 +305,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `range_slot`, `range_options` | ranges (`operations/ranges.py`): how a person's target names one of its values that can carry a distribution (an `InputSlot`: where it is stored, its current point, its truncation), and which of `quantity`, `given`, `strategy`, `row`, `from_cycle`, `to_cycle`, `clock` it reads; setting, clearing, listing and correlating a range is then the same call for every type, behind one command and route (`latris range set|clear|list|correlate`, `/api/ranges`); there is no per-type setter, and code reads a type's ranges with `ranges.entries`, `by_key` or `by_target`. A clear of a slot with `clears_parts` takes its parts' ranges too (a Bayesian network's table and its rows). Correlations are for the types whose problem sets `ProblemSource.correlated` (their Monte Carlo samples them together). Every type with a `problem` has one (`tests/operations/test_ranges.py`) |
 | `parameter_sources` | evidence coverage for a type whose claims are its own values and formulas, each naming its source (the equation model), not its links |
 | `ResultKind.superseded_by_wider` | which runs reports show (a newer run over a wider scope replaces an older one) |
+| `ResultKind.in_words` | a result only a modeller reads (network measures): the sentence a report for a reader outside the work shows in its place, with the result itself in the report's appendix (`PackConfig.modeller_detail_last` in `exporters/packs.py`, set by the `client` pack) |
 
 Shared code never tests a model type's id. Two guards fail on a branch such as `model_type == "sd"`
 outside the type's own modules — add a field here instead: `tests/test_no_type_branches.py` scans the
@@ -419,6 +422,10 @@ rules, no module imports another package's private name (with a per-file list of
 shrinks, `tests/layering_exceptions.txt`), and nothing outside `repo/` calls `run_git`. It also
 keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
+`step_templates/` sits outside the layers: each file is a starter step copied into people's projects
+(DATA.md → "Templates"), so it imports nothing of Latris, which
+`tests/step_templates/test_order_dependent.py` checks, and nothing of Latris imports it yet.
+
 Inside `operations/`, the modules and subpackages import each other without cycles: a third contract
 (`acyclic_siblings`) holds it, with the imports that cut today's cycles as its exceptions. That list only
 shrinks (its length is in `tests/layering_exceptions.txt`); an entry that no longer matches an import
@@ -444,7 +451,9 @@ both; a read answers its result (the CLI's `--json` wraps it as `{"result"}`). W
 operation through `OpContext`, so identity rules hold on every surface.
 
 `tests/test_operation_parity.py` runs every example through the CLI and the route and compares
-the JSON. The few commands that aren't operations are listed there with why: they read this
+the JSON. An operation may have a command and no route (`route=None`): it is listed there in
+`NO_ROUTE` with why (`data run` runs a project's own step code, which no route does:
+[DATA.md](DATA.md) → "Where it runs"). The few commands that aren't operations are listed there with why: they read this
 machine (`init`, `doctor`, `data add`), hold a key (`ai key`), talk to the shared copy with
 credentials (`sync push`, `version publish`, ...), or write a document rather than a result
 (`export md`, `export dot`).

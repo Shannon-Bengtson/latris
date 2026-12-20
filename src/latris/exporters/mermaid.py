@@ -115,6 +115,13 @@ def loop_legend(paths: ProjectPaths, *, model_type: str | None = None) -> list[s
     ``graph_analysis.group_loop_mechanisms``); the extra routes are noted.
     Empty when the model has no classified loops.
     """
+    return loop_legends(paths, model_type=model_type)[0]
+
+
+def loop_legends(paths: ProjectPaths, *, model_type: str | None = None) -> tuple[list[str], list[str]]:
+    """The loop legend twice, from one search for the loops: as :func:`loop_legend` gives it, and for a
+    reader outside the modelling work, who is told that a loop takes other routes but not how many (the
+    count is in the first)."""
     from latris.operations.feedback import feedback_edges, link_polarity
     from latris.operations.graph_analysis import (
         classify_loop,
@@ -128,7 +135,7 @@ def loop_legend(paths: ProjectPaths, *, model_type: str | None = None) -> list[s
     found = find_loops(feedback_edges(edges, paths))
     loops = [classify_loop(loop, polarity) for loop in found]
     counters = {"R": 0, "B": 0}
-    out = []
+    out, plain = [], []
     for group in group_loop_mechanisms([loop for loop in loops if loop.classification in counters]):
         cls = group[0].classification
         counters[cls] += 1
@@ -136,8 +143,12 @@ def loop_legend(paths: ProjectPaths, *, model_type: str | None = None) -> list[s
         path = " → ".join(labels.get(n, n) for n in (*shortest.node_ids, shortest.node_ids[0]))
         word = "reinforcing" if cls == "R" else "balancing"
         extra = f" (+{len(group) - 1} alternative route{'s' if len(group) > 2 else ''})" if len(group) > 1 else ""
-        out.append(f"**{cls}{counters[cls]}** ({word}): {path}{extra}")
+        line = f"**{cls}{counters[cls]}** ({word}): {path}"
+        out.append(line + extra)
+        plain.append(line + (" (the loop also runs by other routes)" if extra else ""))
     if not found.complete:
-        out.append(f"*The map has {found.count_text()} feedback loops; these are the mechanisms among the first "
-                   f"{len(found)}.*")
-    return out
+        note = (f"*The map has {found.count_text()} feedback loops; these are the mechanisms among the first "
+                f"{len(found)}.*")
+        out.append(note)
+        plain.append(note)
+    return out, plain

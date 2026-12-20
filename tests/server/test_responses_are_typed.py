@@ -45,22 +45,29 @@ def _openapi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return create_app(project_root=tmp_path).openapi()
 
 
-def _untyped(schema: dict[str, Any] | None, components: dict[str, Any]) -> bool:
-    """Whether ``schema`` says no more than "some JSON": empty, a free-form object, or a list or envelope of one."""
+def _untyped(schema: dict[str, Any] | None, components: dict[str, Any], seen: frozenset[str] = frozenset()) -> bool:
+    """Whether ``schema`` says no more than "some JSON": empty, a free-form object, or a list or envelope of one.
+
+    A named schema that refers to itself (a value that is a number, text, or a list or mapping of such
+    values) is followed once: meeting it again inside itself adds nothing free-form."""
     while isinstance(schema, dict) and "$ref" in schema:
-        schema = components[schema["$ref"].rsplit("/", 1)[-1]]
+        name = schema["$ref"].rsplit("/", 1)[-1]
+        if name in seen:
+            return False
+        seen = seen | {name}
+        schema = components[name]
     if not schema:
         return True
     if "anyOf" in schema:
-        return any(_untyped(s, components) for s in schema["anyOf"] if s.get("type") != "null")
+        return any(_untyped(s, components, seen) for s in schema["anyOf"] if s.get("type") != "null")
     if schema.get("type") == "array":
-        return _untyped(schema.get("items"), components)
+        return _untyped(schema.get("items"), components, seen)
     props = schema.get("properties")
     if props is not None and set(props) == {"result", "commit_sha"}:  # the Result envelope
-        return _untyped(props["result"], components)
+        return _untyped(props["result"], components, seen)
     if schema.get("type") == "object" and props is None:
         values = schema.get("additionalProperties", True)
-        return values is True or _untyped(values, components)
+        return values is True or _untyped(values, components, seen)
     return False
 
 
@@ -175,6 +182,13 @@ def test_the_detector() -> None:
     assert not _untyped({"type": "object", "additionalProperties": {"type": "number"}}, comps)  # dict[str, float]
     assert not _untyped({"type": "array", "items": {"type": "string"}}, comps)
     assert not _untyped({"properties": {"result": {"$ref": "#/components/schemas/Named"}, "commit_sha": {}}}, comps)
+    # A schema that refers to itself is followed once: typed when what it says outside the loop is, and not otherwise.
+    value = {"anyOf": [{"type": "number"}, {"type": "array", "items": {"$ref": "#/components/schemas/Value"}},
+                       {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Value"}}]}
+    loose = {"anyOf": [{"type": "object"}, {"type": "array", "items": {"$ref": "#/components/schemas/Loose"}}]}
+    comps = {**comps, "Value": value, "Loose": loose}
+    assert not _untyped({"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Value"}}, comps)
+    assert _untyped({"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Loose"}}, comps)
 
 
 def test_response_fields_with_defaults_are_required(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

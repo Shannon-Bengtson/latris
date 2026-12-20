@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -221,3 +223,71 @@ def test_compare_answers_a_threshold_and_records_it(client, sd_bathtub_root):
     bad = client.post("/api/sd/compare", json={"variable": "Water", "scenarios": ["Faster drain"], "runs": 20,
                                                "final_time": 10, "thresholds": ["Water < 60 at 25"]})
     assert bad.status_code == 422 and "the run covers 0 to 10" in bad.json()["detail"]
+
+
+def test_simulate_comparison_is_typed_and_sends_what_was_computed(client, sd_bathtub_root):
+    """The typed comparison (#191, #385) is the recorded payload, key for key: describing it changes nothing,
+    the baseline's run leaves out what only a scenario has, and a scenario's why is its `rationale`."""
+    pytest.importorskip("scipy")
+    from latris.operations import sd as sd_ops
+    from latris.operations import sd_scenarios
+
+    sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2", "Water=50"], description="Wider plughole",
+                              rationale="plumber's quote", origin="ai-proposed", root=sd_bathtub_root)
+    sent = client.post("/api/sd/simulate", json={"final_time": 5, "scenarios": ["Faster drain"], "record": False})
+    assert sent.status_code == 200
+    comparison = sent.json()["result"]["comparison"]
+    computed, _ = sd_ops.simulate_scenarios(["Faster drain"], [], final_time=5, root=sd_bathtub_root)
+    assert comparison == computed
+
+    baseline, scenario = comparison["scenarios"]
+    assert scenario["rationale"] == "plumber's quote" and "reason" not in scenario
+    assert {o["attribute"] for o in scenario["overrides"]} == {"constant", "initial_value"}
+    assert not {"description", "rationale", "origin", "checked", "source_id", "overrides",
+                "change_vs_baseline"} & set(baseline)
+
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    assert schemas["Simulation"]["properties"]["comparison"] == {"$ref": "#/components/schemas/SimulationComparison"}
+    assert "rationale" in schemas["ComparedRun"]["properties"] and "reason" not in schemas["ComparedRun"]["properties"]
+
+
+def _sent(x):
+    """A computed payload as JSON carries it: a non-finite number goes out as null."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {k: _sent(v) for k, v in x.items()}
+    return [_sent(v) for v in x] if isinstance(x, list) else x
+
+
+def test_a_failed_run_is_sent_as_it_was_computed(client, sd_bathtub_root):
+    """A run that blows up (its series ends in infinities) still fits the typed comparison: every key the
+    payload holds is sent, the non-finite values as null, as before the comparison had a type."""
+    from latris.operations import sd as sd_ops
+
+    blow_up = {"final_time": 400, "dt": 1, "method": "euler"}
+    sent = client.post("/api/sd/simulate", json={**blow_up, "assignments": ["Drain Rate=-1000"], "record": False})
+    assert sent.status_code == 200
+    result = sent.json()["result"]
+    assert result["success"] is False
+
+    computed, runs = sd_ops.simulate_scenarios([], ["Drain Rate=-1000"], **blow_up, root=sd_bathtub_root)
+    assert [r.result.success for r in runs] == [True, False]
+    assert any(not math.isfinite(x) for v in computed["scenarios"][1]["series"].values() for x in v)
+    assert result["comparison"] == _sent(computed)
+    failed = result["comparison"]["scenarios"][1]
+    assert failed["success"] is False and "non-finite" in failed["message"]
+
+    # What was sent, nulls included, is what the response's type says can be sent.
+    from latris.operations.specs.sd import SimulationComparison
+
+    assert any(x is None for v in failed["series"].values() for x in v)
+    assert any(c["end"] is None for c in failed["change_vs_baseline"].values())
+    assert any(s["end"] is None for s in failed["summary"].values())
+    SimulationComparison.model_validate(result["comparison"], strict=True)
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    nullable_number = {"anyOf": [{"type": "number"}, {"type": "null"}]}
+    assert schemas["ComparedRun"]["properties"]["series"]["additionalProperties"]["items"] == nullable_number
+    assert schemas["EndChange"]["properties"]["end"]["anyOf"] == nullable_number["anyOf"]
+    assert {"type": "null"} in schemas["SeriesSummary"]["properties"]["end"]["anyOf"]
+

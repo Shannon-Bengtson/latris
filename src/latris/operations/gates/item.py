@@ -30,6 +30,7 @@ class GateItem:
     # | no_structural_summary | unsourced_links | unchecked_citations | unread_sources | unfound_quotes
     # | unapproved_findings | findings_about_removed | missing_prose | stale_prose | contradictions
     # | stale_results | exploratory_results | missing_rationale | integrity | blocked
+    # | unsourced_thresholds
     kind: str
     message: str
     fix: str = ""  # what to do, in plain words

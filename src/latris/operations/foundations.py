@@ -14,8 +14,10 @@ describes win where the two disagree.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from functools import cache
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -29,7 +31,8 @@ class Foundation:
     """One implemented method, its citation, and its stated limits.
 
     ``applies_to`` holds model-type ids from ``schema/model_types.py`` — or
-    ``("*",)`` for the evidence discipline, which spans every model type.
+    ``("*",)`` for what spans every model type: the evidence discipline, and
+    each scale of probability words (``operations/reader.py``).
     """
 
     id: str
@@ -732,10 +735,58 @@ def _tornado_types() -> list[str]:
     return model_types()
 
 
+SCALE_PREFIX = "probability-words-"
+
+# The result kinds whose words come from a scale, each with how to read out of its recorded payload every
+# probability and the word recorded beside it. Every one uses the reader's form's default scale until a
+# project can choose its own.
+_WORDS_OF_KIND: dict[str, Callable[[dict[str, Any]], list[tuple[Any, Any]]]] = {
+    "toc-process-trace": lambda payload: [(lk.get("posterior"), lk.get("verdict"))
+                                          for lk in payload.get("links") or []],
+}
+
+
+def _worded_by(scale_id: str, worded: list[tuple[Any, Any]]) -> bool:
+    """Whether every recorded word is the one this scale gives its probability. The word alone isn't
+    enough: "likely" is a word of ICD 203 and was one of the bands used before it, for other numbers."""
+    from latris.operations import reader
+
+    try:
+        return bool(worded) and all(said == reader.word(p, scale_id) for p, said in worded)
+    except ValueError:  # a recorded probability that isn't one
+        return False
+
+
+def _scale_entries() -> tuple[Foundation, ...]:
+    """One entry per scale of probability words, read from the reader's form's registry, so a scale added
+    there is listed here with its reference and nothing else to write."""
+    from latris.operations import reader
+
+    return tuple(Foundation(id=f"{SCALE_PREFIX}{s.id}", applies_to=("*",),
+                            method=f"Probability in words: {s.name}", citation=s.reference,
+                            used_for="the word or count a reader is shown beside a probability. " + s.definition,
+                            limits=s.edges)
+                 for s in reader.SCALES.values())
+
+
+def _scales_shown(results: Iterable[Any]) -> set[str]:
+    """The ids of the scale entries a report showing these results relies on: a scale is cited only when
+    a shown result's every word is the one that scale gives the number beside it. A result recorded before
+    its kind took its words from a scale still shows the words it was recorded with, and brings no
+    citation for them."""
+    from latris.operations import reader
+
+    for res in results:
+        read = _WORDS_OF_KIND.get(res.run.result_kind)
+        if read and isinstance(res.payload, dict) and _worded_by(reader.DEFAULT_SCALE, read(res.payload)):
+            return {f"{SCALE_PREFIX}{reader.DEFAULT_SCALE}"}
+    return set()
+
+
 @cache
 def _resolved() -> tuple[Foundation, ...]:
     return tuple(replace(f, applies_to=_DERIVED_APPLIES_TO[f.id]()) if f.id in _DERIVED_APPLIES_TO else f
-                 for f in _WRITTEN)
+                 for f in _WRITTEN) + _scale_entries()
 
 
 @cache
@@ -825,7 +876,8 @@ def foundations_for_report(paths: ProjectPaths, *, model_type: str | None = None
     :func:`latris.operations.analysis_results.report_results` selection the
     exporter uses (latest run of each analysis, minus hidden ones, same
     ``model_types`` filter). The evidence entry is included when the project
-    holds any references or evidence links.
+    holds any references or evidence links, and a scale of probability words
+    when the report shows a result worded with it.
     """
     from latris.operations.analysis_results import report_results
 
@@ -834,8 +886,11 @@ def foundations_for_report(paths: ProjectPaths, *, model_type: str | None = None
 
     out: list[Foundation] = []
     seen: set[str] = set()
+    scales = _scales_shown(results)
     for f in _resolved():
-        if f.applies_to == ("*",):
+        if f.id.startswith(SCALE_PREFIX):
+            include = f.id in scales
+        elif f.applies_to == ("*",):
             include = _has_evidence_or_references(paths)
         elif f.id in _kind_to_id().values():
             include = any(
