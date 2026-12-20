@@ -131,7 +131,7 @@ def test_the_newest_squash_naming_a_branch_says_which_head_went_in(monkeypatch):
         {"sha": "2", "commit": {"message": f"First\n\nPiece-branch: agent/issue-93\nPiece-head: {'e' * 40}\n"}},
         {"sha": "3", "commit": {"message": "Two\n\nPiece-branch: agent/issue-94\nPiece-branch: agent/issue-95\n"
                                            f"Piece-head: {'f' * 40}\n"}},
-        {"sha": "4", "commit": {"message": f"Old\n\nPiece-branch: agent/issue-96\n"}},
+        {"sha": "4", "commit": {"message": "Old\n\nPiece-branch: agent/issue-96\n"}},
         {"sha": "5", "commit": {"message": f"Twice\n\nPiece-branch: agent/issue-97\nPiece-head: {'1' * 40}\n"
                                            f"Piece-head: {'2' * 40}\n"}},
     ]
