@@ -234,14 +234,16 @@ class CheckResult(_Base):
 
 
 class Seen(_Base):
-    """One thing the runner saw a step do that it wasn't handed: a ``file`` it opened (``what`` is its path,
-    from the project's folder when it is inside it; ``mode`` says whether it was opened to ``read`` or to
+    """One thing the runner saw a step do that it wasn't handed: a ``file`` it opened (``what`` is its path
+    from the project's folder when it is inside it, and its file name alone, with ``outside`` True, when it
+    isn't, so no path of the machine is committed; ``mode`` says whether it was opened to ``read`` or to
     ``write``), a ``process`` it started (``what`` is the program) or a ``network`` connection it made
     (``what`` is the address)."""
 
     kind: Literal["file", "process", "network"]
     what: str
     mode: Literal["read", "write"] | None = None
+    outside: bool = False
 
 
 class Observation(_Base):

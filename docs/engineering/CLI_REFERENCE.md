@@ -779,7 +779,8 @@ be looked at.
 
 While a step's function runs, the runner listens to Python's audit events and records under `observed`
 what it saw the step do beyond what it was handed: `seen`, each a `kind` (`file`, `process` or `network`)
-and `what` (a file's path, from the project's folder when inside it; a program, without its arguments; an
+and `what` (a file's path, from the project's folder when inside it, and only its file name when it isn't,
+with `outside` true, so no path of the machine is committed; a program, without its arguments; an
 address), a file with the `mode` it was opened in (`read` or `write`); `more`, how many further ones
 weren't listed; and `note`, the sentence a report prints with them. Code being loaded and Python's own
 files aren't listed. It is what was seen and no more: reads through compiled libraries (Parquet through

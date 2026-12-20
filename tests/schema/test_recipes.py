@@ -153,6 +153,7 @@ def test_a_step_run_with_checks_and_what_was_observed_round_trips(tmp_path: Path
                 CheckResult(check="in-range", params={"column": "rain", "minimum": 0}, passed=False,
                             problems=["1 value of 'rain' is below 0; the lowest is -1.0"])],
         observed=Observation(seen=[Seen(kind="file", what="data/extra.csv", mode="read"),
+                                   Seen(kind="file", what="notes.txt", mode="read", outside=True),
                                    Seen(kind="process", what="gdal_translate"),
                                    Seen(kind="network", what="example.org:443")], more=2),
         isolated=True,

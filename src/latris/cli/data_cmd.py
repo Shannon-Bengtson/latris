@@ -166,7 +166,10 @@ def _recipe_check(c: Any) -> None:
 
 
 def _seen(s: Any) -> str:
-    return f"{s.kind} {s.what}" + (f" ({s.mode})" if s.mode else "")
+    said = [s.mode] if s.mode else []
+    if getattr(s, "outside", False):
+        said.append("outside the project")
+    return f"{s.kind} {s.what}" + (f" ({', '.join(said)})" if said else "")
 
 
 def _ran(r: Any, sha: str | None) -> None:
