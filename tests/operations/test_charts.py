@@ -382,3 +382,52 @@ def test_a_figure_plotly_cant_build_is_refused_saying_why(root: Path, monkeypatc
     result = CliRunner().invoke(app, ["data", "chart", "river", "doubled", "level"])
     assert result.exit_code == 2
     assert "couldn't build its figure: EncodingWarning" in " ".join(result.output.split())
+
+
+# ── Since the second review of 2026-12-21 ─────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("kind", "columns"), [("histogram", ["z"]), ("line", ["time", "z"]), ("scatter", ["z", "number"])])
+def test_complex_numbers_are_refused_not_charted_by_their_real_part(kind: str, columns: list[str]) -> None:
+    table = _table().assign(z=[complex(i, 1) for i in range(len(_table()))])
+    with pytest.raises(ValueError, match="'z' of the output is complex numbers"):
+        charts.chart_table(table, columns, kind=kind)
+
+
+def test_a_line_against_an_ordered_category_keeps_its_order_and_every_category() -> None:
+    order = ["low", "medium", "high", "extreme"]
+    band = pd.Categorical(["high", "low", "medium", "high"], categories=order, ordered=True)
+    output = pd.DataFrame({"band": band, "level": [3.0, 1.0, 2.0, 4.0]})
+    before = pd.DataFrame({"band": pd.Categorical(["extreme", "low"], categories=order, ordered=True),
+                           "level": [9.0, 0.5]})
+    chart, suggested = charts.chart_table(output, ["band", "level"], kind="line", input=before)
+    assert suggested is None and chart.kind == "line" and chart.columns == ["band", "level"]
+    inp, out = chart.series
+    assert out.x == ["low", "medium", "high", "high"] and out.y == [1.0, 2.0, 3.0, 4.0]
+    assert inp.x == ["low", "extreme"] and inp.y == [0.5, 9.0]
+    xaxis = _figure(chart)["layout"]["xaxis"]
+    assert xaxis["categoryorder"] == "array" and xaxis["categoryarray"] == order
+    _figure_reads_back(chart)
+
+
+def test_a_line_against_an_unordered_category_is_refused() -> None:
+    with pytest.raises(ValueError, match="a line needs a time, a number or an ordered category to draw against; "
+                                         "column 'category' of the output is a category"):
+        charts.chart_table(_table(), ["category", "number"], kind="line")
+
+
+def test_the_route_answers_a_figure_plotly_cant_build_with_its_reason(root: Path, monkeypatch) -> None:
+    import plotly.graph_objects as go
+    from fastapi.testclient import TestClient
+
+    from latris.server.app import create_app
+
+    def broken(*args, **kwargs):
+        raise EncodingWarning("'encoding' argument not specified")
+
+    monkeypatch.setattr(go, "Figure", broken)
+    r = TestClient(create_app(project_root=root)).get("/api/data/recipes/river/steps/doubled/chart",
+                                                      params={"columns": ["level"]})
+    assert r.status_code == 422, r.text
+    assert "couldn't build its figure: EncodingWarning: 'encoding' argument not specified" in r.json()["detail"]
+    assert "plotly " in r.json()["detail"]

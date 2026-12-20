@@ -839,9 +839,11 @@ fetched.
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
 suggested from the columns' types (`suggested`): one number gives a `histogram`, one column of anything
 else a `bar`, a time and one or more numbers a `line` (the time along the bottom, whichever order they are
-named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number
-rather than a time; a bar of a number's values), and columns no kind is suggested for are refused, saying
-which kinds fit what. What each kind boils the table down to:
+named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number or
+an ordered category rather than a time, the categories along the bottom in their order; a bar of a number's
+values), and columns no kind is suggested for are refused, saying which kinds fit what. Complex numbers are
+not numbers here (a chart would keep only their real part). A figure Plotly can't build is refused with
+Plotly's reason. What each kind boils the table down to:
 
 - **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
   missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.

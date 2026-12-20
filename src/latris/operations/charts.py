@@ -28,6 +28,7 @@ newest successful run, reading the run's record and the stored tables like ``ste
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -123,7 +124,16 @@ class StepChart(_Shown):
 def _is_number(column: pd.Series) -> bool:
     import pandas as pd
 
-    return bool(pd.api.types.is_numeric_dtype(column) and not pd.api.types.is_bool_dtype(column))
+    # Complex numbers aren't numbers a chart can draw: a float of one keeps only its real part.
+    return bool(pd.api.types.is_numeric_dtype(column) and not pd.api.types.is_bool_dtype(column)
+                and not pd.api.types.is_complex_dtype(column))
+
+
+def _is_ordered(column: pd.Series) -> bool:
+    """A category whose values have an order (pandas' ordered ``Categorical``)."""
+    import pandas as pd
+
+    return bool(isinstance(column.dtype, pd.CategoricalDtype) and column.dtype.ordered)
 
 
 def _is_time(column: pd.Series) -> bool:
@@ -133,7 +143,15 @@ def _is_time(column: pd.Series) -> bool:
 
 
 def _type_word(column: pd.Series) -> str:
-    return "a number" if _is_number(column) else "a time" if _is_time(column) else "a category"
+    import pandas as pd
+
+    if _is_number(column):
+        return "a number"
+    if _is_time(column):
+        return "a time"
+    if pd.api.types.is_complex_dtype(column):
+        return "complex numbers"
+    return "an ordered category" if _is_ordered(column) else "a category"
 
 
 def suggest(table: pd.DataFrame, columns: list[str], *, where: str = "the table") -> ChartKind | None:
@@ -310,9 +328,9 @@ def line(output: pd.DataFrame, x: str, columns: list[str], *, input: pd.DataFram
         for name in columns:
             if not _is_number(table[name]):
                 raise ValueError(f"a line draws numbers; column {name!r} of the {side} is {_type_word(table[name])}")
-        if not (_is_time(table[x]) or _is_number(table[x])):
-            raise ValueError(f"a line needs a time or a number to draw against; column {x!r} of the {side} is "
-                             f"{_type_word(table[x])}")
+        if not (_is_time(table[x]) or _is_number(table[x]) or _is_ordered(table[x])):
+            raise ValueError(f"a line needs a time, a number or an ordered category to draw against; column {x!r} "
+                             f"of the {side} is {_type_word(table[x])}")
     series = []
     thinned = False
     for side, table in tables:
@@ -344,7 +362,19 @@ def line(output: pd.DataFrame, x: str, columns: list[str], *, input: pd.DataFram
             "equal stretches of rows, and each keeps its lowest and highest point")
     chart = Chart(kind="line", columns=[x, *columns], how="thinned" if thinned else "exact",
                   note=note + _left_out_words(series), rule=rule, cap=LINE_POINTS, series=series, figure="")
-    return _with_figure(chart)
+    # An ordered category is drawn in its own order, every category in place, whichever side has it.
+    order = _category_order(tables, x)
+    return _with_figure(chart, x_order=order)
+
+
+def _category_order(tables: Sequence[tuple[str, pd.DataFrame]], x: str) -> list[str] | None:
+    """The order of an ordered category *x* over every table, as the figure's axis shows it; None otherwise."""
+    if not all(_is_ordered(t[x]) for _, t in tables):
+        return None
+    order: list[str] = []
+    for _, table in tables:
+        order += [text for c in _cells(table[x].cat.categories.to_series()) if (text := str(c)) not in order]
+    return order
 
 
 def _thin(values: np.ndarray) -> np.ndarray:
@@ -501,11 +531,11 @@ def _require_plotly() -> None:
 # ── The figure ──────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _with_figure(chart: Chart) -> Chart:
+def _with_figure(chart: Chart, *, x_order: list[str] | None = None) -> Chart:
     """*chart* with its Plotly figure, built from its numbers alone. A figure plotly can't build is refused
     saying so, with plotly's own reason, rather than failing with whatever plotly raised."""
     try:
-        figure = _figure(chart)
+        figure = _figure(chart, x_order)
     except Exception as exc:  # anything plotly raises, a warning made an error included
         import plotly
 
@@ -514,7 +544,7 @@ def _with_figure(chart: Chart) -> Chart:
     return chart.model_copy(update={"figure": figure})
 
 
-def _figure(chart: Chart) -> str:
+def _figure(chart: Chart, x_order: list[str] | None = None) -> str:
     """Plotly's JSON for *chart*'s figure."""
     import plotly.graph_objects as go
 
@@ -551,6 +581,8 @@ def _figure(chart: Chart) -> str:
         figure.update_layout(bargap=0, barmode="overlay")
     elif chart.kind == "bar" and together:
         figure.update_layout(barmode="group")
+    if x_order is not None:
+        figure.update_xaxes(categoryorder="array", categoryarray=x_order)
     return figure.to_json()
 
 
