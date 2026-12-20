@@ -23,10 +23,10 @@ For each repo, find the open pull request from a branch `agent/batch-<date>`.
 - **Merged since last night:** for each piece in it whose issue is still open (a latris-app
   issue whose work was only in a public repo, which that pull request couldn't close), comment
   where it landed and close the issue once every part of the piece has landed. Leave the pieces'
-  branches where they are: the weekly health check deletes a piece's branch once its issue is
-  closed and the default branch has the commit that carries `Piece-branch: <branch>`
-  (`scripts/tidy_branches.py`; TESTING.md → "Weekly"), and writes the commit it was at in its
-  report. A cloud session's network policy refuses the delete, so don't try it.
+  branches where they are: the weekly branch tidy-up (`branches.yml`, which the weekly health
+  agent starts) deletes a piece's branch once its issue is closed and the default branch has the
+  commit that carries `Piece-branch: <branch>` (`scripts/tidy_branches.py`; TESTING.md →
+  "Weekly"), and writes the commit it was at on its summary page. A cloud session's network policy refuses the delete, so don't try it.
 - **Still open:** read what the founder wrote on it since your last comment there.
   - `drop #n` (or any words asking to leave a piece out): send the piece back with their words
     (`nightly_batch.py send-back --issue <repo>#<n> --why "<their words, quoted>"`).

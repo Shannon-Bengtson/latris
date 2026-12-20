@@ -315,7 +315,7 @@ at its cause (what it waits for, what it shares), never with a retry or a longer
 
 ## Weekly
 
-Three scheduled runs look at what a push doesn't:
+These runs look at what a push doesn't:
 
 - **Health check** (`.github/workflows/health.yml`, Monday morning in Australia): `scripts/health_report.py`
   runs the suite against today's releases of every dependency (with coverage, and the ten least-covered
@@ -332,10 +332,12 @@ Three scheduled runs look at what a push doesn't:
   `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
   what needs doing. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
-
-  The same workflow's other job tidies the branches of the four repositories
-  (`scripts/tidy_branches.py`, tested in `tests/test_tidy_branches.py`), latris with the run's own
-  token and the three others with `SIBLING_DISPATCH_TOKEN`. It **deletes** a branch only when its
+- **Branch tidy-up** (`.github/workflows/branches.yml`, started by hand: no schedule): tidies the
+  branches of the four repositories (`scripts/tidy_branches.py`, tested in
+  `tests/test_tidy_branches.py`), latris with the run's own token and the three others with
+  `SIBLING_DISPATCH_TOKEN`. The weekly health agent starts it each week
+  (`gh workflow run branches.yml`) and quotes its summary, because a cloud agent session can't delete
+  a branch itself; it reads nothing of the health check's. It **deletes** a branch only when its
   work is provably on the default branch or was deliberately closed: it has nothing the default
   branch lacks; or it is a piece's branch (`agent/issue-<n>` and the like) whose issue is closed,
   the default branch has the commit carrying `Piece-branch: <the branch>`, and nothing was
@@ -343,14 +345,15 @@ Three scheduled runs look at what a push doesn't:
   the branch is still at the commit that pull request ended on. It **never deletes** the default
   branch, a protected branch, a branch with an open pull request, a piece's branch whose issue is
   open or can't be read, or anything committed to in the last fortnight. Whatever no rule covers
-  is kept, and **listed** for a person once it is older than thirty days. The report's "Branches"
-  section says what was deleted, each with the commit it was at
-  (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second run the
-  same week repeats what the first deleted, and the section is written after every delete, so a
-  run that stops part-way has still said what it deleted. What a dry run would delete is a table
-  of its own, never read back as deleted. The report is public, so a private repository's
-  branches are written without their commit subjects, and by name only when a machine named them
-  (a piece, a batch, a release follow-up). To see what it would do, deleting nothing:
+  is kept, and **listed** for a person once it is older than thirty days. The run's summary page
+  (kept as the `branches-report` artifact for 90 days) says what was deleted, each with the commit
+  it was at (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second
+  run the same week reads the last finished run's summary and repeats what it deleted, and the
+  summary is written after every delete, so a run that stops part-way has still said what it
+  deleted. What a dry run would delete is a table of its own, never read back as deleted. The
+  summary is public, so a private repository's branches are written without their commit
+  subjects, and by name only when a machine named them (a piece, a batch, a release follow-up).
+  To see what it would do, deleting nothing:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS

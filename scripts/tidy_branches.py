@@ -2,9 +2,9 @@
 
 Branches pile up in the four repositories: pieces built on ``agent/…`` branches and merged through the
 nightly batch (no pull request of their own, so GitHub's "delete head branches" never sees them), session
-branches whose pull request was closed or never opened, old release follow-ups. The weekly health check
-runs this for each repository (``.github/workflows/health.yml``) and puts what it writes in the health
-report as "Branches".
+branches whose pull request was closed or never opened, old release follow-ups. A workflow of its
+own runs this for the four repositories (``.github/workflows/branches.yml``, started by hand: the weekly
+health agent starts it and quotes what it writes, the run's summary page).
 
 A branch is **deleted** only when its work is provably on the default branch or was deliberately closed:
 
@@ -20,20 +20,20 @@ days. Anything no rule covers is kept, and **listed** once it is older than ``OL
 deleted branch is written with the commit it was at, so it can be restored
 (``git push origin <sha>:refs/heads/<name>``).
 
-The report is public (latris's health-report issue and the run's log), so a **private** repository's
+The summary is public (the run's summary page and log, in a public repository), so a **private** repository's
 branches are written without their commit subjects, and by name only when the name is one a machine
 gave (a piece, a batch, a release follow-up): any other is written as the commit it was at. Its name is
 on that repository's Activity page.
 
     python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run
     python scripts/tidy_branches.py --repo Shannon-Bengtson/latris \\
-        --repo Shannon-Bengtson/latris-site=SIBLING_TOKEN --out branches.md --previous last-report.md
+        --repo Shannon-Bengtson/latris-site=SIBLING_TOKEN --out branches.md --previous last-run/branches.md
 
 ``--repo OWNER/NAME=VAR`` reads and deletes in that repository with the token in the environment
 variable ``VAR`` (the default is ``gh``'s own). ``--dry-run`` prints the decision for every branch and
-deletes nothing. ``--previous`` is the last report: what it says was deleted in the last week is said
-again, so a second run the same week (a dry run too) doesn't lose the commits to restore from. ``--out``
-is rewritten after every delete, so a run that stops part-way has still said what it deleted.
+deletes nothing. ``--previous`` is the last run's summary: what it says was deleted in the last week is
+said again, so a second run the same week (a dry run too) doesn't lose the commits to restore from.
+``--out`` is rewritten after every delete, so a run that stops part-way has still said what it deleted.
 """
 
 from __future__ import annotations
@@ -242,7 +242,7 @@ def _status(err: Exception) -> str:
 
 @dataclass
 class Outcome:
-    """What a run did and found, for the report."""
+    """What a run did and found, for the summary."""
     deleted: list[tuple[Branch, Decision]] = field(default_factory=list)
     listed: list[tuple[Branch, Decision]] = field(default_factory=list)
     kept: list[tuple[Branch, Decision]] = field(default_factory=list)
@@ -251,14 +251,14 @@ class Outcome:
 
 
 def shown(branch: Branch, private: bool) -> str:
-    """The branch's name as the report may write it."""
+    """The branch's name as the summary may write it."""
     if private and not MACHINE_NAME.fullmatch(branch.name):
         return "(name not written: a private repository)"
     return f"`{branch.name}`"
 
 
 def earlier(previous: str, now: dt.datetime) -> list[str]:
-    """The rows of the last report's "Deleted" table that are less than a week old, as they were written."""
+    """The rows of the last summary's "Deleted" table that are less than a week old, as they were written."""
     section = previous.split(HEADING, 1)[1] if HEADING in previous else ""
     rows = []
     for line in section.splitlines():
@@ -270,12 +270,12 @@ def earlier(previous: str, now: dt.datetime) -> list[str]:
 
 def section(outcome: Outcome, now: dt.datetime, *, dry_run: bool = False, previous: str = "",
             unfinished: bool = False) -> str:
-    """The health report's "Branches" section.
+    """The run's summary, under the heading "Branches".
 
     What was deleted is one table, whose rows ``earlier`` reads back the next time: this run's, and the
-    last report's from the last week. What a dry run would delete is another table, of another shape, so
+    last summary's from the last week. What a dry run would delete is another table, of another shape, so
     it is never taken for a deletion; a dry run still repeats what was really deleted earlier.
-    ``unfinished`` says the run is still going (or stopped part-way): the section as it stands so far.
+    ``unfinished`` says the run is still going (or stopped part-way): the summary as it stands so far.
     """
     today = now.date().isoformat()
     lines = [HEADING, ""]
@@ -336,7 +336,7 @@ def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool,
         deleted=None) -> tuple[Outcome, list[tuple[Branch, Decision]]]:  # noqa: ANN001
     """Decide for every branch of ``repos``, and delete what is to go unless ``dry_run``.
     ``deleted(outcome)`` is called straight after each delete, so the caller can write the record down
-    before anything else can go wrong: a branch is never deleted and then lost from the report."""
+    before anything else can go wrong: a branch is never deleted and then lost from the summary."""
     outcome, decided = Outcome(), []
     by_name = {repo.name: repo for repo in repos}
     states: dict[str, str | None] = {}
@@ -387,8 +387,8 @@ def main(now: dt.datetime | None = None) -> int:
     ap.add_argument("--repo", action="append", required=True, metavar="OWNER/NAME[=VAR]",
                     help="a repository to tidy, and the environment variable holding its token (repeat)")
     ap.add_argument("--dry-run", action="store_true", help="print the decision for every branch; delete nothing")
-    ap.add_argument("--previous", help="the last report, to carry over what it deleted in the last week")
-    ap.add_argument("--out", help="write the report's section here")
+    ap.add_argument("--previous", help="the last run's summary, to carry over what it deleted in the last week")
+    ap.add_argument("--out", help="write the summary here")
     args = ap.parse_args()
     repos = []
     for spec in args.repo:
