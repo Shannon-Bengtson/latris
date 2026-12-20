@@ -243,6 +243,11 @@ findings and you fixed every one, `/review again`, once, so the mark describes t
   first"), and the review's rounds start again from there. Do the same when you run out of time
   with findings you accept still open. The task's own text stays as it is: the findings are about
   the piece, and editing the task would undo its approval.
+- **One you accept and have fixed, with no round left to read the fix:** the last fix would
+  reach the founder unreviewed. Send your own piece back the same way, saying which finding the
+  fix answers and at which head; the next run hands it over again and asks for a fresh review
+  (the founder allowed this on 2026-12-19). Only for a fix nobody has reviewed, never to get more
+  rounds on a finding you dispute.
 - **One you rebut** (it is wrong, and your reply says why with a test or a line): that is a
   dispute, and it is the founder's. When every finding still standing is one of these, leave the
   piece handed over: the batch takes it and shows them the dispute.

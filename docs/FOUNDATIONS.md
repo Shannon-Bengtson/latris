@@ -727,7 +727,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   straw in the wind: neither), gives each pathway the product of its links'
   posteriors, and ranks tests still to run by how far they could move their
   link. Probabilities are kept open (strictly between 0 and 1), so no single
-  test settles a link outright.
+  test settles a link outright. Each posterior carries a word from a
+  published scale of probability words, ICD 203's (below, "Numbers worded
+  for a reader"), in place of the five bands of Latris's own it used before.
 - **Impact.** `latris toc impact` estimates the change in an outcome from a
   registered dataset. Without a comparison group it is an interrupted time
   series: segmented regression (Wagner et al. 2002; Bernal, Cummins &
@@ -832,6 +834,49 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   type, above). Checks are only as good as
   the stored source text — a check against an abstract cannot speak for the
   full text.
+
+## Numbers worded for a reader
+
+A result is first written for someone checking the analysis. What a reader
+who has to decide something is shown comes from one module of deterministic
+code (`latris.operations.reader`), never from a prompt, so prose written from
+a result can only repeat what the result supports. Process tracing's word
+beside a posterior uses it today; the reports do not yet.
+
+- **Counts beside percentages.** A probability is given as a count out of a
+  round number of cases with the group named, beside the percentage ("about
+  84 in 100 patients with both signs (84%)"), following the work on natural
+  frequencies (Gigerenzer & Hoffrage 1995; Gigerenzer et al. 2007): people
+  reason more accurately from counts of a named group than from a
+  probability alone. A change is given as an absolute, with the relative
+  figure only beside it ("from 2 in 100 to 4 in 100 (twice as likely)"),
+  since a relative change alone says nothing about how common the thing is.
+- **Rounding.** Two significant figures, or as many as it takes to tell the
+  ends of an interval apart, never more than six.
+- **Words from a published scale, always with the number.** The scales are
+  data in one registry, each listed by `latris foundations` with its
+  reference:
+  - *ICD 203* (the default): almost no chance (1–5%), very unlikely (5–20%), unlikely (20–45%), roughly even chance (45–55%), likely (55–80%), very likely (80–95%), almost certain (95–99%)
+    (Office of the Director of National Intelligence 2015, section
+    D.6.a(2)). Neighbouring bands share an edge in the source; a number on
+    one takes the word nearer an even chance, so a probability and its
+    complement get matching words. Below 1% and above 99% the outermost
+    word is kept and the number says how far.
+  - *IPCC*: virtually certain (99–100%), extremely likely (95–100%), very
+    likely (90–100%), likely (66–100%), more likely than not (over 50%),
+    about as likely as not (33–66%), unlikely (0–33%), very unlikely
+    (0–10%), extremely unlikely (0–5%), exceptionally unlikely (0–1%)
+    (Mastrandrea et al. 2010, Table 1). The bands overlap, so a number takes
+    the word of the narrowest band it falls in (the nearer an even chance
+    where two are equally narrow); read that way, *more likely than not* is
+    never chosen.
+  - *Counts*: no word at all, only the count and the percentage.
+- **Limits.** A word is that of the whole percentage shown, so 80.4% is
+  worded as 80% is. The words are a convention for communicating a number,
+  not a judgement about it: the IPCC pairs its likelihood terms with a
+  separate statement of confidence in the evidence, and ICD 203 with
+  analytic confidence levels; Latris words the number and leaves how far to
+  trust it to the model's provenance and tests.
 
 ## Where each formalism sits on the ladder of causation
 
@@ -1016,6 +1061,12 @@ the code it describes win, and this page is wrong.
   Prospective*. UNESCO Publishing.
 - Godet, M. (2006). *Creating Futures: Scenario Planning as a Strategic
   Management Tool* (2nd ed.). Economica.
+- Gigerenzer, G., Gaissmaier, W., Kurz-Milcke, E., Schwartz, L. M., &
+  Woloshin, S. (2007). "Helping Doctors and Patients Make Sense of Health
+  Statistics." *Psychological Science in the Public Interest*, 8(2), 53–96.
+- Gigerenzer, G., & Hoffrage, U. (1995). "How to Improve Bayesian Reasoning
+  Without Instruction: Frequency Formats." *Psychological Review*, 102(4),
+  684–704.
 - Guyatt, G., et al. (2008). "GRADE: an emerging consensus on rating quality
   of evidence and strength of recommendations." *BMJ*, 336, 924–926.
 - Harsono, A., Waters, R., Tearle, J., & Harkess, G. (2025). "Applying the
@@ -1067,12 +1118,17 @@ the code it describes win, and this page is wrong.
   *Journal of Econometrics*, 29(3), 305–325.
 - Mayne, J. (2012). "Contribution analysis: Coming of age?" *Evaluation*,
   18(3), 270–280.
+- Mastrandrea, M. D., Field, C. B., Stocker, T. F., et al. (2010). *Guidance
+  Note for Lead Authors of the IPCC Fifth Assessment Report on Consistent
+  Treatment of Uncertainties*. Intergovernmental Panel on Climate Change.
 - McKay, M. D., Beckman, R. J., & Conover, W. J. (1979). "A Comparison of
   Three Methods for Selecting Values of Input Variables in the Analysis of
   Output from a Computer Code." *Technometrics*, 21(2), 239–245.
 - Meadows, D. H. (2008). *Thinking in Systems: A Primer*. Chelsea Green.
 - Morris, M. D. (1991). "Factorial sampling plans for preliminary
   computational experiments." *Technometrics*, 33(2), 161–174.
+- Office of the Director of National Intelligence (2015). *Intelligence
+  Community Directive 203: Analytic Standards*. 2 January 2015.
 - Oliva, R. (2003). "Model calibration as a testing strategy for system
   dynamics models." *European Journal of Operational Research*, 151(3),
   552–568.

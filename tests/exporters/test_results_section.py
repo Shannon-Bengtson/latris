@@ -138,3 +138,19 @@ def test_sd_gets_interpretation_sections_with_claims_from_results(sd_bathtub_roo
     # Results computed before a model change stop producing claims.
     sd_ops.set_constant("Inflow Rate", 7, "liter/year", root=root)
     assert not any("Simulation (baseline)" in c for c in extract_claims("answer_to_question", "sd", root=root))
+
+
+def test_a_scenarios_rationale_is_shown_from_new_and_earlier_results(sd_bathtub_root):
+    """The comparison says `rationale` (#385); a result recorded before that says `reason`, and still reads."""
+    from latris.operations.formalisms.sd import _simulation
+
+    root = sd_bathtub_root
+    sd_scenarios.set_scenario("Faster drain", ["Drain Rate=0.2"], rationale="plumber's quote", root=root)
+    payload, _ = sd_ops.simulate_scenarios(["Faster drain"], [], **SETTINGS, root=root)
+    assert payload["scenarios"][1]["rationale"] == "plumber's quote" and "reason" not in payload["scenarios"][1]
+    now = "\n".join(_simulation(payload))
+    assert "_plumber's quote_" in now
+
+    earlier = json.loads(json.dumps(payload))
+    earlier["scenarios"][1]["reason"] = earlier["scenarios"][1].pop("rationale")
+    assert "\n".join(_simulation(earlier)) == now

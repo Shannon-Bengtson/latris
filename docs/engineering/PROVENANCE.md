@@ -96,7 +96,8 @@ hold it to the whole rule.
 `operations/targets.py::resolve` takes what a person types and returns the
 address, or refuses. With nothing named it is the model; it finds a factor
 by label, a link as `A -> B`, a source by its key, a dataset, scenario or test
-by name, and anything else by its id or enough of its start. Where a name is
+by name, and anything else (a decision threshold among them) by its id or
+enough of its start. Where a name is
 two things it asks for the kind (`dataset:Survey`). Every writer of an entry,
 maturity and the AI's element context go through it; nothing stores a target
 it hasn't resolved.
@@ -224,7 +225,11 @@ closed.
   are named in the spec's `origins` (`operations/spec_carried.py`). A build
   stores a carried check as that person's, on that date, with `given_in`
   set: "checked by R. Haddad on 2026-11-02, in Asia (library)"
-  (`operations/_actor.carry`, `formalisms.spec_checked`).
+  (`operations/_actor.carry`, `formalisms.spec_checked`). A citation's
+  check is one of them: a person's check of a source travels in
+  `check.checked` beside the verdict and quote, and is kept the same way
+  once the quote is found again in the text the copy holds
+  (SHARE_LINK.md → "What's built").
 - **Sign-offs travel** in `signoffs`: one that still covered its thing when
   the spec was written covers the thing as built; one that didn't, or was
   withdrawn, is on record and doesn't stand.

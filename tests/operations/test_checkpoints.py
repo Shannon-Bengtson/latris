@@ -42,9 +42,15 @@ def _map(root: Path, extra: tuple[str, ...] = ()) -> dict[str, str]:
     return ids
 
 
-def _framed(root: Path) -> None:
+def _context(root: Path) -> None:
     update_foundation({"background": "Numbers fell 30%.", "audience": "The board",
                        "predictions": "Burnout, mostly."}, root=root)
+
+
+def _framed(root: Path) -> None:
+    """The framing done: the context on record, and the person's answer about a number the decision turns on."""
+    _context(root)
+    cp.record_input("framing", "There is no number: we want to know why, not how many.", root=root)
 
 
 def _state(root: Path, cid: str) -> str:
@@ -55,15 +61,37 @@ def test_framing_asks_only_whats_missing(root: Path, ai) -> None:
     update_foundation({"audience": "The board"}, root=root)
     c = cp.open_checkpoint(root=root)
     assert c is not None and c.id == "framing"
-    assert len(c.questions) == 2
-    assert any("decision" in q for q in c.questions)
+    assert len(c.questions) == 3
+    assert cp.THRESHOLD_QUESTION in c.questions
+    assert any("decision will this model inform" in q for q in c.questions)
     assert any("Why are volunteers leaving" in q for q in c.questions)  # the person's own question, named
     assert not any("read the result" in q for q in c.questions)
 
 
-def test_framing_closes_when_context_is_on_record(root: Path, ai) -> None:
+def test_framing_asks_for_everything_missing_at_once(root: Path, ai) -> None:
+    c = cp.open_checkpoint(root=root)
+    assert c is not None and c.id == "framing"
+    assert len(c.questions) == 4  # asked once, here: none is dropped to keep the list short
+    assert c.questions[-1] == cp.THRESHOLD_QUESTION
+
+
+def test_framing_asks_for_the_number_the_decision_turns_on(root: Path, ai) -> None:
+    from latris.operations.thresholds import add_threshold
+
+    _context(root)
+    c = cp.open_checkpoint(root=root)
+    assert c is not None and c.id == "framing"
+    assert c.questions == [cp.THRESHOLD_QUESTION]
+    assert "latris threshold add" in (c.then or "")  # its answer can be recorded as a threshold
+
+    add_node("Volunteers", kind="variable", root=root)
+    add_threshold("Volunteers", "above", 40, description="Enough to open every day.", root=root)
+    assert _state(root, "framing") == "not_needed"  # a threshold is on record: nothing left to frame
+
+
+def test_framing_closes_when_the_person_has_answered(root: Path, ai) -> None:
     _framed(root)
-    assert _state(root, "framing") == "not_needed"
+    assert _state(root, "framing") == "answered"
     assert cp.open_checkpoint(root=root) is None  # nothing built yet: structure not reached
 
 
@@ -100,7 +128,8 @@ def test_answer_closes_and_big_growth_reopens(root: Path, ai) -> None:
     assert sha and entry.outcome == "answered" and entry.questions  # the questions asked are kept
     assert _state(root, "structure") == "answered"
     ids = {e: add_node(e, kind="variable", root=root)[0].id for e in ("Travel", "Shifts", "Training")}
-    vol = load_model(PersonInputLog, ProjectPaths(root).person_input_yaml).entries[0].covers
+    vol = next(e for e in load_model(PersonInputLog, ProjectPaths(root).person_input_yaml).entries
+               if e.checkpoint == "structure").covers
     assert len(vol) == 4
     for nid in ids.values():
         add_edge(nid, entry.covers[0], kind="causal", root=root)

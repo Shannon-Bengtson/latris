@@ -40,6 +40,7 @@ def _built(result: Any) -> None:
         f"{result.questions} questions"
         + (f", {result.parameters} parameters" if result.parameters else "")
         + (f", {len(result.analyses)} analyses run" if result.analyses else "")
+        + (f", {result.thresholds} decision threshold(s)" if result.thresholds else "")
         + (f", {len(result.tests)} tests recorded" if result.tests else "")
         + (f", {len(result.carried)} result(s) carried as the sender's" if result.carried else "")
         + f" · commit [cyan]{result.commit_sha[:10]}[/cyan]"

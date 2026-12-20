@@ -23,7 +23,7 @@ import pytest
 from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
 from latris.exporters.report.context import md_escape
-from latris.operations import evidence, model_tests, provenance, sd_scenarios, targets
+from latris.operations import evidence, model_tests, provenance, sd_scenarios, targets, thresholds
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.checks import integrity
@@ -66,6 +66,7 @@ REMOVERS = {
     "dataset": lambda name, root: remove_dataset(name, root=root),
     "scenario": lambda name, root: sd_scenarios.remove_scenario(name, root=root),
     "test": lambda name, root: model_tests.remove_test(name, root=root),
+    "threshold": lambda name, root: thresholds.remove_threshold(name, root=root),
 }
 
 
@@ -97,6 +98,7 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
     dump_model(ModelTestRegister(tests=[test]), ProjectPaths(root).tests_yaml)
     git.add(root, [sd_scenarios.path(ProjectPaths(root)), ProjectPaths(root).tests_yaml])
     git.commit(root, "A scenario and a test")
+    threshold, _ = thresholds.add_threshold("Burnout", "below", 4, description="The board's line.", root=root)
     things = {
         "project": (None, None),
         "factor": ("Workload", workload.id),
@@ -110,6 +112,7 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
         "result": (run.id[:-4], run.id),
         "scenario": ("night shifts", scenario.id),
         "test": (test.id, test.id),
+        "threshold": (threshold.id[:-4], threshold.id),
     }
     assert set(things) == set(KINDS), "the fixture needs one thing of every kind in schema/targets.py"
     return root, things

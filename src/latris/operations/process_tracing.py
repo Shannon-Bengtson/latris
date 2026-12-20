@@ -25,6 +25,9 @@ posteriors, treating links as independent). For tests not yet carried out, the
 analysis says what each would do to its link if passed or failed — which
 test to run next.
 
+Each posterior is given a word (``verdict``) from a published scale of
+probability words, the reader's form's default (``operations/reader.py``).
+
 Priors and tests are stored with provenance (``schema/process_tracing.py``);
 links are the theory of change's own (``operations/toc.py``).
 """
@@ -34,6 +37,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from latris.operations import reader
 from latris.operations._actor import check, with_check
 from latris.operations._resolve import resolve_target
 from latris.operations._view_store import ViewStore, replace_entry
@@ -174,18 +178,14 @@ def posterior(prior: float, ratios: list[float]) -> float:
     return odds / (1 + odds)
 
 
-def verdict(p: float) -> str:
-    if p >= 0.95:
-        return "very likely"
-    if p >= 0.75:
-        return "likely"
-    if p > 0.25:
-        return "uncertain"
-    if p > 0.05:
-        return "unlikely"
-    return "very unlikely"
-
-
+def verdict(p: float, scale: str = reader.DEFAULT_SCALE) -> str:
+    """The word beside a link's posterior, from a published scale of probability words
+    (``operations/reader.py``; the default scale until a project can choose one). The word is that of
+    the whole percentage shown, so it never disagrees with the number beside it."""
+    said = reader.word(p, scale)
+    if said is None:
+        raise ValueError(f"the scale {scale!r} has no words; a verdict needs one that does")
+    return said
 
 
 def _test_row(t: PTTestEntry) -> dict[str, Any]:

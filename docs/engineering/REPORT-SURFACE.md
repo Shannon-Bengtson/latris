@@ -35,6 +35,7 @@ registry (`operations/formalisms/`), not through branches in shared code.
 | `Formalism.claims` | Interpretation sections from the live model |
 | `Formalism.mermaid` / `mermaid_groups` | The diagram in the Markdown report |
 | foundations registry entry | Methods and foundations section |
+| `operations/reader.py` (shared, not per formalism) | How a number reads to a reader: "The reader's form", below |
 | `Formalism.spec_export` | What travels inside the share link |
 
 Chart kinds are namespaced per formalism (`mcda-swing`, not generic
@@ -107,6 +108,64 @@ The app doesn't copy lists or payloads from here:
   too. A surface that joins the path itself finds no sessions and says
   "None" without an error
   (`tests/operations/test_elicitation.py::test_a_report_lists_the_recorded_sessions`).
+
+## The reader's form
+
+A result's summary and claims are written once, for someone checking the
+analysis: exact figures, the model's own notation. A reader who has to decide
+something needs the same numbers said differently, and prose written from
+claims may only repeat the numbers they give. So the wording is deterministic
+code in one module, `operations/reader.py`, and never a prompt's job. It is
+pure (no project, no model type, no AI) and holds to one rule: **what a reader
+is shown never contradicts the exact number** (`tests/operations/test_reader.py`
+holds each form to it with property tests).
+
+| Form | Function | Reads as |
+|---|---|---|
+| A number at the precision its spread supports | `rounded` | "41 kt" |
+| A probability as a count, the group named, beside the percentage | `count` | "about 84 in 100 patients with both signs (84%)" |
+| A range in words | `spread` | "most likely about 41 kt; 95 in 100 runs fall between 28 and 55" |
+| A change as an absolute, the relative figure only beside it | `change` | "from 2 in 100 to 4 in 100 (twice as likely)" |
+| A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
+
+The rules, each a constant or a few lines in the module:
+
+- **Rounding** is to two significant figures, or as many as it takes to tell
+  an interval's ends apart, never more than six; half to even, on the number
+  as written. Rounding never changes which side of another number a value is
+  on, so a value inside its interval stays inside once all three are rounded.
+- **A count** is out of 100 where that is within 5% of the probability or of
+  its complement, whichever is smaller; otherwise out of 1,000, and so on to a
+  million (1.2% is "12 in 1,000", never "1 in 100"). "about" marks a count
+  that was rounded. The percentage printed is the count's own. Past one in a
+  million it is a bound ("fewer than 1 in 1,000,000").
+- **A change** puts both counts over the same number, the smallest at which
+  the counts stand in the ratio the relative figure states. No relative
+  figure when either probability is 0, or when even counts out of a million
+  don't bear it out (two probabilities of a few in a million); a bound past a
+  thousand times.
+- **A word** comes from a scale in the module's registry (`SCALES`): its
+  bands in whole percent, its definition, its reference, which band a number
+  in two bands takes, and what happens outside every band. The band is looked
+  up for the whole percentage shown (`f"{p:.0%}"`), so the word and the number
+  beside it agree. Three scales: `icd203` (the default; a shared edge takes
+  the word nearer an even chance, and the outermost word is kept below 1% and
+  above 99%), `ipcc` (overlapping bands; the narrowest a number falls in) and
+  `counts` (no word: the count and the percentage). **Adding a scale is one
+  entry there**: the methods registry lists each scale from it
+  (`probability-words-<id>` in `latris foundations`), and a report's Methods
+  section cites a scale only when it shows a result whose every word is the
+  one that scale gives the number beside it: a trace recorded before the
+  scale keeps the words it was recorded with, and brings no citation for
+  them, even where an old word is also one of the scale's. The band
+  edges are tested against the published tables, written out in the test.
+
+**What uses it.** Process tracing's `verdict` (the word beside a link's
+posterior) takes the default scale's word; the API lists those seven words
+as the values the field can hold. Nothing else calls the module yet:
+the results, the reports and the prompts still show the checker's form, and a
+project can't yet choose its scale. FOUNDATIONS.md → "Numbers worded for a
+reader" has the sources.
 
 ## The aggregate report
 
