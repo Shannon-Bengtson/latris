@@ -209,10 +209,12 @@ def test_fresh_runs_every_step(root: Path) -> None:
 
 
 def test_a_record_with_no_fingerprint_is_never_reused(root: Path) -> None:
+    """A record whose writer couldn't establish what ran (DATA.md → "The record": another writer says what
+    it could and couldn't establish) has no fingerprint to match."""
     _first(root)
     file = ProjectPaths(root).data_runs_jsonl
     lines = [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()]
-    for line in lines:  # as another writer that couldn't establish them would write it
+    for line in lines:
         for name in ("fingerprint", "code", "environment", "rules"):
             line.pop(name)
     file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
@@ -228,6 +230,34 @@ def test_a_stored_output_that_is_gone_is_made_again(root: Path) -> None:
     outcome, _ = recipes.run("chain", root=root)
     assert outcome.reused == ["filled", "totals"]
     assert store.path(root, before["grown"].stored_as).is_file()  # type: ignore[arg-type]
+
+
+def test_a_renamed_step_runs_again_and_is_named_as_it_is_now(root: Path) -> None:
+    from latris.repo.yaml_io import dump_model
+
+    _first(root)
+    file = ProjectPaths(root).data_recipe("chain")
+    recipe = load_model(Recipe, file)
+    recipe.steps[2].name = "doubled"  # the same step (its ID), the same code, data and settings
+    recipe.outputs = ["totals", "doubled"]
+    dump_model(recipe, file)
+    outcome, sha = recipes.run("chain", root=root)
+    assert outcome.reused == ["filled", "totals"] and sha
+    assert [r.step for r in outcome.runs] == ["filled", "totals", "doubled"]
+    assert set(outcome.outputs) == {"totals", "doubled"}
+    again, sha = recipes.run("chain", root=root)
+    assert again.reused == ["filled", "totals", "doubled"] and sha is None
+
+
+def test_a_step_whose_input_cannot_be_read_still_records_its_code_and_environment(root: Path) -> None:
+    from latris.operations import datasets
+
+    (root / datasets.get_dataset("rain", root=root).location).unlink()
+    outcome, _ = recipes.run("chain", root=root)
+    failed = outcome.runs[0]
+    assert not failed.succeeded and failed.error
+    assert failed.fingerprint is None  # nothing to fingerprint the data by
+    assert failed.code is not None and failed.environment is not None and failed.rules == step_identity.RULES
 
 
 # ── What a record says ─────────────────────────────────────────────────────────────────────────────────
@@ -251,7 +281,7 @@ def test_the_commit_and_whether_the_code_was_uncommitted(root: Path) -> None:
     subprocess.run(["git", "add", "data/steps"], cwd=root, check=True, capture_output=True)
     subprocess.run(["git", "commit", "-q", "-m", "steps"], cwd=root, check=True, capture_output=True)
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True,
-                          text=True).stdout.strip()
+                          text=True, encoding="utf-8").stdout.strip()
     outcome, _ = recipes.run("chain", fresh=True, root=root)
     grown = {r.step: r for r in outcome.runs}["grown"]
     assert grown.code is not None and not grown.code.uncommitted and grown.code.commit == head

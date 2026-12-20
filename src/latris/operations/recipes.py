@@ -742,24 +742,32 @@ def summarise(table: pd.DataFrame) -> list[ColumnSummary]:
     return out
 
 
-def _earlier_runs(paths: ProjectPaths) -> dict[tuple[str, str], StepRun]:
-    """Each step's newest successful run by its fingerprint: what a run may reuse."""
-    out: dict[tuple[str, str], StepRun] = {}
+def _earlier_runs(paths: ProjectPaths) -> dict[tuple[str, str, str], StepRun]:
+    """Each step's newest successful run by its fingerprint, under the name it ran as: what a run may
+    reuse. A step renamed since runs again, so a reused record always names the step as it is now."""
+    out: dict[tuple[str, str, str], StepRun] = {}
     for record in iter_jsonl(StepRun, paths.data_runs_jsonl):
         if record.succeeded and record.fingerprint is not None:
-            out[(record.step_id, record.fingerprint)] = record
+            out[(record.step_id, record.step, record.fingerprint)] = record
     return out
 
 
-def _identity(running: _Running, step: Step) -> dict[str, Any]:
-    """What a step's record says it is, before it runs: its inputs' fingerprints, its code, its
-    environment, the rules and the fingerprint over them."""
-    inputs = {argument: _fingerprint_of(running, source) for argument, source in step.inputs.items()}
+def _code_and_environment(running: _Running, step: Step) -> dict[str, Any]:
+    """The parts of a step's identity that don't depend on its inputs: its code, the environment and the
+    rules. Recorded for every run, even one whose inputs can't be read."""
     entry = [_step_file(running.paths, step)]
     entry += [_step_file(running.paths, _check_code(step, c)) for c in step.checks if c.run is not None]  # type: ignore[arg-type]
-    code = step_identity.code_identity(running.paths, entry, running.commit)
-    return {"inputs": inputs, "code": code, "environment": running.environment, "rules": step_identity.RULES,
-            "fingerprint": step_identity.fingerprint(step, inputs, code, running.environment)}
+    return {"code": step_identity.code_identity(running.paths, entry, running.commit),
+            "environment": running.environment, "rules": step_identity.RULES}
+
+
+def _identity(running: _Running, step: Step, known: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """What a step's record says it is, before it runs: its inputs' fingerprints, its code, its
+    environment, the rules and the fingerprint over them. Raises when an input can't be read."""
+    known = dict(known or _code_and_environment(running, step))
+    inputs = {argument: _fingerprint_of(running, source) for argument, source in step.inputs.items()}
+    return {**known, "inputs": inputs,
+            "fingerprint": step_identity.fingerprint(step, inputs, known["code"], running.environment)}
 
 
 def _fingerprint_of(running: _Running, source: str) -> str:
@@ -779,7 +787,7 @@ def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None
     and its stored table is in the store with its bytes unchanged."""
     if running.fresh:
         return None
-    earlier = running.earlier.get((step.id, fingerprint))
+    earlier = running.earlier.get((step.id, step.name, fingerprint))
     if earlier is None or earlier.stored_as is None or earlier.output is None:
         return None
     try:
@@ -799,7 +807,7 @@ class _Running:
     author: Any
     environment: Environment
     fresh: bool = False
-    earlier: dict[tuple[str, str], StepRun] = field(default_factory=dict)  # (step ID, fingerprint) → newest run
+    earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
@@ -829,8 +837,11 @@ def _run_step(
     loaded, its output stored or its checks run."""
     started_at, started = now_utc(), _clock()
     record: dict[str, Any] = {"inputs": {}}
+    known = identity or _code_and_environment(running, step)
+    record.update(known)
     try:
-        record.update(identity or _identity(running, step))
+        if identity is None:  # an input couldn't be read: this raises, and the record says why
+            record.update(_identity(running, step, known))
         tables: dict[str, Any] = {}
         for argument, source in step.inputs.items():
             tables[argument], record["inputs"][argument] = running.table(source)

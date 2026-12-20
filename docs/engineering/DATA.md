@@ -216,8 +216,10 @@ How each is taken (`operations/step_identity.py`):
 
 A step is reused when an earlier successful run of the same step has the same fingerprint and its
 output is still in the store with its bytes unchanged. Nothing is appended for it, and the run says it
-was reused; a record written before fingerprints existed has none and is never reused. `--fresh` runs
-every step.
+was reused. A step renamed since runs again, so a reused record names the step as it is now. Latris's
+runner records the code, the environment and the rules for every run; the fingerprint is missing only
+when an input couldn't be read, and a record without one (or another writer's that couldn't establish
+it) is never reused. `--fresh` runs every step.
 
 ### The identity of data
 
