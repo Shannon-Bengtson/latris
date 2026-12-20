@@ -225,7 +225,11 @@ Python's audit hook sees some reads and not others. Measured:
 states one of two things, and which:
 
 - **Observed.** On a person's own machine the record lists the undeclared reads the runner saw, and
-  says it cannot see them all. Evidence, not a guarantee, and not a security boundary.
+  says it cannot see them all. Evidence, not a guarantee, and not a security boundary. A file is
+  written by its path from the project's folder; one outside the project by its file name alone,
+  marked `outside`, since the record is committed and a full path would put a path of the machine
+  into it (so two outside files with one name are one entry). A process is written by its program,
+  without its arguments, which can carry a password.
 - **Isolated.** Where the run happens with only the recipe's declared data present and no network,
   no step could have read anything from outside the run. Within the run, a step reading data that is
   another step's is caught only when the runner sees it (the table above).
