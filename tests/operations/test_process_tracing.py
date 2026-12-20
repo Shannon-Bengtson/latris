@@ -43,7 +43,7 @@ def test_posterior_is_order_independent_and_matches_bayes():
 
 
 @pytest.mark.parametrize(("p", "word"), [
-    # ICD 203's seven bands (Analytic Standards, 2015, D.6.a(2)), written out here from the source
+    # ICD 203's seven bands (Analytic Standards, 2015, D.6.e(2)(a)), written out here from the source
     (0.03, "almost no chance"), (0.12, "very unlikely"), (0.30, "unlikely"), (0.50, "roughly even chance"),
     (0.70, "likely"), (0.90, "very likely"), (0.97, "almost certain"),
     # a posterior on a shared edge takes the word nearer an even chance
