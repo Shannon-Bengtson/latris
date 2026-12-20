@@ -431,7 +431,7 @@ def test_a_step_that_never_ran_says_to_run_the_recipe(root: Path) -> None:
 def test_the_newest_successful_run_is_shown_and_a_later_failure_is_said(root: Path) -> None:
     first = _one(root, "alter", key=["id"], row=1, to=9.0)
     assert first.failed_since is None
-    assert recipes.run("r", root=root)[0].succeeded
+    assert recipes.run("r", root=root, fresh=True)[0].succeeded  # a newer run, not a reuse of the first
     second = view_step("r", "s", root=root)
     assert second.run_id != first.run_id and second.ran_at >= first.ran_at
     file = ProjectPaths(root).data_steps_dir / "readings.py"

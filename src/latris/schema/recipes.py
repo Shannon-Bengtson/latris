@@ -296,7 +296,9 @@ class StepRun(_Base):
     ``fingerprint`` is the step's identity: its data (``inputs``), settings (``params`` and its checks), code
     (``code``) and environment (``environment``), with the version of the runner's rules (``rules``);
     ``operations/step_identity.py`` defines it. A later run reuses this run's output only when the whole
-    fingerprint matches. A record written before the fingerprint existed has none, and is never reused."""
+    fingerprint matches. They are None when whatever wrote the record didn't establish them (a step whose
+    inputs couldn't be read, or another writer that couldn't tell), and a record with no fingerprint is
+    never reused."""
 
     id: str
     step_id: str

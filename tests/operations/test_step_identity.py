@@ -212,7 +212,7 @@ def test_a_record_with_no_fingerprint_is_never_reused(root: Path) -> None:
     _first(root)
     file = ProjectPaths(root).data_runs_jsonl
     lines = [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()]
-    for line in lines:  # as written before the fingerprint existed
+    for line in lines:  # as another writer that couldn't establish them would write it
         for name in ("fingerprint", "code", "environment", "rules"):
             line.pop(name)
     file.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
