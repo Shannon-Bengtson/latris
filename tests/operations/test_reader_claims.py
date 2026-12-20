@@ -4,8 +4,9 @@ has to decide something, beside the technical ones, which stay as they are.
 The words are held to three rules: no ``P(`` and no ``|`` notation; no more digits than the reader's form
 gives (a count out of one of its denominators, and that count's percentage, carry what the denominator
 needs; any other number at most three significant figures); and every number comes from the result's own
-payload, as it is or as a percentage, a count, a ratio of two of its probabilities, or one of the
-reader's form's fixed numbers (its denominators, a 95% interval's "95 in 100").
+payload, as it is (rounded to the figures it is shown with) or as a percentage, a count, a ratio of two of
+its probabilities, or one of the reader's form's fixed numbers (its denominators, a 95% interval's "95 in
+100", a 90% interval's "90 in 100").
 """
 
 from __future__ import annotations
@@ -24,20 +25,22 @@ from latris.operations.result_claims import claims_for, reader_for
 
 # Result kinds with no reader's form yet. It can only shrink: a new kind comes with its reader's form, and
 # a kind that gains one leaves the list. #407 covers the probability model types; this list holds what of
-# them is still to come (its fault tree, event tree, bow-tie, decision tree, Markov, ACH and process
-# tracing parts), and the rest is the sibling task's.
+# them is still to come (its fault tree, event tree and bow-tie part, #435), and the rest is the sibling
+# task's.
 WITHOUT_READER = {
-    "ach-analysis", "argument-analysis", "bn-gsa", "bt-analysis", "bt-gsa", "bt-monte-carlo", "bt-tornado",
+    "argument-analysis", "bn-gsa", "bt-analysis", "bt-gsa", "bt-monte-carlo", "bt-tornado",
     "cld-influence", "cld-network", "dag-estimate", "dag-external-estimate", "dag-influence", "dag-network",
-    "dt-analysis", "dt-gsa", "dt-psa", "dt-tornado", "eq-evaluation", "eq-monte-carlo", "eq-sweep",
+    "dt-gsa", "dt-tornado", "eq-evaluation", "eq-monte-carlo", "eq-sweep",
     "et-analysis", "et-gsa", "et-monte-carlo", "et-tornado", "fcm-indices", "fcm-inference", "fcm-influence",
-    "fcm-network", "ft-analysis", "ft-gsa", "ft-monte-carlo", "ft-tornado", "markov-analysis", "markov-gsa",
-    "markov-psa", "markov-survival", "markov-tornado", "mcda-analysis", "sd-calibration", "sd-gsa", "sd-loops",
+    "fcm-network", "ft-analysis", "ft-gsa", "ft-monte-carlo", "ft-tornado", "markov-gsa",
+    "markov-survival", "markov-tornado", "mcda-analysis", "sd-calibration", "sd-gsa", "sd-loops",
     "sd-monte-carlo", "sd-options", "sd-sensitivity", "sd-simulation", "toc-impact", "toc-pathways",
-    "toc-process-trace",
 }
 
 BN_KINDS = ("bn-query", "bn-explanation", "bn-monte-carlo", "bn-options", "bn-sensitivity")
+# The decision and evidence types' own kinds (#436), with the example that records each.
+DECISION_KINDS = {"dt-analysis": "decision_tree", "dt-psa": "decision_tree", "markov-analysis": "markov",
+                  "markov-psa": "markov", "ach-analysis": "ach", "toc-process-trace": "theory_of_change"}
 
 _NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 _COUNT = re.compile(r"(\d[\d,]*) in (\d[\d,]*)(?:[^(]*?\((?:less than |more than )?(\d[\d.]*)%)?")
@@ -55,6 +58,17 @@ def test_the_list_of_kinds_without_a_reader_form_only_shrinks() -> None:
 
 def test_every_bayesian_network_result_kind_has_a_reader_form() -> None:
     assert not set(BN_KINDS) & _kinds_without_reader()
+
+
+def test_every_decision_and_evidence_result_kind_has_a_reader_form() -> None:
+    assert not set(DECISION_KINDS) & _kinds_without_reader()
+    for kind in DECISION_KINDS:
+        found = result_kinds_by_kind()[kind]
+        assert found.reader_summary and found.reader_claims, kind
+
+
+def result_kinds_by_kind() -> dict:
+    return {r.kind: r for r in result_kinds()}
 
 
 # ── the checks every reader's claim is held to ───────────────────────
@@ -94,8 +108,12 @@ def _without_names(text: str, payload: dict[str, Any]) -> str:
 def _derivable(shown: str, payload: dict[str, Any]) -> bool:
     n = float(shown.replace(",", ""))
     places = len(shown.split(".")[1]) if "." in shown else 0
-    tolerance = 0.5 * 10 ** -places * (1 + 1e-9)
-    if n in {float(d) for d in reader.DENOMINATORS} | {95.0, 1.0, 99.0}:
+    # A whole number's trailing zeros aren't figures it was rounded to ("20,000" is 20,489 at two figures),
+    # so it may be off by half its last figure; one with a decimal point, by half its last place.
+    digits = shown.replace(",", "")
+    zeros = 0 if "." in digits or set(digits) <= {"0"} else len(digits) - len(digits.rstrip("0"))
+    tolerance = 0.5 * 10 ** (zeros - places) * (1 + 1e-9)
+    if n in {float(d) for d in reader.DENOMINATORS} | {95.0, 90.0, 1.0, 99.0}:
         return True
     values = _numbers(payload)
     scales = (1, 100, *reader.DENOMINATORS)
@@ -218,7 +236,129 @@ def test_a_warning_naming_no_option_is_still_asked() -> None:
     assert said and "P(" not in said
 
 
+# ── the decision and evidence types (#436) ───────────────────────────
+
+@pytest.fixture(scope="module")
+def decision_payloads(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    """The payloads the decision tree, Markov, ACH and theory of change examples record."""
+    from latris.operations.analysis_results import get_result, report_results
+    from latris.testing import build_example
+
+    with pytest.MonkeyPatch.context() as mp:
+        for k in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+            mp.setenv(k, "Test Runner")
+        for k in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+            mp.setenv(k, "test-runner@example.invalid")
+        out: dict[str, list[dict[str, Any]]] = {}
+        for example in sorted(set(DECISION_KINDS.values())):
+            root = build_example(example, tmp_path_factory.mktemp("examples") / example)
+            for r in report_results(root=root, include_hidden=True):
+                _, payload = get_result(r.run.id, root=root)
+                if payload is not None and r.run.result_kind in DECISION_KINDS:
+                    out.setdefault(r.run.result_kind, []).append(payload)
+        return out
+
+
+@pytest.mark.xdist_group("examples")
+@pytest.mark.parametrize("kind", sorted(DECISION_KINDS))
+def test_each_decision_and_evidence_result_reads_for_a_reader(kind: str, decision_payloads: dict) -> None:
+    assert decision_payloads.get(kind), f"no example records {kind}"
+    for payload in decision_payloads[kind]:
+        assert_reads_for_a_reader(kind, payload)
+        _, claims = reader_for(kind, payload)
+        assert claims and all(claims.values()), f"{kind}: no claims, or an empty section: {claims}"
+
+
+@pytest.mark.xdist_group("examples")
+def test_the_examples_say_what_their_results_mean(decision_payloads: dict) -> None:
+    said = {k: reader_for(k, p[0]) for k, p in decision_payloads.items()}
+    assert said["dt-analysis"][0] == "The best first choice is License: on average it comes to 90 $k, against 80 $k for Launch."
+    assert ("The best choice changes if the chance that Demand is High, now 40%, rises above 42% (then Launch is "
+            "best).") in said["dt-analysis"][1]["sensitivity"]
+    assert said["dt-psa"][0].endswith("comes out best in about 56 in 100 runs (56%, likely).")
+    assert ("The best choice isn't settled: Launch comes out best in about 44 in 100 runs (44%, unlikely)."
+            in said["dt-psa"][1]["confidence_assessment"])
+    assert ("Of the uncertain inputs, learning the chance that Demand is High is worth most: up to about 20 $k. A "
+            "study costing more than what learning an input is worth isn't worth doing."
+            in said["dt-psa"][1]["implications"])
+    assert said["markov-analysis"][0] == ("At £20,000 per QALY, New drug is the better choice: over 30 years it "
+                                          "costs about £20,000 and gives about 9.9 QALY per person.")
+    assert "Each extra QALY New drug gives over Standard care costs about £4,300." in \
+        said["markov-analysis"][1]["answer_to_question"]
+    assert said["markov-psa"][0].endswith("New drug is the most cost-effective in about 90 in 100 runs "
+                                          "(90%, very likely).")
+    assert any("the chance of going from Healthy to Sick each cycle under New drug" in q
+               for q in said["markov-psa"][1]["open_questions"])
+    assert said["ach-analysis"][0] == ("Software bug fits the evidence best: nothing counts against it. Then, in "
+                                       "order: Hardware failure and Cyber attack.")
+    assert said["toc-process-trace"][0].startswith("The most credible pathway, Weekly mentoring sessions → "
+                                                   "Students mentored → School completion, holds with a chance of "
+                                                   "25 in 100 (25%, unlikely)")
+
+
+@pytest.mark.xdist_group("examples")
+@pytest.mark.parametrize("kind", sorted(DECISION_KINDS))
+def test_the_decision_kinds_technical_claims_are_unchanged_beside_them(kind: str, decision_payloads: dict) -> None:
+    """The reader's form adds to a result; its technical summary's claims are what they were."""
+    for payload in decision_payloads[kind]:
+        technical = claims_for(kind, payload)
+        assert all("P(" not in c for section in reader_for(kind, payload)[1].values() for c in section)
+        if technical:  # the kinds with claims of their own keep them; the reader's form says the same in words
+            assert set(reader_for(kind, payload)[1]) & set(technical)
+
+
+@pytest.mark.parametrize(("name", "said"), [
+    ("P(Demand = High)", "the chance that Demand is High"),
+    ("P(Court (refused) = $5bn)", "the chance that Court (refused) is $5bn"),
+    ("P(Healthy → Sick) under New drug", "the chance of going from Healthy to Sick each cycle under New drug"),
+    ("Launched, high demand (payoff)", "Launched, high demand (payoff)"),
+])
+def test_an_inputs_notation_is_put_in_words(name: str, said: str) -> None:
+    from latris.operations.formalisms._psa import reader_input
+
+    assert reader_input(name) == said
+
+
+def test_a_list_of_names_says_there_are_others() -> None:
+    from latris.operations.formalisms._psa import reader_list
+
+    assert reader_list(["a"]) == "a"
+    assert reader_list(["a", "b", "c"]) == "a, b and c"
+    assert reader_list(["a", "b", "c", "d", "e"]) == "a, b, c and others"
+    assert reader_list(["x, high", "y"]) == "x, high; and y"
+
+
 # ── on a library model ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("model", "kind"), [("texaco-pennzoil", "dt-analysis"), ("briggs-thr", "markov-analysis"),
+                                             ("heuer-ach", "ach-analysis"), ("van-evera-tests", "toc-process-trace")])
+def test_a_library_models_decision_results_read_for_a_reader(model: str, kind: str, tmp_path: Path,
+                                                            git_identity: None) -> None:
+    from latris.operations.analysis_results import report_results
+    from latris.operations.library import new_project
+
+    root = tmp_path / model
+    new_project(model, root)
+    results = [r for r in report_results(root=root) if r.run.result_kind == kind]
+    assert results, f"{model} records no {kind}"
+    for r in results:
+        assert_reads_for_a_reader(kind, r.payload)
+    summary, claims = reader_for(kind, results[0].payload)
+    if model == "texaco-pennzoil":  # Raiffa's figure: counteroffer, 4.63 $bn expected
+        assert summary == ("The best first choice is Counteroffer $5bn: on average it comes to about 4.6 $bn, "
+                           "against 2.0 $bn for Accept $2bn.")
+    if model == "briggs-thr":  # Briggs, Claxton & Sculpher's ICER of the new prosthesis, £2,199 per QALY
+        assert "Each extra QALY NP1 prosthesis gives over Standard prosthesis costs about £2,200." in \
+            claims["answer_to_question"]
+        assert "The strategies give nearly the same QALY; what separates them is cost." in claims["answer_to_question"]
+    if model == "heuer-ach":
+        assert summary.startswith("Iraq will sponsor some minor terrorist actions fits the evidence best")
+    if model == "van-evera-tests":
+        assert any(c.startswith("That Staff trained → Clinics opened holds: about 11 in 100 (11%, very unlikely).")
+                   for c in claims["confidence_assessment"])
+
+
 
 
 def test_the_asia_networks_results_read_for_a_reader(tmp_path: Path, git_identity: None) -> None:

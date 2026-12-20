@@ -6,6 +6,7 @@ adds :func:`result_kind` to its results and calls the spec helpers from its own 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,12 @@ class Parts:
     money: Callable[[dict[str, Any], float], str]  # (payload, a value of the decision) → as the type writes it
     claims: Callable[[dict[str, Any], dict[str, list[str]]], None]  # its own claims about the decision
     per: str = ""  # what a value of information is per (" per person" for a cohort)
+    # The reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form"): payload → the summary for
+    # someone who has to decide; (payload, claims) → its own reader's claims about the decision; (payload, a
+    # value of the decision) → that value as a reader is shown it, rounded.
+    reader_summary: Callable[[dict[str, Any]], str] | None = None
+    reader_claims: Callable[[dict[str, Any], dict[str, list[str]]], None] | None = None
+    reader_money: Callable[[dict[str, Any], float], str] | None = None
 
 
 def _g(x: float | None) -> str:
@@ -104,6 +111,68 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]], parts: Parts) -> None:
             "a lower bound on the real uncertainty.")
 
 
+_PROBABILITY = re.compile(r"^P\((?P<what>.+?) = (?P<state>.+)\)(?P<rest>.*)$")
+_TRANSITION = re.compile(r"^P\((?P<start>.+?) → (?P<end>.+)\)(?P<rest>.*)$")
+_OPS = {"<": "less than", "<=": "at most", ">": "more than", ">=": "at least"}
+
+
+def reader_input(name: str) -> str:
+    """An input's name as a reader is shown it, without the notation: "P(Demand = High)" is "the chance that
+    Demand is High", "P(Healthy → Sick) under New drug" is "the chance of going from Healthy to Sick each
+    cycle under New drug"; any other name as it is."""
+    if m := _TRANSITION.match(name):
+        return f"the chance of going from {m['start']} to {m['end']} each cycle{m['rest']}"
+    if m := _PROBABILITY.match(name):
+        return f"the chance that {m['what']} is {m['state']}{m['rest']}"
+    return name
+
+
+def reader_list(names: list[str], *, most: int = 3) -> str:
+    """Names joined for a sentence: the first ``most`` of them, then "and others" when there are more (a count
+    of the rest would be a number the result doesn't hold)."""
+    shown = [reader_input(n) for n in names[:most]]
+    more = len(names) - len(shown)
+    gap = "; " if any("," in n for n in shown) else ", "
+    last = "; and " if gap == "; " else " and "
+    if more:
+        return gap.join(shown) + f"{last}others"
+    return shown[0] if len(shown) == 1 else gap.join(shown[:-1]) + last + shown[-1]
+
+
+def _reader_threshold(row: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    value = reader.rounded(row["value"])
+    said = f"{value} {row['units']}" if row.get("units") else value
+    return (f"{row['output']} is {_OPS.get(row['op'], row['op'])} {said} in "
+            f"{reader.chance(row['share'], 'runs')}")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]], parts: Parts) -> None:
+    if parts.reader_summary:
+        out["sensitivity"].append(parts.reader_summary(p))
+    for row in p.get("thresholds") or []:
+        out["answer_to_question"].append(f"Across the sampled runs, {_reader_threshold(row)}.")
+    weak = [d["input"] for d in p["drivers"][:3] if d["weak"] and d["spearman"] and abs(d["spearman"]) >= 0.3]
+    if weak:
+        out["open_questions"].append(f"The ranges behind most of the uncertainty haven't been checked: "
+                                     f"{reader_list(weak)}.")
+    if parts.reader_claims:
+        parts.reader_claims(p, out)
+    money = parts.reader_money or parts.money
+    worth = [r for r in p.get("evppi") or [] if r["evppi"] > 0]
+    if worth:
+        out["implications"].append(
+            f"Of the uncertain inputs, learning {reader_input(worth[0]['input'])} is worth most: up to "
+            f"{money(p, worth[0]['evppi'])}{parts.per}. A study costing more than what learning an input is worth "
+            "isn't worth doing.")
+    elif p.get("evppi") and p["evpi"] > 0:
+        out["implications"].append("No single input is worth learning on its own at this number of runs.")
+    if p["fixed"]:
+        out["assumptions_limitations"].append(
+            "Some inputs have no range and are held at one value, so the real uncertainty is larger than shown.")
+
+
 def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: ChatTool, parts: Parts,
                 charts: Callable[[dict[str, Any]], list[tuple[str, dict[str, Any]]]],
                 chart_kinds: tuple[str, ...]) -> ResultKind:
@@ -124,7 +193,9 @@ def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: 
 
     return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title,
                       render=lambda p: _render(p, parts), analysis=analysis, run=run, definition=definition,
-                      claims=lambda p, out: _claims(p, out, parts), charts=charts, chart_kinds=chart_kinds)
+                      claims=lambda p, out: _claims(p, out, parts), charts=charts, chart_kinds=chart_kinds,
+                      reader_summary=parts.reader_summary,
+                      reader_claims=(lambda p, out: _reader_claims(p, out, parts)) if parts.reader_summary else None)
 
 
 def problem(build, ranges_how: str, *, short: str, noun: str, module: str,  # noqa: ANN001, ANN201

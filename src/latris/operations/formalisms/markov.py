@@ -403,6 +403,118 @@ def _psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
                                       "affected by the decision (the EVPI at the willingness to pay).")
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _about(x: float) -> tuple[str, str]:
+    from latris.operations import reader
+
+    text = reader.rounded(x)
+    return ("" if float(text.replace(",", "")) == x else "about "), text
+
+
+def _reader_money(x: float, units: str | None) -> str:
+    """A cost as a reader is shown it: rounded, a currency of a symbol or two before the number."""
+    about, text = _about(x)
+    if units and len(units) <= 2:
+        sign, text = ("-", text[1:]) if text.startswith("-") else ("", text)
+        return f"{about}{sign}{units}{text}"
+    return f"{about}{text}" + (f" {units}" if units else "")
+
+
+def _reader_amount(x: float, units: str | None) -> str:
+    about, text = _about(x)
+    return f"{about}{text} {units or 'outcome units'}"
+
+
+def _reader_horizon(s: dict[str, Any]) -> str:
+    n, length, unit = s["num_cycles"], s["cycle_length"], str(s["time_units"])
+    if length == 1:
+        return f"{n} {unit if n != 1 or not unit.endswith('s') else unit[:-1]}"
+    return f"{n} cycles of {length:g} {unit}"
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    if p["problems"]:
+        return "The Markov model is incomplete, so it gives no result yet."
+    s = p["settings"]
+    cu, ou = s["cost_units"], s["outcome_units"] or "outcome units"
+    if p.get("choice") and s.get("wtp") is not None:
+        r = next(r for r in p["results"] if r["strategy"] == p["choice"])
+        return (f"At {_reader_money(s['wtp'], cu)} per {ou}, {p['choice']} is the better choice: over "
+                f"{_reader_horizon(s)} it costs {_reader_money(r['cost'], cu)} and gives "
+                f"{_reader_amount(r['outcome'], ou)} per person.")
+    first = p["results"][0]
+    return (f"Over {_reader_horizon(s)}, {first['strategy']} costs {_reader_money(first['cost'], cu)} and gives "
+            f"{_reader_amount(first['outcome'], ou)} per person.")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+    from latris.operations.formalisms._psa import reader_list
+
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["problems"]:
+        return
+    s = p["settings"]
+    cu, ou = s["cost_units"], s["outcome_units"] or "outcome units"
+    for r in p["results"]:
+        out["answer_to_question"].append(f"{r['strategy']}: costs {_reader_money(r['cost'], cu)} and gives "
+                                         f"{_reader_amount(r['outcome'], ou)} per person.")
+    if len(p["results"]) > 1 and len({reader.rounded(r["outcome"]) for r in p["results"]}) == 1:
+        out["answer_to_question"].append(f"The strategies give nearly the same {ou}; what separates them is cost.")
+    for r in p.get("incremental", []):
+        if r["icer"] is not None:
+            out["answer_to_question"].append(f"Each extra {ou} {r['strategy']} gives over {r['versus']} costs "
+                                             f"{_reader_money(r['icer'], cu)}.")
+        elif r["status"] == "dominated":
+            out["answer_to_question"].append(f"{r['strategy']} is ruled out: {r['versus']} costs less and gives more.")
+        elif r["status"] != "frontier":
+            out["answer_to_question"].append(f"{r['strategy']} is ruled out: a mix of the other strategies gives more "
+                                             "for the money.")
+    rc, ro = s["discount_rate"], s["outcome_discount_rate"]
+    if rc or ro:
+        def rate(x: float) -> str:
+            return f"{float(f'{x * 100:.3g}'):g}%"
+        out["assumptions_limitations"].append(
+            f"Costs and outcomes are discounted by {rate(rc)} a year." if ro is None or ro == rc else
+            f"Costs are discounted by {rate(rc)} a year and outcomes by {rate(ro)}.")
+    if p["unverified_transitions"]:
+        out["open_questions"].append(f"The chances of moving between these states haven't been checked: "
+                                     f"{reader_list(p['unverified_transitions'])}.")
+    if p.get("unsourced_transitions"):
+        out["open_questions"].append(f"These chances of moving between states have no source: "
+                                     f"{reader_list(p['unsourced_transitions'])}.")
+    if p.get("missing_cost"):
+        out["open_questions"].append(f"No cost is given for {reader_list(p['missing_cost'])}.")
+    if p.get("missing_utility"):
+        out["open_questions"].append(f"No {ou} weight is given for {reader_list(p['missing_utility'])}.")
+
+
+def _reader_psa_summary(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    cu, ou = p["cost_units"], p["outcome_units"] or "outcome units"
+    if not p.get("choice"):
+        return f"Over {p['runs']:,} runs of the uncertain inputs, no strategy is the most cost-effective."
+    return (f"Over {p['runs']:,} runs of the uncertain inputs, at {_reader_money(p['wtp'], cu)} per {ou}, "
+            f"{p['choice']} is the most cost-effective in {reader.chance(p['p_cost_effective'], 'runs')}.")
+
+
+def _reader_psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    if not p.get("choice"):
+        return
+    if p["p_cost_effective"] < 0.8:
+        out["confidence_assessment"].append(
+            f"The choice isn't settled: {p['choice']} is the most cost-effective in only "
+            f"{reader.chance(p['p_cost_effective'], 'runs')}.")
+    if p["evpi"] > 0:
+        out["implications"].append(f"Removing all of this uncertainty before deciding is worth at most "
+                                   f"{_reader_money(p['evpi'], p['cost_units'])} per person affected.")
+
+
 _PSA = _psa.result_kind(
     "markov", kind="markov-psa", analysis="markov_psa",
     title="Markov cohort model: probabilistic sensitivity analysis",
@@ -413,7 +525,8 @@ _PSA = _psa.result_kind(
         "the probability each strategy is cost-effective at each willingness to pay (acceptability curve), the "
         "EVPI and which inputs drive the decision (runs, seed, sampling; thresholds: each 'Strategy cost < value' "
         "or 'Strategy QALY > value' gives the share of the runs that meet it). Recorded with a chart."),
-    parts=_psa.Parts(_psa_table, _psa_money, _psa_claims, per=" per person"),
+    parts=_psa.Parts(_psa_table, _psa_money, _psa_claims, per=" per person", reader_summary=_reader_psa_summary,
+                     reader_claims=_reader_psa_claims, reader_money=lambda p, x: _reader_money(x, p["cost_units"])),
     charts=lambda p: [("markov-ceac", {})] if len(p["ceac"]["strategies"]) > 1 else [],
     chart_kinds=("markov-ceac",))
 
@@ -444,7 +557,8 @@ register(Formalism(
     results=(ResultKind(step="analyse.options", tool=ChatTool(*_TOOLS['markov-analysis']),
                         kind="markov-analysis", title="Markov cohort model: costs, outcomes and cost-effectiveness",
                         render=_render, analysis="markov_analyse", run=_run, definition=_definition,
-                        charts=_charts, chart_kinds=("markov-trace", "markov-ce")),
+                        charts=_charts, chart_kinds=("markov-trace", "markov-ce"),
+                        reader_summary=_reader_summary, reader_claims=_reader_claims),
              _PSA),
     spec_field="markov",
     spec_check=_check,

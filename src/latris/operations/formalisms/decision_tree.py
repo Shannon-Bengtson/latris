@@ -106,6 +106,109 @@ def _claims(paths, section: str) -> list[str]:
     return claims
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _reader_value(x: float, units: str | None, *, low: float | None = None, high: float | None = None) -> str:
+    """A value of the decision as a reader is shown it: rounded (to tell ``low`` and ``high`` apart when they
+    are given, at most three figures), "about" when that changed it, with its units."""
+    from latris.operations import reader
+
+    text = reader.rounded(x)
+    if low is not None and high is not None and low != high:
+        finer = reader.rounded(x, low=low, high=high)
+        if len(finer.replace(",", "").replace(".", "").replace("-", "").lstrip("0")) <= 3:
+            text = finer
+    about = "" if float(text.replace(",", "")) == x else "about "
+    return f"{about}{text}" + (f" {units}" if units else "")
+
+
+def _reader_money(p: dict[str, Any], x: float) -> str:
+    return _reader_value(x, p.get("units"))
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    if p["problems"]:
+        return "The decision tree is incomplete, so it gives no best choice yet."
+    if not p.get("best"):
+        return "The decision tree has no choice to make."
+    u, options = p["units"], p["options"]
+    evs = [o["ev"] for o in options]
+    lo, hi = min(evs), max(evs)
+    line = f"The best first choice is {p['best']}: on average it comes to {_reader_value(p['ev'], u, low=lo, high=hi)}"
+    others = [o for o in options if o["option"] != p["best"]]
+    if others:
+        line += f", against {_reader_value(others[0]['ev'], u, low=lo, high=hi)} for {others[0]['option']}"
+    return line + "."
+
+
+def _reader_threshold_line(x: dict[str, Any]) -> str:
+    from latris.operations import reader
+    from latris.operations.formalisms._psa import reader_input
+
+    name = reader_input(f"P({x['uncertainty']} = {x['state']})")
+    moves = []
+    if x["down"]:
+        moves.append(f"falls below {reader.percent(x['down']['p'])} (then {x['down']['option']} is best)")
+    if x["up"]:
+        moves.append(f"rises above {reader.percent(x['up']['p'])} (then {x['up']['option']} is best)")
+    if not moves:
+        return f"No value of {name} would change the best choice (it is {reader.percent(x['p'])} now)."
+    return f"The best choice changes if {name}, now {reader.percent(x['p'])}, {' or '.join(moves)}."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.formalisms._psa import reader_list
+
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["problems"] or not p.get("best"):
+        return
+    u = p["units"]
+    for step in p["strategy"][1:]:
+        out["answer_to_question"].append(f"Then, at {step['decision']}, choose {step['choose']}.")
+    if p["thresholds"]:
+        out["sensitivity"] += [_reader_threshold_line(x) for x in p["thresholds"]]
+    worth = sorted((x for x in p["evpi"]["per_uncertainty"] if x["evpi"] > 0), key=lambda x: -x["evpi"])
+    for x in worth:
+        out["implications"].append(f"Finding out {x['uncertainty']} before choosing is worth up to "
+                                   f"{_reader_value(x['evpi'], u)}; research costing more than that isn't worth it.")
+    if not worth and p["evpi"]["per_uncertainty"]:
+        out["implications"].append("No information about the uncertainties would change the choice: decide now.")
+    if p["unverified_on_path"]:
+        out["open_questions"].append(f"The best choice rests on values nobody has checked: "
+                                     f"{reader_list(p['unverified_on_path'])}.")
+    if p["evpi"]["skipped"]:
+        out["assumptions_limitations"].append(
+            "Some uncertainties weren't priced, so what finding them out is worth isn't known.")
+
+
+def _reader_psa_summary(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    best = next((o for o in p["outputs"] if o["output"] == p["best"]), None)
+    if best is None:
+        return f"Over {p['runs']:,} runs of the uncertain inputs, no option came out best."
+    central = best["mean"] if best["p5"] <= best["mean"] <= best["p95"] else best["p50"]
+    if best["p5"] < best["p95"]:
+        said = reader.spread(central, best["p5"], best["p95"], level=0.90, units=p["units"] or None, draws="runs")
+    else:
+        said = _reader_value(central, p["units"])
+    return (f"Over {p['runs']:,} runs of the uncertain inputs, {p['best']} has the best expected value ({said}) "
+            f"and comes out best in {reader.chance(best['p_best'], 'runs')}.")
+
+
+def _reader_psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    rival = next((o for o in p["outputs"] if o["output"] == p.get("rival")), None)
+    if p["p_best"] < 0.8 and rival is not None:
+        out["confidence_assessment"].append(f"The best choice isn't settled: {rival['output']} comes out best in "
+                                            f"{reader.chance(rival['p_best'], 'runs')}.")
+    if p["evpi"] > 0:
+        out["implications"].append(f"Removing all of this uncertainty before choosing is worth at most "
+                                   f"{_reader_money(p, p['evpi'])}; research costing more isn't worth it.")
+
+
 def _mermaid(paths, entities, edges) -> str:
     from latris.exporters.mermaid import mermaid_text
     from latris.operations import decision_tree as dt
@@ -335,7 +438,8 @@ _PSA = _psa.result_kind(
         "best, the value of removing the parameter uncertainty (EVPI) and which inputs drive the choice (runs, "
         "seed, sampling; thresholds: each 'Option < value' gives the share of the runs in which its expected "
         "value meets it). Recorded with a chart."),
-    parts=_psa.Parts(_psa_table, _psa_money, _psa_claims),
+    parts=_psa.Parts(_psa_table, _psa_money, _psa_claims, reader_summary=_reader_psa_summary,
+                     reader_claims=_reader_psa_claims, reader_money=_reader_money),
     charts=lambda p: [("mc-strip", {})] if p.get("outputs") else [], chart_kinds=("mc-strip",))
 
 
@@ -360,7 +464,7 @@ register(Formalism(
     results=(ResultKind(step="analyse.options", tool=ChatTool(*_TOOLS['dt-analysis']),
                         kind="dt-analysis", title="Decision tree: best choice and the value of information",
                         render=_render, analysis="dt_analyse", run=_run, definition=_definition, charts=_charts,
-                        chart_kinds=("dt-ev",)),
+                        chart_kinds=("dt-ev",), reader_summary=_reader_summary, reader_claims=_reader_claims),
              _PSA),
     spec_field="decision_tree",
     spec_check=_check,

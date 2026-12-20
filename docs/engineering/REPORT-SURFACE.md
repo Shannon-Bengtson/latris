@@ -184,7 +184,14 @@ holds each reader's claim to three rules: no notation, no more digits than
 the module gives, and every number derivable from the payload. It also keeps
 the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
-carries the other probability model types). Reports, interpretation and the
+carries the other probability model types), and so do the decision tree's and
+the Markov model's analyses and probabilistic sensitivity analyses, analysis of
+competing hypotheses and process tracing ([#436](https://github.com/Shannon-Bengtson/latris/issues/436)):
+an input's notation is put in words there too ("the chance that Demand is
+High", "the chance of going from Healthy to Sick each cycle"), a value is
+rounded as `rounded` gives it (at most three figures, enough to tell the
+options apart where they can be), and a list too long for a sentence ends
+"and others" rather than with a count the result doesn't hold. Reports, interpretation and the
 prompts still show the checker's form, and a project can't yet choose its
 scale. FOUNDATIONS.md → "Numbers worded for a
 reader" has the sources.
