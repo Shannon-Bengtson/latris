@@ -353,6 +353,22 @@ def test_events_are_read_as_what_they_say(tmp_path: Path) -> None:
     ]
 
 
+def test_a_process_started_on_windows_is_named_by_its_command_line(tmp_path: Path) -> None:
+    """On Windows ``subprocess.Popen``'s event names no program unless the caller gave ``executable``, and
+    its arguments are one command line (#441). Raised by hand, so every machine checks it."""
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("subprocess.Popen", None, r'"C:\Program Files\Python\python.exe" -c "secret"', None, None)
+        sys.audit("subprocess.Popen", None, r"C:\py\python.exe -c secret", None, None)
+        sys.audit("subprocess.Popen", r"C:\tools\given.exe", "given.exe --password secret", None, None)
+        sys.audit("subprocess.Popen", None, "", None, None)
+    assert [(s.kind, s.what) for s in observed().seen] == [
+        ("process", r"C:\Program Files\Python\python.exe"),
+        ("process", r"C:\py\python.exe"),
+        ("process", r"C:\tools\given.exe"),
+        ("process", "(a process)"),
+    ]
+
+
 def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
     import os
 

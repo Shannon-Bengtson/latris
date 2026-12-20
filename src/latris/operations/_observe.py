@@ -50,9 +50,11 @@ _CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
 # there are reads one).
 _PSEUDO = ("/dev", "/proc", "/sys")
 
-# Each audit event that starts a process, and where in its arguments the program is.
-_PROCESS_EVENTS = {"subprocess.Popen": 0, "os.system": 0, "os.exec": 0, "os.posix_spawn": 0, "os.spawn": 1,
-                   "os.startfile": 0}
+# Each audit event that starts a process, and where in its arguments the program is: the first of them that
+# names one. On Windows ``subprocess.Popen`` names no program unless the caller gave ``executable``; its
+# second argument is then the command line, which starts with the program.
+_PROCESS_EVENTS = {"subprocess.Popen": (0, 1), "os.system": (0,), "os.exec": (0,), "os.posix_spawn": (0,),
+                   "os.spawn": (1,), "os.startfile": (0,)}
 _FORK_EVENTS = ("os.fork", "os.forkpty")
 # Each that reaches for the network, and where its address is.
 _NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None}
@@ -141,7 +143,12 @@ def _program(value: Any) -> str | None:
     text = _text(value)
     if not text or not text.strip():
         return None
-    return text.strip().split()[0]
+    text = text.strip()
+    if text.startswith('"'):  # a quoted program, as a Windows command line writes one with a space in it
+        quoted = text[1:].split('"', 1)[0]
+        if quoted.strip():
+            return quoted
+    return text.split()[0]
 
 
 def _address(value: Any) -> str | None:
@@ -194,8 +201,8 @@ class _Listener:
                     mode, flags = (*args[1:3], None, None)[:2]
                     self._note("file", shown[0], _opened_to(mode, flags), outside=shown[1])
         elif event in _PROCESS_EVENTS:
-            index = _PROCESS_EVENTS[event]
-            program = _program(args[index]) if len(args) > index else None
+            program = next((found for index in _PROCESS_EVENTS[event] if len(args) > index
+                            for found in [_program(args[index])] if found), None)
             self._note("process", program or "(a process)")
         elif event in _FORK_EVENTS:
             self._note("process", "(a copy of this process)")
