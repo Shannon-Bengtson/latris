@@ -31,6 +31,7 @@ from latris.schema.recipes import BUILT_IN_CHECKS, Step, StepCheck
 
 if TYPE_CHECKING:
     import pandas as pd
+    import pyarrow.dataset as pads
 
 SHOWN = 5  # how many offending values, keys or columns a problem names before it counts the rest
 
@@ -46,6 +47,30 @@ class InputFacts:
 
 def facts_of(table: pd.DataFrame) -> InputFacts:
     return InputFacts(rows=len(table), missing={str(name): int(table[name].isna().sum()) for name in table.columns})
+
+
+def facts_of_scan(dataset: pads.Dataset) -> InputFacts:
+    """``facts_of`` for a table handed lazily, counted from its scan a batch at a time, so the whole table
+    is never held at once. A missing value is what pandas would call one once the table is read: a null,
+    and a NaN in a column of floating-point numbers."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    rows = 0
+    missing = {str(name): 0 for name in dataset.schema.names}
+    for batch in dataset.to_batches():
+        rows += batch.num_rows
+        for name, column in zip(batch.schema.names, batch.columns, strict=True):
+            nan_too = pa.types.is_floating(column.type)
+            missing[str(name)] += int(pc.sum(pc.is_null(column, nan_is_null=nan_too)).as_py() or 0)
+    return InputFacts(rows=rows, missing=missing)
+
+
+def compared(step: Step) -> set[str]:
+    """The inputs, by argument name, that one of the step's built-in checks compares its output with."""
+    return {str(against) for check in step.checks
+            if check.check is not None and "against" in _SETTINGS[check.check]
+            for against in [_against(check, step)[0]] if against is not None}
 
 
 _SETTINGS: dict[str, tuple[str, ...]] = {

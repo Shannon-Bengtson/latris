@@ -14,6 +14,15 @@ parameters are settings::
 ``check`` reads a signature from the file's text and imports nothing, so it is safe where a project's code
 must not run (a server). ``run`` imports the files, and holds each loaded function to the same wiring.
 
+**A step asks for a large table lazily in the same place**, by annotating the data input as a pyarrow
+dataset::
+
+    def one_year(table: pyarrow.dataset.Dataset, *, year): ...
+
+It is then handed a scan over the input's Parquet object in the store, and only the columns and row groups
+its selections and filters need are read (``_lazy_inputs``, ``_scan``). An input with any other annotation,
+or none, is a pandas table. What a run records is the same either way.
+
 **Checks.** A step lists conditions held on every run's output (DATA.md → "Checks and tests"): built-in
 ones by name (``operations/step_checks.py``) or a function under ``data/steps/`` that takes the output and
 returns a list of problems. Each run records every check's result. A check that fails marks the output as
@@ -57,6 +66,13 @@ from latris.schema.recipes import CheckResult, ColumnSummary, Recipe, Step, Step
 
 if TYPE_CHECKING:
     import pandas as pd
+    import pyarrow.dataset as pads
+
+# How a step's function asks for a data input lazily: this annotation on the parameter (above).
+LAZY_ANNOTATION = "pyarrow.dataset.Dataset"
+# Rows in each row group of a stored table. A lazy read skips whole row groups, so this is the finest a
+# filter can cut. It is pyarrow's own default, written out so that a stored table's bytes don't follow it.
+ROW_GROUP_ROWS = 1024 * 1024
 
 # What a refusal is about; each ``Problem`` has one.
 PROBLEM_KINDS = (
@@ -634,7 +650,51 @@ def _load_functions(
     return functions, checks
 
 
-def _call(function: Callable[..., Any], step: Step, tables: Mapping[str, pd.DataFrame]) -> Any:
+def _lazy_inputs(function: Callable[..., Any]) -> set[str]:
+    """The data inputs *function* asks for lazily: its ordinary parameters annotated as a pyarrow dataset
+    (``LAZY_ANNOTATION``), whatever name the file imported it under.
+
+    An annotation written as text (``from __future__ import annotations``, in quotes, or both) is read in
+    the file's own names; one that names nothing there (an import under ``TYPE_CHECKING``) counts when it
+    is written out in full."""
+    import pyarrow.dataset as pads
+
+    try:
+        written = dict(inspect.get_annotations(function))
+    except Exception:  # noqa: BLE001 - an annotation that can't be evaluated asks for nothing
+        return set()
+    names = dict(getattr(function, "__globals__", {}))
+    return {name for name in _contract_of(function).data if _resolved(written.get(name), names) is pads.Dataset}
+
+
+def _resolved(annotation: Any, names: dict[str, Any]) -> Any:
+    """What *annotation* stands for: text is read in *names* until it is text no longer (a quoted
+    annotation in a file with postponed annotations is text twice over)."""
+    import pyarrow.dataset as pads
+
+    for _ in range(4):  # as written, postponed, quoted, and one to spare; never a loop on text naming itself
+        if not isinstance(annotation, str):
+            return annotation
+        text = annotation.strip()
+        try:
+            annotation = eval(text, dict(names))  # noqa: S307 - the step's own code, which is about to run
+        except Exception:  # noqa: BLE001 - names nothing in the file
+            return pads.Dataset if text == LAZY_ANNOTATION else None
+    return None
+
+
+def _facts(step: Step, tables: Mapping[str, Any], lazy: set[str]) -> dict[str, step_checks.InputFacts]:
+    """What the step's checks compare its output with: each input's facts, before the step has it. A table
+    handed lazily is counted from its scan only when a check compares with it, so a step that asked for one
+    year of a large table doesn't have the whole of it counted for nothing."""
+    if not step.checks:
+        return {}
+    compared = step_checks.compared(step)
+    return {argument: step_checks.facts_of_scan(table) if argument in lazy else step_checks.facts_of(table)
+            for argument, table in tables.items() if argument not in lazy or argument in compared}
+
+
+def _call(function: Callable[..., Any], step: Step, tables: Mapping[str, Any]) -> Any:
     positional = [n for n, p in inspect.signature(function).parameters.items() if p.kind is p.POSITIONAL_ONLY]
     args = [tables[n] for n in positional if n in tables]
     kwargs = {n: t for n, t in tables.items() if n not in positional}
@@ -645,7 +705,7 @@ def _to_store(root: Path, table: pd.DataFrame, fingerprint: str) -> str:
     """Store *table* as Parquet and return the object's fingerprint, having read it back: what the store
     gives the next step must be the table that was fingerprinted."""
     buffer = io.BytesIO()
-    table.to_parquet(buffer, engine="pyarrow", index=False)
+    table.to_parquet(buffer, engine="pyarrow", index=False, row_group_size=ROW_GROUP_ROWS)
     stored_as = store.put_bytes(root, buffer.getvalue())
     back = _from_store(root, stored_as)
     if _fingerprint_or_none(back) != fingerprint:
@@ -678,6 +738,18 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
 
     store.verify(root, stored_as)
     return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
+
+
+def _scan(root: Path, stored_as: str) -> pads.Dataset:
+    """A stored table to read lazily: a scan over that one object, and nothing else in the store.
+
+    Its bytes are checked against their fingerprint first, like any read from the store. The check streams
+    the file in blocks and keeps none of it; the table's values are read only as the step asks for them,
+    by column and by row group."""
+    import pyarrow.dataset as pads
+
+    store.verify(root, stored_as)
+    return pads.dataset(str(store.path(root, stored_as)), format="parquet")
 
 
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
@@ -735,6 +807,7 @@ class _Running:
     author: Any
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
+    stored: dict[str, str] = field(default_factory=dict)  # dataset's local name → its table's object in the store
 
     def table(self, source: str) -> tuple[pd.DataFrame, str]:
         """What *source* (a dataset's local name or a finished step's) gives a step: a table of the step's
@@ -743,11 +816,29 @@ class _Running:
             record = self.made[source]
             assert record.stored_as is not None and record.output is not None
             return _from_store(self.paths.root, record.stored_as), record.output
+        table, fingerprint = self._dataset(source)
+        return table.copy(deep=True), fingerprint
+
+    def scan(self, source: str) -> tuple[pads.Dataset, str]:
+        """What *source* gives a step that asked for it lazily: a scan over its object in the store, and
+        the same fingerprint ``table`` gives, the whole table's.
+
+        A step's output is in the store already. A dataset is still read from its committed file (#363), so
+        its table is put in the store first, once a run, and the scan is over that object."""
+        if source in self.made:
+            record = self.made[source]
+            assert record.stored_as is not None and record.output is not None
+            return _scan(self.paths.root, record.stored_as), record.output
+        table, fingerprint = self._dataset(source)
+        if source not in self.stored:
+            self.stored[source] = _to_store(self.paths.root, table, fingerprint)
+        return _scan(self.paths.root, self.stored[source]), fingerprint
+
+    def _dataset(self, source: str) -> tuple[pd.DataFrame, str]:
         if source not in self.datasets:
             table = _dataset_table(self.paths, self.recipe.datasets[source])
             self.datasets[source] = (table, table_fingerprint(table))
-        table, fingerprint = self.datasets[source]
-        return table.copy(deep=True), fingerprint
+        return self.datasets[source]
 
 
 def _run_step(
@@ -762,10 +853,13 @@ def _run_step(
     record: dict[str, Any] = {"inputs": {}}
     try:
         tables: dict[str, Any] = {}
+        lazy = _lazy_inputs(function)
         for argument, source in step.inputs.items():
-            tables[argument], record["inputs"][argument] = running.table(source)
-        # Taken before the step has the tables: it may change them.
-        facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
+            hand = running.scan if argument in lazy else running.table
+            tables[argument], record["inputs"][argument] = hand(source)
+        # Taken before the step has the tables: it may change them. A table handed lazily is counted from its
+        # stored object, in batches, and only when a check compares the output with it.
+        facts = _facts(step, tables, lazy)
         with _observe.listening(running.paths.root) as observed:
             try:
                 returned = _call(function, step, tables)
@@ -810,7 +904,8 @@ def run(query: str, *, output: str | None = None, root: Path | None = None) -> t
     """Run a recipe: the steps its outputs need (or the one *output*), in dependency order.
 
     A recipe whose wiring doesn't fit its functions is refused before anything runs (``RecipeError``).
-    Each step is handed its inputs as pandas tables; its output is stored as Parquet in the data store and
+    Each step is handed its inputs as pandas tables (one it asked for lazily, as a scan over its stored
+    object: ``_lazy_inputs``); its output is stored as Parquet in the data store and
     its ``StepRun`` appended to ``data/runs.jsonl``, with the result of each check the step lists and what
     the runner saw the step read beyond what it was handed. A step that raises, or whose output fails a
     check, stops the run: its record says so, the steps after it don't run, and the steps before it keep

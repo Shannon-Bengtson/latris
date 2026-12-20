@@ -41,7 +41,7 @@ A step has a name of its own in the recipe, so one function can serve several st
 
 `latris data run <recipe>` runs the steps the recipe's outputs need, each after the steps it reads. `--output NAME` runs only what one output needs. A recipe that doesn't pass the check is refused before anything runs.
 
-Each step is handed its inputs as pandas tables. They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
+Each step is handed its inputs as pandas tables, unless it asks for one lazily (below). They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
 
 For each step Latris stores the output in the data store, outside git, and adds a record to `data/runs.jsonl`, which is committed: the step, the fingerprint of each input and of the output, the settings, how many rows, each column's type and statistics (missing and distinct values, smallest, largest, mean and spread), the result of each check, what Latris saw the step read, who ran it and how long it took. If a step fails, the run stops there; the record holds the error, and the steps before it keep their records.
 
@@ -108,6 +108,22 @@ The counts, the statistics and the lists of changes are worked out from every ro
 If more than one row of the output has the same key, the view is refused and names those keys: correct the step's key, or take it out to see the tables side by side. If the dataset has changed since the step ran, the view shows the output alone and says so; run the recipe again.
 
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
+
+## A large table, lazily
+
+A step that needs one year or two columns of a large table doesn't have to be handed all of it. Annotate the input as a pyarrow dataset, and the step is handed a scan over the stored table that reads only what the step selects:
+
+```python
+import pyarrow.dataset as ds
+
+
+def one_year(table: ds.Dataset, *, year):
+    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+```
+
+Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is still read from its committed file, so the saving is greatest on what a step reads from another step.
+
+A check that compares the output with a lazy input, such as `rows-unchanged` or `no-new-missing`, compares with the whole table, as it would had the step been handed everything. Latris counts its rows and missing values from the store a part at a time, and only when such a check asks, since that reads every row.
 
 ## Fingerprints
 
