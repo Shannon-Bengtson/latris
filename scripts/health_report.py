@@ -34,7 +34,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import tomllib
 from collections import Counter
 from pathlib import Path
@@ -339,16 +338,14 @@ def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
 # ── Tests and the ratchets ───────────────────────────────────────────────────
 
 
-def tests_and_coverage(rep: Report, pytest_args: list[str], limit_file: str = "") -> None:
+def tests_and_coverage(rep: Report, pytest_args: list[str]) -> None:
     rep.section("Tests and coverage (with today's dependency versions)")
     cov_json = ROOT / ".health-coverage.json"
-    started = time.monotonic()
     try:
         out = run([sys.executable, "-m", "pytest", *pytest_args, "-q", "-p", "no:cacheprovider", "--cov",
                    "--cov-report=term", f"--cov-report=json:{cov_json}", "--cov-fail-under=0",
                    "--durations=15", "--durations-min=1"],
                   timeout=TEST_TIMEOUT, group=True)
-        seconds = time.monotonic() - started
     except subprocess.TimeoutExpired:
         minutes = TEST_TIMEOUT // 60
         rep.add(f"**The suite didn't finish within {minutes} minutes**, so it was stopped and has no "
@@ -368,7 +365,7 @@ def tests_and_coverage(rep: Report, pytest_args: list[str], limit_file: str = ""
     if failures or out.returncode:
         rep.failed = True
     rep.note("Tests", ("❌ " if failures or out.returncode else "✅ ") + f"{summary.strip('= ')}; coverage {total}")
-    suite_time(rep, seconds, out.stdout, limit_file)
+    slowest_tests(rep, out.stdout)
 
 
 def least_covered(rep: Report, cov_json: Path, *, count: int = 10, min_statements: int = 40) -> None:
@@ -404,30 +401,15 @@ def read_minutes_limit(name: str) -> float | None:
     return None
 
 
-def suite_time(rep: Report, seconds: float, output: str, limit_file: str = "") -> None:
-    """How long the suite took, against a limit that only goes down, and its slowest tests. A suite gets
-    slow one test at a time, and without this nothing says so until a run times out."""
-    rep.section("Test time")
-    minutes = seconds / 60
-    limit = read_minutes_limit(limit_file)
-    over = limit is not None and minutes > limit
-    took = f"The suite took **{minutes:.1f} minutes** here, with coverage"
-    if limit is None:
-        rep.add(took + ".")
-    else:
-        rep.add(took + f"; the limit is {limit:g} (`{limit_file}`, a number that only goes down).")
-        if over:
-            rep.add("", "**Over the limit.** Speed up the slowest tests below; don't raise the limit.")
-            rep.failed = True
-        elif minutes * 1.5 < limit:
-            rep.add("", f"There is room to lower the limit to {math.ceil(minutes * 1.25)}.")
+def slowest_tests(rep: Report, output: str) -> None:
+    """The run's slowest tests, as pytest's ``--durations`` lists them. A suite gets slow one test at a time;
+    how long the whole suite takes is read from CI's own runs (``ci_suite_time``), not timed here: the
+    machine this runs on (an agent's container, or GitHub's) isn't the one CI's limit is about."""
     slowest = [found.groups() for found in map(SLOWEST.match, output.splitlines()) if found]
     if slowest:
         rep.add("", "The slowest tests (a second and over):", "")
         rows = [[secs, part, f"`{test[:140]}`"] for secs, part, test in slowest[:15]]
         rep.table(["Seconds", "Part", "Test"], rows)
-    within = f" (limit {limit:g})" if limit is not None else ""
-    rep.note("Test time", ("❌ " if over else "✅ ") + f"{minutes:.1f} min{within}")
 
 
 def ratchets(rep: Report, files: list[str]) -> None:
@@ -722,6 +704,121 @@ def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | Non
     rep.note("Flaky test suspects", f"{'⚠️ ' if found else '✅ '}{len(found)}")
 
 
+
+# ── How long CI's suite takes ────────────────────────────────────────────────
+#
+# The limit in tests/suite_minutes.txt is about how long CI takes on every pull request, so it is measured
+# there: the time the test step took in the past week's pull-request runs (a batch's pull request among
+# them) on GitHub's Linux machine, read through the API. A suite timed where this report runs (an agent's
+# container, or the health workflow's machine) isn't comparable with that.
+
+SUITE_JOB = re.compile(r"^tests \(ubuntu-latest\b")  # ci.yml's test job on Linux, the one that runs coverage
+SUITE_STEP = re.compile(r"^Run tests\b")  # its step that runs pytest ("Run tests with coverage")
+SUITE_PAGES = 3  # pages of a hundred runs a week; a busier week is cut short and says so
+
+
+class SuiteRun(NamedTuple):
+    """One run's test step: when the run was created, how many minutes the step took, and where it is."""
+    created: dt.datetime
+    minutes: float
+    branch: str
+    url: str
+
+
+def _when(stamp: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def suite_runs(api, repo: str, workflow: str, since: str) -> tuple[list[SuiteRun], bool]:  # noqa: ANN001
+    """The test step of each finished pull-request run of the workflow created since ``since`` (a date),
+    where the step passed; and whether the list was cut short. A step that failed or was cancelled says
+    nothing about how long the suite takes, and a fork's pull request is left out, as in the flaky list."""
+    runs: list[dict] = []
+    cut = False
+    for page in range(1, SUITE_PAGES + 1):
+        reply = api(f"repos/{repo}/actions/workflows/{workflow}/runs?event=pull_request&status=completed"
+                    f"&created=%3E%3D{since}&per_page=100&page={page}")
+        batch = (reply or {}).get("workflow_runs", [])
+        runs += batch
+        if len(batch) < 100:
+            break
+    else:
+        cut = True
+    found: list[SuiteRun] = []
+    for r in runs:
+        if (r.get("head_repository") or {}).get("full_name") != repo:
+            continue
+        jobs = (api(f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100") or {}).get("jobs", [])
+        for job in jobs:
+            if not SUITE_JOB.match(job.get("name") or ""):
+                continue
+            for step in job.get("steps") or []:
+                if (SUITE_STEP.match(step.get("name") or "") and step.get("conclusion") == "success"
+                        and step.get("started_at") and step.get("completed_at")):
+                    seconds = (_when(step["completed_at"]) - _when(step["started_at"])).total_seconds()
+                    found.append(SuiteRun(_when(r["created_at"]), seconds / 60, r.get("head_branch") or "?",
+                                          r.get("html_url") or ""))
+    return found, cut
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def ci_suite_time(rep: Report, repo: str, workflow: str, limit_file: str = "", *, now: dt.datetime | None = None,
+                  api=_gh_api) -> None:  # noqa: ANN001
+    """The section: the median and slowest suite time of the past week's pull-request runs, the trend against
+    the week before, and the limit. Over the limit (the median, not one slow run) fails the report, as a slow
+    suite costs every pull request; a CI history it can't read is said so and fails nothing."""
+    rep.section(f"CI suite time (past {FLAKY_DAYS} days of pull-request runs)")
+    now = now or dt.datetime.now(dt.UTC)
+    week = dt.timedelta(days=FLAKY_DAYS)
+    since = (now - 2 * week).date().isoformat()
+    try:
+        found, cut = suite_runs(api, repo, workflow, since)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError) as err:
+        rep.add(f"_Couldn't read the CI runs of `{workflow}`, so the suite's time isn't known this week: "
+                f"{type(err).__name__}: {str(err)[:300]}_")
+        rep.note("CI suite time", "not checked: CI's runs couldn't be read")
+        return
+    this = [r for r in found if r.created >= now - week]
+    before = [r.minutes for r in found if r.created < now - week]
+    limit = read_minutes_limit(limit_file)
+    if not this:
+        rep.add(f"No pull-request run of `{workflow}` in the past {FLAKY_DAYS} days ran its test step to the end "
+                "on Linux, so the suite's time isn't known this week.")
+        rep.note("CI suite time", "not measured: no runs")
+        return
+    median = _median([r.minutes for r in this])
+    slowest = max(this, key=lambda r: r.minutes)
+    runs = f"{len(this)} pull-request run{'' if len(this) == 1 else 's'}"
+    rep.add(f"The test step (`Run tests`, with coverage) of {runs} of `{workflow}` on `ubuntu-latest` in the past "
+            f"{FLAKY_DAYS} days took **{median:.1f} minutes** at the median; the slowest took {slowest.minutes:.1f} "
+            f"([{slowest.branch}]({slowest.url})).")
+    if before:
+        was = _median(before)
+        change = median - was
+        rep.add("", f"The week before: {was:.1f} minutes at the median, over {len(before)} "
+                f"run{'' if len(before) == 1 else 's'} ({'+' if change >= 0 else '−'}{abs(change):.1f}).")
+    else:
+        rep.add("", "The week before: no runs to compare with.")
+    if cut:
+        rep.add("", f"_More than {SUITE_PAGES * 100} runs in two weeks: only the newest were read._")
+    over = limit is not None and median > limit
+    if limit is not None:
+        rep.add("", f"The limit is {limit:g} minutes (`{limit_file}`, a number that only goes down), for the median.")
+        if over:
+            rep.add("", "**Over the limit.** Speed up the slowest tests; don't raise the limit.")
+            rep.failed = True
+        elif median * 1.5 < limit:
+            rep.add("", f"There is room to lower the limit to {math.ceil(median * 1.25)}.")
+    trend = f", week before {_median(before):.1f}" if before else ""
+    within = f" (limit {limit:g})" if limit is not None else ""
+    rep.note("CI suite time", ("❌ " if over else "✅ ") +
+             f"median {median:.1f} min, slowest {slowest.minutes:.1f}{trend}{within}")
+
 LIBRARY = "src/latris/replications"  # the library of textbook models, where a repository has one
 
 
@@ -737,6 +834,13 @@ def library_coverage(rep: Report) -> None:
     module.section(rep, root=ROOT)
 
 
+# The sections, by the names ``--only`` takes. Each runs on its own; one that needs an option it wasn't given
+# (``--npm``, ``--docs`` and ``--repo``, ``--ci-workflow`` and ``--repo``) is left out of a full run.
+SECTIONS = ("Python dependencies", "npm dependencies", "Tests and coverage", "Library coverage", "Security",
+            "Complexity", "Size", "Dead code", "Test-only code", "Duplication", "Lint", "Layering", "Ratchets",
+            "Stale status lines", "Flaky test suspects", "CI suite time")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--title", default="Health report")
@@ -746,7 +850,8 @@ def main() -> int:
     ap.add_argument("--js-src", help="a JS/TS source folder to measure duplication in")
     ap.add_argument("--pytest-args", default="", help="arguments for the test run, e.g. 'tests -n auto'")
     ap.add_argument("--suite-minutes", default="",
-                    help="a file holding the most minutes the suite may take; the number only goes down")
+                    help="a file holding the most minutes CI's suite may take at the median (--ci-suite-time); "
+                         "the number only goes down")
     ap.add_argument("--skip-tests", action="store_true", help="leave out the test run (quicker, for trying it)")
     ap.add_argument("--skip-library", action="store_true",
                     help="leave out the library coverage (it builds every textbook model)")
@@ -755,8 +860,19 @@ def main() -> int:
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name, for a bare #123")
     ap.add_argument("--ci-workflow", default="",
                     help="the CI workflow's file (e.g. ci.yml): list the tests its past week's runs show as flaky")
+    ap.add_argument("--ci-suite-time", action="store_true",
+                    help="how long the suite took in the past week's pull-request runs of --ci-workflow, against "
+                         "--suite-minutes")
+    ap.add_argument("--only", action="append", default=[], metavar="SECTION",
+                    help="run only this section (repeat); one of: " + ", ".join(SECTIONS))
     ap.add_argument("--out", help="also write the report here")
     args = ap.parse_args()
+
+    by_name = {name.lower(): name for name in SECTIONS}
+    unknown = [name for name in args.only if name.strip().lower() not in by_name]
+    if unknown:
+        ap.error(f"no section named {', '.join(map(repr, unknown))}; the sections are: {', '.join(SECTIONS)}")
+    only = {by_name[name.strip().lower()] for name in args.only}
 
     rep = Report()
 
@@ -767,21 +883,38 @@ def main() -> int:
         if args.js_src:
             duplication(rep, "TypeScript", args.js_src, "**/generated/**,**/*.test.*,**/__tests__/**")
 
-    steps = [lambda: pip_dependencies(rep)]
-    if args.npm:
-        steps.append(lambda: npm_dependencies(rep, Path(args.npm)))
-    if not args.skip_tests:
-        steps.append(lambda: tests_and_coverage(rep, args.pytest_args.split(), args.suite_minutes))
-    if not args.skip_library and (ROOT / LIBRARY).is_dir():
-        steps.append(lambda: library_coverage(rep))
-    steps += [lambda: security_patterns(rep, args.src), lambda: complexity(rep, args.src),
-              lambda: sizes(rep, args.src), lambda: dead_code(rep, args.src),
-              lambda: test_only_code(rep, args.src, args.tests), dup,
-              lambda: lint_breadth(rep, args.src), lambda: layering(rep), lambda: ratchets(rep, args.ratchet)]
-    if args.docs and args.repo:
-        steps.append(lambda: stale_status(rep, args.docs, args.repo))
-    if args.ci_workflow and args.repo:
-        steps.append(lambda: flaky_tests(rep, args.repo, args.ci_workflow))
+    # (name, what it needs that wasn't given, or "" when it can run, the section)
+    ci = "" if args.ci_workflow and args.repo else "--ci-workflow and --repo"
+    sections = [
+        ("Python dependencies", "", lambda: pip_dependencies(rep)),
+        ("npm dependencies", "" if args.npm else "--npm", lambda: npm_dependencies(rep, Path(args.npm))),
+        ("Tests and coverage", "", lambda: tests_and_coverage(rep, args.pytest_args.split())),
+        ("Library coverage", "" if (ROOT / LIBRARY).is_dir() else f"a library of textbook models ({LIBRARY})",
+         lambda: library_coverage(rep)),
+        ("Security", "", lambda: security_patterns(rep, args.src)),
+        ("Complexity", "", lambda: complexity(rep, args.src)),
+        ("Size", "", lambda: sizes(rep, args.src)),
+        ("Dead code", "", lambda: dead_code(rep, args.src)),
+        ("Test-only code", "", lambda: test_only_code(rep, args.src, args.tests)),
+        ("Duplication", "", dup),
+        ("Lint", "", lambda: lint_breadth(rep, args.src)),
+        ("Layering", "", lambda: layering(rep)),
+        ("Ratchets", "", lambda: ratchets(rep, args.ratchet)),
+        ("Stale status lines", "" if args.docs and args.repo else "--docs and --repo",
+         lambda: stale_status(rep, args.docs, args.repo)),
+        ("Flaky test suspects", ci, lambda: flaky_tests(rep, args.repo, args.ci_workflow)),
+        ("CI suite time", ci, lambda: ci_suite_time(rep, args.repo, args.ci_workflow, args.suite_minutes)),
+    ]
+    assert tuple(name for name, _, _ in sections) == SECTIONS
+    skipped = {"Tests and coverage": args.skip_tests, "Library coverage": args.skip_library,
+               "CI suite time": not args.ci_suite_time}
+    if only:
+        lacking = [f"{name} needs {needs}" for name, needs, _ in sections if name in only and needs]
+        if lacking:
+            ap.error("; ".join(lacking))
+        steps = [step for name, _, step in sections if name in only]
+    else:
+        steps = [step for name, needs, step in sections if not needs and not skipped.get(name)]
     for step in steps:
         try:
             step()
