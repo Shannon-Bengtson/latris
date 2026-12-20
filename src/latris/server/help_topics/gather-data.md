@@ -42,7 +42,7 @@ Because data isn't in git, a project cloned on another machine has its files and
 - `latris data push` copies to the remote every object the current commit refers to that the remote lacks.
 - `latris data pull` copies from the remote every object the current commit refers to that is missing here.
 
-Both read what is needed from the commit, not from files you have edited and not yet committed, so data leaves your machine only for what the project's history records. These three are run from the command line.
+What a project refers to is the output of every step a recipe has run (each committed run record names the object its output is stored as; a step that failed stored nothing). Both read it from the commit, not from files you have edited and not yet committed, so data leaves your machine only for what the project's history records. After a pull, a step whose output arrived is reused rather than run again, as long as nothing else about it changed (its data, settings, code or environment). These three are run from the command line.
 
 The remote is a place, never a credential. A URL with a user name, a password or a signed query is refused: keys stay in your environment, or in the configuration of the library that reaches that kind of place. A folder needs nothing extra. A URL needs `pip install "latris[remote]"`, plus the fsspec package for that kind of place.
 

@@ -66,7 +66,8 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   replaced by the next push and refused by a pull
   (`repo/store_remote.py`; that a part may be left on the kinds of place whose move isn't one step,
   rather than removed, was decided in [#425](https://github.com/Shannon-Bengtson/latris/issues/425)). "The objects a commit refers to" is one function,
-  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends;
+  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends
+  (today the step run records, each naming its output's object; datasets' registrations next);
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration

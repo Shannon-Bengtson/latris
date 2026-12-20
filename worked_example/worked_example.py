@@ -2921,7 +2921,8 @@ def build_example(ex: WorkedExample) -> None:
             "has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the "
             "project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones "
             "missing here. Each object is checked against its fingerprint as it arrives, and one that fails is "
-            "refused and never kept. Nothing refers to a stored object yet, so there is nothing to copy.")
+            "refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is "
+            "nothing to copy; after the recipes below, there is.")
     ex.run(["data", "remote", "set", "../clean-air-data"])
     ex.run(["data", "remote", "show"])
     ex.run(["data", "push"])
@@ -3000,6 +3001,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "run", "under-forties"], expect_fail=True)
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
+    ex.note("Each committed run record names the object its step's output is stored as, so the project now "
+            "needs those objects: status lists them, and push copies them to the remote, where a clone pulls "
+            "them from. A step that failed stored nothing and needs nothing.")
+    ex.run(["data", "store", "status"])
+    ex.run(["data", "push"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
             "as a sample. This step has no key, so nothing says which row of its input is which row of its "

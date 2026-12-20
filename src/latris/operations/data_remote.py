@@ -9,8 +9,8 @@ object's fingerprint as it arrives and keep nothing that fails (``repo/store.py`
 It is read from the commit, never from the working files, so an edit nobody has committed sends no data
 anywhere. Each kind of file that refers to stored objects adds one function to ``REFERRERS``, which reads
 the commit through a ``Committed``; nothing else has to change for ``push``, ``pull`` and ``data store
-status`` to cover it. Nothing refers to an object yet: recipes' run records (#358) and datasets'
-registrations (#363) will.
+status`` to cover it. Today one does: recipes' run records (``data/runs.jsonl``), each naming the object
+its step's output is stored as (``_step_outputs``). Datasets' registrations (#363) will add theirs.
 """
 
 from __future__ import annotations
@@ -26,9 +26,11 @@ from pydantic import ValidationError
 from latris.operations.commit import auto_commit
 from latris.repo import git, store, store_remote
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, load_model
+from latris.repo.layout import ProjectPaths
+from latris.repo.yaml_io import dump_model, iter_jsonl_text, load_model
 from latris.schema.data_remote import DataRemote, is_url, validate_location
 from latris.schema.fingerprint import fingerprint_hex, validate_fingerprint
+from latris.schema.recipes import StepRun
 
 
 @dataclass(frozen=True)
@@ -49,9 +51,19 @@ class Committed:
         return git.list_files(self.root, "HEAD", list(paths))
 
 
+def _step_outputs(commit: Committed) -> Iterable[str]:
+    """The object each step's run record names as its output (``data/runs.jsonl``; ``operations/recipes.py``):
+    what reusing the step, viewing it and the steps after it read. A run that failed stored nothing."""
+    paths = ProjectPaths(commit.root)
+    text = commit.read_text(paths.data_runs_jsonl.relative_to(paths.root).as_posix())
+    if text is None:
+        return []
+    return [run.stored_as for run in iter_jsonl_text(StepRun, text) if run.stored_as]
+
+
 # What refers to stored objects: each function reads the current commit and gives the fingerprints its
-# kind of file names. Recipes and datasets add theirs here.
-REFERRERS: list[Callable[[Committed], Iterable[str]]] = []
+# kind of file names. Datasets add theirs here.
+REFERRERS: list[Callable[[Committed], Iterable[str]]] = [_step_outputs]
 
 
 def needed_objects(root: Path) -> list[str]:

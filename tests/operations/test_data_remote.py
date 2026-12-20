@@ -1,9 +1,9 @@
 """Pushing and pulling the objects a project needs (``operations/data_remote.py``; #361).
 
-Nothing refers to a stored object until recipes and datasets do (#358, #363), so these tests give the
-project a referrer of their own: a committed file ``data/needs.txt`` with one fingerprint per line, read
-from the current commit as the real ones will be. That is the extension point they use
-(``data_remote.REFERRERS``).
+Most of these tests give the project a referrer of their own, so they can name any objects: a committed
+file ``data/needs.txt`` with one fingerprint per line, read from the current commit as the real ones are.
+That is the extension point the real ones use (``data_remote.REFERRERS``). The last section runs a real
+recipe, whose run records are the referrer Latris has today.
 """
 
 from __future__ import annotations
@@ -564,3 +564,87 @@ def test_a_push_after_a_write_that_could_not_be_mended_sends_the_object_again(
         monkeypatch.undo()
         if memory.exists(location):
             memory.rm(location, recursive=True)
+
+
+# ── A recipe's run: the referrer Latris has today ──────────────────────────────────────────────────────
+
+STEPS = """
+def fill(table, *, value=0.0):
+    table["rain"] = table["rain"].fillna(value)
+    return table
+
+
+def totals(table):
+    return table.groupby("station")["rain"].sum().to_frame("total")
+
+
+def broken(table):
+    raise KeyError("no column 'snow'")
+"""
+
+
+@pytest.fixture
+def ran(empty_project_root: Path, tmp_path: Path) -> tuple[Path, list[str]]:
+    """A project whose recipe has run (two steps stored, and a third that failed), committed, with a folder
+    remote beside it; and the objects its run records name."""
+    from latris.operations import datasets, recipes
+
+    root = empty_project_root
+    csv = tmp_path / "rain.csv"
+    csv.write_text("station,day,rain\na,1,2.0\na,2,\nb,1,5.5\n", encoding="utf-8")
+    datasets.upload_dataset(csv, name="rain", root=root)
+    steps = ProjectPaths(root).data_steps_dir
+    steps.mkdir(parents=True, exist_ok=True)
+    (steps / "rain.py").write_text(STEPS, encoding="utf-8")
+    auto_commit(root, subject="Steps", paths=[steps / "rain.py"])
+    recipes.create_recipe("wet", datasets={"rain": "rain"}, outputs=["totals"], root=root, steps=[
+        {"name": "filled", "run": "steps/rain.py:fill", "inputs": {"table": "rain"}},
+        {"name": "totals", "run": "steps/rain.py:totals", "inputs": {"table": "filled"}},
+    ])
+    recipes.create_recipe("snow", datasets={"rain": "rain"}, outputs=["snow"], root=root, steps=[
+        {"name": "snow", "run": "steps/rain.py:broken", "inputs": {"table": "rain"}},
+    ])
+    outcome, _ = recipes.run("wet", root=root)
+    assert outcome.succeeded
+    failed, _ = recipes.run("snow", root=root)
+    assert not failed.succeeded and failed.runs[-1].stored_as is None
+    data_remote.set_remote("../remote", root=root)
+    return root, sorted(run.stored_as for run in outcome.runs if run.stored_as)
+
+
+def test_a_recipes_run_records_name_the_objects_the_project_needs(
+    ran: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))  # Latris's own, without the tests'
+    root, outputs = ran
+    assert len(outputs) == 2
+    assert data_remote.needed_objects(root) == outputs  # the failed run stored nothing, and needs nothing
+    assert data_remote.missing_objects(root) == []
+
+
+def test_a_recipes_outputs_travel_to_a_fresh_clone_and_its_steps_are_reused_there(
+    ran: tuple[Path, list[str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.operations import recipes
+
+    monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))
+    root, outputs = ran
+    assert data_remote.push(root=root).ok
+    clone = _clone(root, tmp_path / "clone")
+    assert data_remote.missing_objects(clone) == outputs
+    assert data_remote.pull(root=clone).ok
+    assert data_remote.missing_objects(clone) == []
+    again, _ = recipes.run("wet", root=clone)
+    assert again.succeeded and sorted(again.reused) == ["filled", "totals"]  # nothing had to run again
+
+
+def test_run_records_written_but_not_committed_need_nothing(ran: tuple[Path, list[str]],
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read from the commit, like every referrer: a run record nobody committed sends nothing anywhere."""
+    monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))
+    root, outputs = ran
+    runs = ProjectPaths(root).data_runs_jsonl
+    text = runs.read_text(encoding="utf-8")
+    first = json.loads(text.splitlines()[0])
+    runs.write_text(text + json.dumps({**first, "stored_as": _sha(b"never committed")}) + "\n", encoding="utf-8")
+    assert data_remote.needed_objects(root) == outputs

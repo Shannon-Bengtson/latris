@@ -761,8 +761,9 @@ many) and `missing` (the ones of those that aren't here), and prints each needed
 missing. `data remote show` is also
 `GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
 the machine it runs on reach a place the caller names, and whether a server should do that for whoever
-calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). Nothing refers to a
-stored object yet (recipes and datasets will), so until then there is nothing to copy.
+calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). What the commit refers
+to is, today, the object each committed step run record in `data/runs.jsonl` names as its output (a run
+that failed names none); datasets' registrations will add theirs when datasets move into the store.
 
 ### Recipes
 
