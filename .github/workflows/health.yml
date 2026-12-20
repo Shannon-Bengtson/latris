@@ -2,7 +2,8 @@ name: Weekly health check
 
 # The code-quality review that isn't run on every push (scripts/health_report.py): known vulnerabilities
 # in the dependencies, risky patterns, complexity, size, duplication, dead code, type errors and the
-# ratchet lists, and the whole suite against today's releases of every dependency. The report is the
+# ratchet lists, the whole suite against today's releases of every dependency, and the tests the past
+# week's CI runs on every branch show as flaky (read through the API, never run again). The report is the
 # run's summary page. A run fails on a known vulnerability, a test that fails with today's
 # dependencies, a suite that didn't finish in its time limit or a section that crashed, and is cancelled
 # if it outruns the job's; then it opens an issue labelled `health-check` (or comments on the open one),
@@ -15,6 +16,7 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: read  # the flaky test suspects: the past week's CI runs on every branch, and their logs
 
 concurrency:
   group: health
@@ -58,11 +60,13 @@ jobs:
         id: report
         env:
           LATRIS_AI_MOCK: "1"
-          GH_TOKEN: ${{ github.token }}  # the docs' status lines: is the issue they name still open?
+          # The docs' status lines (is the issue they name still open?) and the flaky test suspects
+          # (the past week's CI runs and the logs of their failed jobs).
+          GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/health_report.py --title "latris health report" --src src/latris \
             --docs docs --docs README.md --docs llms.txt --docs src/latris/server/help_topics \
-            --pytest-args "-n auto" \
+            --pytest-args "-n auto" --ci-workflow ci.yml \
             --ratchet tests/complexity_exceptions.txt --ratchet tests/type_errors.txt \
             --ratchet tests/server/untested_routes.txt --ratchet worked_example/not_in_worked_example.txt \
             --ratchet tests/wording_exceptions.txt \
