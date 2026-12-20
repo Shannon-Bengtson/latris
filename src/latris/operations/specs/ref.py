@@ -60,21 +60,27 @@ class RefAddInput(BaseModel):
     notes: str | None = Opt(None, "--notes", help="Free-text notes.")
     cited_via: str | None = Opt(None, "--cited-via", help="Key of the source you read this one in (e.g. a review "
                                                           "quoting a study).")
+    type: str | None = Opt(None, "--type", help="What kind of publication it is, as a CSL item type: "
+                                                "article-journal, report, book, chapter, webpage, "
+                                                "article-newspaper, thesis, dataset, ... Untyped when left out.")
 
 
 @operation("ref.add", cli="ref add", route=("POST", BASE), step=STEP, mutates=True, output=Reference,
-           examples=[{"bibkey": "jones2021", "title": "Volunteer retention", "authors": ["Jones, A"], "year": 2021}])
+           examples=[{"bibkey": "jones2021", "title": "Volunteer retention", "authors": ["Jones, A"], "year": 2021,
+                      "type": "article-journal"}])
 def add(inp: RefAddInput, ctx: OpContext) -> Done[Reference]:
     """Add a reference to the project library.
 
     Give only identifiers you have seen: a DOI recalled from memory is worse than none. A source read
     second-hand (a review describing a study) takes `--cited-via <review key>`, and the report says so.
+    `--type` says what kind of publication it is, in CSL's words (`article-journal`, `report`,
+    `article-newspaper`, `webpage`, ...); a word outside CSL's list is refused, naming the closest.
     """
     from latris.operations import references
 
     ref, sha = references.add_reference(inp.bibkey, inp.title, authors=inp.authors, year=inp.year,
                                         container=inp.container, doi=inp.doi, url=inp.url, notes=inp.notes,
-                                        cited_via=inp.cited_via, root=ctx.root)
+                                        cited_via=inp.cited_via, type=inp.type, root=ctx.root)
     return Done(ref, sha)
 
 

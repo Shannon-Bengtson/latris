@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
@@ -63,6 +63,20 @@ class SourceSnapshot(SchemaModel):
     kind: SourceSnapshotKind = "abstract"
 
 
+CSL_TYPES: tuple[str, ...] = (
+    "article", "article-journal", "article-magazine", "article-newspaper", "bill", "book", "broadcast",
+    "chapter", "classic", "collection", "dataset", "document", "entry", "entry-dictionary",
+    "entry-encyclopedia", "event", "figure", "graphic", "hearing", "interview", "legal_case", "legislation",
+    "manuscript", "map", "motion_picture", "musical_score", "pamphlet", "paper-conference", "patent",
+    "performance", "periodical", "personal_communication", "post", "post-weblog", "regulation", "report",
+    "review", "review-book", "software", "song", "speech", "standard", "thesis", "treaty", "webpage",
+)
+"""The kinds of publication a source can be: the item types of CSL 1.0.2 (the Citation Style Language),
+spelt as CSL spells them. Zotero, Mendeley and EndNote share them, and they map to BibTeX's entry types."""
+
+CSLType = Literal[CSL_TYPES]  # type: ignore[valid-type]
+
+
 class Reference(Provenanced):
     """A single citation in the reference library: a source. It carries the provenance fields like
     everything else: who or what added it, and whether a person has checked its details."""
@@ -82,6 +96,11 @@ class Reference(Provenanced):
     # The key of the source this one was read through (a review quoting a
     # primary study): the citation is second-hand, and the report says so.
     cited_via: str | None = None
+    # What kind of publication it is, as a CSL item type (``CSL_TYPES``); None is untyped. Written to the
+    # file only when set, so a library with no typed source is written as before.
+    type: CSLType | None = None
+
+    OMIT_WHEN_EMPTY: ClassVar[tuple[str, ...]] = ("type",)
 
 
 def source_name(ref: Reference) -> str:

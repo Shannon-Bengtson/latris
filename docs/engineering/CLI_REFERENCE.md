@@ -268,7 +268,10 @@ latris attr set <target-id> <attribute> <value>   # description | confidence
 #   (by-definition: true by definition or accounting; needs no source and
 #   doesn't count against evidence coverage)
 
-latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--url ...] [--cited-via <key>]
+latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--url ...] [--cited-via <key>] [--type <csl type>]
+#   --type: what kind of publication, as a CSL item type (article-journal, report, book, chapter, webpage,
+#   article-newspaper, thesis, ...); refused outside CSL's list, naming the closest. `ref import` and
+#   `ref import-doi` set it from the BibTeX entry type and from what OpenAlex says.
 latris ref edit <bibkey> [--title ...] [--author ...] [--year ...] [--doi ...] [--url ...] [--notes ...] [--cited-via <key>]   # "" clears
 latris ref remove <bibkey> [--with-citations] [--rationale "..."]
 latris ref list
@@ -733,7 +736,7 @@ sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kin
 latris data recipe list              # the project's recipes: steps and outputs
 latris data recipe show <recipe>     # its steps in running order, with what each reads
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
-latris data run <recipe> [--output NAME]   # run it: the steps its outputs need, each recorded
+latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 ```
@@ -780,7 +783,8 @@ be looked at.
 
 While a step's function runs, the runner listens to Python's audit events and records under `observed`
 what it saw the step do beyond what it was handed: `seen`, each a `kind` (`file`, `process` or `network`)
-and `what` (a file's path, from the project's folder when inside it; a program, without its arguments; an
+and `what` (a file's path, from the project's folder when inside it, and only its file name when it isn't,
+with `outside` true, so no path of the machine is committed; a program, without its arguments; an
 address), a file with the `mode` it was opened in (`read` or `write`); `more`, how many further ones
 weren't listed; and `note`, the sentence a report prints with them. Code being loaded and Python's own
 files aren't listed. It is what was seen and no more: reads through compiled libraries (Parquet through
@@ -789,6 +793,20 @@ observed, not guaranteed"). `isolated` is true only when whatever ran the step d
 the recipe's declared data present and no network; `data run` never sets it. A table's fingerprint is
 over its column names, types and values, in row and column order, so the same table has the same
 fingerprint whatever wrote it, and a run repeated on the same data gives the same fingerprints.
+
+**What ran, and reuse.** Each record also holds the step's four identities ([DATA.md](DATA.md) → "What
+ran: four identities"): the data (`inputs`), the settings (`params`), the code (`code`: `files`, each
+project file the step ran by its path from `data/` and the fingerprint of its text, found by reading the
+imports of the step's file and its checks' files; `commit`; `uncommitted`, whether any of those files
+differed from it; and `note`, what the code identity doesn't cover) and the environment (`environment`:
+`python`, `implementation`, `platform` and `packages`, every installed distribution with its version),
+with `rules`, the version of the runner's rules, and `fingerprint` over them all (the commit and
+`uncommitted` aren't in it). Before a step runs, `data run` works out its fingerprint; when an earlier
+successful run of the same step has the same one and its output is still in the store, unchanged, the
+step is reused: it doesn't run and nothing is appended. So after a change only the changed step and the
+steps it changes the input of run. The output says `ran` or `reused` for each step; `--json` lists the
+reused ones under `reused`, whose entries in `steps` are the earlier runs' records. A run that reuses
+every step commits nothing. `--fresh` runs every step.
 
 `data view` shows what a step did in its newest successful run ([DATA.md](DATA.md) → "Seeing each
 step"). It reads the run's record and the stored tables and runs no step. It gives:
@@ -1461,13 +1479,15 @@ date).
 ```bash
 latris results list [--all]      # what reports use (--all: every recorded result)
 latris results show <run>        # one result in full
+latris results show <run> --reader   # its reader's form: summary and claims worded for someone deciding
 latris results hide <run>        # leave it out of reports (stays in the log)
 latris results unhide <run>
 ```
 
 The routes are the same operations (`operations/specs/results.py`): `GET /api/results` (each row with its
 model type and the heading reports give it), `GET /api/results/{run_id}` (the run, its payload, its report
-section and the claims it supports), and `POST /api/results/{run_id}/hide` and `…/unhide`.
+section and the claims it supports, with their reader's form beside them as `reader_summary` and
+`reader_claims`: null and empty for a kind that has none yet), and `POST /api/results/{run_id}/hide` and `…/unhide`.
 
 ## Checks and gates
 

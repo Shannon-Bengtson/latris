@@ -19,6 +19,8 @@ from __future__ import annotations
 import copy
 import os
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
@@ -74,6 +76,59 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="include tests marked @pytest.mark.slow",
     )
+
+
+_ENCODING_RESTART = "_LATRIS_ENCODING_RESTART"
+
+
+def started_from_the_command_line(argv0: str) -> bool:
+    """True when this process is ``pytest ...`` or ``python -m pytest ...``: a run that can be started again
+    with the same arguments. Not a run inside another program (``pytest.main`` from an editor, a script)."""
+    path = Path(argv0)
+    if path.name == "__main__.py":
+        return path.parent.name == "pytest"
+    return path.name.removesuffix(".exe") in ("pytest", "py.test")
+
+
+def restart_command(executable: str, orig_argv: list[str], argv: list[str]) -> list[str]:
+    """The command that starts this run again with the encoding switch on: the same interpreter options,
+    entry point and arguments. ``sys.orig_argv`` holds them when it names the entry point (``python -m
+    pytest ...``, or a console script the system started as ``python /venv/bin/pytest ...``); a launcher
+    that starts the interpreter some other way gets ``python -m pytest`` with this run's arguments, so the
+    restart never loses pytest itself."""
+    rest = list(orig_argv[1:])
+    if (Path(argv[0]).name == "__main__.py" and "pytest" in rest) or argv[0] in rest:
+        return [executable, "-X", "warn_default_encoding", *rest]
+    return [executable, "-X", "warn_default_encoding", "-m", "pytest", *argv[1:]]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    """Every run warns where text is read or written with no encoding named, as CI's does.
+
+    CI sets ``PYTHONWARNDEFAULTENCODING=1`` and ``pyproject.toml`` turns the warning into an error, so a
+    ``path.read_text()`` with no encoding fails there. Python reads that switch only as it starts, so a run
+    without it is started again here, with it, before any test runs: the same command, the same
+    arguments, and its exit code is this run's. A run inside another program can't be started again and
+    stops with what to do instead. TESTING.md -> "Every machine".
+    """
+    if sys.flags.warn_default_encoding or hasattr(config, "workerinput"):
+        return
+    if os.environ.get(_ENCODING_RESTART) or not started_from_the_command_line(sys.argv[0]):
+        raise pytest.UsageError(
+            "Run the tests with PYTHONWARNDEFAULTENCODING=1 set (or python -X warn_default_encoding): CI "
+            "does, and text read or written with no encoding named fails there. TESTING.md -> "
+            '"Every machine".')
+    capture = config.pluginmanager.getplugin("capturemanager")
+    if capture is not None:
+        capture.stop_global_capturing()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    env = dict(os.environ, PYTHONWARNDEFAULTENCODING="1", **{_ENCODING_RESTART: "1"})
+    args = restart_command(sys.executable, sys.orig_argv, sys.argv)
+    if os.name == "posix":
+        os.execve(sys.executable, args, env)
+    os._exit(subprocess.call(args, env=env))  # Windows: exec starts a new process and returns at once
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

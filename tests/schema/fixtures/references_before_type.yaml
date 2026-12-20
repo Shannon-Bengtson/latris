@@ -1,0 +1,43 @@
+entries:
+  - origin: human-direct
+    source_id: null
+    checked: null
+    rationale: ''
+    id: reference_01
+    bibkey: who2021
+    title: WHO Global Air Quality Guidelines 2021
+    authors:
+      - World Health Organization
+    year: 2021
+    container: null
+    doi: 10.1186/978-92-4-003422-8
+    url: null
+    abstract: null
+    imported_from: manual
+    notes: 'Read: the PM2.5 chapter.'
+    source_snapshot:
+      retrieval_url: https://www.who.int/publications/i/item/9789240034228
+      fetched_at: '2026-12-01T09:30:00Z'
+      content_hash: 
+        abababababababababababababababababababababababababababababababab
+      extract: Tightened limits.
+      kind: abstract
+    cited_via: null
+  - origin: imported
+    source_id: null
+    checked: null
+    rationale: ''
+    id: reference_02
+    bibkey: ostro2004
+    title: Outdoor air pollution
+    authors:
+      - Ostro, Bart
+    year: 2004
+    container: WHO Environmental Burden of Disease Series
+    doi: null
+    url: null
+    abstract: null
+    imported_from: bibtex
+    notes: null
+    source_snapshot: null
+    cited_via: who2021
