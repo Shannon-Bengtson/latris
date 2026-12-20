@@ -593,8 +593,8 @@ latris-app, whose reviews run on that private repository's monthly Actions
 minutes: there the founder asks when they want one. The next night's batch
 answers the findings, as above, before it replaces that pull request: a
 finding about a piece that is right sends the piece back to its builder, one
-about the batch's own conflict resolution or small fix is fixed in the
-rebuild. A comment
+about the batch's own conflict resolution is fixed in the rebuild, and one
+that a small fix of its is wrong sends back the pieces it reconciled. A comment
 saying the review didn't run needs no reply.
 
 The same workflow serves the other three repos (each has its own
