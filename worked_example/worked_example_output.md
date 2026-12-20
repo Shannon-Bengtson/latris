@@ -9930,7 +9930,7 @@ the current commit refers to no stored objects
 ok — 0 objects match their fingerprints
 ```
 
-_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. Nothing refers to a stored object yet, so there is nothing to copy._
+_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is nothing to copy; after the recipes below, there is._
 
 ### `latris data remote set ../clean-air-data`
 
@@ -10063,6 +10063,25 @@ _The tables are now objects in the store, outside git; the records are committed
 
 ```
 ok — 3 objects match their fingerprints
+```
+
+_Each committed run record names the object its step's output is stored as, so the project now needs those objects: status lists them, and push copies them to the remote, where a clone pulls them from. A step that failed stored nothing and needs nothing._
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 3 objects, 35.3 KB
+the current commit refers to 3 objects; all are here
+  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
+  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
+  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
+```
+
+### `latris data push`
+
+```
+pushed 3 objects · 0 already on the remote · the commit refers to 3 · remote 
+../clean-air-data
 ```
 
 _What did a step do? A view answers from the run's record and the stored tables, running nothing. It always shows the output: rows, each column's statistics over every row, and a few rows, labelled as a sample. This step has no key, so nothing says which row of its input is which row of its output: the two are side by side, and it isn't called a change._
