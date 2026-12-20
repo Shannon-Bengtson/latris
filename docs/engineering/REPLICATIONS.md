@@ -368,7 +368,8 @@ notes and `where`, and the check uses the value the source's own inputs give.
 
 What the library checks of what Latris can do is measured each week, not kept here: the health report's
 "Library coverage" section (`scripts/library_coverage.py`; TESTING.md → "Weekly") lists, for each model
-type, every analysis it records and the library models that check it against a published result, or
+type, every analysis it records and the library models that check it against a published result (a check
+whose `basis` is `published`; an `exact` or `closed_form` one doesn't count), or
 "never checked", and how much of the formalism code the library runs by itself. Run it with
 `python scripts/library_coverage.py`. The list below is the reasoning that measure can't give: what is
 left out on purpose, and what a replication would need.
