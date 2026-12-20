@@ -9,14 +9,12 @@ health agent starts it and quotes what it writes, the run's summary page).
 A branch is **deleted** only when its work is provably on the default branch or was deliberately closed:
 
 - it has nothing the default branch lacks;
-- it is a piece's branch (``agent/issue-<n>`` and the like), its issue is closed, the default branch has
-  the commit carrying ``Piece-branch: <the branch>``, and nothing was committed to it after the piece went
-  in. That last is shown from GitHub's own records, never from a commit's date (whoever commits sets
-  that): the branch is still at the head its issue's newest hand-over names, and that hand-over was
-  posted before the pull request that brought the trailer to the default branch was opened, both by
-  GitHub's clock. The batch takes a piece only as it was handed over, so that head is what went in;
-  when it can't be shown (no hand-over, a newer one, a trailer pushed with no pull request), the branch
-  is kept;
+- it is a piece's branch (``agent/issue-<n>`` and the like), its issue is closed, and the branch is still
+  at exactly the commit the default branch took: the newest commit there carrying ``Piece-branch: <the
+  branch>`` also carries ``Piece-head: <sha>``, the head the nightly batch squashed, and the branch is at
+  it. Any commit added since moves the branch off it, whatever its date says (whoever commits sets that,
+  so dates prove nothing). A piece that went in without that trailer (before the batch wrote it, or with
+  several pieces in one commit) is kept;
 - its newest pull request was merged or closed more than ``CLOSED_DAYS`` days ago, and the branch is
   still at the commit that pull request ended on.
 
@@ -65,6 +63,7 @@ OLD_DAYS = 30  # older than this with no rule to go by: a person is asked
 PULL_PAGES = 10  # how far back closed pull requests are read (100 a page); older ones delete nothing
 COMMIT_PAGES = 5  # how far back the default branch is read for Piece-branch trailers
 TRAILER = re.compile(r"^Piece-branch:\s*(\S+)\s*$", re.MULTILINE)
+HEAD_TRAILER = re.compile(r"^Piece-head:\s*([0-9a-f]{7,40})\s*$", re.MULTILINE)
 # Names a machine gives, which say nothing about the work: safe to write for a private repository.
 MACHINE_NAME = re.compile(r"agent/(?:issue|app-issue|site-issue|examples-issue)-\d+|agent/batch-[\d-]+"
                           r"|latris-\d+\.\d+\.\d+")
@@ -96,12 +95,9 @@ class Branch:
     pulls: tuple[Pull, ...] = ()  # the pull requests from this branch, in any order
     issue: str | None = None  # a piece's branch: its issue ("latris#93"); None for any other branch
     issue_state: str | None = None  # "open", "closed", or None when it couldn't be read
-    # When the pull request that brought the commit carrying its trailer to the default branch was opened
-    # (GitHub's clock); None when no such commit or pull request was found.
-    piece_landed: dt.datetime | None = None
-    # The head its issue's newest hand-over (from the owner's account) names for this branch, and when that
-    # hand-over was posted (GitHub's clock); None when there is none, or the newest names another head.
-    handover: tuple[str, dt.datetime] | None = None
+    # The head the default branch took: ``Piece-head:`` on the newest commit there carrying its
+    # ``Piece-branch:`` trailer; None when there is no such commit or it names no single head.
+    piece_head: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,7 +122,7 @@ def decide(branch: Branch, now: dt.datetime) -> Decision:
         return Decision("keep", f"committed to in the last {FRESH_DAYS} days")
     if branch.ahead == 0:
         return Decision("delete", "it has nothing the default branch lacks")
-    if branch.issue and went_in_as_handed_over(branch):
+    if branch.issue and is_the_head_that_went_in(branch):
         return Decision("delete", "its piece is on the default branch and its issue is closed")
     newest = max(branch.pulls, key=lambda pull: pull.number, default=None)
     if (newest is not None and newest.ended is not None and newest.head_sha == branch.sha
@@ -139,14 +135,11 @@ def decide(branch: Branch, now: dt.datetime) -> Decision:
     return Decision("keep", "no rule covers it yet")
 
 
-def went_in_as_handed_over(branch: Branch) -> bool:
-    """Whether a piece's branch is still at what the default branch took: at the head its newest hand-over
-    names, posted before the pull request that brought the piece in was opened. Only GitHub's own times
-    are compared, so a commit with any date at all, pushed after the hand-over, keeps the branch."""
-    if branch.piece_landed is None or branch.handover is None:
-        return False
-    head, posted = branch.handover
-    return len(head) >= 7 and branch.sha.startswith(head) and posted < branch.piece_landed
+def is_the_head_that_went_in(branch: Branch) -> bool:
+    """Whether a piece's branch is still at exactly the commit the default branch took (its ``Piece-head:``).
+    No date is compared: a commit pushed afterwards, with any date at all, moves the branch off it."""
+    head = branch.piece_head
+    return head is not None and len(head) >= 7 and branch.sha.startswith(head)
 
 
 # --- Reading GitHub -------------------------------------------------------------------------------
@@ -198,50 +191,22 @@ def pulls_by_branch(repo: Repo) -> dict[str, list[Pull]]:
     return found
 
 
-def pieces_merged(repo: Repo) -> dict[str, str]:
-    """Each branch named by a ``Piece-branch:`` trailer on the default branch, with the newest commit that
-    names it (the list is newest first, so the first found)."""
-    found: dict[str, str] = {}
+def pieces_merged(repo: Repo) -> dict[str, str | None]:
+    """Each branch named by a ``Piece-branch:`` trailer on the default branch, with the head the newest
+    commit naming it says went in (its ``Piece-head:``): None when that commit has no such trailer, or
+    names more than one branch or head, so which head is whose can't be told."""
+    found: dict[str, str | None] = {}
     for commit in repo.pages(f"/commits?sha={quote(repo.default, safe='')}", limit=COMMIT_PAGES):
-        for name in TRAILER.findall((commit.get("commit") or {}).get("message") or ""):
-            found.setdefault(name, commit.get("sha", ""))
+        message = (commit.get("commit") or {}).get("message") or ""
+        names, heads = TRAILER.findall(message), HEAD_TRAILER.findall(message)
+        for name in names:  # the list is newest first: the first commit found for a branch decides
+            found.setdefault(name, heads[0] if len(names) == 1 and len(heads) == 1 else None)
     return found
 
 
-def landed(repo: Repo, sha: str) -> dt.datetime | None:
-    """When the merged pull request into the default branch that holds commit *sha* was opened, by
-    GitHub's clock; None when there is none (a commit pushed straight to it) or it couldn't be read."""
-    try:
-        pulls = repo.api(f"/commits/{sha}/pulls") or []
-    except (subprocess.CalledProcessError, KeyError, TypeError):
-        return None
-    opened = [_when(pull.get("created_at")) for pull in pulls
-              if pull.get("merged_at") and (pull.get("base") or {}).get("ref") == repo.default]
-    return max((at for at in opened if at is not None), default=None)
-
-
-def newest_handover(comments: list[dict], repo: str, name: str) -> tuple[str, dt.datetime] | None:
-    """The head the newest hand-over among an issue's *comments* names for branch *name* in *repo*, and
-    when it was posted; None when there is no hand-over from the owner's account, or the newest names
-    another branch or none in that repository."""
-    for comment in sorted(comments, key=lambda c: c.get("created_at") or "", reverse=True):
-        if ((comment.get("user") or {}).get("login") or "").casefold() != nightly_batch.OWNER.casefold():
-            continue  # anyone can comment on a public issue: only the owner's account hands over
-        heads = nightly_batch.handover_heads(comment.get("body") or "")
-        if heads is None:
-            continue
-        branch, head = heads.get(repo, ("", ""))
-        posted = _when(comment.get("created_at"))
-        return (head, posted) if branch == name and head and posted else None
-    return None
-
-
-def read(repo: Repo, issue_state, comments=lambda ref: None) -> tuple[list[Branch], list[str]]:  # noqa: ANN001
+def read(repo: Repo, issue_state) -> tuple[list[Branch], list[str]]:  # noqa: ANN001
     """Every branch of ``repo`` with what ``decide`` needs, and what couldn't be read (said without the
-    branch's name). ``issue_state("latris#93")`` answers "open", "closed" or None; ``comments("latris#93")``
-    gives the issue's comments, or None when they couldn't be read. Both are asked about a piece's
-    issue only as far as its rule needs: the comments, and when its piece went in, only for a closed
-    issue whose piece the default branch has."""
+    branch's name). ``issue_state("latris#93")`` answers "open", "closed" or None."""
     about = repo.api("")
     repo.private, repo.default = bool(about.get("private", True)), about["default_branch"]
     pulls, merged = pulls_by_branch(repo), pieces_merged(repo)
@@ -262,17 +227,11 @@ def read(repo: Repo, issue_state, comments=lambda ref: None) -> tuple[list[Branc
             ahead = None
         piece = nightly_batch.BRANCH.fullmatch(name)
         issue = f"{nightly_batch.PREFIX[piece.group(1)]}#{piece.group(2)}" if piece else None
-        state = issue_state(issue) if issue else None
-        piece_landed = handover = None
-        if issue and state == "closed" and name in merged:
-            piece_landed = landed(repo, merged[name])
-            said = comments(issue) if piece_landed else None
-            handover = newest_handover(said, repo.name, name) if said is not None else None
         branches.append(Branch(
             repo=repo.name, name=name, sha=listed["commit"]["sha"], date=date,
             subject=(commit.get("message") or "").split("\n", 1)[0], default=name == repo.default,
             protected=bool(listed.get("protected")), ahead=ahead, pulls=tuple(pulls.get(name, ())),
-            issue=issue, issue_state=state, piece_landed=piece_landed, handover=handover))
+            issue=issue, issue_state=issue_state(issue) if issue else None, piece_head=merged.get(name)))
     return branches, unread
 
 
@@ -415,21 +374,9 @@ def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool,
                 states[ref] = None
         return states[ref]
 
-    said: dict[str, list[dict] | None] = {}
-
-    def comments(ref: str) -> list[dict] | None:
-        if ref not in said:
-            name, number = ref.split("#")
-            holder = by_name.get(name)
-            try:
-                said[ref] = holder.pages(f"/issues/{number}/comments") if holder else None
-            except (subprocess.CalledProcessError, AttributeError, TypeError):
-                said[ref] = None
-        return said[ref]
-
     for repo in repos:
         try:
-            branches, unread = read(repo, issue_state, comments)
+            branches, unread = read(repo, issue_state)
         except (subprocess.CalledProcessError, KeyError, TypeError, AttributeError) as err:
             outcome.unread.append(f"{repo.name}: the repository couldn't be read ({_status(err)}); nothing "
                                   "was deleted there")

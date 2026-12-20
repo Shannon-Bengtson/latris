@@ -24,8 +24,8 @@ For each repo, find the open pull request from a branch `agent/batch-<date>`.
   issue whose work was only in a public repo, which that pull request couldn't close), comment
   where it landed and close the issue once every part of the piece has landed. Leave the pieces'
   branches where they are: the weekly branch tidy-up (`branches.yml`, which the weekly health
-  agent starts) deletes a piece's branch once its issue is closed and the default branch has the
-  commit that carries `Piece-branch: <branch>` (`scripts/tidy_branches.py`; TESTING.md →
+  agent starts) deletes a piece's branch once its issue is closed and the branch is still at the
+  `Piece-head:` of the commit that carries `Piece-branch: <branch>` (`scripts/tidy_branches.py`; TESTING.md →
   "Weekly"), and writes the commit it was at on its summary page. A cloud session's network policy refuses the delete, so don't try it.
 - **Still open:** read what the founder wrote on it since your last comment there.
   - `drop #n` (or any words asking to leave a piece out): send the piece back with their words
@@ -122,7 +122,11 @@ Each piece becomes **one commit**. Its subject is one line a person reads in the
 release notes (both are built from commit subjects): what changed for someone using Latris, in the
 repo's subject style, without a pull-request number. Its body: the piece's `## In short`, then its
 `Closes #<n>` or `Part of #<n>` lines, one for each issue the piece carries (only for an issue in this same repo; a public repo's commit never
-names a latris-app issue), then the trailer `Piece-branch: agent/issue-<n>`.
+names a latris-app issue), then the trailers `Piece-branch: agent/issue-<n>` and `Piece-head: <sha>`,
+the full commit you squashed from that branch (`git rev-parse origin/agent/issue-<n>`, the head its
+hand-over names). The weekly tidy-up deletes a merged piece's branch only while it is still at that
+commit, so a commit added to the branch afterwards is never lost; without the trailer the branch is
+kept.
 
 ### Conflicts
 

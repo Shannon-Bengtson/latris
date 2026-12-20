@@ -41,10 +41,9 @@ def test_a_branch_with_nothing_the_default_branch_lacks_is_deleted():
     assert tidy.decide(branch(ahead=0), NOW) == tidy.Decision("delete", "it has nothing the default branch lacks")
 
 
-def went_in(*, handed: float = 17, opened: float = 16, head: str = SHA) -> dict:
-    """A piece whose newest hand-over named *head*, posted *handed* days ago, and whose batch's pull
-    request was opened *opened* days ago."""
-    return {"issue": "latris#93", "issue_state": "closed", "piece_landed": ago(opened), "handover": (head, ago(handed))}
+def went_in(head: str | None = SHA) -> dict:
+    """A piece whose issue is closed and whose squash on the default branch says *head* went in."""
+    return {"issue": "latris#93", "issue_state": "closed", "piece_head": head}
 
 
 def test_a_merged_pieces_branch_is_deleted_once_its_issue_is_closed():
@@ -96,48 +95,51 @@ def test_a_branch_committed_to_in_the_last_fortnight_is_never_deleted(more):
 # --- What no rule covers is kept, and listed once it is old ----------------------------------------
 
 def test_a_piece_committed_to_after_it_was_merged_is_not_deleted():
-    """A commit pushed after the piece went in moves the head off the one the hand-over named, whatever
-    date it carries: here one backdated to before the hand-over, which a rule on commit dates would pass."""
-    backdated = branch("agent/issue-93", days=30, **went_in(head="b" * 40))
-    assert tidy.decide(backdated, NOW) == tidy.Decision("keep", "no rule covers it yet")
-    assert tidy.decide(branch("agent/issue-93", days=20, **went_in(head="b" * 40)), NOW).action == "keep"
+    """A commit pushed after the piece went in moves the branch off the head the default branch took,
+    whatever date it carries: backdated to before the piece went in (which a rule on commit dates would
+    pass), or dated after it, just outside the fortnight that keeps any branch."""
+    for days in (30, 15):
+        moved = branch("agent/issue-93", days=days, **went_in(head="b" * 40))
+        assert tidy.decide(moved, NOW) == tidy.Decision("keep", "no rule covers it yet")
 
 
-def test_a_piece_handed_over_again_after_its_batch_was_opened_is_not_deleted():
-    """The batch's pull request holds the head handed over before it was opened, not a later one."""
-    assert tidy.decide(branch("agent/issue-93", **went_in(handed=15, opened=16)), NOW).action == "keep"
+def test_a_piece_handed_over_again_before_its_batch_opened_is_not_deleted():
+    """The batch took H0; H1 was handed over before the batch's pull request was opened. The squash says
+    H0 went in, so the branch at H1 stays, whenever H1 was handed over."""
+    h0, h1 = "c" * 40, SHA
+    assert tidy.decide(branch("agent/issue-93", **went_in(head=h0)), NOW).action == "keep"
+    assert tidy.decide(branch("agent/issue-93", sha=h0, **went_in(head=h0)), NOW).action == "delete"
+    assert h1 != h0
 
 
-@pytest.mark.parametrize("missing", ["handover", "piece_landed"])
-def test_a_piece_whose_hand_over_or_pull_request_wasnt_found_is_not_deleted(missing):
-    piece = branch("agent/issue-93", days=20, **{**went_in(), missing: None})
+def test_a_piece_whose_head_the_default_branch_does_not_name_is_not_deleted():
+    """It went in before the batch wrote ``Piece-head:``, or several pieces shared one commit."""
+    piece = branch("agent/issue-93", days=20, **went_in(head=None))
     assert tidy.decide(piece, NOW) == tidy.Decision("keep", "no rule covers it yet")
 
 
-def test_a_hand_over_names_its_head_in_full_or_by_a_prefix_of_seven():
+def test_a_head_is_named_in_full_or_by_a_prefix_of_seven():
     assert tidy.decide(branch("agent/issue-93", **went_in(head=SHA[:7])), NOW).action == "delete"
     assert tidy.decide(branch("agent/issue-93", **went_in(head=SHA[:6])), NOW).action == "keep"
 
 
-def _comment(body: str, days: float, login: str = "Shannon-Bengtson") -> dict:
-    return {"user": {"login": login}, "created_at": ago(days).strftime("%Y-%m-%dT%H:%M:%SZ"), "body": body}
-
-
-def _handover(*heads: str) -> str:
-    return "<!-- agent-handover\n" + "\n".join(heads) + "\n-->\n## In short\n\nDone."
-
-
-def test_the_newest_hand_over_from_the_owner_names_the_head():
-    said = [_comment(_handover(f"latris agent/issue-93 {'1' * 40}"), 20),
-            _comment(_handover(f"latris agent/issue-93 {SHA}", f"latris-app agent/issue-93 {'2' * 40}"), 18),
-            _comment("Looks good.", 17),
-            _comment(_handover(f"latris agent/issue-93 {'3' * 40}"), 16, login="someone-else")]
-    assert tidy.newest_handover(said, "latris", "agent/issue-93") == (SHA, ago(18))
-    assert tidy.newest_handover(said, "latris-app", "agent/issue-93") == ("2" * 40, ago(18))
-    # The newest names no branch in this repository, or another branch: nothing is shown.
-    assert tidy.newest_handover(said, "latris-site", "agent/issue-93") is None
-    assert tidy.newest_handover(said, "latris", "agent/issue-94") is None
-    assert tidy.newest_handover([], "latris", "agent/issue-93") is None
+def test_the_newest_squash_naming_a_branch_says_which_head_went_in(monkeypatch):
+    """Newest first, as GitHub lists them: a later squash of the same piece decides, and a commit that names
+    two branches or two heads names none."""
+    commits = [
+        {"sha": "1", "commit": {"message": f"Again\n\nPiece-branch: agent/issue-93\nPiece-head: {'d' * 40}\n"}},
+        {"sha": "2", "commit": {"message": f"First\n\nPiece-branch: agent/issue-93\nPiece-head: {'e' * 40}\n"}},
+        {"sha": "3", "commit": {"message": "Two\n\nPiece-branch: agent/issue-94\nPiece-branch: agent/issue-95\n"
+                                           f"Piece-head: {'f' * 40}\n"}},
+        {"sha": "4", "commit": {"message": f"Old\n\nPiece-branch: agent/issue-96\n"}},
+        {"sha": "5", "commit": {"message": f"Twice\n\nPiece-branch: agent/issue-97\nPiece-head: {'1' * 40}\n"
+                                           f"Piece-head: {'2' * 40}\n"}},
+    ]
+    repo = tidy.Repo("o/latris")
+    repo.default = "main"
+    monkeypatch.setattr(repo, "pages", lambda path, limit=50: commits)
+    assert tidy.pieces_merged(repo) == {"agent/issue-93": "d" * 40, "agent/issue-94": None,
+                                        "agent/issue-95": None, "agent/issue-96": None, "agent/issue-97": None}
 
 
 def test_a_pieces_branch_the_default_branch_never_took_is_not_deleted():
@@ -196,13 +198,8 @@ class FakeGitHub:
                                     "repo": {"full_name": "someone/latris"}}}],  # a fork's branch of that name
                 "commits": [{"sha": "f" * 40, "commit": {
                     "committer": {"date": iso(15)},
-                    "message": "Nightly batch\n\n* One\n\nPiece-branch: agent/issue-93\n"}}],
-                # The pull request that brought that commit in, opened after the piece's hand-over.
-                "landed": {"f" * 40: [{"number": 9, "created_at": iso(16), "merged_at": iso(15),
-                                       "base": {"ref": "main"}}]},
-                "comments": {"93": [{"user": {"login": "Shannon-Bengtson"}, "created_at": iso(17),
-                                     "body": "<!-- agent-handover\nlatris agent/issue-93 "
-                                             f"{self.sha('agent/issue-93')}\n-->\n## In short\n"}]},
+                    "message": "Share links: findings keep their check\n\nCloses #93\n"
+                               f"Piece-branch: agent/issue-93\nPiece-head: {self.sha('agent/issue-93')}\n"}}],
                 "issues": {"93": "closed", "400": "open"},
             },
             "o/latris-app": {
@@ -213,7 +210,7 @@ class FakeGitHub:
                     "claude/secret-plan": (25, 0, "Another private subject"),
                     "claude/older-secret": (60, 3, "A third private subject"),
                 },
-                "pulls": [], "commits": [], "landed": {}, "comments": {}, "issues": {},
+                "pulls": [], "commits": [], "issues": {},
             },
         }
 
@@ -242,10 +239,6 @@ class FakeGitHub:
             return json.dumps([p for p in repo["pulls"] if p["state"] in query] if page == 1 else [])
         if rest == "/commits":
             return json.dumps(repo["commits"] if page == 1 else [])
-        if rest.startswith("/commits/") and rest.endswith("/pulls"):
-            return json.dumps(repo["landed"].get(rest.split("/")[2], []))
-        if rest.startswith("/issues/") and rest.endswith("/comments"):
-            return json.dumps(repo["comments"].get(rest.split("/")[2], []) if page == 1 else [])
         if rest == "/branches":
             return json.dumps([{"name": name, "protected": False, "commit": {"sha": self.sha(name)}}
                                for name in repo["branches"]] if page == 1 else [])
@@ -292,16 +285,17 @@ def test_a_run_deletes_what_the_rules_allow_and_nothing_else(github):
 
 def test_a_run_keeps_a_piece_pushed_to_after_it_went_in_whatever_the_commits_date(github):
     """The branch's newest commit is dated twenty days ago, before the piece went in fifteen days ago, but
-    it isn't the head the hand-over named: someone pushed it afterwards, so the branch stays."""
-    hand_over = github.repos["o/latris"]["comments"]["93"][0]
-    hand_over["body"] = hand_over["body"].replace(github.sha("agent/issue-93"), "e" * 40)
+    it isn't the head the squash names: someone pushed it afterwards, so the branch stays."""
+    commit = github.repos["o/latris"]["commits"][0]["commit"]
+    commit["message"] = commit["message"].replace(github.sha("agent/issue-93"), "e" * 40)
     outcome, _ = tidy.run(_repos(), NOW, dry_run=False)
     assert "o/latris:agent/issue-93" not in github.deleted
     assert ("agent/issue-93", "no rule covers it yet") in {(b.name, d.why) for b, d in outcome.kept}
 
 
-def test_a_run_keeps_a_piece_whose_trailer_came_in_with_no_pull_request(github):
-    github.repos["o/latris"]["landed"] = {}
+def test_a_run_keeps_a_piece_whose_squash_names_no_head(github):
+    commit = github.repos["o/latris"]["commits"][0]["commit"]
+    commit["message"] = commit["message"].split("Piece-head:")[0]
     tidy.run(_repos(), NOW, dry_run=False)
     assert "o/latris:agent/issue-93" not in github.deleted
 
