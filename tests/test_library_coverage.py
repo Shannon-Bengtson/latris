@@ -40,13 +40,13 @@ OWNED = [
 MEASURES = ["loop_count", "centrality"]
 
 
-def _check(kind: str, analysis: int | None = None, path: str | None = None):
+def _check(kind: str, analysis: int | None = None, path: str | None = None, basis: str = "published"):
     measure = NS(kind=kind)
     if analysis is not None:
         measure.analysis = analysis
     if path is not None:
         measure.path = path
-    return NS(measure=measure)
+    return NS(measure=measure, basis=basis)
 
 
 MODELS = [
@@ -63,8 +63,12 @@ ANALYSES = {
     "unnamed-method": [{"kind": "tree_gsa"}],
     "out-of-range": [{"kind": "tree_analyse"}],
 }
-RECORDED = {"tree_analyse": {"best", "options", "evpi", "units"}, "tree_gsa": {"outputs", "n"}, "web_measures": {"x"}}
-FIGURES = {"tree_analyse": {"best", "options", "evpi"}, "tree_gsa": {"outputs"}, "web_measures": {"x"}}
+RECORDED = {
+    "tree_analyse": {"best", "options", "evpi", "units"},
+    "tree_gsa:sobol": {"outputs", "n"},
+    "web_measures": {"x"},
+}
+FIGURES = {"tree_analyse": {"best", "options", "evpi"}, "tree_gsa:sobol": {"outputs"}, "web_measures": {"x"}}
 
 
 @pytest.fixture
@@ -136,6 +140,76 @@ def test_an_analysis_checked_only_in_part_is_a_gap_sentence(found):
     assert lc.part_sentences(bare) == []
 
 
+@pytest.mark.parametrize("basis", ["exact", "closed_form"])
+def test_only_a_check_against_a_published_value_counts(basis: str):
+    """An analysis whose only checks are exact or closed-form stays never checked against a published result,
+    and what those checks read is not counted as read."""
+    models = [
+        NS(id="worked-out", model_type="tree",
+           checks=[_check("result_value", 0, "best.value", basis), _check("result_value", 0, "evpi", basis),
+                   _check("loop_count", basis=basis)]),
+        NS(id="from-a-source", model_type="tree",
+           checks=[_check("result_value", 0, "options[name=drill].ev"), _check("result_value", 1, "x", basis)]),
+    ]  # fmt: skip
+    analyses = {"worked-out": [{"kind": "tree_analyse"}],
+                "from-a-source": [{"kind": "tree_analyse"}, {"kind": "tree_tornado"}]}  # fmt: skip
+    found = lc.capability_map(
+        lc.analysis_capabilities(OWNED), MEASURES, models, analyses.__getitem__, RECORDED, FIGURES
+    )
+    assert _row(found, "tree_tornado").models == []  # its only check is worked out
+    assert "worked-out" not in _row(found, "tree_analyse").models
+    assert _row(found, "tree_analyse").models == ["from-a-source"]
+    assert _row(found, "tree_analyse").read == ["options"]  # not ``best`` or ``evpi``, read only by worked-out checks
+    assert _row(found, "tree_analyse").unread_figures == ["best", "evpi"]
+    never = {r.capability.key for r in found.never_checked}
+    assert {"tree_tornado", "map:loop_count"} <= never
+    # a map measure read only by worked-out checks stays under the model type that reads it, never checked
+    loops = _row(found, "map:loop_count")
+    assert loops.capability.model_type == "tree" and loops.models == []
+    assert _row(found, "map:centrality").capability.model_type == lc.ANY_MAP  # nobody reads this one
+    assert "tree_analyse" not in never
+    assert any("`tree_tornado`" in g for g in lc.gap_sentences(found))
+
+
+def test_each_method_has_its_own_parts_read_and_unread():
+    """Two methods of one analysis are two capabilities: what one's check reads, or its result holds, isn't
+    the other's."""
+    models = [
+        NS(id="both", model_type="tree",
+           checks=[_check("result_value", 0, "outputs.@Cost.ST"), _check("result_value", 1, "mu_star.@Cost")]),
+    ]  # fmt: skip
+    analyses = {"both": [{"kind": "tree_gsa", "method": "sobol"}, {"kind": "tree_gsa", "method": "morris"}]}
+    recorded = {"tree_gsa:sobol": {"outputs", "first_order"}, "tree_gsa:morris": {"mu_star", "sigma"}}
+    figures = {"tree_gsa:sobol": {"outputs", "first_order"}, "tree_gsa:morris": {"mu_star", "sigma"}}
+    found = lc.capability_map(
+        lc.analysis_capabilities(OWNED), MEASURES, models, analyses.__getitem__, recorded, figures
+    )
+    sobol, morris = _row(found, "tree_gsa:sobol"), _row(found, "tree_gsa:morris")
+    assert sobol.read == ["outputs"] and sobol.unread_figures == ["first_order"]
+    assert morris.read == ["mu_star"] and morris.unread_figures == ["sigma"]
+
+
+def test_a_recorded_result_is_placed_under_its_method(tmp_path: Path, monkeypatch):
+    """``recorded_parts`` keys a result of an analysis that offers several methods by its method too."""
+    from latris.operations import analysis_results, formalisms
+
+    (tmp_path / "m" / "project.yaml").parent.mkdir()
+    (tmp_path / "m" / "project.yaml").write_text("x: 1\n", encoding="utf-8")
+    several = NS(analysis="tree_gsa", methods=("sobol", "morris"))
+    one = NS(analysis="tree_analyse", methods=())
+    runs = [NS(result_kind="gsa", payload={"method": "sobol", "outputs": [0.5]}),
+            NS(result_kind="gsa", payload={"method": "morris", "mu_star": [0.25], "n": 3}),
+            NS(result_kind="gsa", payload={"sigma": [0.5]}),  # no method: placed nowhere
+            NS(result_kind="tree", payload={"best": 1.5})]  # fmt: skip
+    monkeypatch.setattr(analysis_results, "list_results", lambda root: [(r, None, None) for r in runs])
+    monkeypatch.setattr(analysis_results, "load_payload", lambda run, root: run.payload)
+    monkeypatch.setattr(formalisms, "result_kind", lambda k: (None, several if k == "gsa" else one))
+    parts, figures = lc.recorded_parts(tmp_path, ["m"])
+    assert parts == {"tree_gsa:sobol": {"method", "outputs"}, "tree_gsa:morris": {"method", "mu_star", "n"},
+                     "tree_analyse": {"best"}}  # fmt: skip
+    assert figures == {"tree_gsa:sobol": {"outputs"}, "tree_gsa:morris": {"mu_star"}, "tree_analyse": {"best"}}
+
+
 def test_a_part_holds_figures_when_a_decimal_number_is_in_it():
     assert lc._holds_figures(0.5) and lc._holds_figures({"a": [{"b": 1.5}]}) and lc._holds_figures([1, 2.0])
     for no in ("text", 7, True, None, {"seed": 1234, "names": ["a"]}, [], {}):
@@ -191,9 +265,11 @@ def test_the_map_of_the_real_library():
     assert {r.analysis for r in formalisms.result_kinds()} <= keys
     assert len({(r.capability.model_type, r.capability.key) for r in found.rows}) == len(found.rows)
     checking = {m for r in found.rows for m in r.models}
-    assert checking == {m.id for m in list_replications()}  # a library model is there to check something
+    # a library model credits a capability exactly when one of its checks is against a published value
+    published = {m.id for m in list_replications() if any(c.basis == "published" for c in m.checks)}
+    assert checking == published
     assert _row(found, "bn_query").models and "asia" in _row(found, "bn_query").models
-    assert 0 < len(found.never_checked) < len(found.rows)
+    assert set(map(id, found.never_checked)) == {id(r) for r in found.rows if not r.models}
     rep = health_report.Report()
     lc.write_map(rep, found)
     assert f"**{len(found.never_checked)} of {len(found.rows)} capabilities are never checked**" in rep.lines[0]

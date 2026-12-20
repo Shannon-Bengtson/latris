@@ -328,9 +328,11 @@ Three scheduled runs look at what a push doesn't:
   registries (every analysis a formalism records, one per method where it offers several, and the measures
   a replication can read from the map itself) and says which library models check each against a published
   result, opening with the gaps as sentences ("never checked"); a model checks an analysis when one of its
-  checks reads a result of that kind. With the projects that run keeps, it then names the analyses that
-  are checked only in part: a library model checks them, and their recorded result holds figures (a part
-  with a decimal number in it) that no check reads, such as a decision tree's value of information. The
+  checks whose `basis` is `published` reads a result of that kind (an `exact` or `closed_form` value is
+  worked out, not taken from a source, so it credits nothing, and what it reads counts as unread). With
+  the projects that run keeps, it then names the analyses that are checked only in part: a library model
+  checks them, and their recorded result holds figures (a part with a decimal number in it) that no check
+  reads, such as a decision tree's value of information. The
   *library's own coverage* runs `latris replicate check` under coverage and gives the share of statements
   the library alone runs for every module of `operations/formalisms/`, least covered first, and for the
   fifteen least covered of the `operations` modules those import. It ends with who has compared the

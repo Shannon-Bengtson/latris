@@ -423,7 +423,8 @@ No value has been checked by a person yet.
 
 What the library checks of what Latris can do is measured each week, not kept here: the health report's
 "Library coverage" section (`scripts/library_coverage.py`; TESTING.md → "Weekly") lists, for each model
-type, every analysis it records and the library models that check it against a published result, or
+type, every analysis it records and the library models that check it against a published result (a check
+whose `basis` is `published`; an `exact` or `closed_form` one doesn't count), or
 "never checked", how much of the formalism code the library runs by itself, and who has compared the
 expected values with their sources. Run it with
 `python scripts/library_coverage.py`. The list below is the reasoning that measure can't give: what is
