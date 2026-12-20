@@ -60,8 +60,8 @@ def flagged(tmp_path: Path, git_identity, monkeypatch) -> Path:
 
 @pytest.fixture
 def clean(tmp_path: Path, git_identity, monkeypatch) -> Path:
-    # High on a journal article; medium on web sources alone; untyped alone at high; every source dated, with
-    # an author.
+    # High on a journal article and an untyped source; medium on web sources alone; every source dated, with
+    # an author. (A high link on untyped sources alone is below.)
     root = _project(tmp_path / "vol", {
         "journal": {**DATED, "type": "article-journal"},
         "blog": {**DATED, "type": "post-weblog"},
@@ -137,3 +137,33 @@ def test_the_flags_leave_the_gate_yellow(flagged: Path) -> None:
     flags = [i for i in g.items
              if i.kind in {"short_quotes", "high_confidence_on_web", "sources_without_year_or_author"}]
     assert len(flags) == 3 and not any(i.blocks for i in flags)
+
+
+@pytest.mark.parametrize("web", ["article-newspaper", "article-magazine", "post-weblog", "webpage"])
+def test_each_kind_of_news_or_web_source_alone_flags_a_high_confidence(web: str, tmp_path: Path, git_identity) -> None:
+    root = _project(tmp_path / "vol", {"web": {**DATED, "type": web}, "study": {**DATED, "type": "report"}},
+                    "web", "medium", "study")
+    item = _items(root)["high_confidence_on_web"]
+    assert item.count == 1 and item.bibkeys == ["web"]
+
+
+def test_a_high_confidence_on_untyped_sources_alone_is_not_flagged(tmp_path: Path, git_identity) -> None:
+    root = _project(tmp_path / "vol", {"one": DATED, "two": DATED}, "one, two", "high", "two")
+    assert "high_confidence_on_web" not in _items(root)
+
+
+def test_a_source_read_as_off_topic_or_contradicting_counts_neither_way(tmp_path: Path, git_identity,
+                                                                         monkeypatch) -> None:
+    # Workload -> Burnout: high, on a newspaper and a journal article. The journal article backs it, so no flag;
+    # once a reader finds it off topic, the newspaper stands alone and the link is flagged.
+    root = _project(tmp_path / "vol", {"news": {**DATED, "type": "article-newspaper"},
+                                       "journal": {**DATED, "type": "article-journal"}},
+                    "news, journal", "medium", "journal")
+    monkeypatch.chdir(root)
+    assert "high_confidence_on_web" not in _items(root)
+    for verdict in ("off-topic", "against"):
+        result = CliRunner().invoke(app, ["evidence", "check", "Workload -> Burnout", "polarity", "journal", verdict,
+                                          "-r", "It is about something else."])
+        assert result.exit_code == 0, result.output
+        item = _items(root)["high_confidence_on_web"]
+        assert item.bibkeys == ["news"]
