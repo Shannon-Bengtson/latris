@@ -51,10 +51,14 @@ _CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
 _PSEUDO = ("/dev", "/proc", "/sys")
 
 # Each audit event that starts a process, and where in its arguments the program is: the first of them that
-# names one. On Windows ``subprocess.Popen`` names no program unless the caller gave ``executable``; its
-# second argument is then the command line, which starts with the program.
-_PROCESS_EVENTS = {"subprocess.Popen": (0, 1), "os.system": (0,), "os.exec": (0,), "os.posix_spawn": (0,),
-                   "os.spawn": (1,), "os.startfile": (0,)}
+# names one. A ``PATH`` argument is the program's path, kept whole (it may have a space in it); a ``COMMAND``
+# is a command line, whose program is its first word, or its first quoted part. On Windows
+# ``subprocess.Popen`` names no program unless the caller gave ``executable``; its second argument is then
+# the command line.
+_PATH, _COMMAND = "path", "command"
+_PROCESS_EVENTS: dict[str, tuple[tuple[int, str], ...]] = {
+    "subprocess.Popen": ((0, _PATH), (1, _COMMAND)), "os.system": ((0, _COMMAND),), "os.exec": ((0, _PATH),),
+    "os.posix_spawn": ((0, _PATH),), "os.spawn": ((1, _PATH),), "os.startfile": ((0, _PATH),)}
 _FORK_EVENTS = ("os.fork", "os.forkpty")
 # Each that reaches for the network, and where its address is.
 _NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None}
@@ -135,20 +139,25 @@ def _opened_to(mode: Any, flags: Any) -> str:
     return "write" if isinstance(mode, str) and any(letter in mode for letter in "wax+") else "read"
 
 
-def _program(value: Any) -> str | None:
+def _program(value: Any, given_as: str = _COMMAND) -> str | None:
     """The program a process event names, without its arguments: a command line can carry a password, and
-    the record is committed."""
+    the record is committed. *given_as* says whether *value* is a path (kept whole) or a command line; the
+    first item of an argument list is the program, whole."""
     if isinstance(value, list | tuple):
-        value = value[0] if value else None
+        value, given_as = (value[0] if value else None), _PATH
     text = _text(value)
     if not text or not text.strip():
         return None
     text = text.strip()
+    if given_as == _PATH:
+        return text
     if text.startswith('"'):  # a quoted program, as a Windows command line writes one with a space in it
-        quoted = text[1:].split('"', 1)[0]
-        if quoted.strip():
-            return quoted
-    return text.split()[0]
+        quoted, closed, _ = text[1:].partition('"')
+        if closed:
+            return quoted.strip() or None
+        text = text[1:]  # no closing quote: read as a plain command line, so no argument comes with it
+    words = text.split()
+    return words[0] if words else None
 
 
 def _address(value: Any) -> str | None:
@@ -201,8 +210,8 @@ class _Listener:
                     mode, flags = (*args[1:3], None, None)[:2]
                     self._note("file", shown[0], _opened_to(mode, flags), outside=shown[1])
         elif event in _PROCESS_EVENTS:
-            program = next((found for index in _PROCESS_EVENTS[event] if len(args) > index
-                            for found in [_program(args[index])] if found), None)
+            program = next((found for index, given_as in _PROCESS_EVENTS[event] if len(args) > index
+                            for found in [_program(args[index], given_as)] if found), None)
             self._note("process", program or "(a process)")
         elif event in _FORK_EVENTS:
             self._note("process", "(a copy of this process)")

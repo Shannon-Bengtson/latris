@@ -369,6 +369,28 @@ def test_a_process_started_on_windows_is_named_by_its_command_line(tmp_path: Pat
     ]
 
 
+def test_a_program_path_with_a_space_is_kept_whole_and_no_argument_comes_with_it(tmp_path: Path) -> None:
+    """A path argument is the program's path whatever it holds; a command line gives only its program,
+    even when its opening quote is never closed (#441's second review)."""
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("subprocess.Popen", r"C:\Program Files\Python\python.exe", "python.exe -c secret", None, None)
+        sys.audit("subprocess.Popen", "/opt/my tools/run", ["/opt/my tools/run", "--token", "secret"], None, None)
+        sys.audit("os.exec", "/opt/other tools/go", ["go", "secret"], None)
+        sys.audit("os.system", '"/opt/quoted tools/sh" -c "echo secret"')
+        sys.audit("os.system", '"unclosed.exe -c secret')
+        sys.audit("os.system", '"" secret')
+    seen = [(s.kind, s.what) for s in observed().seen]
+    assert seen == [
+        ("process", r"C:\Program Files\Python\python.exe"),
+        ("process", "/opt/my tools/run"),
+        ("process", "/opt/other tools/go"),
+        ("process", "/opt/quoted tools/sh"),
+        ("process", "unclosed.exe"),
+        ("process", "(a process)"),  # an empty quoted program names none
+    ]
+    assert not [what for _, what in seen if "secret" in what]
+
+
 def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
     import os
 
