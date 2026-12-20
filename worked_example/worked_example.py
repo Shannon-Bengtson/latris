@@ -1173,13 +1173,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ref", "add", "who2021", "--title",
             "WHO Global Air Quality Guidelines 2021",
             "--author", "World Health Organization", "--year", "2021",
-            "--doi", "10.1186/978-92-4-003422-8"])
+            "--doi", "10.1186/978-92-4-003422-8", "--type", "report"])
     ex.run(["ref", "add", "defra2023", "--title",
             "Air Quality Strategy for England",
-            "--author", "DEFRA", "--year", "2023"])
+            "--author", "DEFRA", "--year", "2023", "--type", "report"])
+    ex.note("`--type` says what kind of publication a source is, in the words of CSL (the Citation Style "
+            "Language that Zotero, Mendeley and EndNote share): `article-journal`, `report`, `book`, "
+            "`article-newspaper`, `webpage`, ... A word outside CSL's list is refused, naming the closest.")
+    ex.run(["ref", "add", "gov2023", "--title", "Clean air plan", "--type", "techreport"], expect_fail=True)
     ex.run(["ref", "list"])
     ex.note("BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key "
-            "already in the library is left as it is.")
+            "already in the library is left as it is. Each entry's type becomes the source's CSL type "
+            "(`@article` is `article-journal`, `@techreport` is `report`); `@misc` stays untyped.")
     ex.run(["ref", "import", "@article{ostro2004, title={Outdoor air pollution: assessing the environmental "
             "burden of disease}, author={Ostro, Bart}, year={2004}, journal={WHO Environmental Burden of "
             "Disease Series}}"])

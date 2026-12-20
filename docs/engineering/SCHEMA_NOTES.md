@@ -221,6 +221,35 @@ with it. The ladder (`operations/maturity.py`) and the element-scoped AI
 context find their target the same way. Design and what comes next:
 [`PROVENANCE.md`](PROVENANCE.md).
 
+### A source's type
+
+A source (`Reference`) may say what kind of publication it is: `type`, one
+of the item types of CSL 1.0.2 (the Citation Style Language), spelt as CSL
+spells them (`article-journal`, `article-newspaper`, `report`, `book`,
+`chapter`, `thesis`, `paper-conference`, `webpage`, `dataset`, …; the list
+is `schema/references.CSL_TYPES`). CSL's words are the ones Zotero, Mendeley
+and EndNote share and that map to BibTeX's entry types and back, so a later
+connection to a reference manager needs no table of Latris's own. A source
+with none is untyped; nothing is guessed for an existing project.
+
+It is set three ways: `latris ref add --type` (a word outside CSL's list is
+refused, naming the closest); `ref import` maps each BibTeX or BibLaTeX
+entry type (`@article` → `article-journal`, `@techreport`/`@report` →
+`report`, `@inproceedings` → `paper-conference`, a BibLaTeX `@article`
+with `entrysubtype = newspaper` → `article-newspaper`; `@misc` and a type
+not known stay untyped: `operations/references.BIBTEX_TO_CSL`); and
+`ref import-doi` takes what the DOI service (OpenAlex) says: its Crossref
+type when it gives one, otherwise its own type, with an article, a review
+or a letter typed by where it appeared (a journal or a conference), and
+left untyped where the service doesn't say plainly
+(`operations/references.csl_type_of_work`).
+
+`type` is written to `references.yaml` only while it is set (`Reference.OMIT_WHEN_EMPTY`,
+which `repo/yaml_io.dump_model` applies to a model anywhere in a file), so a
+library with no typed source is written exactly as before. It doesn't raise
+the schema version: a new optional field doesn't
+([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
+
 ## Schema version
 
 Lives at `.graph-tooling/version` in every project. Single integer. Bumped
