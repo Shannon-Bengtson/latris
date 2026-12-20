@@ -127,6 +127,8 @@ holds each form to it with property tests).
 | A range in words | `spread` | "most likely about 41 kt; 95 in 100 runs fall between 28 and 55" |
 | A change as an absolute, the relative figure only beside it | `change` | "from 2 in 100 to 4 in 100 (twice as likely)" |
 | A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
+| A probability as a count, its percentage and the word together | `chance` | "about 27 in 100 cases (27%, unlikely)" |
+| A difference between probabilities in percentage points | `points` | "8.2 percentage points" |
 
 The rules, each a constant or a few lines in the module:
 
@@ -162,9 +164,26 @@ The rules, each a constant or a few lines in the module:
 
 **What uses it.** Process tracing's `verdict` (the word beside a link's
 posterior) takes the default scale's word; the API lists those seven words
-as the values the field can hold. Nothing else calls the module yet:
-the results, the reports and the prompts still show the checker's form, and a
-project can't yet choose its scale. FOUNDATIONS.md → "Numbers worded for a
+as the values the field can hold.
+
+**A result's reader's form.** Beside its technical summary and claims, a
+result kind can give the same result worded for a reader:
+`ResultKind.reader_summary` (payload → a sentence) and
+`ResultKind.reader_claims` (payload → claims by interpretation section, as
+`claims` gives them). Factor and state names are in words, never
+`P(… | …)`; a probability is a count with its group, its percentage and the
+scale's word; a change is an absolute with the relative figure beside it.
+Every number goes through this module. `result_claims.reader_for` gives both;
+`latris results show --reader` prints them, and `results show --json` and
+`GET /api/results/{run_id}` carry `reader_summary` and `reader_claims` beside
+`claims`. The technical form is unchanged. `tests/operations/test_reader_claims.py`
+holds each reader's claim to three rules: no notation, no more digits than
+the module gives, and every number derivable from the payload. It also keeps
+the list of kinds that have no reader's form yet, which only shrinks. The
+Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
+carries the other probability model types). Reports, interpretation and the
+prompts still show the checker's form, and a project can't yet choose its
+scale. FOUNDATIONS.md → "Numbers worded for a
 reader" has the sources.
 
 ## The aggregate report

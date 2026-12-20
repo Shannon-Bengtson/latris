@@ -1431,13 +1431,15 @@ date).
 ```bash
 latris results list [--all]      # what reports use (--all: every recorded result)
 latris results show <run>        # one result in full
+latris results show <run> --reader   # its reader's form: summary and claims worded for someone deciding
 latris results hide <run>        # leave it out of reports (stays in the log)
 latris results unhide <run>
 ```
 
 The routes are the same operations (`operations/specs/results.py`): `GET /api/results` (each row with its
 model type and the heading reports give it), `GET /api/results/{run_id}` (the run, its payload, its report
-section and the claims it supports), and `POST /api/results/{run_id}/hide` and `…/unhide`.
+section and the claims it supports, with their reader's form beside them as `reader_summary` and
+`reader_claims`: null and empty for a kind that has none yet), and `POST /api/results/{run_id}/hide` and `…/unhide`.
 
 ## Checks and gates
 

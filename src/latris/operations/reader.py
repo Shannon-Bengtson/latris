@@ -14,6 +14,9 @@ words never say more than the number does.
   "from 2 in 100 to 4 in 100 (twice as likely)".
 - :func:`worded` — a word beside a probability, always with the number: "likely (80%)". The word
   comes from a published scale in :data:`SCALES`; :func:`word` gives the word alone.
+- :func:`chance` — the count, its percentage and the scale's word together:
+  "about 27 in 100 cases (27%, unlikely)".
+- :func:`points` — a difference between two probabilities in percentage points: "1.8 percentage points".
 
 **The scales are data.** Each :class:`Scale` holds its bands in whole percent, its definition, its
 reference, and how a number on a boundary or outside every band is worded. Adding one is one entry
@@ -420,3 +423,30 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
     held = _count_text(share, _denominator(share))
     return (f"most likely {unit_text.with_units(middle, units) if units else middle}; {held} {draws} fall between "
             f"{_text(_to_figures(lo, figures))} and {_text(_to_figures(hi, figures))}")
+
+
+def chance(p: float, group: str | None = None, scale_id: str = DEFAULT_SCALE) -> str:
+    """A probability as a count with its group named, then its percentage and the scale's word:
+    "about 27 in 100 cases (27%, unlikely)". The ``counts`` scale has no word, so it is :func:`count`'s.
+    The word is that of the count's own percentage, so the two can't disagree."""
+    d = _probability(p)
+    denominator = _denominator(d)
+    counted = _counted(d, denominator)
+    shown = d if d in (0, 1) or counted in (0, denominator) else counted / denominator
+    said = word(float(shown), scale_id)
+    if said is None:
+        return count(p, group)
+    named = f" {group.strip()}" if group and group.strip() else ""
+    return f"{_count_text(d, denominator)}{named} ({_count_percent(d, denominator)}, {said})"
+
+
+def points(difference: float) -> str:
+    """A difference between two probabilities (``0.018`` for 1.8 points), without its sign, in percentage
+    points at two significant figures, as :func:`rounded` gives a number: "1.8 percentage points",
+    "1.0 percentage points"; "no difference" for 0."""
+    d = _decimal(difference, "a difference")
+    if not -1 <= d <= 1:
+        raise ValueError(f"a difference between probabilities lies between -1 and 1, not {difference!r}")
+    if d == 0:
+        return "no difference"
+    return f"{_text(_to_figures(abs(d) * 100, FIGURES))} percentage points"

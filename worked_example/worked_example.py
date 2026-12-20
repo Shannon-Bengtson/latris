@@ -1601,6 +1601,16 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["bn", "query", "--evidence", "Respiratory Health=poor",
             "--query", "Transport Policy", "--query", "Vehicle Emissions"])
     ex.note(
+        "The same result for someone who has to decide something: `results show --reader` gives its "
+        "reader's form, with names in words, each probability as a count with its percentage and a word "
+        "from a published scale, and the change from before anything was known. `--json` carries both forms."
+    )
+    from latris.operations import analysis_results as _ar_bn
+
+    _diagnostic = [run for run, _hidden, _stale in _ar_bn.list_results(root=ex.root)
+                   if run.result_kind == "bn-query"][-1]
+    ex.run(["results", "show", _diagnostic.id, "--reader"])
+    ex.note(
         "Analyses also speak --json — one object an agent can read instead of a table. The hosted "
         "MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it."
     )

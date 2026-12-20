@@ -353,6 +353,224 @@ def _claims_sensitivity(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             )
 
 
+# ── results: the reader's form ───────────────────────────────────────
+# The same results worded for someone who has to decide something (docs/engineering/REPORT-SURFACE.md →
+# "The reader's form"): names in words, never P(… | …); each number through operations/reader.py.
+
+
+def _and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _given_words(p: dict[str, Any]) -> str:
+    """What a result was conditioned on, in words: "Transport Policy is strict and Smoking is set to no"."""
+    from latris.operations import reader
+
+    labels = p["labels"]
+    parts = [f"{labels.get(k, k)} is {v}" for k, v in sorted((p.get("evidence") or {}).items())]
+    for k, dist in sorted((p.get("soft") or {}).items()):
+        state = max(dist, key=dist.get)  # type: ignore[arg-type]
+        parts.append(f"{labels.get(k, k)} is probably {state} (taken as {reader.percent(dist[state])})")
+    parts += [f"there is an uncertain observation of {labels.get(k, k)}" for k in sorted(p.get("likelihood") or {})]
+    parts += [f"{labels.get(k, k)} is set to {v}" for k, v in sorted((p.get("interventions") or {}).items())]
+    if p.get("scenario"):
+        parts.append(f"the scenario {p['scenario']} holds")
+    return _and(parts) if parts else ""
+
+
+def _first_up(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _where(p: dict[str, Any]) -> str:
+    given = _given_words(p)
+    return f"where {given}" if given else ""
+
+
+def _reader_soft_question(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    labels = p["labels"]
+    for k, dist in sorted((p.get("soft") or {}).items()):
+        state = max(dist, key=dist.get)  # type: ignore[arg-type]
+        question = (f"How sure are we that {labels.get(k, k)} is {state}? The analysis takes it as "
+                    f"{reader.percent(dist[state])}: an estimate entered by hand, not an observation.")
+        if question not in out["open_questions"]:
+            out["open_questions"].append(question)
+
+
+def _reader_query_lines(p: dict[str, Any]) -> list[str]:
+    from latris.operations import reader
+
+    labels, where = p["labels"], _where(p)
+    lines = []
+    for node in sorted(p["posteriors"], key=lambda n: labels.get(n, n))[:4]:
+        dist = p["posteriors"][node]
+        state = max(dist, key=dist.get)  # type: ignore[arg-type]
+        group = "cases like this" if where else "cases"
+        line = f"{_first_up(where) + ', ' if where else ''}{labels.get(node, node)} is {state} in " \
+               f"{reader.chance(dist[state], group)}."
+        prior = p["priors"].get(node, {}).get(state)
+        if where and prior is not None:
+            line += (" Knowing this doesn't change it." if prior == dist[state] else
+                     f" Knowing this takes it {reader.change(prior, dist[state])}.")
+        lines.append(_first_up(line))
+    return lines
+
+
+def _reader_summary_query(p: dict[str, Any]) -> str:
+    lines = _reader_query_lines(p)
+    return lines[0] if lines else "Nothing was asked."
+
+
+def _reader_claims_query(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    if not (p["evidence"] or p.get("soft") or p.get("likelihood") or p.get("interventions")):
+        return
+    _reader_soft_question(p, out)
+    out["answer_to_question"].extend(_reader_query_lines(p))
+
+
+def _reader_summary_explanation(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    labels, where = p["labels"], _where(p)
+    states = _and([f"{labels.get(n, n)} is {p['assignment'][n]}" for n in p["over"]])
+    line = f"{_first_up(where) + ', the' if where else 'The'} most likely combination is that {states}."
+    if p.get("probability") is not None:
+        line += f" This exact combination comes about in {reader.count(p['probability'], 'cases')}."
+    return line
+
+
+def _reader_claims_explanation(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    out["answer_to_question"].append(_reader_summary_explanation(p))
+    _reader_soft_question(p, out)
+    labels = p["labels"]
+    for r in p["rows"]:
+        if r.get("times_likelier") is not None and r["times_likelier"] < 1.5:
+            out["confidence_assessment"].append(
+                f"In it, {labels.get(r['node'], r['node'])} being {r['state']} is only "
+                f"{reader.rounded(r['times_likelier'])} times as likely as {r['runner_up']}: close to even.")
+
+
+def _reader_monte_carlo_line(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    labels, s = p["labels"], p["focus_state"]
+    b = p["by_state"][s]
+    central = b["point"] if b["p2.5"] <= b["point"] <= b["p97.5"] else b["p50"]
+    where = _where(p)
+    said = reader.spread(central * 100, b["p2.5"] * 100, b["p97.5"] * 100,
+                         draws="draws of the uncertain probability tables")
+    return (f"How often {labels.get(p['target'], p['target'])} is {s}{', ' + where if where else ''}, "
+            f"out of 100 cases: {said}.")
+
+
+def _reader_claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    line = _reader_monte_carlo_line(p)
+    out["sensitivity"].append(line)
+    out["confidence_assessment"].append(line)
+    _reader_soft_question(p, out)
+    labels, s = p["labels"], p["focus_state"]
+    tables = {t["node"]: t for t in p["tables"]}
+    drivers = [d for d in p["drivers"] if d["rho"] is not None and abs(d["rho"]) >= 0.3]
+    if drivers:
+        top = drivers[0]
+        t = tables.get(top["node"], {})
+        unreviewed = not t.get("checked")
+        note = f", and its uncertainty is {_who(t.get('origin'))} and not yet reviewed" if unreviewed else ""
+        out["sensitivity"].append(f"The spread comes mostly from {top['label']}'s probability table{note}.")
+        if unreviewed:
+            out["open_questions"].append(
+                f"How well is {top['label']}'s probability table known? It drives most of the uncertainty in "
+                f"how often {labels.get(p['target'], p['target'])} is {s}.")
+
+
+def _option_name(name: str) -> str:
+    return "the network as it is, with no scenario's changes" if name == "baseline" else name
+
+
+def _reader_option_lines(p: dict[str, Any]) -> list[tuple[dict[str, Any], str]]:
+    from latris.operations import reader
+
+    by_name = {r["name"]: r for r in p["options"]}
+    target, s = p["label"], p["focus_state"]
+    lines = []
+    for r in p["options"]:
+        ref = by_name.get(r.get("reference") or "baseline")
+        if r.get("difference") and ref is not None:
+            lines.append((r, f"Compared with {_option_name(ref['name'])}, {_option_name(r['name'])} takes how often "
+                             f"{target} is {s} {reader.change(ref['point'], r['point'], 'cases')}."))
+        else:
+            lines.append((r, f"With {_option_name(r['name'])}, {target} is {s} in "
+                             f"{reader.chance(r['point'], 'cases')}."))
+    return lines
+
+
+def _reader_summary_options(p: dict[str, Any]) -> str:
+    lines = _reader_option_lines(p)
+    return next((line for r, line in lines if r.get("difference")), lines[0][1] if lines else "No options.")
+
+
+def _reader_claims_options(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    target, s, where = p["label"], p["focus_state"], _where(p)
+    out["answer_to_question"].append(
+        f"The options compared on how often {target} is {s}{', ' + where if where else ''}:")
+    by_name = {r["name"]: r for r in p["options"]}
+    for r, line in _reader_option_lines(p):
+        out["answer_to_question"].append("  - " + line)
+        d = r.get("difference")
+        if not d:
+            continue
+        ref = _option_name((by_name.get(r.get("reference") or "baseline") or {"name": "baseline"})["name"])
+        if "share_lower" in d and 0.1 < d["share_lower"] < 0.9:
+            out["confidence_assessment"].append(
+                f"Whether {_option_name(r['name'])} makes {target} {s} less often than {ref} is uncertain: it "
+                f"does in {reader.count(d['share_lower'], 'draws of the uncertain tables')}, and not in the rest.")
+        else:
+            out["implications"].append(line)
+    if not p["runs"]:
+        out["confidence_assessment"].append(
+            f"The comparison of how often {target} is {s} uses single values: no probability table has a stated "
+            "uncertainty, so how sure the differences are isn't shown.")
+
+
+def _reader_parent_words(f: dict[str, Any], labels: dict[str, str]) -> str:
+    given = [f"{labels.get(k, k)} is {v}" for k, v in f["parent_states"].items()]
+    return f" when {_and(given)}" if given else ""
+
+
+def _reader_summary_sensitivity(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    labels = p["labels"]
+    target = f"how often {labels.get(p['target_id'], p['target_id'])} is {p['target_state']}"
+    top = p["findings"][:3]
+    if not top:
+        return f"No probability was found to move {target}."
+    listed = "; ".join(
+        f"the chance that {labels.get(f['node_id'], f['node_id'])} is {f['state']}{_reader_parent_words(f, labels)} "
+        f"(it moves it by up to {reader.points(f['influence'])})" for f in top)
+    return f"{_first_up(target)} depends most on {listed}."
+
+
+def _reader_claims_sensitivity(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    labels = p["labels"]
+    top = p["findings"][:3]
+    if not top:
+        return
+    out["sensitivity"].append(_reader_summary_sensitivity(p))
+    target = f"how often {labels.get(p['target_id'], p['target_id'])} is {p['target_state']}"
+    for f in top:
+        if f.get("weak"):
+            out["open_questions"].append(
+                f"The chance that {labels.get(f['node_id'], f['node_id'])} is {f['state']}"
+                f"{_reader_parent_words(f, labels)} strongly affects {target}, but it hasn't been reviewed yet.")
+
+
 # ── results: run and replay ──────────────────────────────────────────
 
 
@@ -906,21 +1124,25 @@ register(Formalism(
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['bn-query']),
                    kind="bn-query", title="Probabilities", render=_render_query, analysis="bn_query",
                    run=_run_query, definition=_def_query, claims=_claims_query, report_limit=6,
+                   reader_summary=_reader_summary_query, reader_claims=_reader_claims_query,
                    charts=lambda p: [("posterior", {})], chart_kinds=("posterior",), subtitle=_subtitle_given),
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['bn-explanation']),
                    kind="bn-explanation", title="Most likely explanation", render=_render_explanation,
                    analysis="bn_explain", run=_run_explain, definition=_def_explanation,
                    claims=_claims_explanation, subtitle=_subtitle_given,
+                   reader_summary=_reader_summary_explanation, reader_claims=_reader_claims_explanation,
                    charts=lambda p: [("bn-explanation", {})] if p.get("rows") else [],
                    chart_kinds=("bn-explanation",)),
         ResultKind(step="analyse.uncertainty", tool=ChatTool(*_TOOLS['bn-monte-carlo']),
                    kind="bn-monte-carlo", title="How sure the probability is (Monte Carlo)",
                    render=_render_monte_carlo, analysis="bn_monte_carlo", run=_run_monte_carlo,
                    definition=_def_monte_carlo, claims=_claims_monte_carlo,
+                   reader_summary=_reader_monte_carlo_line, reader_claims=_reader_claims_monte_carlo,
                    charts=lambda p: [("bn-interval", {})], chart_kinds=("bn-interval",), subtitle=_subtitle_target),
         ResultKind(step="analyse.options", tool=ChatTool(*_TOOLS['bn-options']),
                    kind="bn-options", title="Options compared", render=_render_options,
                    analysis="bn_compare", run=_run_compare, definition=_def_compare, claims=_claims_options,
+                   reader_summary=_reader_summary_options, reader_claims=_reader_claims_options,
                    charts=lambda p: [("options-diff", {})] if len(p.get("options") or []) > 1 else [],
                    chart_kinds=("options-diff",),
                    subtitle=lambda p: f"P({p['label']} = {p['focus_state']})"
@@ -928,6 +1150,7 @@ register(Formalism(
         ResultKind(step="analyse.sensitivity", tool=ChatTool(*_TOOLS['bn-sensitivity']),
                    kind="bn-sensitivity", title="Probability sensitivity", render=_render_sensitivity,
                    analysis="bn_sensitivity", run=_run_sensitivity, definition=_def_sensitivity,
+                   reader_summary=_reader_summary_sensitivity, reader_claims=_reader_claims_sensitivity,
                    claims=_claims_sensitivity, charts=lambda p: [("bn-tornado", {})], chart_kinds=("bn-tornado",),
                    subtitle=_subtitle_target, methods=("tornado",)),
     ),
