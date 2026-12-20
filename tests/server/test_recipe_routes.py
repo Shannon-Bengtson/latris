@@ -268,8 +268,19 @@ def test_data_run_prints_what_a_step_was_seen_to_read(root: Path, monkeypatch: p
     assert "observed beyond what it was handed: file data/steps/imported.txt (read)" in flat
     assert "not everything the step read" in flat
     steps = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]["steps"]
-    assert steps[0]["observed"]["seen"] == [{"kind": "file", "what": "data/steps/imported.txt", "mode": "read"}]
+    assert steps[0]["observed"]["seen"] == [
+        {"kind": "file", "what": "data/steps/imported.txt", "mode": "read", "outside": False}]
     assert steps[1]["observed"]["seen"] == []
+
+
+def test_data_run_says_a_file_was_outside_the_project() -> None:
+    from latris.cli.data_cmd import _seen
+    from latris.schema.recipes import Seen
+
+    assert _seen(Seen(kind="file", what="notes.txt", mode="read", outside=True)) == \
+        "file notes.txt (read, outside the project)"
+    assert _seen(Seen(kind="file", what="data/x.csv", mode="write")) == "file data/x.csv (write)"
+    assert _seen(Seen(kind="process", what="gdal_translate")) == "process gdal_translate"
 
 
 # ── Seeing a step (#364) ───────────────────────────────────────────────────────────────────────────────

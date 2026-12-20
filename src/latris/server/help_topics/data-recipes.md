@@ -89,7 +89,7 @@ A check holds on every run; it doesn't show the step is right. For that, test th
 
 ## What Latris saw a step read
 
-A step is meant to read only what it is handed. While a step's function runs, Latris notes each file it opens, each process it starts and each network connection it makes, apart from code being loaded and Python's own files, and the record lists them under `observed`: a file with its path (from the project's folder when it is inside it) and whether it was opened to read or to write, a process by its program, a connection by its address. `latris data run` prints them under the step.
+A step is meant to read only what it is handed. While a step's function runs, Latris notes each file it opens, each process it starts and each network connection it makes, apart from code being loaded and Python's own files, and the record lists them under `observed`: a file with its path from the project's folder when it is inside it, or only its file name, marked `outside`, when it isn't (so no path of your machine goes into the committed record, and two outside files with one name look the same), and whether it was opened to read or to write, a process by its program, a connection by its address. `latris data run` prints them under the step.
 
 This is what was seen, not everything the step read. Reads made through compiled libraries (a Parquet file through pyarrow, HDF5) and reads inside a process the step starts aren't seen, and the record says so. An empty list is evidence, not a guarantee. The record also has `isolated`, true only when whatever ran the recipe did so with nothing but the recipe's data present and no network; `latris data run` never sets it.
 
