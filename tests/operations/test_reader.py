@@ -386,3 +386,39 @@ def test_property_a_change_agrees_with_itself_and_with_the_numbers(before, after
         times = Decimal(2) if "twice" in relative else _number(re.search(r"([\d.,]+) times", relative)[1])
         assert abs(times - a / b) <= (a / b) * Decimal("0.05")  # two figures of the exact ratio
         assert ("about" in relative) == (times != a / b)
+
+
+# ── chance and points (#407) ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("p", "group", "said"), [
+    (0.27, "cases", "27 in 100 cases (27%, unlikely)"),
+    (0.73, None, "73 in 100 (73%, likely)"),
+    (0.1252, "cases", "about 13 in 100 cases (13%, very unlikely)"),
+    (0.012, "patients", "12 in 1,000 patients (1.2%, almost no chance)"),
+    (1.0, "cases", "100 in 100 cases (100%, almost certain)"),
+])
+def test_chance_gives_the_count_its_percentage_and_the_word(p: float, group: str | None, said: str) -> None:
+    assert reader.chance(p, group) == said
+
+
+def test_chance_on_the_counts_scale_is_the_count_alone() -> None:
+    assert reader.chance(0.27, "cases", "counts") == reader.count(0.27, "cases") == "27 in 100 cases (27%)"
+
+
+def test_chance_words_the_percentage_it_shows() -> None:
+    # 0.5549 is "55 in 100 (55%)": the word is 55%'s on the ICD 203 scale, not 55.49%'s.
+    assert reader.chance(0.5549) == f"about 55 in 100 (55%, {reader.word(0.55)})"
+
+
+@pytest.mark.parametrize(("difference", "said"), [
+    (0.0824, "8.2 percentage points"), (-0.018, "1.8 percentage points"), (0.01, "1.0 percentage points"),
+    (0.0, "no difference"), (0.5, "50 percentage points"),
+])
+def test_points_gives_a_difference_in_percentage_points(difference: float, said: str) -> None:
+    assert reader.points(difference) == said
+
+
+def test_points_refuses_what_isnt_a_difference_of_probabilities() -> None:
+    with pytest.raises(ValueError, match="between -1 and 1"):
+        reader.points(1.5)

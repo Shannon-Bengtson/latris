@@ -2739,6 +2739,25 @@ Posterior marginals  (given node_01KE6ME0T3QCTJZ10BW83045MJ=poor)
 recorded · run analysis-run_01KE6… · commit 326ced7104
 ```
 
+_The same result for someone who has to decide something: `results show --reader` gives its reader's form, with names in words, each probability as a count with its percentage and a word from a published scale, and the change from before anything was known. `--json` carries both forms._
+
+### `latris results show analysis-run_01KE6SJT836MCKBEYD509ESVD9 --reader`
+
+```
+bn-query · analysis-run_01KE6SJT836MCKBEYD509ESVD9
+Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+
+Answer to question
+- Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+- Where Respiratory Health is poor, Vehicle Emissions is high in about 66 in 100
+cases like this (66%, likely). Knowing this takes it from 50 in 100 to about 66 
+in 100 (about 1.3 times as likely).
+```
+
 _Analyses also speak --json — one object an agent can read instead of a table. The hosted MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it._
 
 ### `latris --json bn query --evidence Transport Policy=strict --query Respiratory Health`
