@@ -1,5 +1,6 @@
-"""The weekly health report (``scripts/health_report.py``): the test-time section (the limit it reads, when
-a run is over it, and the slowest tests it lists), and the flaky test suspects it reads from CI's past week."""
+"""The weekly health report (``scripts/health_report.py``): running one section alone (``--only``), the
+slowest tests it lists (and that it no longer times the suite where it runs), the limit file, the flaky test
+suspects it reads from CI's past week, and how long CI's suite took (``--ci-suite-time``)."""
 
 from __future__ import annotations
 
@@ -44,34 +45,98 @@ def test_this_repositorys_own_limit_file_reads():
     assert health_report.read_minutes_limit(str(here)) > 0
 
 
-def test_a_run_within_the_limit_passes_and_lists_the_slowest_tests(tmp_path: Path):
+def test_the_slowest_tests_are_listed():
     rep = health_report.Report()
-    health_report.suite_time(rep, 16 * 60, OUTPUT, limit_file(tmp_path, "20\n"))
+    health_report.slowest_tests(rep, OUTPUT)
     text = rep.markdown("t")
-    assert not rep.failed
-    assert "**16.0 minutes**" in text and "the limit is 20" in text and "room to lower" not in text
     assert "| 41.20 | call | `tests/a/test_slow.py::test_the_long_one[ach]` |" in text
     assert "| 3.05 | setup | `tests/b/test_other.py::test_two` |" in text
-    assert "16.0 min (limit 20)" in text
 
 
-def test_a_run_over_the_limit_fails_the_check(tmp_path: Path):
+def _passing_suite(monkeypatch) -> None:  # noqa: ANN001
+    """The suite's run, replaced by one that passed: what pytest printed, and a moment's wait."""
+    monkeypatch.setattr(health_report, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, OUTPUT, ""))
+    monkeypatch.setattr(health_report, "least_covered", lambda rep, cov_json: None)
+
+
+def test_the_suite_is_not_timed_where_the_report_runs(monkeypatch):
+    _passing_suite(monkeypatch)
     rep = health_report.Report()
-    health_report.suite_time(rep, 21 * 60, OUTPUT, limit_file(tmp_path, "20\n"))
-    assert rep.failed and "**Over the limit.**" in rep.markdown("t")
-
-
-def test_a_much_faster_run_says_the_limit_can_come_down(tmp_path: Path):
-    rep = health_report.Report()
-    health_report.suite_time(rep, 8 * 60, OUTPUT, limit_file(tmp_path, "20\n"))
-    assert not rep.failed and "room to lower the limit to 10" in rep.markdown("t")
-
-
-def test_without_a_limit_file_the_time_is_only_reported():
-    rep = health_report.Report()
-    health_report.suite_time(rep, 30 * 60, "", "")
+    health_report.tests_and_coverage(rep, [])
     text = rep.markdown("t")
-    assert not rep.failed and "**30.0 minutes**" in text and "limit" not in text
+    assert not rep.failed
+    assert "Test time" not in text and "minutes" not in text and "limit" not in text
+    assert "1254 passed" in text and "test_the_long_one" in text
+
+
+def test_the_suite_time_limit_no_longer_turns_the_report_red(monkeypatch, tmp_path: Path, capsys):
+    """A limit of a second, which any suite run is over: the report passes, as the suite isn't timed here."""
+    _passing_suite(monkeypatch)
+    code = _main(monkeypatch, "--only", "Tests and coverage", "--suite-minutes", limit_file(tmp_path, "0.01\n"))
+    out = capsys.readouterr().out
+    assert code == 0 and "Test time" not in out and "1254 passed" in out
+
+
+# ── --only: one section alone ────────────────────────────────────────────────
+
+
+def _main(monkeypatch, *argv: str) -> int:  # noqa: ANN001
+    monkeypatch.setattr(sys, "argv", ["health_report.py", "--src", "src/latris", *argv])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    return health_report.main()
+
+
+def _record_sections(monkeypatch) -> list[str]:  # noqa: ANN001
+    """Every section replaced by one that only notes it ran."""
+    ran: list[str] = []
+    for fn in ("pip_dependencies", "npm_dependencies", "tests_and_coverage", "library_coverage",
+               "security_patterns", "complexity", "sizes", "dead_code", "test_only_code", "duplication",
+               "lint_breadth", "layering", "ratchets", "stale_status", "flaky_tests", "ci_suite_time"):
+        monkeypatch.setattr(health_report, fn, lambda *a, _fn=fn, **kw: ran.append(_fn))
+    return ran
+
+
+def test_only_runs_the_named_section_alone(monkeypatch, capsys):
+    ran = _record_sections(monkeypatch)
+    assert _main(monkeypatch, "--only", "Dead code") == 0
+    assert ran == ["dead_code"]
+    capsys.readouterr()
+
+
+def test_only_repeats_and_ignores_case(monkeypatch, capsys):
+    ran = _record_sections(monkeypatch)
+    assert _main(monkeypatch, "--only", "dead code", "--only", "Ratchets") == 0
+    assert ran == ["dead_code", "ratchets"]
+    capsys.readouterr()
+
+
+def test_only_refuses_an_unknown_name_and_lists_the_sections(monkeypatch, capsys):
+    ran = _record_sections(monkeypatch)
+    with pytest.raises(SystemExit) as stopped:
+        _main(monkeypatch, "--only", "Dead cod")
+    err = capsys.readouterr().err
+    assert stopped.value.code == 2 and ran == []
+    assert "no section named 'Dead cod'" in err
+    assert all(name in err for name in health_report.SECTIONS)
+
+
+def test_only_refuses_a_section_without_what_it_needs(monkeypatch, capsys):
+    ran = _record_sections(monkeypatch)
+    with pytest.raises(SystemExit) as stopped:
+        _main(monkeypatch, "--only", "CI suite time", "--repo", "")
+    assert stopped.value.code == 2 and ran == []
+    assert "CI suite time needs --ci-workflow and --repo" in capsys.readouterr().err
+
+
+def test_a_full_run_leaves_out_what_wasnt_asked_for(monkeypatch, capsys):
+    ran = _record_sections(monkeypatch)
+    assert _main(monkeypatch, "--repo", "", "--skip-tests") == 0
+    assert "tests_and_coverage" not in ran and "ci_suite_time" not in ran and "flaky_tests" not in ran
+    assert "npm_dependencies" not in ran and "dead_code" in ran and "pip_dependencies" in ran
+    ran.clear()
+    assert _main(monkeypatch, "--repo", "o/latris", "--ci-workflow", "ci.yml", "--ci-suite-time", "--skip-tests") == 0
+    assert "ci_suite_time" in ran and "flaky_tests" in ran
+    capsys.readouterr()
 
 
 # ── Flaky test suspects: the past week's CI runs, from recorded API replies (no network) ──────────────
@@ -319,3 +384,118 @@ def test_a_forks_pull_request_is_left_out():
     text, _ = section(recorded)
     assert "see" not in text and "c1" not in text and f"`{MC}`" in text
     assert not any("/runs/1/" in path for path in recorded.asked)
+
+
+# ── CI suite time: the past week's pull-request runs, from recorded API replies (no network) ───────────
+
+
+def _pr_run(run_id: int, created: str, *, fork: bool = False) -> dict:
+    return {"id": run_id, "created_at": created, "head_branch": f"b{run_id}",
+            "html_url": f"https://github.com/{REPO}/actions/runs/{run_id}",
+            "head_repository": {"full_name": "someone/latris" if fork else REPO}}
+
+
+def _job(minutes: float, *, name: str = "tests (ubuntu-latest, py3.14)", step: str = "Run tests with coverage",
+         conclusion: str = "success") -> dict:
+    start = dt.datetime(2026, 12, 18, 3, 0, tzinfo=dt.UTC)
+    stop = start + dt.timedelta(minutes=minutes)
+    return {"name": name, "steps": [
+        {"name": "Install package with dev + data + server extras", "conclusion": "success",
+         "started_at": "2026-12-18T02:55:00Z", "completed_at": "2026-12-18T03:00:00Z"},
+        {"name": step, "conclusion": conclusion, "started_at": start.isoformat().replace("+00:00", "Z"),
+         "completed_at": stop.isoformat().replace("+00:00", "Z")}]}
+
+
+class RecordedTimes:
+    """GitHub's answers: the pull-request runs of two weeks, and each run's jobs."""
+
+    def __init__(self, runs: list[dict], jobs: dict[int, list[dict]]) -> None:
+        self.runs, self.jobs, self.asked = runs, jobs, []
+
+    def api(self, path: str) -> object:
+        self.asked.append(path)
+        if "/actions/workflows/ci.yml/runs?" in path:
+            assert "event=pull_request" in path and "created=%3E%3D2026-12-06" in path
+            size, page = (int(part.split("=")[1]) for part in path.split("&")[-2:])
+            return {"workflow_runs": self.runs[(page - 1) * size:page * size]}
+        if path.endswith("/jobs?per_page=100"):
+            return {"jobs": self.jobs[int(path.split("/runs/")[1].split("/")[0])]}
+        raise AssertionError(path)
+
+
+def _times(recorded: RecordedTimes, limit: str = "") -> tuple[str, object]:
+    rep = health_report.Report()
+    health_report.ci_suite_time(rep, REPO, "ci.yml", limit, now=NOW, api=recorded.api)
+    return rep.markdown("t"), rep
+
+
+def _two_weeks() -> RecordedTimes:
+    runs = [_pr_run(1, "2026-12-19T10:00:00Z"), _pr_run(2, "2026-12-18T10:00:00Z"),
+            _pr_run(3, "2026-12-15T10:00:00Z"), _pr_run(4, "2026-12-10T10:00:00Z"),
+            _pr_run(5, "2026-12-08T10:00:00Z")]
+    jobs = {1: [_job(12.0)], 2: [_job(18.5), {"name": "worked example (--slow)", "steps": []}], 3: [_job(14.0)],
+            4: [_job(10.0)], 5: [_job(11.0)]}
+    return RecordedTimes(runs, jobs)
+
+
+def test_the_median_and_slowest_of_the_past_week_with_the_trend(tmp_path: Path):
+    text, rep = _times(_two_weeks(), limit_file(tmp_path, "20\n"))
+    assert not rep.failed
+    assert "3 pull-request runs" in text and "**14.0 minutes** at the median" in text
+    assert "the slowest took 18.5 ([b2](https://github.com/o/latris/actions/runs/2))" in text
+    assert "The week before: 10.5 minutes at the median, over 2 runs (+3.5)." in text
+    assert "The limit is 20 minutes" in text
+    assert "| CI suite time | ✅ median 14.0 min, slowest 18.5, week before 10.5 (limit 20) |" in text
+
+
+def test_a_median_over_the_limit_is_marked_and_fails_the_report(tmp_path: Path):
+    text, rep = _times(_two_weeks(), limit_file(tmp_path, "13\n"))
+    assert rep.failed and "**Over the limit.**" in text and "| CI suite time | ❌ median 14.0" in text
+
+
+def test_one_slow_run_over_the_limit_is_not_the_median_over_it(tmp_path: Path):
+    text, rep = _times(_two_weeks(), limit_file(tmp_path, "15\n"))
+    assert not rep.failed and "Over the limit" not in text
+
+
+def test_only_the_linux_test_step_that_passed_counts_and_forks_are_left_out():
+    runs = [_pr_run(1, "2026-12-19T10:00:00Z"), _pr_run(2, "2026-12-19T11:00:00Z"),
+            _pr_run(3, "2026-12-19T12:00:00Z", fork=True), _pr_run(4, "2026-12-19T13:00:00Z")]
+    jobs = {1: [_job(9.0)], 2: [_job(30.0, conclusion="failure")], 3: [_job(40.0)],
+            4: [_job(50.0, name="tests (windows-latest, py3.14)", step="Run tests")]}
+    recorded = RecordedTimes(runs, jobs)
+    text, rep = _times(recorded)
+    assert "1 pull-request run of" in text and "**9.0 minutes**" in text and "no runs to compare with" in text
+    assert not any("/runs/3/" in path for path in recorded.asked)  # a fork's run isn't read at all
+
+
+def test_a_week_without_runs_says_so():
+    text, rep = _times(RecordedTimes([_pr_run(4, "2026-12-10T10:00:00Z")], {4: [_job(10.0)]}))
+    assert not rep.failed and "isn't known this week" in text and "| CI suite time | not measured: no runs |" in text
+
+
+def test_an_api_that_cant_be_read_is_said_plainly_and_fails_nothing():
+    def refused(path: str) -> object:
+        raise subprocess.CalledProcessError(1, ["gh", "api", path], stderr="HTTP 403")
+    rep = health_report.Report()
+    health_report.ci_suite_time(rep, REPO, "ci.yml", "", now=NOW, api=refused)
+    text = rep.markdown("t")
+    assert not rep.failed and "Couldn't read the CI runs of `ci.yml`" in text
+    assert "| CI suite time | not checked: CI's runs couldn't be read |" in text
+
+
+def test_the_step_and_job_names_are_ci_ymls():
+    """The names it looks for are the ones ci.yml gives its Linux test job and its test step."""
+    ci = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "name: tests (${{ matrix.os }}, py${{ matrix.python-version }})" in ci
+    assert "- name: Run tests with coverage" in ci and "matrix.os == 'ubuntu-latest'" in ci
+
+
+@pytest.mark.parametrize(("count", "cut"), [(300, False), (301, True)])
+def test_three_full_pages_are_cut_short_only_when_a_run_follows(count: int, cut: bool):
+    runs = [_pr_run(n, "2026-12-19T10:00:00Z") for n in range(1, count + 1)]
+    recorded = RecordedTimes(runs, {n: [_job(10.0)] for n in range(1, count + 1)})
+    found, was_cut = health_report.suite_runs(recorded.api, REPO, "ci.yml", "2026-12-06")
+    assert len(found) == 300 and was_cut is cut
+    text, _ = _times(recorded)
+    assert ("only the newest were read" in text) is cut

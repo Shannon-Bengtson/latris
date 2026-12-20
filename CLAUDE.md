@@ -222,7 +222,7 @@ reopened when its time comes.
 - The private app repo adds `agent-blocked` (an agent's command was refused
   and it couldn't fix the cause) and its areas `ops`, `security` and
   `telemetry`.
-- `health-report` marks the one issue the weekly health check rewrites,
+- `health-report` marks the one issue the health check workflow rewrites,
   and `release-failed`
   the one a failed release opens ("Versioning"). `ci-red` marks the one
   issue open while CI fails on `main`, and `flaky` a test that failed there
@@ -324,9 +324,11 @@ related issues as one night's piece can carry (each marked with
 over on the issue (the `take-agent-ready-issue` skill). Later the same
 evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.
-The weekly health report is also written to the open issue labelled
-`health-report`, where a scheduled triage agent reads it and opens issues
-for what needs doing.
+The weekly health report is run by a scheduled agent in its own session
+(`scripts/health_report.py`, re-running a failed section alone with
+`--only`), which reads it and opens issues for what needs doing; the
+`health.yml` workflow is the fallback, started by hand, and writes the report
+to the open issue labelled `health-report` (TESTING.md → "Weekly").
 
 ## What an agent decides alone
 
