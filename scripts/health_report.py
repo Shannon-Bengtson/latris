@@ -9,15 +9,18 @@ list has shrunk, which
 docs still call work planned or not built while naming a closed issue (`--docs`), which tests the
 past week's CI runs on every branch show as flaky (`--ci-workflow`), and, where the
 repository has a library of textbook models, how much of what Latris can do that library checks
-(``scripts/library_coverage.py``). It runs
-from ``.github/workflows/health.yml`` (weekly, and on demand), writes Markdown to stdout and to the
-job summary, and exits 1 only on what can go wrong without any change to this repository: a known
-vulnerability in a dependency, or a test that fails with today's releases of the dependencies.
-Everything else is information.
+(``scripts/library_coverage.py``), and how long the suite took in the past week's pull-request runs
+of CI, against its limit (``--ci-suite-time``; the suite isn't timed where the report runs, since that
+machine isn't CI's). A scheduled agent runs it weekly in its own session; ``.github/workflows/health.yml``
+runs it when started by hand. It writes Markdown to stdout (and to the job summary in a workflow), and
+exits 1 on a known vulnerability in a dependency, a test that fails with today's releases of the
+dependencies, CI's suite over its limit at the median, or a section that crashed. Everything else is
+information.
 
     python scripts/health_report.py --src src/latris --ratchet tests/complexity_exceptions.txt ...
 
 Each section runs on its own: a tool that is missing or fails is reported as such and the rest go on.
+``--only <section>`` (repeatable) runs just the named sections, to run one again after a retry or a fix.
 The Latris app keeps a copy of this script (``scripts/health_report.py`` there); change both together.
 """
 

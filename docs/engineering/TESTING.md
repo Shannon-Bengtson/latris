@@ -322,10 +322,19 @@ weekly triage files each new one as a `flaky` issue, opened `proposed`, or comme
 
 Three scheduled runs look at what a push doesn't:
 
-- **Health check** (`.github/workflows/health.yml`, Monday morning in Australia): `scripts/health_report.py`
+- **Health check** (weekly): a scheduled agent runs `scripts/health_report.py` in its own session, reads
+  the report and files issues for what needs doing; a section that failed it runs again alone with
+  `--only "<section>"` (repeatable; an unknown name is refused with the list of names) after a retry or a
+  fix, without running the rest. `.github/workflows/health.yml` runs the same report when started by hand
+  (`gh workflow run health.yml`), as the fallback; it has no schedule. The report
   runs the suite against today's releases of every dependency (with coverage, and the ten least-covered
-  files, so the trend shows), times it against the limit in `tests/suite_minutes.txt` (minutes, a number
-  that only goes down) and lists its slowest tests, audits the dependencies for known
+  files, so the trend shows) and lists its slowest tests, without timing the whole suite: a container's
+  time isn't comparable with CI's machine. How long the suite takes is read from CI instead
+  (`--ci-suite-time`): the time of the test step (`Run tests with coverage`) in the past seven days'
+  pull-request runs of `ci.yml` on `ubuntu-latest` (a batch's pull request among them; forks' are left
+  out), read through the API, as the median and the slowest, with the median of the week before. The
+  median is held to the limit in `tests/suite_minutes.txt` (minutes, a number that only goes down); when
+  the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
@@ -342,12 +351,12 @@ Three scheduled runs look at what a push doesn't:
   the test passing again. It says "None" when there are none, and that it couldn't read the runs when the
   API refuses; it never fails the run. Which suspects are real is the triage's to judge: it files each
   new one as a `flaky` issue, opened `proposed`, or comments on the open one. Tested with recorded API
-  replies in `tests/test_health_report.py`. The report is the run's summary page, kept as an artifact for 90 days. It fails
-  on a known vulnerability, a failing test, a suite over its time limit or not finished in 40 minutes, or a section that
-  crashed, and is cancelled if it outruns the job's limit; any of these opens an issue labelled
-  `health-check` (or comments on the open one), which closes when a run passes. Each run also rewrites one open issue labelled
-  `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
-  what needs doing. Try it locally with
+  replies in `tests/test_health_report.py`, and so is the suite's time from CI. The report fails (exits 1)
+  on a known vulnerability, a failing test, CI's suite over its limit at the median, a suite not finished in
+  40 minutes, or a section that crashed. In the workflow the report is the run's summary page, kept as an
+  artifact for 90 days; a failed run, or one cancelled for outrunning the job's limit, opens an issue
+  labelled `health-check` (or comments on the open one), which closes when a run passes, and each run
+  rewrites the one open issue labelled `health-report` with the report's text. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
 
   Its **Library coverage** section (`scripts/library_coverage.py`) measures how much of Latris the library
