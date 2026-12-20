@@ -1037,7 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. `latris data chart <recipe> <step> <column>...` charts a step's output (`--input` beside its input, in grey, on the same bins or axes) as a Plotly figure in `--json`, with its numbers: one number a histogram, one category a bar, a time and numbers a line, two numbers a scatter (`--kind` for another); histogram and bar counts are over every row, a long line is thinned keeping peaks and dips, a large scatter is a fixed sample, and the chart says which. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -10266,6 +10266,77 @@ Output — 6 rows, 2 columns (every row) sha256:0ad351e20b4a…
 │ 60       │ 24        │
 │ 70       │ 18        │
 └──────────┴───────────┘
+```
+
+_A chart shows what a step made. The kind follows from the columns named: one number gives a histogram, a category a bar, a time and numbers a line, two numbers a scatter. With --input the step's input is drawn beside its output on the same bins, in grey. Counts are over every row; the chart says when a line is thinned or a scatter sampled. --json gives it as a Plotly figure, for an app to draw._
+
+### `latris data chart heart-by-age banded Age --input`
+
+```
+histogram of Age — step banded of heart-by-age, run 
+data-run_01KE78EWMP9NWGYT9KSB5X11MP · input table beside it
+Exact: counts over every row
+┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Bin                ┃ Rows (input) ┃ Rows (output) ┃
+┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ 20.2 to 24.7923    │           86 │            86 │
+│ 24.7923 to 29.3846 │           77 │            77 │
+│ 29.3846 to 33.9769 │           81 │            81 │
+│ 33.9769 to 38.5692 │           73 │            73 │
+│ 38.5692 to 43.1615 │           77 │            77 │
+│ 43.1615 to 47.7538 │           75 │            75 │
+│ 47.7538 to 52.3462 │           72 │            72 │
+│ 52.3462 to 56.9385 │           78 │            78 │
+│ 56.9385 to 61.5308 │           78 │            78 │
+│ 61.5308 to 66.1231 │           84 │            84 │
+│ 66.1231 to 70.7154 │           72 │            72 │
+│ 70.7154 to 75.3077 │           73 │            73 │
+│ 75.3077 to 79.9    │           74 │            74 │
+│ missing            │            0 │             0 │
+└────────────────────┴──────────────┴───────────────┘
+The figure is Plotly's JSON, in --json.
+```
+
+### `latris data chart heart-by-age banded age_band --kind bar`
+
+```
+bar of age_band — step banded of heart-by-age, run 
+data-run_01KE78EWMP9NWGYT9KSB5X11MP
+suggested for these columns: histogram
+Exact: counts over every row
+┏━━━━━━━━━━┳━━━━━━┓
+┃ Category ┃ Rows ┃
+┡━━━━━━━━━━╇━━━━━━┩
+│ 30       │  174 │
+│ 60       │  173 │
+│ 20       │  171 │
+│ 50       │  170 │
+│ 40       │  157 │
+│ 70       │  155 │
+│ missing  │    0 │
+└──────────┴──────┘
+The figure is Plotly's JSON, in --json.
+```
+
+### `latris data chart heart-by-age banded Age Heart health`
+
+```
+scatter of Age, Heart health — step banded of heart-by-age, run 
+data-run_01KE78EWMP9NWGYT9KSB5X11MP
+Exact: every row
+  Heart health against Age: 1,000 of 1,000 points drawn · 0 rows left out
+The figure is Plotly's JSON, in --json.
+```
+
+### `latris data chart heart-rounded means age_band band_mean --kind line`
+
+```
+line of age_band, band_mean — step means of heart-rounded, run 
+data-run_01KE78EWN5XET4YX8N2ERCC6FS
+suggested for these columns: scatter
+Exact: every point
+  band_mean: 6 of 6 points drawn · 0 rows left out
+The figure is Plotly's JSON, in --json.
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`
