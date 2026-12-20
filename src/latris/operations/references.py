@@ -5,6 +5,7 @@ CRUD + BibTeX import + DOI import + OpenAlex search.
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import re
 from contextlib import suppress
@@ -18,7 +19,7 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model, load_raw
 from latris.schema import Reference, ReferenceLibrary, SourceSnapshot, SourceSnapshotKind
 from latris.schema.common import SourceAccess, default_provenance
-from latris.schema.references import SNAPSHOT_EXTRACT_MAX, validate_bibkey
+from latris.schema.references import CSL_TYPES, SNAPSHOT_EXTRACT_MAX, validate_bibkey
 
 # ── Helpers ────���─────────────────────────────────────────────────────
 
@@ -127,12 +128,15 @@ def add_reference(
     url: str | None = None,
     notes: str | None = None,
     cited_via: str | None = None,
+    type: str | None = None,  # noqa: A002  (the field's name)
     root: Path | None = None,
 ) -> tuple[Reference, str]:
     """Add a reference.
 
     ``cited_via`` names the source this one was read through (a review
     quoting a primary study), which must already be in the library.
+    ``type`` is what kind of publication it is, one of the CSL item types
+    (``CSL_TYPES``); another value is refused, naming the closest.
     """
     paths = require_project(root)
     library, library_path = load_library(paths)
@@ -143,6 +147,7 @@ def add_reference(
     doi = _clean_doi(doi)
     url = _clean_url(url)
     _check_cited_via(library, bibkey, cited_via)
+    type = check_csl_type(type)  # noqa: A001
 
     ref = Reference(
         bibkey=bibkey,
@@ -154,6 +159,7 @@ def add_reference(
         url=url,
         notes=notes,
         cited_via=cited_via,
+        type=type,
         imported_from="manual",
         **default_provenance(),
     )
@@ -167,6 +173,53 @@ def add_reference(
         paths=[library_path],
     )
     return ref, sha
+
+
+def check_csl_type(value: str | None) -> str | None:
+    """A source's type as given, when it is one of the CSL item types; None for none. Anything else is
+    refused, naming the closest CSL type (a BibTeX entry type, such as ``article``'s journal sense, is
+    told apart by what CSL calls it)."""
+    if value is None or not value.strip():
+        return None
+    value = value.strip()
+    if value in CSL_TYPES:
+        return value
+    word = value.lower().lstrip("@")
+    # Another vocabulary's word for it (BibTeX's, Crossref's, OpenAlex's) first, else the nearest spelling.
+    hint = (word if word in CSL_TYPES else None) or BIBTEX_TO_CSL.get(word) or CROSSREF_TO_CSL.get(word) or (
+        _OPENALEX_TO_CSL.get(word)) or next(iter(difflib.get_close_matches(word, CSL_TYPES, n=1, cutoff=0.0)), None)
+    raise ValueError(
+        f"{value!r} isn't a CSL item type" + (f"; the closest is {hint!r}" if hint else "")
+        + ". A source's type is one of the CSL 1.0.2 item types, spelt as CSL spells them "
+        "(see `latris help gather-references`)."
+    )
+
+
+# BibTeX and BibLaTeX entry types, as CSL item types. ``misc`` and anything not here stay untyped.
+BIBTEX_TO_CSL: dict[str, str] = {
+    "article": "article-journal",
+    "book": "book",
+    "incollection": "chapter",
+    "inbook": "chapter",
+    "inproceedings": "paper-conference",
+    "conference": "paper-conference",
+    "techreport": "report",
+    "report": "report",
+    "phdthesis": "thesis",
+    "mastersthesis": "thesis",
+    "thesis": "thesis",
+    "online": "webpage",
+}
+# A BibLaTeX ``@article`` whose ``entrysubtype`` says what kind of periodical it appeared in.
+_ARTICLE_SUBTYPES = {"newspaper": "article-newspaper", "magazine": "article-magazine"}
+
+
+def csl_type_of_bibtex(entry_type: str | None, entrysubtype: str | None = None) -> str | None:
+    """The CSL item type of a BibTeX or BibLaTeX entry type, or None (``@misc``, or one not known)."""
+    kind = (entry_type or "").strip().lower()
+    if kind == "article" and (sub := (entrysubtype or "").strip().lower()) in _ARTICLE_SUBTYPES:
+        return _ARTICLE_SUBTYPES[sub]
+    return BIBTEX_TO_CSL.get(kind)
 
 
 def _clean_doi(doi: str | None) -> str | None:
@@ -595,6 +648,8 @@ def import_bibtex(
     # LaTeX in a field (``M{\\"u}ller``, ``{PM2.5}``) is decoded: the library holds what a reader sees.
     parser = BibTexParser(common_strings=True)
     parser.customization = convert_to_unicode
+    # BibLaTeX's entry types (``@report``, ``@thesis``, ``@online``) are read too, not dropped as non-standard.
+    parser.ignore_nonstandard_types = False
     bib = bibtexparser.loads(bibtex_content, parser=parser)
 
     paths = require_project(root)
@@ -641,6 +696,7 @@ def import_bibtex(
             doi=entry.get("doi"),
             url=_web_url_or_none(entry.get("url")),
             abstract=abstract,
+            type=csl_type_of_bibtex(entry.get("ENTRYTYPE"), entry.get("entrysubtype")),
             imported_from="bibtex",
             **default_provenance(),
         )
@@ -664,7 +720,9 @@ def import_bibtex(
 # ── Academic search (OpenAlex) ───────────────────────────────────────
 
 _OPENALEX_SEARCH_URL = "https://api.openalex.org/works"
-_OPENALEX_SELECT = "title,authorships,publication_year,doi,primary_location,abstract_inverted_index"
+_OPENALEX_SELECT = (
+    "title,authorships,publication_year,doi,primary_location,abstract_inverted_index,type,type_crossref"
+)
 _OPENALEX_HEADERS = {"User-Agent": "Latris/0.1 (mailto:latris-dev@example.com)"}
 
 
@@ -681,6 +739,60 @@ def _reconstruct_abstract(inverted_index: dict[str, list[int]] | None) -> str | 
         return None
     pairs.sort()
     return " ".join(word for _, word in pairs)
+
+
+# Crossref's work types (which OpenAlex passes on as ``type_crossref``), as CSL item types: the mapping
+# Crossref's own CSL output uses. A container (a journal, a proceedings volume) and ``other`` stay untyped.
+CROSSREF_TO_CSL: dict[str, str] = {
+    "journal-article": "article-journal",
+    "book": "book",
+    "monograph": "book",
+    "edited-book": "book",
+    "reference-book": "book",
+    "book-chapter": "chapter",
+    "book-part": "chapter",
+    "book-section": "chapter",
+    "proceedings-article": "paper-conference",
+    "report": "report",
+    "report-component": "report",
+    "dissertation": "thesis",
+    "dataset": "dataset",
+    "posted-content": "article",
+    "reference-entry": "entry",
+    "standard": "standard",
+    "peer-review": "review",
+}
+# OpenAlex's own work types, read when it gives no Crossref type (as it now does for most works). Its
+# ``article`` and the journal pieces (a review article, a letter, an editorial) are typed by where they
+# appeared: in a journal, ``article-journal``; at a conference, ``paper-conference``; elsewhere untyped.
+_OPENALEX_TO_CSL: dict[str, str] = {
+    "conference-paper": "paper-conference",
+    "book": "book",
+    "book-chapter": "chapter",
+    "dataset": "dataset",
+    "dissertation": "thesis",
+    "report": "report",
+    "preprint": "article",
+    "standard": "standard",
+    "software": "software",
+    "peer-review": "review",
+    "reference-entry": "entry",
+}
+_OPENALEX_BY_SOURCE = {"article", "review", "letter", "editorial", "erratum", "retraction"}
+_SOURCE_TO_CSL = {"journal": "article-journal", "conference": "paper-conference"}
+
+
+def csl_type_of_work(paper: dict) -> str | None:
+    """The CSL item type of a work the DOI service (OpenAlex) returned, or None when it doesn't say plainly:
+    its Crossref type when it gives one, else its own type, read with where the work appeared."""
+    crossref = (paper.get("type_crossref") or "").strip().lower()
+    if crossref:
+        return CROSSREF_TO_CSL.get(crossref)
+    kind = (paper.get("type") or "").strip().lower()
+    if kind in _OPENALEX_BY_SOURCE:
+        source = ((paper.get("primary_location") or {}).get("source") or {}).get("type") or ""
+        return _SOURCE_TO_CSL.get(source.strip().lower())
+    return _OPENALEX_TO_CSL.get(kind)
 
 
 def _openalex_paper_to_reference(paper: dict) -> Reference:
@@ -714,6 +826,7 @@ def _openalex_paper_to_reference(paper: dict) -> Reference:
         doi=doi,
         url=url,
         abstract=abstract,
+        type=csl_type_of_work(paper),
         imported_from="openalex",
         **default_provenance(),
     )

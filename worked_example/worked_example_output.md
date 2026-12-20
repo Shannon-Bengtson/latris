@@ -1496,16 +1496,26 @@ _A review can be taken back: the AQI→Health edge goes back to proposed._
 
 Add references and attach evidence to attributes.
 
-### `latris ref add who2021 --title WHO Global Air Quality Guidelines 2021 --author World Health Organization --year 2021 --doi 10.1186/978-92-4-003422-8`
+### `latris ref add who2021 --title WHO Global Air Quality Guidelines 2021 --author World Health Organization --year 2021 --doi 10.1186/978-92-4-003422-8 --type report`
 
 ```
-added reference who2021 · commit 2352d836f9
+added reference who2021 · commit 6bf873a3a5
 ```
 
-### `latris ref add defra2023 --title Air Quality Strategy for England --author DEFRA --year 2023`
+### `latris ref add defra2023 --title Air Quality Strategy for England --author DEFRA --year 2023 --type report`
 
 ```
-added reference defra2023 · commit 4e0800862c
+added reference defra2023 · commit b57da07c35
+```
+
+_`--type` says what kind of publication a source is, in the words of CSL (the Citation Style Language that Zotero, Mendeley and EndNote share): `article-journal`, `report`, `book`, `article-newspaper`, `webpage`, ... A word outside CSL's list is refused, naming the closest._
+
+### `latris ref add gov2023 --title Clean air plan --type techreport`
+
+```
+error: 'techreport' isn't a CSL item type; the closest is 'report'. A source's 
+type is one of the CSL 1.0.2 item types, spelt as CSL spells them (see `latris 
+help gather-references`).
 ```
 
 ### `latris ref list`
@@ -1521,7 +1531,7 @@ added reference defra2023 · commit 4e0800862c
 └───────────┴──────┴───────────────────────────────┴───────────────────────────┘
 ```
 
-_BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key already in the library is left as it is._
+_BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key already in the library is left as it is. Each entry's type becomes the source's CSL type (`@article` is `article-journal`, `@techreport` is `report`); `@misc` stays untyped._
 
 ### `latris ref import @article{ostro2004, title={Outdoor air pollution: assessing the environmental burden of disease}, author={Ostro, Bart}, year={2004}, journal={WHO Environmental Burden of Disease Series}}`
 
@@ -1539,6 +1549,7 @@ snapshot set for who2021 (abstract) · commit d74db09268
 
 ```
 who2021  WHO Global Air Quality Guidelines 2021
+  Type: report
   Authors: World Health Organization
   Year: 2021
   DOI: 10.1186/978-92-4-003422-8

@@ -268,7 +268,10 @@ latris attr set <target-id> <attribute> <value>   # description | confidence
 #   (by-definition: true by definition or accounting; needs no source and
 #   doesn't count against evidence coverage)
 
-latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--url ...] [--cited-via <key>]
+latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--url ...] [--cited-via <key>] [--type <csl type>]
+#   --type: what kind of publication, as a CSL item type (article-journal, report, book, chapter, webpage,
+#   article-newspaper, thesis, ...); refused outside CSL's list, naming the closest. `ref import` and
+#   `ref import-doi` set it from the BibTeX entry type and from what OpenAlex says.
 latris ref edit <bibkey> [--title ...] [--author ...] [--year ...] [--doi ...] [--url ...] [--notes ...] [--cited-via <key>]   # "" clears
 latris ref remove <bibkey> [--with-citations] [--rationale "..."]
 latris ref list
