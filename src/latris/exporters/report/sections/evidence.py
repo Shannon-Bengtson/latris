@@ -27,6 +27,11 @@ def section_evidence(rep: ReportContext) -> None:
             for link in rep.evidence.citations:
                 by_key.setdefault(link.bibkey, []).append(link)
             ref_by_key = {r.bibkey: r for r in rep.references}
+            from latris.operations import evidence_flags
+
+            confidence = {t: e.value for (t, a), e in rep.confidence.items() if a == "confidence"}
+            on_web = evidence_flags.high_confidence_on_web(
+                rep.evidence.citations, confidence, ref_by_key, {e.id for e in rep.substrate.edges})
 
             def _tags(link) -> list[tuple[str, str]]:
                 # A source against a claim is marked "against" (below); its
@@ -55,16 +60,27 @@ def section_evidence(rep: ReportContext) -> None:
                 ref = ref_by_key.get(bibkey)
                 cite = short_citation(ref) if ref else ""
                 # Reader packs name the source, not its internal key.
+                # Its year is in the citation; a source without one, or without an author, says so.
+                lacks = evidence_flags.missing(ref) if ref else []
+                gap = f" — _no {' or '.join(lacks)} recorded_" if lacks else ""
                 if cite and not rep.show_ids:
-                    rep.out.append(f"### {cite}")
+                    rep.out.append(f"### {cite}{gap}")
                 else:
-                    rep.out.append(f"### `{bibkey}` — {cite}" if cite else f"### `{bibkey}`")
+                    rep.out.append(f"### `{bibkey}` — {cite}{gap}" if cite else f"### `{bibkey}`")
                 rep.out.append("")
                 for link in links:
                     target_label = rep.labels.get(link.target_id, link.target_id)
                     # Who proposed the citation and whether the source supports the claim are
                     # separate axes, each said in its own words.
                     own = " · ".join(audit_text(k, v) for k, v in _tags(link) if k not in shared)
+                    # The source flags (operations/evidence_flags.py), on the citation they concern.
+                    flags = [
+                        *(["the link's high confidence rests on news or web sources alone"]
+                          if link.target_id in on_web and not link.is_against else []),
+                        *([f"short quote (under {evidence_flags.MIN_QUOTE_WORDS} words)"]
+                          if evidence_flags.short_quote(link) else []),
+                    ]
+                    own = " · ".join([own, *flags]) if own else " · ".join(flags)
                     audit = f" ({own})" if own else ""
                     if link.is_against:
                         audit = f" — **against**{audit}"

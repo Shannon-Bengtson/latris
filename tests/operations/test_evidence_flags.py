@@ -1,0 +1,139 @@
+"""The source flags of the gate into Communicate: a high confidence on news or web sources alone, a cited
+source with no year or author, a quote too short to carry a claim. Each points a person at something to
+look at, and none refuses anything (operations/evidence_flags.py)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from latris.cli.app import app
+from latris.exporters import markdown
+from latris.operations import build as build_ops
+from latris.operations.gates import gate
+from latris.operations.init import init_project
+from latris.operations.project import update_selected_models
+from latris.operations.references import add_reference
+from latris.repo.layout import ProjectPaths
+
+LINKS = """
+outcome: Departures
+factors:
+  - label: Workload
+  - label: Burnout
+  - label: Departures
+links:
+  - {from: Workload, to: Burnout, polarity: "+", confidence: high, sources: [%s]}
+  - {from: Burnout, to: Departures, polarity: "+", confidence: %s, sources: [%s]}
+"""
+
+
+def _project(root: Path, sources: dict[str, dict], first: str, second_confidence: str, second: str) -> Path:
+    init_project(root, statement="Why do volunteers leave?")
+    update_selected_models(["cld"], root=root)
+    for key, fields in sources.items():
+        add_reference(key, f"About {key}", root=root, **fields)
+    spec = build_ops.load_spec(LINKS % (first, second_confidence, second))
+    build_ops.build_from_spec(spec, existing="reuse", root=root)
+    return root
+
+
+DATED = {"authors": ["Smith, A"], "year": 2021}
+
+
+@pytest.fixture
+def flagged(tmp_path: Path, git_identity, monkeypatch) -> Path:
+    # Workload -> Burnout: high, on a newspaper and an untyped source (untyped counts neither way): flagged.
+    # Burnout -> Departures: high, on a news article and a journal article: not flagged.
+    # webby has no year, anon no author.
+    root = _project(tmp_path / "vol", {
+        "news": {**DATED, "type": "article-newspaper"},
+        "untyped": DATED,
+        "webby": {"authors": ["Lee, B"], "type": "webpage"},
+        "anon": {"year": 2019, "type": "article-journal"},
+    }, "news, untyped", "high", "webby, anon")
+    monkeypatch.chdir(root)
+    return root
+
+
+@pytest.fixture
+def clean(tmp_path: Path, git_identity, monkeypatch) -> Path:
+    # High on a journal article; medium on web sources alone; untyped alone at high; every source dated, with
+    # an author.
+    root = _project(tmp_path / "vol", {
+        "journal": {**DATED, "type": "article-journal"},
+        "blog": {**DATED, "type": "post-weblog"},
+        "mag": {**DATED, "type": "article-magazine"},
+        "untyped": DATED,
+    }, "journal, untyped", "medium", "blog, mag")
+    monkeypatch.chdir(root)
+    return root
+
+
+def _items(root: Path) -> dict:
+    return {i.kind: i for i in gate("communicate", root=root).items}
+
+
+def _report(root: Path) -> str:
+    return markdown.render(ProjectPaths(root), pack="review")
+
+
+def test_a_high_confidence_on_news_or_web_alone_is_flagged(flagged: Path) -> None:
+    item = _items(flagged)["high_confidence_on_web"]
+    assert item.count == 1 and not item.blocks
+    assert item.examples == ["Workload → Burnout: news, untyped"]
+    assert item.bibkeys == ["news", "untyped"]
+    assert "the link's high confidence rests on news or web sources alone" in _report(flagged)
+
+
+def test_a_high_confidence_with_a_study_or_untyped_alone_or_a_lower_one_is_not_flagged(clean: Path) -> None:
+    assert "high_confidence_on_web" not in _items(clean)
+    assert "news or web sources alone" not in _report(clean)
+
+
+def test_a_source_with_no_year_or_no_author_is_flagged(flagged: Path) -> None:
+    item = _items(flagged)["sources_without_year_or_author"]
+    assert item.count == 2 and item.bibkeys == ["anon", "webby"]
+    assert item.examples == ["anon (no author)", "webby (no year)"]
+    report = _report(flagged)
+    assert "_no author recorded_" in report and "_no year recorded_" in report
+
+
+def test_every_source_dated_with_an_author_is_not_flagged(clean: Path) -> None:
+    assert "sources_without_year_or_author" not in _items(clean)
+    report = _report(clean)
+    assert "recorded_" not in report
+    assert "(2021)" in report  # each source's year is beside it
+
+
+def _check(quote: str):
+    return CliRunner().invoke(app, ["evidence", "check", "Workload -> Burnout", "polarity", "news", "supports",
+                                    "--quote", quote, "-r", "It says so."])
+
+
+def test_a_quote_of_fewer_than_eight_words_is_flagged(flagged: Path) -> None:
+    result = _check("hours predicted exhaustion")
+    assert result.exit_code == 0, result.output  # flagged, never refused
+    item = _items(flagged)["short_quotes"]
+    assert item.count == 1 and item.bibkeys == ["news"]
+    assert item.examples == ['news on Workload → Burnout: "hours predicted exhaustion"']
+    assert "short quote (under 8 words)" in _report(flagged)
+
+
+def test_a_quote_of_eight_words_is_not_flagged(clean: Path) -> None:
+    result = CliRunner().invoke(app, ["evidence", "check", "Workload -> Burnout", "polarity", "journal", "supports",
+                                      "--quote", "Longer rostered hours predicted emotional exhaustion among the volunteers",
+                                      "-r", "It says so."])
+    assert result.exit_code == 0, result.output
+    assert "short_quotes" not in _items(clean)
+    assert "short quote" not in _report(clean)
+
+
+def test_the_flags_leave_the_gate_yellow(flagged: Path) -> None:
+    _check("hours predicted exhaustion")
+    g = gate("communicate", root=flagged)
+    flags = [i for i in g.items
+             if i.kind in {"short_quotes", "high_confidence_on_web", "sources_without_year_or_author"}]
+    assert len(flags) == 3 and not any(i.blocks for i in flags)

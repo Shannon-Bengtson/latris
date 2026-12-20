@@ -1386,6 +1386,22 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The gate into Communicate is the handover check — before handing the model to a board: what's left, "
             "and how to fix each (exits 1 until clear).")
     ex.run(["gate", "communicate"], expect_fail=True)
+    ex.note("Three flags on sources point a person at what to look at, and refuse nothing: a link marked high "
+            "confidence whose sources are all news or web pages (a source with no type counts neither way), a "
+            "cited source with no year or no author, and a quote under eight words, as the agent's quote "
+            "above is. Here a web page with no author or year is cited on the first link, and the link is "
+            "marked high:")
+    ex.run(["ref", "add", "council2024", "--title", "Why our volunteers left (illustrative)", "--type", "webpage",
+            "--url", "https://example.org/council-volunteers"])
+    ex.run(["evidence", "add", "Workload per volunteer -> Volunteer burnout", "polarity", "council2024"])
+    ex.run(["attr", "set", "Workload per volunteer -> Volunteer burnout", "confidence", "high"])
+    ex.run(["gate", "communicate"], expect_fail=True)
+    ex.note("A study backing the link, or a lower confidence, clears the first flag; the source's year and "
+            "author, recorded with `ref edit`, the second. This one is taken back out:")
+    ex.run(["attr", "set", "Workload per volunteer -> Volunteer burnout", "confidence", "medium"])
+    ex.run(["evidence", "remove", "Workload per volunteer -> Volunteer burnout", "polarity", "council2024",
+            "--rationale", "A web page with no author: not a source for this link."])
+    ex.run(["ref", "remove", "council2024", "--rationale", "No longer cited."])
     ex.note("One item is the reason for the model type — the report's Modelling Approach says it. Record it "
             "(this also chooses the type if it isn't one yet), and that item leaves the list:")
     ex.run(["project", "choose", "cld", "--rationale", "Volunteer departures feed back on the workload of those who stay."])
