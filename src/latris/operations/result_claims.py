@@ -228,3 +228,25 @@ def claims_for(kind: str, payload: dict[str, Any]) -> dict[str, list[str]]:
         except (KeyError, TypeError, ValueError, IndexError):
             return {}
     return dict(out)
+
+
+def reader_for(kind: str, payload: dict[str, Any]) -> tuple[str | None, dict[str, list[str]]]:
+    """One recorded result's reader's form: its summary and its claims by interpretation section, worded
+    for someone who has to decide something (``operations/reader.py``). ``(None, {})`` for a kind that has
+    no reader's form yet, or a payload it can't read."""
+    from collections import defaultdict
+
+    from latris.operations import formalisms
+
+    found = formalisms.result_kind(kind)
+    if not found or not (found[1].reader_summary or found[1].reader_claims):
+        return None, {}
+    surface = found[1]
+    out: dict[str, list[str]] = defaultdict(list)
+    try:
+        summary = surface.reader_summary(payload) if surface.reader_summary else None
+        if surface.reader_claims:
+            surface.reader_claims(payload, out)
+    except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None, {}
+    return summary, dict(out)

@@ -1,7 +1,7 @@
 """The reader's form (operations/reader.py): numbers worded for a reader, and the scales of probability words.
 
 The band edges below are written out from each scale's published source, not read from the module:
-ICD 203 (2015), section D.6.a(2), and the IPCC's guidance note on uncertainties (Mastrandrea et al. 2010),
+ICD 203 (2015), section D.6.e(2)(a), and the IPCC's guidance note on uncertainties (Mastrandrea et al. 2010),
 Table 1 with its additional terms. The properties hold the rule the module exists for: what a reader is
 shown never contradicts the exact number. Settings: ``tests/properties.py``.
 """
@@ -19,8 +19,15 @@ from latris.operations import reader
 from tests.properties import PROPERTY
 
 # ── the scales, against their sources ────────────────────────────────
+# Read against the primary documents on 2026-12-20 (#417), every word and every edge, and matched:
+# ICD 203 (ODNI, signed 2 January 2015, as amended; https://www.dni.gov/files/documents/ICD/ICD-203.pdf),
+# section D.6.e(2)(a), the table on page 5 of the PDF; it also gives a second row of synonyms (remote ... nearly
+# certain), which Latris doesn't use. Mastrandrea et al. (2010), the AR5 guidance note
+# (https://www.ipcc.ch/site/assets/uploads/2017/08/AR5_Uncertainty_Guidance_Note.pdf), Table 1 "Likelihood
+# Scale" and its footnote on the additional terms, page 3. The section was D.6.a(2) before that reading; no
+# band or word changed. The two Gigerenzer papers cited for the counts scale were not read (no reachable copy).
 
-ICD203 = [  # ICD 203, D.6.a(2): the seven expressions and their percentages
+ICD203 = [  # ICD 203, D.6.e(2)(a): the seven expressions and their percentages
     ("almost no chance", 1, 5), ("very unlikely", 5, 20), ("unlikely", 20, 45), ("roughly even chance", 45, 55),
     ("likely", 55, 80), ("very likely", 80, 95), ("almost certain", 95, 99),
 ]
@@ -386,3 +393,39 @@ def test_property_a_change_agrees_with_itself_and_with_the_numbers(before, after
         times = Decimal(2) if "twice" in relative else _number(re.search(r"([\d.,]+) times", relative)[1])
         assert abs(times - a / b) <= (a / b) * Decimal("0.05")  # two figures of the exact ratio
         assert ("about" in relative) == (times != a / b)
+
+
+# ── chance and points (#407) ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("p", "group", "said"), [
+    (0.27, "cases", "27 in 100 cases (27%, unlikely)"),
+    (0.73, None, "73 in 100 (73%, likely)"),
+    (0.1252, "cases", "about 13 in 100 cases (13%, very unlikely)"),
+    (0.012, "patients", "12 in 1,000 patients (1.2%, almost no chance)"),
+    (1.0, "cases", "100 in 100 cases (100%, almost certain)"),
+])
+def test_chance_gives_the_count_its_percentage_and_the_word(p: float, group: str | None, said: str) -> None:
+    assert reader.chance(p, group) == said
+
+
+def test_chance_on_the_counts_scale_is_the_count_alone() -> None:
+    assert reader.chance(0.27, "cases", "counts") == reader.count(0.27, "cases") == "27 in 100 cases (27%)"
+
+
+def test_chance_words_the_percentage_it_shows() -> None:
+    # 0.5549 is "55 in 100 (55%)": the word is 55%'s on the ICD 203 scale, not 55.49%'s.
+    assert reader.chance(0.5549) == f"about 55 in 100 (55%, {reader.word(0.55)})"
+
+
+@pytest.mark.parametrize(("difference", "said"), [
+    (0.0824, "8.2 percentage points"), (-0.018, "1.8 percentage points"), (0.01, "1.0 percentage points"),
+    (0.0, "no difference"), (0.5, "50 percentage points"),
+])
+def test_points_gives_a_difference_in_percentage_points(difference: float, said: str) -> None:
+    assert reader.points(difference) == said
+
+
+def test_points_refuses_what_isnt_a_difference_of_probabilities() -> None:
+    with pytest.raises(ValueError, match="between -1 and 1"):
+        reader.points(1.5)

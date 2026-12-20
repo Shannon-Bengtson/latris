@@ -157,22 +157,24 @@ class _Listener:
     def __init__(self, root: Path) -> None:
         self._root = os.path.realpath(root)
         self._own = _pythons_own_folders()
-        self.seen: dict[tuple[str, str, str | None], Seen] = {}
-        self._beyond: set[tuple[str, str, str | None]] = set()  # seen past the limit: counted, once each
+        self.seen: dict[tuple[str, str, str | None, bool], Seen] = {}
+        self._beyond: set[tuple[str, str, str | None, bool]] = set()  # seen past the limit: counted, once each
         self.pending: collections.deque[tuple[str, tuple[Any, ...]]] = collections.deque()  # kept by the hook
 
-    def _note(self, kind: str, what: str, mode: str | None = None) -> None:
-        key = (kind, what, mode)
+    def _note(self, kind: str, what: str, mode: str | None = None, *, outside: bool = False) -> None:
+        key = (kind, what, mode, outside)
         if key in self.seen:
             return
         if len(self.seen) >= LIMIT:
             self._beyond.add(key)
             return
-        self.seen[key] = Seen(kind=kind, what=what, mode=mode)  # type: ignore[arg-type]
+        self.seen[key] = Seen(kind=kind, what=what, mode=mode, outside=outside)  # type: ignore[arg-type]
 
-    def _file(self, path: str) -> str | None:
-        """*path* as the record writes it (from the project's folder when inside it); None for code being
-        loaded, one of Python's own files, or a device."""
+    def _file(self, path: str) -> tuple[str, bool] | None:
+        """*path* as the record writes it, and whether it is outside the project: inside, its path from the
+        project's folder; outside, its file name alone, since the record is committed and a full path would
+        put a path of this machine (a user name, a folder's name) into it. None for code being loaded, one
+        of Python's own files, or a device."""
         absolute = os.path.abspath(path)
         if absolute.lower().endswith(_CODE_SUFFIXES) or "__pycache__" in Path(absolute).parts:
             return None
@@ -180,8 +182,8 @@ class _Listener:
         if _under(absolute, self._own) or _under(real, self._own) or _under(real, _PSEUDO):
             return None
         if _under(real, (self._root,)):
-            return Path(os.path.relpath(real, self._root)).as_posix()
-        return Path(real).as_posix()
+            return Path(os.path.relpath(real, self._root)).as_posix(), False
+        return (Path(real).name or Path(real).as_posix()), True
 
     def __call__(self, event: str, args: tuple[Any, ...]) -> None:
         if event == "open":
@@ -190,7 +192,7 @@ class _Listener:
                 shown = self._file(path)
                 if shown is not None:
                     mode, flags = (*args[1:3], None, None)[:2]
-                    self._note("file", shown, _opened_to(mode, flags))
+                    self._note("file", shown[0], _opened_to(mode, flags), outside=shown[1])
         elif event in _PROCESS_EVENTS:
             index = _PROCESS_EVENTS[event]
             program = _program(args[index]) if len(args) > index else None

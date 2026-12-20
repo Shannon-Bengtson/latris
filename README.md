@@ -411,7 +411,7 @@ latris view set cld <edge-id> polarity + --rationale "More hours, more exhaustio
 #   re-running view set replaces the value and the rationale
 #   negative numbers need `--`:  latris view set fcm <edge-id> weight -- -0.4
 
-latris ref add smith2021 --title "Volunteer burnout" --author "Smith, J" --year 2021
+latris ref add smith2021 --title "Volunteer burnout" --author "Smith, J" --year 2021 --type article-journal
 latris ref snapshot smith2021 --url "https://..." --extract "Abstract: ..."   # what you read
 latris ref add jones2019 --title "..." --cited-via smith2021   # read only as described in smith2021
 latris evidence add <edge-id> polarity smith2021
