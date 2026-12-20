@@ -437,7 +437,7 @@ def _reader_summary_explanation(p: dict[str, Any]) -> str:
     states = _and([f"{labels.get(n, n)} is {p['assignment'][n]}" for n in p["over"]])
     line = f"{_first_up(where) + ', the' if where else 'The'} most likely combination is that {states}."
     if p.get("probability") is not None:
-        line += f" This exact combination comes about in {reader.count(p['probability'], 'cases')}."
+        line += f" This exact combination comes about in {reader.chance(p['probability'], 'cases')}."
     return line
 
 
@@ -529,13 +529,33 @@ def _reader_claims_options(p: dict[str, Any], out: dict[str, list[str]]) -> None
         if "share_lower" in d and 0.1 < d["share_lower"] < 0.9:
             out["confidence_assessment"].append(
                 f"Whether {_option_name(r['name'])} makes {target} {s} less often than {ref} is uncertain: it "
-                f"does in {reader.count(d['share_lower'], 'draws of the uncertain tables')}, and not in the rest.")
+                f"does in {reader.chance(d['share_lower'], 'draws of the uncertain tables')}, and not in the rest.")
         else:
             out["implications"].append(line)
     if not p["runs"]:
         out["confidence_assessment"].append(
             f"The comparison of how often {target} is {s} uses single values: no probability table has a stated "
             "uncertainty, so how sure the differences are isn't shown.")
+    for w in p.get("warnings", []):
+        out["open_questions"].append(_reader_options_warning(p, w))
+
+
+def _reader_options_warning(p: dict[str, Any], warning: str) -> str:
+    """A warning about a comparison likely to be misread, as a question for the reader. The warnings are
+    the shared comparison rules' (``_compare.references``), each starting with the option's name: one
+    built on an option not in the comparison, or one that sounds deferred and is measured against the
+    network as it is."""
+    baseline = _option_name("baseline")
+    for r in sorted(p["options"], key=lambda r: len(r["name"]), reverse=True):
+        if r["name"] == "baseline" or not warning.startswith(r["name"] + " "):
+            continue
+        if r.get("extends"):
+            return (f"{r['name']} is built on {r['extends']}, which isn't among the options compared, so it is "
+                    f"compared with {baseline} rather than with {r['extends']}. Should {r['extends']} be compared "
+                    "too?")
+        return (f"{r['name']} sounds like a delayed option, but it is compared with {baseline}, so what waiting "
+                "costs isn't shown. Should it be compared with the option it delays?")
+    return "One of these comparisons may be misread: the result in full says which and why."
 
 
 def _reader_parent_words(f: dict[str, Any], labels: dict[str, str]) -> str:

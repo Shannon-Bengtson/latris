@@ -158,6 +158,66 @@ def test_the_technical_claims_are_still_given(kind: str, payloads: dict) -> None
         assert bool(technical) == bool(for_reader)
 
 
+@pytest.mark.xdist_group("examples")
+def test_a_most_likely_combinations_probability_carries_the_scales_word(payloads: dict) -> None:
+    for payload in payloads["bn-explanation"]:
+        if payload.get("probability") is None:
+            continue
+        summary, _ = reader_for("bn-explanation", payload)
+        assert reader.chance(payload["probability"], "cases") in summary
+        assert reader.word(payload["probability"]) is None or f", {reader.word(payload['probability'])})" in summary
+
+
+def _options_with_warnings(payload: dict[str, Any]) -> dict[str, Any]:
+    """An options comparison with one option built on an option left out of it, one that sounds deferred,
+    and an uncertain difference: the warnings are the shared comparison rules' own."""
+    import copy
+
+    from latris.operations._compare import references
+
+    class _Opt:
+        def __init__(self, name: str, extends: str | None) -> None:
+            self.name, self.extends = name, extends
+
+    p = copy.deepcopy(payload)
+    base = next(r for r in p["options"] if r["name"] == "baseline")
+    _, warnings, _ = references([_Opt("Levee upgrade, storm season", "Levee upgrade"), _Opt("Delay dredging", None)],
+                                None)
+    assert len(warnings) == 2
+    for name, extends in (("Levee upgrade, storm season", "Levee upgrade"), ("Delay dredging", None)):
+        row = {"name": name, "point": base["point"], "reference": "baseline",
+               "difference": {"point": 0.0, "share_lower": 0.62, "share_higher": 0.38}}
+        if extends:
+            row["extends"] = extends
+        p["options"].append(row)
+    p["warnings"] = warnings
+    return p
+
+
+@pytest.mark.xdist_group("examples")
+def test_an_options_comparisons_warnings_and_uncertain_differences_are_worded_for_a_reader(payloads: dict) -> None:
+    p = _options_with_warnings(payloads["bn-options"][0])
+    assert_reads_for_a_reader("bn-options", p)
+    _, claims = reader_for("bn-options", p)
+    technical = claims_for("bn-options", p)
+    asked = [q for q in claims["open_questions"] if "compared with" in q]
+    assert len(asked) == len(p["warnings"]) == 2
+    assert any(q.startswith("Levee upgrade, storm season is built on Levee upgrade, which isn't among") for q in asked)
+    assert any(q.startswith("Delay dredging sounds like a delayed option") for q in asked)
+    assert all("extends=" not in q for q in asked)
+    assert set(p["warnings"]) <= set(technical["open_questions"])  # the technical form keeps them as they are
+    uncertain = [c for c in claims["confidence_assessment"] if c.startswith("Whether Delay dredging")]
+    assert uncertain and f"{reader.chance(0.62, 'draws of the uncertain tables')}" in uncertain[0]
+    assert ", about as likely as not)" in uncertain[0] or f", {reader.word(0.62)})" in uncertain[0]
+
+
+def test_a_warning_naming_no_option_is_still_asked() -> None:
+    from latris.operations.formalisms.bn import _reader_options_warning
+
+    said = _reader_options_warning({"options": [{"name": "baseline"}]}, "Something else entirely.")
+    assert said and "P(" not in said
+
+
 # ── on a library model ───────────────────────────────────────────────
 
 

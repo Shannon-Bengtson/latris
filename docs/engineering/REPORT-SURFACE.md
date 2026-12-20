@@ -172,7 +172,8 @@ result kind can give the same result worded for a reader:
 `ResultKind.reader_claims` (payload → claims by interpretation section, as
 `claims` gives them). Factor and state names are in words, never
 `P(… | …)`; a probability is a count with its group, its percentage and the
-scale's word; a change is an absolute with the relative figure beside it.
+scale's word; a change is an absolute with the relative figure beside it;
+a warning that a comparison may be misread becomes an open question.
 Every number goes through this module. `result_claims.reader_for` gives both;
 `latris results show --reader` prints them, and `results show --json` and
 `GET /api/results/{run_id}` carry `reader_summary` and `reader_claims` beside
