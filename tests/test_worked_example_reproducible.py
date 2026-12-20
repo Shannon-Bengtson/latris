@@ -268,6 +268,7 @@ def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.Monke
     import latris.operations.bn_montecarlo as bn_montecarlo
     import latris.operations.elicitation as elicitation
     import latris.operations.monte_carlo as monte_carlo
+    import latris.operations.recipes as recipes
     import latris.operations.sd_montecarlo as sd_montecarlo
     import latris.operations.sync as sync
     from latris.schema.common import now_utc
@@ -284,7 +285,7 @@ def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.Monke
             node = new_id("node")
             out = [now_utc(), node, id_timestamp(node), sync._now_iso(), elicitation.date.today(),
                    os.environ["GIT_AUTHOR_DATE"]]
-            out += [m.time.perf_counter() for m in (bn_compare, bn_montecarlo, monte_carlo, sd_montecarlo)]
+            out += [m.time.perf_counter() for m in (bn_compare, bn_montecarlo, monte_carlo, recipes, sd_montecarlo)]
             out.append(ai_call.time.monotonic())
         return out
 
@@ -301,7 +302,7 @@ _CLOCK_READERS_ALLOWED = {
     "schema/common.py",  # now_utc: patched
     "operations/sync.py", "operations/elicitation.py",  # patched
     "operations/bn_compare.py", "operations/bn_montecarlo.py", "operations/monte_carlo.py",
-    "operations/sd_montecarlo.py", "ai/call.py",  # stopwatches: patched
+    "operations/sd_montecarlo.py", "operations/recipes.py", "ai/call.py",  # stopwatches: patched
     "server/perf.py", "perf.py",  # request and step timings, logged when asked; never in the transcript
     "_mutation_signal.py",  # how recently this process wrote, to ignore its own file events
 }

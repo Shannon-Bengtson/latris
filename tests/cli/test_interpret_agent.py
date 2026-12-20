@@ -82,6 +82,10 @@ def test_capabilities_describe_the_reports() -> None:
     assert set(packs) == {"client", "audit", "review", "workshop", "publication"}
     assert all(p["audience"] and p["purpose"] for p in packs.values())
     assert "interpret set-prose" in reports["board_ready_prose"]
+    # It names every section the client report opens with, so an agent following it leaves none unwritten.
+    from latris.exporters.packs import DECISION_OPENING
+
+    assert all(f"`{kind}`" in reports["board_ready_prose"] for kind, _, _ in DECISION_OPENING)
     assert "Word report" in reports["app_formats"]["formats"]
 
     text = runner.invoke(app, ["capabilities"]).stdout

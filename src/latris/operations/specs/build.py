@@ -106,6 +106,9 @@ def build(inp: BuildInput, ctx: OpContext) -> Done[BuildResult | BuildPreview]:
       targets — recorded as proposed; a person approves them
     - ``challenges``: argument, target
     - ``decisions``: statement, rationale, target
+    - ``thresholds``: factor, direction (above | below), value, units,
+      time, description, sources — the numbers the decision turns on; an
+      assumption or a decision names one by its place (``thresholds[1]``)
     - ``tests``: kind, statement, observe (target, cell, metric, state),
       changes (target, to | by, mode), sweep (target, low, high), expect,
       min, max, equals, tolerance, rank + than, rationale — recorded, then

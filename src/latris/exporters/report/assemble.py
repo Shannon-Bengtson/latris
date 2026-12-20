@@ -13,7 +13,14 @@ from pathlib import Path
 from latris.exporters._format import BADGE_TEXT as _BADGE_TEXT
 from latris.exporters._format import BADGE_URL as _BADGE_URL
 from latris.exporters._scope import view_member_ids
-from latris.exporters.report.context import READER_PACKS, ReportContext, demote, load_attr_lookup, names_of_targets
+from latris.exporters.report.context import (
+    READER_PACKS,
+    ReportContext,
+    demote,
+    links_in_words,
+    load_attr_lookup,
+    names_of_targets,
+)
 from latris.exporters.report.sections.evidence import (
     section_contested,
     section_data_actions,
@@ -160,6 +167,8 @@ def render(
 
         narrative = build_narrative(paths, model_type=model_type, ai=ai)
 
+    config = get_pack(pack) if pack else None
+    parted = bool(config and config.parts and not sections)
     rep = ReportContext(
         out=out, include=_include, begin=_begin,
         all_findings=all_findings,
@@ -194,14 +203,18 @@ def render(
         ladder=Ladder(paths),
         substrate=substrate,
         reader=pack in READER_PACKS,
-        parted=bool(pack and get_pack(pack).parts and not sections),
+        parted=parted,
+        detail_last=bool(config and parted and config.modeller_detail_last),
     )
     for name, section in SECTIONS:
         _begin(name)
         section(rep)
 
-    if rep.parted:
-        out = _in_parts(out, starts, get_pack(pack).parts)
+    if config and rep.parted:
+        out = _in_parts(out, starts, config.parts)
+        if rep.detail_last:
+            out = links_in_words(out, [(rep.labels.get(e.from_id, e.from_id), rep.labels.get(e.to_id, e.to_id))
+                                       for e in substrate.edges], tuple(n.label for n in substrate.entities))
     else:
         out = _in_pack_order(out, starts, pack=pack, sections=sections)
 
