@@ -231,8 +231,6 @@ def _pathway_rows(pathways: list[Any], post: dict[str, float], labels: dict[str,
 
 
 def analyse(*, root: Path | None = None) -> dict[str, Any]:
-    from latris.operations import toc
-
     paths = require_project(root)
     with reader.using(reader.for_project(paths.root)):
         return _analyse(paths)
