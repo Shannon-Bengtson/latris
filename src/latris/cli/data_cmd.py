@@ -303,3 +303,42 @@ def _view(v: Any) -> None:
 
 
 command(app, "data.view", human=_view)
+
+
+def _chart(c: Any) -> None:
+    from latris.exporters.step_view import number
+
+    chart = c.chart
+    console.print(f"[bold]{chart.kind}[/bold] of {escape(', '.join(chart.columns))} — step {escape(c.step)} of "
+                  f"{escape(c.recipe)}, run [dim]{c.run_id}[/dim]"
+                  + (f" · input {escape(c.input)} beside it" if c.input else ""))
+    if c.suggested and c.suggested != chart.kind:
+        console.print(f"[dim]suggested for these columns: {c.suggested}[/dim]")
+    exact = chart.how == "exact"
+    console.print(("[green]" if exact else "[yellow]") + escape(chart.note) + ("[/green]" if exact else "[/yellow]"))
+    sides = [s.table for s in chart.series]
+    if chart.kind in ("histogram", "bar"):
+        t = Table(show_header=True, header_style="bold")
+        t.add_column("Bin" if chart.kind == "histogram" else "Category", overflow="fold")
+        for side in sides:
+            t.add_column(f"Rows ({side})" if len(sides) > 1 else "Rows", justify="right")
+        if chart.kind == "histogram":
+            edges = chart.edges or []
+            labels = [f"{number(a)} to {number(b)}" for a, b in zip(edges, edges[1:], strict=False)]
+        else:
+            labels = list(chart.categories or [])
+        for i, label in enumerate(labels):
+            t.add_row(escape(label), *(str((s.counts or [])[i]) for s in chart.series))
+        if chart.kind == "bar" and chart.folded:
+            t.add_row(f"other ({chart.folded} categories)", *(str(s.other) for s in chart.series))
+        t.add_row("[dim]missing[/dim]", *(str(s.missing) for s in chart.series))
+        console.print(t)
+    else:
+        for s in chart.series:
+            what = s.column if chart.kind == "line" else f"{chart.columns[1]} against {chart.columns[0]}"
+            console.print(f"  {escape(str(what))}" + (f" ({s.table})" if len(sides) > 1 else "")
+                          + f": {s.shown:,} of {s.of:,} points drawn · {s.left_out:,} rows left out")
+    console.print("[dim]The figure is Plotly's JSON, in --json.[/dim]")
+
+
+command(app, "data.chart", human=_chart)

@@ -107,7 +107,9 @@ fingerprints stop matching. `operations/step_view.py` is a step's view (`data vi
 record and the stored tables and never loads a step's file, which is why it has a route. Counts,
 statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
 added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
-view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
+view as one page and works nothing out. `operations/charts.py` is a table's charts (`data chart`): it boils a table down to exact
+counts, a thinned line or a fixed sample, says which, and builds a Plotly figure from those numbers alone,
+with no colours of its own beyond an input's grey; `chart_table` takes any table. Design: `docs/engineering/DATA.md`.
 
 ## Public Python API
 

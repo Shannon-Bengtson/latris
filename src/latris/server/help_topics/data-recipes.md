@@ -109,6 +109,12 @@ If more than one row of the output has the same key, the view is refused and nam
 
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
 
+## Charts of a step
+
+`latris data chart <recipe> <step> <column>...` charts what a step made. The kind follows from the columns you name: one number gives a histogram, one category a bar, a time and one or more numbers a line, and two numbers a scatter; `--kind` asks for another where it fits. `--input` draws the step's input beside its output, in grey, on the same bins, categories or axes, so you can see what the step did.
+
+Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
+
 ## Fingerprints
 
 A table's fingerprint is worked out from its column names, types and values, in row and column order. The same table has the same fingerprint whether it was read from CSV, built in memory or read back from the store, and any change gives another. So two runs can be compared: the same recipe on the same data gives the same fingerprints.

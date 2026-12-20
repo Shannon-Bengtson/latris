@@ -71,6 +71,10 @@ data = [
     # Parquet, for the tables a recipe's run keeps in the data store (docs/engineering/DATA.md).
     # 15 is the oldest the recipe and table tests were run on (with pandas 2.0).
     "pyarrow>=15",
+    # Plotly, for the charts of a table (`latris data chart`; docs/engineering/DATA.md → "Seeing each step"):
+    # the library builds a figure as Plotly's JSON, and an app shows it. 5.0 is the oldest the chart tests
+    # were run on.
+    "plotly>=5.0",
 ]
 # Quantitative modelling backends (probabilistic/numerical inference).
 # Heavy and optional — gated behind this extra, never in the core install.
