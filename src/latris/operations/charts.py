@@ -235,7 +235,7 @@ def bar(output: pd.DataFrame, column: str, *, input: pd.DataFrame | None = None)
     """A bar chart of *column*'s values: counts over every row, the ``MAX_BARS`` largest and the rest as one
     "other". With *input*, both are counted on the same categories."""
     tables = _tables(output, input, [column])
-    counted = {side: _value_counts(table[column]) for side, table in tables}
+    counted: dict[str, dict[str, int]] = {side: _value_counts(table[column]) for side, table in tables}
     seen: dict[str, tuple[int, int]] = {}
     for rank, side in enumerate(("output", "input")):
         for value, count in counted.get(side, {}).items():

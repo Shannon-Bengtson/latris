@@ -2998,6 +2998,14 @@ def build_example(ex: WorkedExample) -> None:
             "--json (and the route) gives the same numbers for an app to draw its own way.")
     _step_page = Path(_tempfile.gettempdir()) / "latris_demo_step.html"
     ex.run(["data", "view", "heart-rounded", "rounded", "--listed", "2", "--html", str(_step_page)])
+    ex.note("A chart shows what a step made. The kind follows from the columns named: one number gives a "
+            "histogram, a category a bar, a time and numbers a line, two numbers a scatter. With --input the step's "
+            "input is drawn beside its output on the same bins, in grey. Counts are over every row; the chart says "
+            "when a line is thinned or a scatter sampled. --json gives it as a Plotly figure, for an app to draw.")
+    ex.run(["data", "chart", "heart-by-age", "banded", "Age", "--input"])
+    ex.run(["data", "chart", "heart-by-age", "banded", "age_band", "--kind", "bar"])
+    ex.run(["data", "chart", "heart-by-age", "banded", "Age", "Heart health"])
+    ex.run(["data", "chart", "heart-rounded", "means", "age_band", "band_mean", "--kind", "line"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

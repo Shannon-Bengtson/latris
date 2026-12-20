@@ -1,12 +1,14 @@
 # Fields inside typed responses that are still free-form (test_responses_are_typed.py, #191): Schema.field. Only shrinks.
 # Most are arbitrary by nature (an AI proposal or prompt inputs, token usage, an analysis's result, a finding's payload,
 # a dataset row). DataAction.params and Dataset.schema_info are stored fields, left as they are (#386).
+# Chart.figure is a Plotly figure: Plotly's own JSON (#400).
 AIInteraction.prompt_inputs
 AIInteraction.token_usage
 AnalysisRun.hyperparameters
 AnalysisRun.metrics
 Call.proposal
 Call.token_usage
+Chart.figure
 Comparison.result
 DataAction.params
 DataPage.rows

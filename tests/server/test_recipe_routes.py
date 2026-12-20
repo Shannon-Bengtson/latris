@@ -124,8 +124,10 @@ def test_no_route_runs_a_recipe(client: TestClient, root: Path) -> None:
     paths = set(client.get("/openapi.json").json()["paths"])
     assert {p for p in paths if p.startswith("/api/data/recipes")} == {
         "/api/data/recipes", "/api/data/recipes/{recipe}", "/api/data/recipes/{recipe}/check",
-        "/api/data/recipes/{recipe}/steps/{step}/view"}  # the view reads a run's record and tables; it runs nothing
-    assert set(client.get("/openapi.json").json()["paths"]["/api/data/recipes/{recipe}/steps/{step}/view"]) == {"get"}
+        "/api/data/recipes/{recipe}/steps/{step}/view",  # the view and the chart read a run's record and tables;
+        "/api/data/recipes/{recipe}/steps/{step}/chart"}  # they run nothing
+    for read in ("view", "chart"):
+        assert set(client.get("/openapi.json").json()["paths"][f"/api/data/recipes/{{recipe}}/steps/{{step}}/{read}"]) == {"get"}
     assert not [p for p in paths if "run" in p.split("/") and p.startswith("/api/data")]
     for method in ("post", "put"):
         for url in ("/api/data/run", "/api/data/recipes/long-hours/run", "/api/data/recipes/long-hours"):
