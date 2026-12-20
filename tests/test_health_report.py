@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 _spec = importlib.util.spec_from_file_location(
     "health_report", Path(__file__).resolve().parents[1] / "scripts" / "health_report.py")
 assert _spec and _spec.loader
@@ -249,6 +251,18 @@ def test_on_the_default_branch_its_own_changes_are_the_commits():
     left_it = Recorded([_run(1, "main", "m1", "failure"), _run(2, "two", "c2", "failure")],
                        failed={(1, 1): [MC], (2, 1): [MC]}, touched={"m1": ["src/x.py"]})
     assert [s.test for s in health_report.flaky_suspects(*_read(left_it))] == [MC]
+
+
+@pytest.mark.parametrize("main_first", [True, False])
+def test_one_commit_on_the_default_branch_and_a_branch_it_holds_is_read_for_each(main_first: bool):
+    # m1 ran on main and on a branch main already holds: on main its own change is read; on the branch it
+    # can't be told, whichever is read first, so the two can't make up "two unrelated branches"
+    runs = [_run(1, "main", "m1", "failure"), _run(2, "merged", "m1", "failure")]
+    recorded = Recorded(runs if main_first else runs[::-1], failed={(1, 1): [MC], (2, 1): [MC]},
+                        touched={"m1": ["src/x.py"]}, merged=("m1",))
+    attempts, touched, changed = _read(recorded)
+    assert health_report.flaky_suspects(attempts, touched, changed) == []
+    assert touched("m1", "main") == {"src/x.py"} and touched("m1", "merged") is None
 
 
 def test_a_branch_whose_changes_cant_be_read_counts_for_neither_rule():

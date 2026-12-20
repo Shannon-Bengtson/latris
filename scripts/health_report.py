@@ -670,19 +670,20 @@ def _touched_files(api, repo: str):  # noqa: ANN001, ANN202
     commit changes from the default branch; once the default branch holds the commit (the branch was merged
     with a merge commit), that compare is empty whatever the branch changed, so it can't be told."""
     default = (api(f"repos/{repo}") or {}).get("default_branch", "main")
-    known: dict[str, set[str] | None] = {}
+    known: dict[tuple[str, bool], set[str] | None] = {}  # by commit, and whether it ran on the default branch
 
     def touched(sha: str, branch: str) -> set[str] | None:
-        if sha not in known:
+        key = (sha, branch == default)
+        if key not in known:
             try:
                 if branch == default:
-                    known[sha] = _files(api(f"repos/{repo}/commits/{sha}"))
+                    known[key] = _files(api(f"repos/{repo}/commits/{sha}"))
                 else:
                     reply = api(f"repos/{repo}/compare/{default}...{sha}") or {}
-                    known[sha] = None if not reply.get("ahead_by") else _files(reply)
+                    known[key] = None if not reply.get("ahead_by") else _files(reply)
             except (subprocess.CalledProcessError, OSError, ValueError):
-                known[sha] = None
-        return known[sha]
+                known[key] = None
+        return known[key]
     return touched
 
 
