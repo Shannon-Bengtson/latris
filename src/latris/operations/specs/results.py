@@ -78,7 +78,7 @@ class ResultShown(BaseModel):
     # Its reader's form (operations/reader.py): the summary and claims worded for someone who has to decide
     # something. None and {} for a kind that has no reader's form yet.
     reader_summary: str | None = None
-    reader_claims: dict[str, Any] = {}
+    reader_claims: dict[str, list[str]] = {}
 
 
 @operation("results.show", cli="results show", route=("GET", "/api/results/{run_id}"), step="analyse",
