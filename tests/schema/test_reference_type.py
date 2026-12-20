@@ -50,12 +50,26 @@ def test_an_untyped_source_reads_as_untyped_and_its_file_holds_no_type(tmp_path:
     assert again == library
 
 
+BEFORE = Path(__file__).parent / "fixtures" / "references_before_type.yaml"  # written by Latris before `type`
+
+
 def test_a_library_saved_before_the_type_existed_loads_and_is_written_back_unchanged(tmp_path: Path):
     path = tmp_path / "references.yaml"
-    dump_model(ReferenceLibrary(entries=[_ref("a2020"), _ref("b2021")]), path)
-    before = path.read_text(encoding="utf-8")
-    dump_model(load_model(ReferenceLibrary, path), path)
-    assert path.read_text(encoding="utf-8") == before and "type" not in before
+    path.write_bytes(BEFORE.read_bytes())
+    library = load_model(ReferenceLibrary, path)
+    assert [r.type for r in library.entries] == [None, None]
+    dump_model(library, path)
+    assert path.read_bytes() == BEFORE.read_bytes()
+
+
+def test_typing_one_source_of_such_a_library_adds_only_its_type_line(tmp_path: Path):
+    path = tmp_path / "references.yaml"
+    path.write_bytes(BEFORE.read_bytes())
+    library = load_model(ReferenceLibrary, path)
+    library.entries[1].type = "report"
+    dump_model(library, path)
+    before, after = BEFORE.read_text(encoding="utf-8").splitlines(), path.read_text(encoding="utf-8").splitlines()
+    assert after == [*before, "    type: report"]
 
 
 @pytest.mark.parametrize("kind", ["journal-article", "Article-Journal", "techreport", ""])
