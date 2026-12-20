@@ -828,7 +828,8 @@ which kinds fit what. What each kind boils the table down to:
 - **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
   missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.
 - **bar**: each value's rows over every row, the 30 largest (`categories`) and the rest as one "other"
-  (`other`, and `folded` says how many categories). Exact.
+  (`other`, and `folded` says how many categories). A category is named by its value's text, with
+  its kind beside it when two values share a text (the number 1 and the text "1"). Exact.
 - **line**: every point of each number in the order of the first column, up to 2,000 a series; beyond
   that it is thinned, keeping the lowest and highest point of each of 1,000 equal stretches, so a peak or
   a dip survives (`how` is `thinned`).
@@ -837,7 +838,7 @@ which kinds fit what. What each kind boils the table down to:
 
 `--input` draws the step's input beside its output, both on the same bins, categories and axes, the input
 in grey; the step must read one table, the one the run read. `chart.figure` is a Plotly figure as
-Plotly's JSON, built from the numbers alone (`chart.series`, the input's first): axes titled with the
+Plotly's JSON text (a string Plotly's `from_json` or a browser's `JSON.parse` reads), built from the numbers alone (`chart.series`, the input's first): axes titled with the
 column names, a note on the chart saying whether it is exact, thinned or sampled (`note`, also in the
 JSON), and no colours of its own beyond the input's grey, so an app gives it its look. The command line
 prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pip install

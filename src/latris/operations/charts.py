@@ -13,7 +13,7 @@ of the four kinds says how far those numbers are the whole table:
 - **scatter** of two numeric columns: every row up to ``SCATTER_POINTS``, beyond that a reproducible
   random **sample** (seed ``SEED``).
 
-Then a Plotly figure is built from those numbers alone and kept as Plotly's JSON (``Chart.figure``), which an
+Then a Plotly figure is built from those numbers alone and kept as Plotly's JSON text (``Chart.figure``), which an
 app shows with Plotly's browser library. A figure is data, not a picture: it carries no colours of its own
 (an empty template), except that an input drawn beside an output is grey, and a note on the chart says
 whether it is exact, thinned or sampled. The numbers stay beside the figure (``Chart.series``), for the
@@ -84,7 +84,8 @@ class Chart(_Shown):
     """A chart of a table: its kind, the columns as charted (a line's and a scatter's x first), whether it is
     exact, thinned or sampled (``how``, and ``note`` in words, as the figure says it), ``rule`` saying how the
     numbers were boiled down, the numbers (``series``, the input's first when it is drawn), and the Plotly
-    figure built from them alone (``figure``, Plotly's JSON).
+    figure built from them alone (``figure``, Plotly's JSON as text, which ``plotly.io.from_json`` and
+    a browser's ``JSON.parse`` read as they are).
 
     ``edges`` are a histogram's bin edges; ``categories`` a bar's categories in order, ``folded`` how many
     more are in "other"; ``cap`` how many points a line's series or a scatter keeps before thinning or
@@ -100,7 +101,7 @@ class Chart(_Shown):
     folded: int | None = None
     cap: int | None = None
     series: list[ChartSeries]
-    figure: dict[str, Any]
+    figure: str
 
 
 class StepChart(_Shown):
@@ -171,11 +172,34 @@ def _cells(values: pd.Series) -> list[Cell]:
     return [_cell(v) for v in values.tolist()]
 
 
-def _category(value: Any) -> str:
-    """A value as a bar's category names it: its JSON form, as text."""
+def _category(value: Any) -> tuple[str, str]:
+    """A value as a bar counts it: what kind of value it is and its JSON form as text. The kind keeps apart
+    values whose text is the same (the number 1 and the text "1", a date and its ISO text)."""
+    import numpy as np
+    import pandas as pd
+
     from latris.operations.step_view import _cell
 
-    return str(_cell(value))
+    if isinstance(value, bool | np.bool_):
+        kind = "true or false"
+    elif isinstance(value, int | float | np.integer | np.floating):
+        kind = "number"
+    elif isinstance(value, pd.Timestamp | pd.Timedelta | np.datetime64 | np.timedelta64):
+        kind = "time"
+    elif isinstance(value, str):
+        kind = "text"
+    else:
+        kind = type(value).__name__
+    return kind, str(_cell(value))
+
+
+def _labels(keys: list[tuple[str, str]], every: list[tuple[str, str]]) -> list[str]:
+    """Each category's name on the chart: its text, and its kind beside it when another value in the column
+    has the same text."""
+    texts: dict[str, int] = {}
+    for _, text in every:
+        texts[text] = texts.get(text, 0) + 1
+    return [text if texts[text] == 1 else f"{text} ({kind})" for kind, text in keys]
 
 
 def _finite(column: pd.Series) -> tuple[np.ndarray, int]:
@@ -227,7 +251,7 @@ def histogram(output: pd.DataFrame, column: str, *, input: pd.DataFrame | None =
                                   counts=[int(c) for c in counts]))
     note = "Exact: counts over every row" + _left_out_words(series)
     chart = Chart(kind="histogram", columns=[column], how="exact", note=note, rule=EDGES_RULE,
-                  edges=[float(e) for e in edges], series=series, figure={})
+                  edges=[float(e) for e in edges], series=series, figure="")
     return _with_figure(chart)
 
 
@@ -235,13 +259,13 @@ def bar(output: pd.DataFrame, column: str, *, input: pd.DataFrame | None = None)
     """A bar chart of *column*'s values: counts over every row, the ``MAX_BARS`` largest and the rest as one
     "other". With *input*, both are counted on the same categories."""
     tables = _tables(output, input, [column])
-    counted: dict[str, dict[str, int]] = {side: _value_counts(table[column]) for side, table in tables}
-    seen: dict[str, tuple[int, int]] = {}
+    counted: dict[str, dict[tuple[str, str], int]] = {side: _value_counts(table[column]) for side, table in tables}
+    seen: dict[tuple[str, str], tuple[int, int]] = {}
     for rank, side in enumerate(("output", "input")):
         for value, count in counted.get(side, {}).items():
             before = seen.get(value, (0, 0))
             seen[value] = (before[0] + (count if rank == 0 else 0), before[1] + (count if rank == 1 else 0))
-    order = sorted(seen, key=lambda v: (-seen[v][0], -seen[v][1], v))
+    order = sorted(seen, key=lambda v: (-seen[v][0], -seen[v][1], v[1], v[0]))
     shown, folded = order[:MAX_BARS], order[MAX_BARS:]
     series = []
     for side, table in tables:
@@ -252,15 +276,23 @@ def bar(output: pd.DataFrame, column: str, *, input: pd.DataFrame | None = None)
                                   other=sum(counts.get(v, 0) for v in folded)))
     note = "Exact: counts over every row" + (f"; {len(folded)} smaller categories as one 'other'" if folded else "")
     rule = (f"each value's rows, the {MAX_BARS} largest by the output's count (then the input's, then the value) "
-            "and the rest as one 'other'; a missing value is counted apart")
+            "and the rest as one 'other'; a missing value is counted apart, and two values with the same text "
+            "(a number and a text) are named with their kind")
     chart = Chart(kind="bar", columns=[column], how="exact", note=note + _left_out_words(series), rule=rule,
-                  categories=shown, folded=len(folded), series=series, figure={})
+                  categories=_labels(shown, order), folded=len(folded), series=series, figure="")
     return _with_figure(chart)
 
 
-def _value_counts(column: pd.Series) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for value, count in column.dropna().value_counts(sort=False).items():
+def _value_counts(column: pd.Series) -> dict[tuple[str, str], int]:
+    counts: dict[tuple[str, str], int] = {}
+    present = column.dropna()
+    if present.dtype == object:
+        # Values of several types: pandas would count 1, 1.0 and True as one value, as Python's equality has it.
+        for value in present.tolist():
+            key = _category(value)
+            counts[key] = counts.get(key, 0) + 1
+        return counts
+    for value, count in present.value_counts(sort=False).items():
         name = _category(value)
         counts[name] = counts.get(name, 0) + int(count)
     return counts
@@ -300,14 +332,18 @@ def line(output: pd.DataFrame, x: str, columns: list[str], *, input: pd.DataFram
                                       column=name, x=_cells(xs.iloc[kept]), y=[float(v) for v in ys[kept]],
                                       shown=int(kept.size), of=int(ys.size)))
     if thinned:
+        both = len({s.table for s in series}) > 1
+        each = "; ".join(f"{s.column}" + (f" ({s.table})" if both else "")
+                         + (f" {s.shown:,} of {s.of:,} points" if (s.shown or 0) < (s.of or 0) else " every point")
+                         for s in series)
         note = (f"Thinned: a series of more than {LINE_POINTS:,} points keeps each stretch's lowest and highest "
-                "points, so peaks and dips survive")
+                f"points, so peaks and dips survive: {each}")
     else:
         note = "Exact: every point"
     rule = (f"in the order of {x!r}; a series of more than {LINE_POINTS:,} points is cut into {LINE_POINTS // 2:,} "
             "equal stretches of rows, and each keeps its lowest and highest point")
     chart = Chart(kind="line", columns=[x, *columns], how="thinned" if thinned else "exact",
-                  note=note + _left_out_words(series), rule=rule, cap=LINE_POINTS, series=series, figure={})
+                  note=note + _left_out_words(series), rule=rule, cap=LINE_POINTS, series=series, figure="")
     return _with_figure(chart)
 
 
@@ -354,14 +390,15 @@ def scatter(output: pd.DataFrame, x: str, y: str, *, input: pd.DataFrame | None 
                                   x=[float(v) for v in xs[kept]], y=[float(v) for v in ys[kept]],
                                   shown=int(kept.size), of=int(xs.size)))
     if sampled:
-        note = "; ".join(f"Sample of {s.shown:,} of {s.of:,} rows" + (f" ({s.table})" if len(series) > 1 else "")
+        note = "; ".join((f"Sample of {s.shown:,} of {s.of:,} rows" if (s.shown or 0) < (s.of or 0)
+                          else f"Every row, {s.of:,}") + (f" ({s.table})" if len(series) > 1 else "")
                          for s in series)
     else:
         note = "Exact: every row"
     rule = (f"every row with both numbers, up to {SCATTER_POINTS:,}; beyond that a random sample of "
             f"{SCATTER_POINTS:,} (seed {SEED}, so the same rows each time), in the table's order")
     chart = Chart(kind="scatter", columns=[x, y], how="sampled" if sampled else "exact",
-                  note=note + _left_out_words(series), rule=rule, cap=SCATTER_POINTS, series=series, figure={})
+                  note=note + _left_out_words(series), rule=rule, cap=SCATTER_POINTS, series=series, figure="")
     return _with_figure(chart)
 
 
@@ -466,8 +503,6 @@ def _require_plotly() -> None:
 
 def _with_figure(chart: Chart) -> Chart:
     """*chart* with its Plotly figure, built from its numbers alone."""
-    import json
-
     import plotly.graph_objects as go
 
     together = len({s.table for s in chart.series}) > 1
@@ -503,7 +538,7 @@ def _with_figure(chart: Chart) -> Chart:
         figure.update_layout(bargap=0, barmode="overlay")
     elif chart.kind == "bar" and together:
         figure.update_layout(barmode="group")
-    return chart.model_copy(update={"figure": json.loads(figure.to_json())})
+    return chart.model_copy(update={"figure": figure.to_json()})
 
 
 def _axis_titles(chart: Chart) -> tuple[str, str]:

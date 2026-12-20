@@ -30,7 +30,11 @@ def _table() -> pd.DataFrame:
 
 
 def _figure_reads_back(chart: charts.Chart) -> None:
-    pio.from_json(json.dumps(chart.figure))  # raises on anything that isn't a valid Plotly figure
+    pio.from_json(chart.figure)  # raises on anything that isn't a valid Plotly figure
+
+
+def _figure(chart: charts.Chart) -> dict:
+    return json.loads(chart.figure)
 
 
 # ── The suggestion ───────────────────────────────────────────────────────────────────────────────────────
@@ -131,7 +135,7 @@ def test_input_and_output_histograms_share_their_edges() -> None:
     assert inp.counts == np.histogram(before.x, edges)[0].tolist()
     assert out.counts == np.histogram(after.x, edges)[0].tolist()
     # Drawn in one figure, on the same bars, the input in grey.
-    first, second = chart.figure["data"]
+    first, second = _figure(chart)["data"]
     assert first["x"] == second["x"]
     assert first["marker"]["color"] == charts.INPUT_COLOUR and "color" not in second.get("marker", {})
     _figure_reads_back(chart)
@@ -163,8 +167,18 @@ def test_a_category_beyond_the_thirty_largest_lands_in_other() -> None:
     assert series.other == sum(100 - i for i in range(30, 40))
     assert series.counts == [100 - i for i in range(30)]
     assert sum(series.counts or []) + (series.other or 0) + series.missing == len(values)
-    assert chart.figure["data"][0]["x"][-1] == "other (10 categories)"
+    assert _figure(chart)["data"][0]["x"][-1] == "other (10 categories)"
     _figure_reads_back(chart)
+
+
+def test_values_with_the_same_text_are_counted_apart_and_named_with_their_kind() -> None:
+    column = pd.Series([1, "1", "1", True, "True", pd.Timestamp("2024-01-01"), "2024-01-01T00:00:00", "x"],
+                       dtype=object)
+    chart = charts.bar(pd.DataFrame({"v": column}), "v")
+    counts = dict(zip(chart.categories or [], chart.series[0].counts or [], strict=True))
+    assert counts == {"1 (text)": 2, "1 (number)": 1, "True (text)": 1, "True (true or false)": 1,
+                      "2024-01-01T00:00:00 (text)": 1, "2024-01-01T00:00:00 (time)": 1, "x": 1}
+    assert sum(counts.values()) == len(column)
 
 
 def test_input_and_output_bars_share_their_categories() -> None:
@@ -206,7 +220,7 @@ def test_a_short_line_is_every_point_in_order() -> None:
     assert chart.how == "exact"
     assert (a.x, a.y, a.left_out) == ([1, 3], [10.0, 30.0], 1)
     assert (b.x, b.y) == ([1, 2, 3], [1.0, 2.0, 3.0])
-    assert [t["name"] for t in chart.figure["data"]] == ["a", "b"]
+    assert [t["name"] for t in _figure(chart)["data"]] == ["a", "b"]
     _figure_reads_back(chart)
 
 
@@ -226,6 +240,24 @@ def test_a_scatter_sample_is_the_same_on_a_second_run() -> None:
     _figure_reads_back(first)
 
 
+def test_an_exact_side_beside_a_sampled_one_is_labelled_exact() -> None:
+    rng = np.random.default_rng(5)
+    before = pd.DataFrame({"x": rng.normal(size=10_000), "y": rng.normal(size=10_000)})
+    after = before.head(10)
+    chart = charts.scatter(after, "x", "y", input=before)
+    inp, out = chart.series
+    assert (inp.shown, inp.of, out.shown, out.of) == (5000, 10_000, 10, 10)
+    assert chart.how == "sampled"
+    assert chart.note == "Sample of 5,000 of 10,000 rows (input); Every row, 10 (output)"
+
+
+def test_a_line_says_which_series_were_thinned() -> None:
+    long = pd.DataFrame({"t": np.arange(5000), "a": np.sin(np.arange(5000.0))})
+    chart = charts.line(long.head(100), "t", ["a"], input=long)
+    assert chart.how == "thinned"
+    assert chart.note.endswith("a (input) 2,000 of 5,000 points; a (output) every point")
+
+
 def test_a_small_scatter_is_every_row() -> None:
     table = pd.DataFrame({"x": [1.0, 2.0, None], "y": [4.0, 5.0, 6.0]})
     chart = charts.scatter(table, "x", "y")
@@ -239,15 +271,15 @@ def test_a_small_scatter_is_every_row() -> None:
 def test_each_figure_is_plain_plotly_json_with_its_note(columns: list[str]) -> None:
     chart, _ = charts.chart_table(_table(), columns)
     _figure_reads_back(chart)
-    layout = chart.figure["layout"]
+    layout = _figure(chart)["layout"]
     assert layout["annotations"][0]["text"] == chart.note
     assert layout["xaxis"]["title"]["text"] == chart.columns[0]
     # No look of its own: an empty template, and no colour on an output.
     assert layout["template"] == {"data": {"scatter": [{"type": "scatter"}]}} or not layout["template"].get("layout")
     assert all("color" not in (t.get("marker") or {}) and "color" not in (t.get("line") or {})
-               for t in chart.figure["data"])
+               for t in _figure(chart)["data"])
     # Plain numbers and text, not encoded arrays an app would have to decode.
-    assert "bdata" not in json.dumps(chart.figure)
+    assert "bdata" not in chart.figure
 
 
 # ── A step's chart ──────────────────────────────────────────────────────────────────────────────────────
