@@ -1607,8 +1607,11 @@ def build_example(ex: WorkedExample) -> None:
     )
     from latris.operations import analysis_results as _ar_bn
 
-    _diagnostic = [run for run, _hidden, _stale in _ar_bn.list_results(root=ex.root)
-                   if run.result_kind == "bn-query"][-1]
+    _diagnostic = next(
+        run for run, _hidden, _stale in _ar_bn.list_results(root=ex.root)
+        if run.result_kind == "bn-query"
+        and [(payload := _ar_bn.get_result(run.id, root=ex.root)[1]) or {}][0].get("evidence")
+        and "Respiratory Health" in [payload["labels"].get(k, k) for k in payload["evidence"]])
     ex.run(["results", "show", _diagnostic.id, "--reader"])
     ex.note(
         "Analyses also speak --json — one object an agent can read instead of a table. The hosted "

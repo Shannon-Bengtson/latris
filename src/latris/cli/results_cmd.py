@@ -13,8 +13,8 @@ from rich.markup import escape
 from rich.table import Table
 
 from latris.cli._entry_verbs import print_block
-from latris.cli._spec import command
 from latris.cli._errors import handle_cli_errors
+from latris.cli._spec import command
 
 app = typer.Typer(
     help="Recorded analysis results (simulations, scenarios, Monte Carlo, BN queries) and which ones reports show.",
