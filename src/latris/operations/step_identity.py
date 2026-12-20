@@ -172,9 +172,13 @@ def environment() -> Environment:
 
 def fingerprint(step: Step, inputs: Mapping[str, str], code: CodeIdentity, env: Environment) -> str:
     """A step run's fingerprint: its four identities and ``RULES``, as one canonical text, hashed. The
-    commit and whether anything was uncommitted aren't in it (the module says why)."""
+    commit and whether anything was uncommitted aren't in it (the module says why). The rules of a
+    table's fingerprint are in it too: a table fingerprinted by other rules is another identity."""
+    from latris.operations._table_identity import RULES as table_rules
+
     identity = {
         "rules": RULES,
+        "table_rules": table_rules,
         "run": step.run,
         "data": dict(inputs),
         "settings": settings_of(step),

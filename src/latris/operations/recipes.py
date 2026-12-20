@@ -742,60 +742,6 @@ def summarise(table: pd.DataFrame) -> list[ColumnSummary]:
     return out
 
 
-@dataclass
-class _Running:
-    """A run in progress: what each dataset and each finished step holds."""
-
-    paths: ProjectPaths
-    recipe: Recipe
-    commit: str
-    author: Any
-    environment: Environment
-    fresh: bool = False
-    datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
-    made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
-    earlier: dict[tuple[str, str], StepRun] = field(default_factory=dict)  # (step ID, fingerprint) → newest run
-    reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
-
-    def fingerprint_of(self, source: str) -> str:
-        """The fingerprint of what *source* gives a step, without reading a stored table to find it."""
-        if source in self.made:
-            output = self.made[source].output
-            assert output is not None
-            return output
-        return self._dataset(source)[1]
-
-    def _dataset(self, source: str) -> tuple[pd.DataFrame, str]:
-        if source not in self.datasets:
-            table = _dataset_table(self.paths, self.recipe.datasets[source])
-            self.datasets[source] = (table, table_fingerprint(table))
-        return self.datasets[source]
-
-    def reusable(self, step: Step, fingerprint: str) -> StepRun | None:
-        """The newest earlier run of *step* with this *fingerprint* whose output may be reused: it
-        succeeded, and its stored table is in the store with its bytes unchanged."""
-        if self.fresh:
-            return None
-        earlier = self.earlier.get((step.id, fingerprint))
-        if earlier is None or earlier.stored_as is None or earlier.output is None:
-            return None
-        try:
-            store.verify(self.paths.root, earlier.stored_as)
-        except (OSError, store.StoreError):
-            return None  # gone or changed: run the step again
-        return earlier
-
-    def table(self, source: str) -> tuple[pd.DataFrame, str]:
-        """What *source* (a dataset's local name or a finished step's) gives a step: a table of the step's
-        own to change as it likes, and its fingerprint."""
-        if source in self.made:
-            record = self.made[source]
-            assert record.stored_as is not None and record.output is not None
-            return _from_store(self.paths.root, record.stored_as), record.output
-        table, fingerprint = self._dataset(source)
-        return table.copy(deep=True), fingerprint
-
-
 def _earlier_runs(paths: ProjectPaths) -> dict[tuple[str, str], StepRun]:
     """Each step's newest successful run by its fingerprint: what a run may reuse."""
     out: dict[tuple[str, str], StepRun] = {}
@@ -808,12 +754,68 @@ def _earlier_runs(paths: ProjectPaths) -> dict[tuple[str, str], StepRun]:
 def _identity(running: _Running, step: Step) -> dict[str, Any]:
     """What a step's record says it is, before it runs: its inputs' fingerprints, its code, its
     environment, the rules and the fingerprint over them."""
-    inputs = {argument: running.fingerprint_of(source) for argument, source in step.inputs.items()}
+    inputs = {argument: _fingerprint_of(running, source) for argument, source in step.inputs.items()}
     entry = [_step_file(running.paths, step)]
     entry += [_step_file(running.paths, _check_code(step, c)) for c in step.checks if c.run is not None]  # type: ignore[arg-type]
     code = step_identity.code_identity(running.paths, entry, running.commit)
     return {"inputs": inputs, "code": code, "environment": running.environment, "rules": step_identity.RULES,
             "fingerprint": step_identity.fingerprint(step, inputs, code, running.environment)}
+
+
+def _fingerprint_of(running: _Running, source: str) -> str:
+    """The fingerprint of what *source* gives a step, without reading a stored table to find it."""
+    if source in running.made:
+        output = running.made[source].output
+        assert output is not None
+        return output
+    if source not in running.datasets:
+        table = _dataset_table(running.paths, running.recipe.datasets[source])
+        running.datasets[source] = (table, table_fingerprint(table))
+    return running.datasets[source][1]
+
+
+def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None:
+    """The newest earlier run of *step* with this *fingerprint* whose output may be reused: it succeeded,
+    and its stored table is in the store with its bytes unchanged."""
+    if running.fresh:
+        return None
+    earlier = running.earlier.get((step.id, fingerprint))
+    if earlier is None or earlier.stored_as is None or earlier.output is None:
+        return None
+    try:
+        store.verify(running.paths.root, earlier.stored_as)
+    except (OSError, store.StoreError):
+        return None  # gone or changed: run the step again
+    return earlier
+
+
+@dataclass
+class _Running:
+    """A run in progress: what each dataset and each finished step holds."""
+
+    paths: ProjectPaths
+    recipe: Recipe
+    commit: str
+    author: Any
+    environment: Environment
+    fresh: bool = False
+    earlier: dict[tuple[str, str], StepRun] = field(default_factory=dict)  # (step ID, fingerprint) → newest run
+    reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
+    datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
+    made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
+
+    def table(self, source: str) -> tuple[pd.DataFrame, str]:
+        """What *source* (a dataset's local name or a finished step's) gives a step: a table of the step's
+        own to change as it likes, and its fingerprint."""
+        if source in self.made:
+            record = self.made[source]
+            assert record.stored_as is not None and record.output is not None
+            return _from_store(self.paths.root, record.stored_as), record.output
+        if source not in self.datasets:
+            table = _dataset_table(self.paths, self.recipe.datasets[source])
+            self.datasets[source] = (table, table_fingerprint(table))
+        table, fingerprint = self.datasets[source]
+        return table.copy(deep=True), fingerprint
 
 
 def _run_step(
@@ -831,8 +833,7 @@ def _run_step(
         record.update(identity or _identity(running, step))
         tables: dict[str, Any] = {}
         for argument, source in step.inputs.items():
-            tables[argument], handed = running.table(source)
-            assert handed == record["inputs"][argument]
+            tables[argument], record["inputs"][argument] = running.table(source)
         # Taken before the step has the tables: it may change them.
         facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
         with _observe.listening(running.paths.root) as observed:
@@ -910,7 +911,7 @@ def run(
                 identity: dict[str, Any] | None = _identity(running, step)
             except Exception:  # noqa: BLE001 - an input that can't be read: the step's run says why
                 identity = None
-            earlier = running.reusable(step, identity["fingerprint"]) if identity else None
+            earlier = _reusable(running, step, identity["fingerprint"]) if identity else None
             if earlier is not None:
                 running.made[step.name] = earlier
                 running.reused.append(step.name)
