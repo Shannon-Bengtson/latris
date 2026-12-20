@@ -38,7 +38,8 @@ def _table(refs: list[Any], empty: str) -> None:
 
 def _show(r: Any) -> None:
     console.print(f"[bold]{escape(r.bibkey)}[/bold]  {escape(r.title)}")
-    for label, value in (("Authors", "; ".join(r.authors)), ("Year", r.year), ("In", r.container), ("DOI", r.doi),
+    for label, value in (("Type", r.type), ("Authors", "; ".join(r.authors)), ("Year", r.year), ("In", r.container),
+                         ("DOI", r.doi),
                          ("URL", r.url), ("Read via", r.cited_via), ("Notes", r.notes)):
         if value:
             console.print(f"  {label}: {escape(str(value))}")
