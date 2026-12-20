@@ -285,8 +285,29 @@ def test_the_record_is_unchanged_by_laziness(root: Path) -> None:
     lazily, eagerly = _pair(root)
     # An input's fingerprint is the whole table's, however little of it the step read.
     assert lazily["year"].inputs == eagerly["year"].inputs == {"table": lazily["kept"].output}
-    differ = {"id", "recipe_id", "recipe", "recipe_commit", "step_id", "started_at", "duration_seconds"}
+    # The step's fingerprint covers which function runs (``one_year_lazily`` or ``one_year``), so it differs,
+    # and so does the project's commit in its code identity, since each run commits; the code's files don't.
+    differ = {"id", "recipe_id", "recipe", "recipe_commit", "step_id", "started_at", "duration_seconds",
+              "fingerprint", "code"}
     assert lazily["year"].model_dump(exclude=differ) == eagerly["year"].model_dump(exclude=differ)
+    assert lazily["year"].code is not None and eagerly["year"].code is not None
+    assert lazily["year"].code.files == eagerly["year"].code.files
+    assert lazily["year"].fingerprint != eagerly["year"].fingerprint
+
+
+def test_a_lazy_step_is_reused_like_any_other(root: Path, scanned: list[pads.Dataset]) -> None:
+    """Its fingerprint is the whole input's, so a second run with nothing changed reuses it and opens no scan."""
+    kept = {"name": "kept", "run": "steps/river.py:same", "inputs": {"table": "readings"}}
+    _recipe(root, "part", [kept, {"name": "year", "run": "steps/river.py:one_year_lazily",
+                                  "inputs": {"table": "kept"}, "params": {"year": 2007}}], ["year"])
+    first = _run(root, "part")
+    assert len(scanned) == 1
+    outcome, _ = recipes.run("part", root=root)
+    assert outcome.succeeded and set(outcome.reused) == {"kept", "year"}
+    assert {r.step: r.output for r in outcome.runs}["year"] == first["year"].output
+    assert len(scanned) == 1  # nothing was read again
+    again, _ = recipes.run("part", root=root, fresh=True)
+    assert again.succeeded and again.reused == [] and len(scanned) == 2
 
 
 def test_a_step_that_does_not_ask_still_gets_pandas(root: Path, scanned: list[pads.Dataset]) -> None:
