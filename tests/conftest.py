@@ -90,6 +90,18 @@ def started_from_the_command_line(argv0: str) -> bool:
     return path.name.removesuffix(".exe") in ("pytest", "py.test")
 
 
+def restart_command(executable: str, orig_argv: list[str], argv: list[str]) -> list[str]:
+    """The command that starts this run again with the encoding switch on: the same interpreter options,
+    entry point and arguments. ``sys.orig_argv`` holds them when it names the entry point (``python -m
+    pytest ...``, or a console script the system started as ``python /venv/bin/pytest ...``); a launcher
+    that starts the interpreter some other way gets ``python -m pytest`` with this run's arguments, so the
+    restart never loses pytest itself."""
+    rest = list(orig_argv[1:])
+    if (Path(argv[0]).name == "__main__.py" and "pytest" in rest) or argv[0] in rest:
+        return [executable, "-X", "warn_default_encoding", *rest]
+    return [executable, "-X", "warn_default_encoding", "-m", "pytest", *argv[1:]]
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Every run warns where text is read or written with no encoding named, as CI's does.
@@ -113,7 +125,7 @@ def pytest_configure(config: pytest.Config) -> None:
     sys.stdout.flush()
     sys.stderr.flush()
     env = dict(os.environ, PYTHONWARNDEFAULTENCODING="1", **{_ENCODING_RESTART: "1"})
-    args = [sys.executable, "-X", "warn_default_encoding", *sys.orig_argv[1:]]
+    args = restart_command(sys.executable, sys.orig_argv, sys.argv)
     if os.name == "posix":
         os.execve(sys.executable, args, env)
     os._exit(subprocess.call(args, env=env))  # Windows: exec starts a new process and returns at once

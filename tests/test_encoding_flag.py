@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import started_from_the_command_line
+from tests.conftest import restart_command, started_from_the_command_line
 
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = "tests/encoding_probe.py"
@@ -40,6 +40,44 @@ def test_a_plain_run_fails_on_text_read_with_no_encoding_named(workers: str) -> 
     assert done.returncode == 1, out
     assert "EncodingWarning" in out, out
     assert "1 failed, 1 passed" in out, out
+
+
+def _console_script() -> Path | None:
+    """The ``pytest`` console script beside this interpreter, as a person types ``pytest``."""
+    folder = Path(sys.executable).parent
+    for name in ("pytest", "pytest.exe"):
+        if (folder / name).is_file():
+            return folder / name
+    return None
+
+
+def test_the_pytest_command_fails_on_text_read_with_no_encoding_named() -> None:
+    script = _console_script()
+    if script is None:
+        pytest.skip("no pytest console script beside this interpreter")
+    done = _run(str(script), "-n", "0", "-q", "-p", "no:cacheprovider", PROBE)
+    out = done.stdout + done.stderr
+    assert done.returncode == 1, out
+    assert "EncodingWarning" in out, out
+    assert "1 failed, 1 passed" in out, out
+
+
+@pytest.mark.parametrize(("orig_argv", "argv", "expected"), [
+    # python -m pytest: interpreter options and -m pytest kept
+    (["/venv/bin/python", "-W", "default", "-m", "pytest", "-q", "tests/a.py"],
+     ["/venv/lib/python3.13/site-packages/pytest/__main__.py", "-q", "tests/a.py"],
+     ["-W", "default", "-m", "pytest", "-q", "tests/a.py"]),
+    # the pytest console script, which the system starts as python /venv/bin/pytest ...
+    (["/venv/bin/python", "/venv/bin/pytest", "-q", "tests/a.py"], ["/venv/bin/pytest", "-q", "tests/a.py"],
+     ["/venv/bin/pytest", "-q", "tests/a.py"]),
+    # a launcher that doesn't pass the script to the interpreter: -m pytest, never the bare arguments
+    (["C:/venv/Scripts/python.exe", "-q", "tests/a.py"], ["C:/venv/Scripts/pytest.exe", "-q", "tests/a.py"],
+     ["-m", "pytest", "-q", "tests/a.py"]),
+    (["/venv/bin/python"], ["/venv/bin/pytest"], ["-m", "pytest"]),
+])
+def test_the_restart_keeps_pytest_and_its_arguments(orig_argv: list[str], argv: list[str],
+                                                    expected: list[str]) -> None:
+    assert restart_command("/py", orig_argv, argv) == ["/py", "-X", "warn_default_encoding", *expected]
 
 
 def test_a_run_inside_another_program_stops_and_says_what_to_set() -> None:

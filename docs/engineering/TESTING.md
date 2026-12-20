@@ -72,7 +72,8 @@ library: name the encoding, `encoding="utf-8"`, every time.
 
 A local run catches it too, with nothing set. Python reads that switch only as it starts, so a `pytest`
 or `python -m pytest` run without it is started again with it (`tests/conftest.py`, `pytest_configure`):
-the same command and arguments, before any test runs, and its exit code is the run's. A run inside
+the same command and arguments (a launcher that hides the `pytest` script from the interpreter gets
+`python -m pytest` with the same arguments), before any test runs, and its exit code is the run's. A run inside
 another program (`pytest.main` from an editor or a script) can't be started again, and stops with a
 usage error saying to set `PYTHONWARNDEFAULTENCODING=1`. `tests/test_encoding_flag.py` holds it: a
 pytest started with the switch taken out of its environment fails on a `read_text()` with no encoding
