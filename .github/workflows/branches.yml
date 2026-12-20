@@ -45,8 +45,9 @@ jobs:
 
       # The three siblings with the token that already has Contents read and write there (CLAUDE.md →
       # "The four repos and a release"); without it they are left alone, and the summary says so.
-      # The last finished run's summary is read so a second run the same week says again what the first
-      # deleted, with the commits to restore from.
+      # The newest finished run's summary is read so a second run the same week says again what the first
+      # deleted, with the commits to restore from: whatever its conclusion, since a run that failed
+      # part-way has still kept what it deleted until then (an older run's is read when it kept none).
       - name: Delete finished branches, list the old ones
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,10 +55,11 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           KEEP: ${{ inputs.keep_branches && '--dry-run' || '' }}
         run: |
-          last=$(gh run list --workflow branches.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""' || true)
-          if [ -n "$last" ]; then
-            gh run download "$last" --name branches-report --dir last-run || true
-          fi
+          for last in $(gh run list --workflow branches.yml --status completed --limit 10 --json databaseId --jq '.[].databaseId' || true); do
+            if gh run download "$last" --name branches-report --dir last-run 2>/dev/null; then
+              break
+            fi
+          done
           python scripts/tidy_branches.py $KEEP --previous last-run/branches.md --out branches.md \
             --repo "$GITHUB_REPOSITORY" \
             --repo "$OWNER/latris-app=SIBLING_TOKEN" \

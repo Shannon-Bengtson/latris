@@ -367,3 +367,26 @@ def test_every_machine_name_is_one_the_batch_or_a_release_gives():
         assert tidy.MACHINE_NAME.fullmatch(name), name
     for name in ("claude/pricing", "agent/issue-9-notes", "agent/plan", "latris-next"):
         assert not tidy.MACHINE_NAME.fullmatch(name), name
+
+
+def test_a_listed_branch_whose_subject_looks_like_a_day_is_never_read_back_as_deleted():
+    """A branch listed for a person has a short sha and its commit's subject in the last cell: a subject
+    that is a recent date must not make it a deletion in the next run's summary."""
+    stale = tidy.Branch(repo="latris", name="old-idea", sha="d" * 40, date=NOW - dt.timedelta(days=60),
+                        subject="2026-12-19")
+    listed = tidy.Outcome(listed=[(stale, tidy.Decision("list", "no rule covers it"))], private=set())
+    text = tidy.section(listed, NOW)
+    assert "| latris | `old-idea` | `ddddddddd` |" in text and "2026-12-19 |" in text
+    assert tidy.earlier(text, NOW + dt.timedelta(days=1)) == []
+    assert "earlier this week" not in tidy.section(tidy.Outcome(), NOW + dt.timedelta(days=1), previous=text)
+
+
+def test_the_workflow_reads_back_a_run_that_failed_part_way_too():
+    """What a run deleted before it failed is in the summary it kept; the next run must read that one,
+    not only the last run that succeeded."""
+    workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "branches.yml").read_text(
+        encoding="utf-8")
+    assert "--status completed" in workflow and "--status success" not in workflow
+    assert "--previous last-run/branches.md" in workflow
+    keep = workflow.split("- name: Keep the summary", 1)[1]
+    assert "if: always()" in keep.split("uses:", 1)[0]

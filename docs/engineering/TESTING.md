@@ -348,7 +348,8 @@ These runs look at what a push doesn't:
   is kept, and **listed** for a person once it is older than thirty days. The run's summary page
   (kept as the `branches-report` artifact for 90 days) says what was deleted, each with the commit
   it was at (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second
-  run the same week reads the last finished run's summary and repeats what it deleted, and the
+  run the same week reads the newest finished run's summary (one that failed part-way too) and repeats
+  what it deleted, and the
   summary is written after every delete, so a run that stops part-way has still said what it
   deleted. What a dry run would delete is a table of its own, never read back as deleted. The
   summary is public, so a private repository's branches are written without their commit

@@ -63,6 +63,7 @@ TRAILER = re.compile(r"^Piece-branch:\s*(\S+)\s*$", re.MULTILINE)
 MACHINE_NAME = re.compile(r"agent/(?:issue|app-issue|site-issue|examples-issue)-\d+|agent/batch-[\d-]+"
                           r"|latris-\d+\.\d+\.\d+")
 HEADING = "## Branches"
+DELETED_HEADER = "| Repository | Branch | Was at | Why | Deleted |"
 DELETED_ROW = re.compile(r"^\| (?P<repo>[\w.-]+) \| (?P<name>.+?) \| `(?P<sha>[0-9a-f]{7,40})` \| (?P<why>.+?) \| "
                          r"(?P<day>\d{4}-\d{2}-\d{2}) \|$")
 
@@ -258,13 +259,21 @@ def shown(branch: Branch, private: bool) -> str:
 
 
 def earlier(previous: str, now: dt.datetime) -> list[str]:
-    """The rows of the last summary's "Deleted" table that are less than a week old, as they were written."""
+    """The rows of the last summary's "Deleted" table that are less than a week old, as they were written.
+    Only that table is read: a row of another (a listed branch, whose subject could look like a date) is
+    never taken for a deletion."""
     section = previous.split(HEADING, 1)[1] if HEADING in previous else ""
-    rows = []
-    for line in section.splitlines():
-        row = DELETED_ROW.match(line.strip())
+    rows: list[str] = []
+    inside = False
+    for line in (line.strip() for line in section.splitlines()):
+        if line == DELETED_HEADER:
+            inside = True
+            continue
+        if inside and not line.startswith("|"):
+            break
+        row = DELETED_ROW.match(line) if inside else None
         if row and now.date() - dt.date.fromisoformat(row["day"]) < dt.timedelta(days=7):
-            rows.append(line.strip())
+            rows.append(line)
     return rows
 
 
@@ -289,7 +298,7 @@ def section(outcome: Outcome, now: dt.datetime, *, dry_run: bool = False, previo
         lines += [f"Deleted {len(rows)} branch(es) whose work is on the default branch or was closed"
                   + (f", and {len(old)} earlier this week" if old else "") + ". To restore one: "
                   "`git push origin <sha>:refs/heads/<name>`.", "",
-                  "| Repository | Branch | Was at | Why | Deleted |", "|---|---|---|---|---|", *rows, *old, ""]
+                  DELETED_HEADER, "|---|---|---|---|---|", *rows, *old, ""]
     elif not dry_run:
         lines += ["No branch to delete.", ""]
     if dry_run:
