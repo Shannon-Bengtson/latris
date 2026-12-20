@@ -25,8 +25,8 @@ from pydantic import ValidationError
 
 from latris.operations.commit import auto_commit
 from latris.repo import git, store, store_remote
-from latris.repo.project import require_project
 from latris.repo.layout import ProjectPaths
+from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, iter_jsonl_text, load_model
 from latris.schema.data_remote import DataRemote, is_url, validate_location
 from latris.schema.fingerprint import fingerprint_hex, validate_fingerprint
