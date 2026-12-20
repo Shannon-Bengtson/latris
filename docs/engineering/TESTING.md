@@ -68,11 +68,16 @@ That fault now fails on every machine. CI sets `PYTHONWARNDEFAULTENCODING=1` for
 Python warn wherever the default encoding is used, and pytest turns the warning into an error
 (`pyproject.toml`, `filterwarnings`): in the suite and in the worked example. The wheel's smoke test
 is a script, so CI runs it with `-W error::EncodingWarning`. So in a test, in a script and in the
-library: name the encoding, `encoding="utf-8"`, every time. To see it locally before CI does:
+library: name the encoding, `encoding="utf-8"`, every time.
 
-```bash
-PYTHONWARNDEFAULTENCODING=1 python -m pytest tests/the_file_you_changed.py
-```
+A local run catches it too, with nothing set. Python reads that switch only as it starts, so a `pytest`
+or `python -m pytest` run without it is started again with it (`tests/conftest.py`, `pytest_configure`):
+the same command and arguments (a launcher that hides the `pytest` script from the interpreter gets
+`python -m pytest` with the same arguments), before any test runs, and its exit code is the run's. A run inside
+another program (`pytest.main` from an editor or a script) can't be started again, and stops with a
+usage error saying to set `PYTHONWARNDEFAULTENCODING=1`. `tests/test_encoding_flag.py` holds it: a
+pytest started with the switch taken out of its environment fails on a `read_text()` with no encoding
+named (`tests/encoding_probe.py`, which the suite itself never collects).
 
 A library of someone else's that trips the warning gets one `ignore` line there, with the library named.
 
