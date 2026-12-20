@@ -162,7 +162,8 @@ agents: read these before changing code.
 7. [`ROADMAP.md`](engineering/ROADMAP.md) — which model types and
    analysis layers come next, in what order, and why.
 8. [`SHARE_LINK.md`](engineering/SHARE_LINK.md) — what a `latris link`
-   copy carries: source checks and extracts (re-verified on import), prose
+   copy carries: source checks and extracts (re-verified on import, and kept
+   as the checks people made in the original), prose
    marked stale where the copy's claims differ, and what is still dropped
    ([#93](https://github.com/Shannon-Bengtson/latris/issues/93)).
 9. [`TELEMETRY.md`](engineering/TELEMETRY.md) — what the library records

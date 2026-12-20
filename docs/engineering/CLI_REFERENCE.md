@@ -22,7 +22,7 @@ one are by command group.
 | Place | Commands |
 |---|---|
 | **Frame** | `project set`, `project show`, `project update` |
-| Frame: Question and scope | `project set-question` |
+| Frame: Question and scope | `project set-question`, `threshold add`, `threshold list`, `threshold remove`, `threshold show` |
 | Frame: Model type selection | `project choose`, `project retire`, `project revise`, `project select-models` |
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `edge retype`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node remove-many`, `node rename`, `node retype`, `node show`, `view attributes`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data recipe check`, `data recipe list`, `data recipe show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify` |
+| *Data* (track) | `data add`, `data list`, `data recipe check`, `data recipe list`, `data recipe show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -165,9 +165,27 @@ latris project update [--name ...] [--question ...] [--background ...] [--audien
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
 latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
+latris threshold add <factor> above|below <value> [--units U] [--time T] [--description "..."]   # a number the decision turns on
+latris threshold list                    # each one, where it stands, and how much is recorded about it
+latris threshold show <id>               # one; `latris provenance <id>` lists what is recorded about it
+latris threshold remove <id>             # its citations go with it; what was argued about it stays
 latris build --spec model.yaml [--verified-by human|ai] [--reuse] [--dry-run]   # '-' reads stdin
 latris import links.csv --format links-csv [--name NAME] [--reuse] [--dry-run]   # another tool's file; '-' reads stdin
 ```
+
+A **decision threshold** is the number the decision turns on: a factor, above or below, a value with
+units, optionally a time on the model's clock ("Fish stock above 30 kt at time 10"). `threshold add`
+refuses a factor the model doesn't have, and units that convert to the factor's own in none of the model
+types that give it units (put `--` before a negative value). It is stored with the project and has the routes
+`GET` and `POST /api/thresholds`, and `GET` and `DELETE /api/thresholds/{threshold}`. A threshold has no reason field of its own: it is a target like a
+factor's value, so where the number comes from is said with the ordinary commands, naming it by its ID:
+`latris evidence add <id> value <key>` (or `description`), `latris assumption add "..." --target <id>`,
+`latris decision add "..." --rationale "..." --target <id>`, and likewise a question, a challenge or a
+sign-off; `latris mature review <id>` records a person's check. One with no source, assumption or
+decision about it is accepted: `latris gate interpret` lists it (`unsourced_thresholds`, never blocking)
+and the report says no source or reasoning is recorded for it. The report states each threshold at its
+top, under "What the decision turns on". When the factor a threshold is about is removed, the threshold
+is kept and `latris check integrity` lists it.
 
 `build` is one operation with a route (`operations/specs/build.py`): `POST /api/build` takes the spec as
 data (`spec`) or as written in a file (`text`), with `verified_by`, `reuse` and `dry_run` (what it would add,
@@ -186,7 +204,10 @@ rationale, weight, description, confidence, sources, contradicts), `sources` (ke
 year, container, doi, url, notes), `assumptions` (text, or text + target +
 rationale), `questions`, `findings` (statement, category, detail, targets;
 recorded as proposed), `challenges` (statement, target), `interpretation`
-(section, prose, by), `decisions` (statement, rationale, target), `outcome`
+(section, prose, by), `decisions` (statement, rationale, target), `thresholds`
+(factor, direction, value, units, time, description, sources, contradicts: the
+decision thresholds; an assumption, a decision or a challenge names one by its
+place, `thresholds[1]`), `outcome`
 and an optional `model_type` — as **one commit**. Links and citations refer to
 factors by label and to sources by key, from the spec or already in the
 project. The whole spec is checked first and nothing changes if anything
@@ -401,6 +422,9 @@ latris checkpoint pace just-build          # the person said carry on alone: sto
 
 Checkpoints: framing, structure, values, surprise, testing, audience. An agent
 driving the CLI also sees the open one after `build` and `gate communicate`.
+Framing also asks "Is there a number this decision turns on?" while the project
+has no decision threshold; the answer is recorded with `latris threshold add`
+once the factor it is about is on the map.
 
 ## Challenges
 
@@ -506,7 +530,9 @@ way is recorded as AI-proposed, and findings arrive unapproved.
 
 Source checks (verdict and quote) and source extracts travel too, and are
 re-verified on opening: a check whose quote isn't found in the copy's text
-goes back to unchecked. Prose about the evidence shows as out of date where
+goes back to unchecked. A check a person made is kept as theirs, in the
+original model, like the check of a factor or a link; changing the verdict in
+the copy clears it. Prose about the evidence shows as out of date where
 the copy's claims differ from those it was written against. A link too large
 for its source texts leaves them out and says so (`left_out` in the JSON).
 Closed entries (a resolved challenge, a withdrawn assumption) and sign-offs
@@ -526,7 +552,22 @@ alternative step count as one loop). Sections appear in the pack's own
 order: `client` and `publication` are grouped into parts (`##` Summary,
 The model, What the analysis shows, How confident we are, Technical
 appendix, with each section a `###` beneath), lead with the answer and
-leave out the change log (`history`). They show only findings a person has checked or signed off,
+leave out the change log (`history`). The `client` report's Summary opens
+with four interpretation sections under plain headings, in this order: The
+answer (`answer_to_question`), How sure we are (`confidence_assessment`),
+What would change it (`sensitivity`) and What to do (`implications`). None
+of the four is printed again further down. Once any interpretation section
+is written up, one of the four that hasn't been keeps its heading with a
+line saying so; while none is, the report has no opening and says once that
+the interpretation hasn't been written up. The `client` report also keeps
+what only a modeller reads for its Technical appendix: how many routes each
+feedback loop takes, the network measures, and what happened at every
+checkpoint of an AI-built model. Above the appendix it says a loop also runs
+by other routes, names the factors the shortest routes most often pass
+through, names the checkpoints the person answered or had skipped and counts
+the rest, and counts once, under How sure we are, the links an AI proposed
+that no person has reviewed; a link written `From -> To` in a decision or a
+result reads "the link from From to To". They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
 earlier ones. `--report-url` adds a link to the
@@ -693,6 +734,7 @@ latris data recipe list              # the project's recipes: steps and outputs
 latris data recipe show <recipe>     # its steps in running order, with what each reads
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
 latris data run <recipe> [--output NAME]   # run it: the steps its outputs need, each recorded
+latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 ```
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
@@ -747,8 +789,36 @@ the recipe's declared data present and no network; `data run` never sets it. A t
 over its column names, types and values, in row and column order, so the same table has the same
 fingerprint whatever wrote it, and a run repeated on the same data gives the same fingerprints.
 
-`list`, `show` and `check` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}` and
-`/api/data/recipes/{recipe}/check`) and `--json` prints what they answer. `data run` has a command and
+`data view` shows what a step did in its newest successful run ([DATA.md](DATA.md) → "Seeing each
+step"). It reads the run's record and the stored tables and runs no step. It gives:
+
+- **the output**: its fingerprint, how many rows, each column's type and statistics, and a sample of rows
+  (the first `--sample`, 10 unless given);
+- **the change**, when the step reads one table and its `key` identifies a row in both: rows added,
+  removed and in both, whether the rows in both are in a different order, cells changed (in all, and per
+  column), each column's statistics before and after, `largest` (the changes between two numbers, the
+  largest absolute difference first, each with its row's key), `other_changes` (the first changes with no
+  size: to or from a missing value, text, dates) and the keys of the first rows added and removed
+  (`--listed` is how many of each list, 10 unless given);
+- otherwise the inputs and the output **side by side**, rows not matched, and it is not called a change:
+  the step has no key, it reads several tables, or its key can't match the input's rows (the input lacks a
+  key column, holds it as another type, or has more than one row with one key). `explanation` says which.
+
+Counts, statistics and the lists of changes are worked out over every row; only the rows shown are a
+sample, and they are labelled so (`sample.sampled`, and `whole_table` and `sampled` name the parts of the
+JSON that are each). `--sample` and `--listed` change what is shown, never a count. `comparison` is
+`change`, `side_by_side` or `output_only` (the step reads no table, or the table it read can't be shown:
+a dataset that has changed since the run isn't passed off as what the step read). A key that names a
+column the output doesn't have, or more than one row of the output, is refused (exit 2), naming the
+duplicated keys and how many rows have each. A step with no successful run is refused, saying to run the
+recipe; when a newer run of the step failed, the view is of the run before it and `failed_since` holds
+the error. In a cell, a missing value is `null`, a date its ISO text, and an infinite number the text
+`inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
+fetched.
+
+`list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
+`/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
+`sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
 no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
 datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
 recipe by command comes next; until then it is a file written by hand or by an agent.
@@ -892,7 +962,10 @@ Impact estimates are recorded as `toc-impact` (one per outcome, dataset and
 design) and list a caution for each validity check that fails or can't be
 made. Process tracing is recorded as `toc-process-trace`; tests are classified as
 hoop, smoking gun, doubly decisive or straw in the wind from their two
-probabilities.
+probabilities. Each link's posterior comes with a word (`verdict`) from ICD 203's
+scale: almost no chance, very unlikely, unlikely, roughly even chance, likely,
+very likely or almost certain (the bands are in `latris foundations` and the
+theory-of-change help topic; REPORT-SURFACE.md → "The reader's form").
 
 ## FT (Fault Trees)
 
@@ -1401,7 +1474,9 @@ required variables the completeness check found missing, where the project's `ai
 ## Completeness
 
 Variables the modelling question needs that the model lacks, found by an AI check; the open required ones
-are items of the gate into Interpret (`latris gate interpret`).
+are items of the gate into Interpret (`latris gate interpret`). The same gate lists the decision thresholds
+with no source, assumption or decision about them (`latris threshold list` shows which); that needs no AI
+and never blocks.
 
 ```bash
 latris completeness check [TYPE] [--claim "..."]…        # run the AI gate (default: the project's first type)

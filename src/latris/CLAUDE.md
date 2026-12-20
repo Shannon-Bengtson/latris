@@ -103,7 +103,11 @@ remove a hook, so it adds one for the process and sets a listener only while a s
 the hook only keeps the events, which the listener reads outside it, and it is never marked traceable
 (that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
-fingerprints stop matching. Design: `docs/engineering/DATA.md`.
+fingerprints stop matching. `operations/step_view.py` is a step's view (`data view`): it reads a run's
+record and the stored tables and never loads a step's file, which is why it has a route. Counts,
+statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
+added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
+view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
 
 ## Public Python API
 
@@ -127,7 +131,8 @@ resolve by ID, prefix, or the two labels as `From -> To`.
 
 Evidence, assumptions, decisions, questions, challenges and sign-offs
 are about a target: the model, a factor, a link, a finding, a mapping,
-a milestone, a version, a source, a dataset, a result, a saved scenario or a test
+a milestone, a version, a source, a dataset, a result, a saved scenario, a test or a
+decision threshold (`schema/thresholds.py`, stored with the project; `operations/thresholds.py`)
 (`schema/targets.py`, the registry; every `IDKind` is placed there). A
 new kind of target is a registry entry, a way to find it in
 `operations/targets.py` and a way to open it in `operations/maturity.py`;
@@ -180,6 +185,16 @@ in a caller. The shared words are `target`, `attribute`, `rationale` and
 `statement`, as options and as API fields; `--reason`, `--why` and the
 like fail `tests/cli/test_entry_verbs.py` and
 `tests/server/test_one_vocabulary.py`.
+
+## Numbers worded for a reader
+
+`operations/reader.py` is the one module that words a number for a reader:
+rounding to what the spread supports, a probability as a count beside its
+percentage, a range and a change in words, and a word beside a probability
+from a published scale (`SCALES`; a new scale is one entry, and the methods
+registry lists it from there). Don't round for a reader or pick a
+probability word anywhere else, and never in a prompt. Design:
+`docs/engineering/REPORT-SURFACE.md` → "The reader's form".
 
 ## Root parameter convention
 

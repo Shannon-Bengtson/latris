@@ -28,8 +28,9 @@ def test_foundations_json_shape(tmp_path: Path, monkeypatch):
     result = runner.invoke(app, ["foundations", "--json"])
     assert result.exit_code == 0
     data = json.loads(result.stdout)
-    assert len(data) == 33
+    assert len(data) == 36  # 33 methods and the three scales of probability words
     by_id = {f["id"]: f for f in data}
+    assert {"probability-words-icd203", "probability-words-ipcc", "probability-words-counts"} <= set(by_id)
     assert set(by_id) >= {"cld-loop-analysis", "sd-loop-dominance", "evidence-source-check", "bn-psa"}
     assert by_id["evidence-source-check"]["applies_to"] == ["*"]
     entry = by_id["sd-simulation"]

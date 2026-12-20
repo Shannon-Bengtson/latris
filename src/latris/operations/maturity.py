@@ -258,7 +258,8 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone, a version, a source, a dataset, a result, a scenario or a test (a sign-off about the whole model is "
+    "a milestone, a version, a source, a dataset, a result, a scenario, a test or a decision threshold "
+    "(a sign-off about the whole model is "
     "`latris signoff add`)"
 )
 
@@ -290,6 +291,12 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         node = load_model(LineageNode, paths.lineage_node_yaml)
         return [node] if node.id == tid else [], paths.lineage_node_yaml, lambda: dump_model(
             node, paths.lineage_node_yaml)
+    return _open_kept_apart(kind, tid, paths)
+
+
+def _open_kept_apart(kind: str, tid: str, paths: ProjectPaths) -> tuple[list[Any], Path, Callable[[], None]]:
+    """``_open`` for the kinds kept outside the model map's own files: a source, a dataset, a result, a
+    saved scenario, a test, a decision threshold."""
     if kind == "source":
         from latris.schema.references import ReferenceLibrary
 
@@ -316,6 +323,12 @@ def _open(address: Address, paths: ProjectPaths) -> tuple[list[Any], Path, Calla
         register = load_model(ModelTestRegister, paths.tests_yaml)
         return [t for t in register.tests if t.id == tid], paths.tests_yaml, lambda: dump_model(
             register, paths.tests_yaml)
+    if kind == "threshold":
+        from latris.schema import ProjectFoundation
+
+        foundation = load_model(ProjectFoundation, paths.project_yaml)
+        return [t for t in foundation.decision_thresholds if t.id == tid], paths.project_yaml, lambda: dump_model(
+            foundation, paths.project_yaml)
     raise ValueError(_NO_RUNG)
 
 

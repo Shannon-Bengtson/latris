@@ -113,6 +113,22 @@ def test_simulate_json_and_record(bathtub):
     assert payload["run_id"].startswith("analysis-run_")
 
 
+def test_simulate_a_run_that_fails(bathtub):
+    """A what-if that blows up: the comparison is printed from its typed runs, the failure is named, exit 1."""
+    blow_up = ["simulate", "--final-time", "400", "--dt", "1", "--method", "euler", "--set", "Drain Rate=-1000",
+               "--no-record"]
+    r = runner.invoke(app, ["sd", *blow_up])
+    assert r.exit_code == 1, r.output
+    assert "Drain Rate: 0.1 1/year → -1000 1/year" in r.stdout and "+inf" in r.stdout
+    assert "what-if failed:" in r.stdout and "non-finite" in r.stdout
+
+    as_json = runner.invoke(app, ["--json", "sd", *blow_up])
+    assert as_json.exit_code == 1
+    baseline, failed = json.loads(as_json.stdout)["result"]["comparison"]["scenarios"]
+    assert (baseline["success"], failed["success"]) == (True, False) and "non-finite" in failed["message"]
+    assert failed["rationale"] == "" and "reason" not in failed and "rationale" not in baseline
+
+
 def test_simulate_euler_without_scipy_dependency(bathtub):
     r = _ok(["simulate", "--final-time", "1", "--dt", "1", "--method", "euler", "--no-record"])
     assert "forward-euler" in r.stdout

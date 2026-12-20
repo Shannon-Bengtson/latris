@@ -120,6 +120,12 @@ class ResultKind:
     # global ("sobol", "morris"; the method is then one of its options). Every one at analyse.sensitivity
     # declares at least one (``operations/analyse_step.py``).
     methods: tuple[str, ...] = ()
+    # Set by a result only a modeller reads (measures of the map's shape, in terms of art): payload → what
+    # it says to anyone else, in a sentence with the factors' names, or "" where there is no honest plain
+    # wording. A report for a reader outside the modelling work that keeps a modeller's material for its
+    # appendix (``PackConfig.modeller_detail_last``) shows the sentence where the result would be, and the
+    # result in the appendix.
+    in_words: Callable[[dict[str, Any]], str] | None = None
 
     def __post_init__(self) -> None:
         require_step(self.step, "analyse")

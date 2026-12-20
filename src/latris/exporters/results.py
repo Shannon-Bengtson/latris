@@ -83,11 +83,57 @@ def render_results(
     so is a repeat of a result already shown (the same question asked again); one line says how many
     earlier results there are.
     """
+    return _render_results(paths, model_types=model_types, chart_markers=chart_markers, show_ids=show_ids,
+                           current_only=current_only, in_words=False)[0]
+
+
+# The heading of the results a reader's report keeps for its appendix.
+MODELLER_RESULTS = "Results for the modeller"
+
+
+def render_results_for_reader(
+    paths: ProjectPaths,
+    *,
+    model_types: list[str] | None = None,
+    chart_markers: bool = False,
+    show_ids: bool = True,
+) -> tuple[list[str], list[str]]:
+    """The Results section for a reader outside the modelling work, and what it keeps for the appendix.
+
+    A result only a modeller reads (its kind sets ``ResultKind.in_words``) is said in a sentence where it
+    would have been, under its step's heading, and is given in full in the second list, under
+    ``MODELLER_RESULTS``. Every other result is where :func:`render_results` puts it."""
+    return _render_results(paths, model_types=model_types, chart_markers=chart_markers, show_ids=show_ids,
+                           current_only=True, in_words=True)
+
+
+def _in_words(kind: str, p: dict[str, Any]) -> str | None:
+    """A result's sentence for a reader, or ``None`` when its kind is shown to every reader as it is."""
+    from latris.operations import formalisms
+
+    found = formalisms.result_kind(kind)
+    if not found or found[1].in_words is None:
+        return None
+    try:
+        return found[1].in_words(p)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return ""
+
+
+def _render_results(
+    paths: ProjectPaths,
+    *,
+    model_types: list[str] | None,
+    chart_markers: bool,
+    show_ids: bool,
+    current_only: bool,
+    in_words: bool,
+) -> tuple[list[str], list[str]]:
     from latris.operations.analysis_results import report_results
 
     results = report_results(model_types=model_types, root=paths.root)
     if not results:
-        return []
+        return [], []
     earlier = 0
     if current_only:
         shown, seen = [], set()
@@ -101,30 +147,48 @@ def render_results(
                 shown.append(res)
         results = shown
     out = ["## Results", ""]
+    detail: list[str] = []
     if not results:
         return out + [
             "_These results were computed on an earlier version of the model and haven't been re-run "
             f"yet. {HISTORY_NOTE}_",
             "",
-        ]
+        ], detail
     out += [
         "The latest run of each analysis on this model, by the kind of analysis. Every value a run changed or "
         "sampled is listed with where it came from.",
         "",
     ]
-    step = None
+    step, above, lead = None, 0, 0  # ``lead``: where the step's next sentence for a reader goes
     for res in results:
         this = _step_of(res.run.result_kind)
+        said = _in_words(res.run.result_kind, res.payload) if in_words else None
+        if said is not None:
+            detail += render_result(res.run, res.payload, stale=res.stale, chart_markers=chart_markers,
+                                    show_ids=show_ids, level=3)
+            if not said:
+                continue
         if this != step:
             step = this
             out += [f"### {_step_name(step)}", ""]
+            lead = len(out)
+        above += 1
+        if said:
+            # Under the step's heading, ahead of its results: after one, it would read as part of it.
+            out[lead:lead] = [said, ""]
+            lead += 2
+            continue
         out += render_result(res.run, res.payload, stale=res.stale, chart_markers=chart_markers,
                              show_ids=show_ids, level=4)
     if earlier:
         were = "results from earlier versions of this model aren't" if earlier != 1 else (
             "result from an earlier version of this model isn't")
         out += [f"_{earlier} {were} shown. {HISTORY_NOTE}_", ""]
-    return out
+    if detail:
+        detail = [f"## {MODELLER_RESULTS}", "", *detail]
+        if not above and not earlier:
+            out = []  # every result is in the appendix, and none has a sentence for this reader
+    return out, detail
 
 
 def _step_of(kind: str) -> str | None:

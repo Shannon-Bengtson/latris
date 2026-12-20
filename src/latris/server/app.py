@@ -75,6 +75,7 @@ from latris.server.routes import (
     scenarios,
     sync,
     telemetry,
+    thresholds,
     views,
     workflow,
 )
@@ -348,6 +349,7 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     _include_formalism_routers(app)
     app.include_router(results.router)
     app.include_router(scenarios.router)
+    app.include_router(thresholds.router)
     app.include_router(history.router)
     app.include_router(history.changes)
     app.include_router(layout.router)

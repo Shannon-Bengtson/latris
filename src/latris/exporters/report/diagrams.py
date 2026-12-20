@@ -27,6 +27,8 @@ class DiagramSection:
 class _DiagramBlock(DiagramSection):
     source: str = ""
     legend: list[str] = field(default_factory=list)
+    # The legend for a reader outside the modelling work (``mermaid.loop_legends``).
+    plain_legend: list[str] = field(default_factory=list)
 
 
 def diagram_blocks(paths: ProjectPaths, model_type: str | None) -> list[_DiagramBlock]:
@@ -40,17 +42,18 @@ def diagram_blocks(paths: ProjectPaths, model_type: str | None) -> list[_Diagram
     from latris.exporters import mermaid
 
     if model_type is None:
-        parts = [_DiagramBlock(mt, title, source, legend) for mt, title, source, legend in _formalism_diagrams(paths)]
+        parts = [_DiagramBlock(mt, title, source, *legends)
+                 for mt, title, source, legends in _formalism_diagrams(paths)]
         if parts:
             if _has_unmapped_edges(paths):
                 whole = mermaid.render(paths)
                 if whole:
-                    parts.append(_DiagramBlock(WHOLE_MODEL, "Whole model", whole, mermaid.loop_legend(paths)))
+                    parts.append(_DiagramBlock(WHOLE_MODEL, "Whole model", whole, *mermaid.loop_legends(paths)))
             return parts
     diagram = mermaid.render(paths, model_type=model_type)
     if not diagram:
         return []
-    return [_DiagramBlock(model_type, None, diagram, mermaid.loop_legend(paths, model_type=model_type))]
+    return [_DiagramBlock(model_type, None, diagram, *mermaid.loop_legends(paths, model_type=model_type))]
 
 
 def diagram_sections(paths: ProjectPaths, *, model_type: str | None = None) -> list[DiagramSection]:
@@ -60,8 +63,8 @@ def diagram_sections(paths: ProjectPaths, *, model_type: str | None = None) -> l
     return [DiagramSection(b.model_type, b.heading) for b in diagram_blocks(paths, model_type)]
 
 
-def _formalism_diagrams(paths: ProjectPaths) -> list[tuple[str, str, str, list[str]]]:
-    """(model type, display name, mermaid source, loop legend) per used formalism with a drawable diagram."""
+def _formalism_diagrams(paths: ProjectPaths) -> list[tuple[str, str, str, tuple[list[str], list[str]]]]:
+    """(model type, display name, mermaid source, loop legends) per used formalism with a drawable diagram."""
     from latris.exporters import mermaid
     from latris.schema.model_types import get_model_type
 
@@ -73,7 +76,7 @@ def _formalism_diagrams(paths: ProjectPaths) -> list[tuple[str, str, str, list[s
         # show it once (the "Whole model" part covers it via _has_unmapped_entities).
         if source and source not in seen:
             seen.add(source)
-            parts.append((mt, get_model_type(mt).display_name, source, mermaid.loop_legend(paths, model_type=mt)))
+            parts.append((mt, get_model_type(mt).display_name, source, mermaid.loop_legends(paths, model_type=mt)))
     return parts
 
 

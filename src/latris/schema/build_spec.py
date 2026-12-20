@@ -65,13 +65,16 @@ class SpecChecked(_Spec):
 class SpecCheck(_Spec):
     """A check of a citation made in the model a share link was copied from (``latris link``).
 
-    Building records it as carried over, not as checked by whoever builds: a ``supports`` verdict is kept
+    Building keeps it as it was made, never as checked by whoever builds: a ``supports`` verdict is kept
     only when its quote is found in the text the build holds for the source (the carried extract), and
-    any check whose quote isn't found goes back to unchecked.
+    any check whose quote isn't found goes back to unchecked. ``checked`` is the person who made it, when
+    one did (an AI's verdict has none): a build that keeps checks keeps theirs, as made in the original
+    model, like the check of a factor or a link.
     """
 
     verdict: Literal["supports", "contradicts", "orthogonal", "insufficient_extract"]
     quote: str | None = None
+    checked: SpecChecked | None = None  # the person's check behind the verdict, carried like any other
 
 
 class SpecCitation(_Spec):
@@ -172,8 +175,8 @@ class SpecOrigin(_Spec):
 
 class SpecAssumption(_Spec):
     text: str
-    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
-    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    # A factor label, a link as "From -> To", a test, finding or decision threshold of this spec by its place
+    # ("tests[2]", "findings[1]", "thresholds[1]"), or a saved scenario as "scenario: <name>".
     target: str | None = None
     rationale: str | None = None
     origin: ProvenanceOrigin | None = None
@@ -224,13 +227,13 @@ class SpecTestChange(_Spec):
     mode: Literal["observe", "set"] | None = None
 
 
-_SPEC_PLACE = re.compile(r"^(tests|findings)\[(\d+)\]$")
+_SPEC_PLACE = re.compile(r"^(tests|findings|thresholds)\[(\d+)\]$")
 SPEC_SCENARIO = "scenario: "  # how an entry names a saved scenario the spec carries: "scenario: Flood"
 
 
 def spec_place(target: str | None) -> tuple[str, int] | None:
-    """Which of the spec's tests or findings an entry is about (``tests[2]``: the second test), or None if
-    it names something else."""
+    """Which of the spec's tests, findings or decision thresholds an entry is about (``tests[2]``: the second
+    test), or None if it names something else."""
     found = _SPEC_PLACE.match((target or "").strip())
     return (found.group(1), int(found.group(2))) if found else None
 
@@ -278,13 +281,32 @@ class SpecTest(_Spec):
     checked: SpecChecked | None = None
 
 
+class SpecThreshold(_Spec):
+    """A decision threshold (``latris threshold add``): the number the decision turns on. Where the number
+    comes from is said as for anything else: ``sources`` cite it, and an assumption or a decision names it
+    by its place (``thresholds[1]``)."""
+
+    factor: str  # the factor it is about, by its label
+    direction: Literal["above", "below"]
+    value: float
+    units: str | None = None
+    time: float | None = None  # when the value is read, on the model's clock
+    description: str | None = None
+    sources: list[str | SpecCitation] = Field(default_factory=list)
+    contradicts: list[str | SpecCitation] = Field(default_factory=list)  # sources against the number
+    origin: ProvenanceOrigin | None = None
+    by: str | None = None  # the person responsible for it, in the model the spec was written from
+    verified: bool = False  # a person has confirmed it
+    checked: SpecChecked | None = None
+
+
 class SpecDecision(_Spec):
     """A modelling choice and why it was made (e.g. leaving a factor out)."""
 
     statement: str
     rationale: str
-    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
-    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    # A factor label, a link as "From -> To", a test, finding or decision threshold of this spec by its place
+    # ("tests[2]", "findings[1]", "thresholds[1]"), or a saved scenario as "scenario: <name>".
     target: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
@@ -295,8 +317,8 @@ class SpecChallenge(_Spec):
     """An open challenge: someone disputes a factor or link."""
 
     statement: str
-    # A factor label, a link as "From -> To", a test or finding of this spec by its place ("tests[2]",
-    # "findings[1]"), or a saved scenario as "scenario: <name>".
+    # A factor label, a link as "From -> To", a test, finding or decision threshold of this spec by its place
+    # ("tests[2]", "findings[1]", "thresholds[1]"), or a saved scenario as "scenario: <name>".
     target: str | None = None
     origin: ProvenanceOrigin | None = None
     by: str | None = None  # the person responsible for it, in the model the spec was written from
@@ -1676,6 +1698,7 @@ class BuildSpec(_Spec):
     decision_tree: SpecDT | None = None  # Decision tree nodes, branches, payoffs, uncertainties
     markov: SpecMarkov | None = None  # Markov states, strategies, transitions, rewards, start, settings
     equation_model: SpecEquationModel | None = None  # equation model: values, formulas, uncertainty, scenarios
+    thresholds: list[SpecThreshold] = Field(default_factory=list)  # the numbers the decision turns on
     tests: list[SpecTest] = Field(default_factory=list)  # tests of the model: recorded, then run
     analyses: list[SpecAnalysis] = Field(default_factory=list)  # run and recorded after building
     # results that read a dataset: carried as the sender's, recorded after the analyses
