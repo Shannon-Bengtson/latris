@@ -420,7 +420,10 @@ Publish, below),
   one. More than five at once is the machine: one issue, for a person.
 
 Only runs on `main` count, never a pull request's, so nothing a pull
-request's logs say reaches an issue. The app's repository calls the same
+request's logs say reaches an issue from the alarm. The weekly health report
+reads the past week's runs on every branch of the repository (never a fork's
+pull request) and lists the tests that look flaky, for the weekly triage to
+file (TESTING.md → "Weekly"). The app's repository calls the same
 workflow for its own CI. To see what it would do about any past run,
 changing nothing: `gh workflow run ci-alarm.yml -f run=<a CI run's id>`.
 

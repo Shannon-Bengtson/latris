@@ -313,6 +313,11 @@ second attempt files each test that failed the first time as `flaky`. A test in 
 at its cause (what it waits for, what it shares), never with a retry or a longer timeout. CLAUDE.md →
 "When `main` is red".
 
+The alarm sees only `main`, where a merged pull request's commit runs nothing, and nearly every failure
+happens on a pull request's or a batch's run. So the weekly health report also reads the past week's CI
+runs on every branch and lists the tests that look flaky ("Flaky test suspects", under "Weekly"); the
+weekly triage files each new one as a `flaky` issue, opened `proposed`, or comments on the open one.
+
 ## Weekly
 
 Three scheduled runs look at what a push doesn't:
@@ -325,7 +330,19 @@ Three scheduled runs look at what a push doesn't:
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
   of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
-  name a closed issue (`--docs`; it needs the network, so it isn't in the suite). The report is the run's summary page, kept as an artifact for 90 days. It fails
+  name a closed issue (`--docs`; it needs the network, so it isn't in the suite), and the **flaky test
+  suspects** of the past seven days of CI (`--ci-workflow ci.yml`): it reads every branch's runs of
+  `ci.yml` and the logs of their failed jobs through the API (with the CI alarm's log reader; nothing is
+  run again), and lists a test that failed and passed on the same commit (a run attempted again, or two
+  runs of one head), or that failed on two or more branches whose own changes don't touch its file,
+  each with the rule it met and its runs, linked. A branch's own changes are what its commit changes from
+  the default branch (on the default branch, the commit's own change); a branch the default branch already
+  holds can't be told, and counts for neither rule. A failure a later commit on the same branch fixed (the
+  branch's next commit to pass changed the test's file) meets neither rule; a later pass that didn't is
+  the test passing again. It says "None" when there are none, and that it couldn't read the runs when the
+  API refuses; it never fails the run. Which suspects are real is the triage's to judge: it files each
+  new one as a `flaky` issue, opened `proposed`, or comments on the open one. Tested with recorded API
+  replies in `tests/test_health_report.py`. The report is the run's summary page, kept as an artifact for 90 days. It fails
   on a known vulnerability, a failing test, a suite over its time limit or not finished in 40 minutes, or a section that
   crashed, and is cancelled if it outruns the job's limit; any of these opens an issue labelled
   `health-check` (or comments on the open one), which closes when a run passes. Each run also rewrites one open issue labelled

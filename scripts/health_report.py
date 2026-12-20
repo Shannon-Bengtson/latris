@@ -5,8 +5,9 @@ CI already enforces the rules that matter per change (lint, the suite, the cover
 complexity, type and route guards). This report looks at the whole codebase from further back, the way
 a periodic review would: known vulnerabilities in the dependencies, risky patterns, how complexity,
 size, duplication, dead code (and code only the tests call) and type errors stand, how far each ratchet
-list has shrunk, and which
-docs still call work planned or not built while naming a closed issue (`--docs`). It runs
+list has shrunk, which
+docs still call work planned or not built while naming a closed issue (`--docs`), and which tests the
+past week's CI runs on every branch show as flaky (`--ci-workflow`). It runs
 from ``.github/workflows/health.yml`` (weekly, and on demand), writes Markdown to stdout and to the
 job summary, and exits 1 only on what can go wrong without any change to this repository: a known
 vulnerability in a dependency, or a test that fails with today's releases of the dependencies.
@@ -21,6 +22,7 @@ The Latris app keeps a copy of this script (``scripts/health_report.py`` there);
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import math
 import os
@@ -34,6 +36,7 @@ import time
 import tomllib
 from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path.cwd()
 
@@ -498,6 +501,225 @@ def stale_status(rep: Report, docs: list[str], repo: str) -> None:
     rep.note("Stale status lines", f"{'⚠️ ' if rows else '✅ '}{len(rows)}")
 
 
+# ── CI: tests that look flaky ────────────────────────────────────────────────
+#
+# The CI alarm (scripts/ci_alarm.py) sees a test that fails now and then only on the default branch,
+# where a merged pull request's commit runs nothing. Nearly every failure happens on a pull request's
+# or a batch's run instead, and nobody looks at it again once the branch is green. This reads the past
+# week's CI runs on every branch through the API (the logs CI already wrote; nothing is run again) and
+# lists the tests that look flaky, with the runs as evidence. Which of them are real is the weekly
+# triage's to judge.
+
+FLAKY_DAYS = 7
+RED_RUN = ("failure", "timed_out")
+FLAKY_PAGES = 10  # how many pages of a hundred runs are read; a busier week is cut short and says so
+TOUCHED_MOST = 300  # GitHub's compare lists at most this many files: past it, a branch's changes are unknown
+SAME_COMMIT = "failed and passed on the same commit"
+UNRELATED = "failed on two or more branches whose own changes don't touch its file"
+PYTEST_ID = re.compile(r"^`([^`]+)`")  # how release_report.failures writes a test pytest named
+
+
+class Attempt(NamedTuple):
+    """One attempt of one CI run: whether it passed, and the tests its failed jobs' logs name."""
+    run: int
+    attempt: int
+    branch: str
+    sha: str
+    url: str
+    passed: bool
+    failed: tuple[str, ...] = ()
+
+
+def _gh_api(path: str) -> object:
+    return json.loads(subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True,
+                                     encoding="utf-8", timeout=120).stdout or "null")
+
+
+def _failed_tests(repo: str, job: dict) -> list[str]:
+    """The tests a failed job's log names, read with the CI alarm's own log reader."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import release_report  # noqa: PLC0415  (beside this file; scripts/ is not a package)
+    found = release_report.failures(release_report.log_or_nothing(repo, job))
+    return [named[1] for item in found if (named := PYTEST_ID.match(item))]
+
+
+def ci_attempts(api, failed_tests, repo: str, workflow: str, since: str) -> tuple[list[Attempt], bool]:  # noqa: ANN001
+    """Every finished attempt of the workflow's runs created since ``since`` (a date), on every branch of
+    the repository; and whether the list was cut short. A cancelled or skipped attempt says nothing and is
+    left out, and so is a run of a fork's pull request: the report is public, and what a fork's log says
+    is nobody's to vouch for."""
+    runs: list[dict] = []
+    cut = False
+    for page in range(1, FLAKY_PAGES + 1):
+        reply = api(f"repos/{repo}/actions/workflows/{workflow}/runs?created=%3E%3D{since}&per_page=100&page={page}")
+        batch = (reply or {}).get("workflow_runs", [])
+        runs += batch
+        if len(batch) < 100:
+            break
+    else:
+        cut = True
+    out = []
+    for run in runs:
+        if ((run.get("head_repository") or {}).get("full_name") or "").lower() != repo.lower():
+            continue  # a fork's pull request: its logs are anyone's text, and its branch isn't this repository's
+        latest = int(run.get("run_attempt") or 1)
+        for n in range(1, latest + 1):
+            conclusion = run.get("conclusion") if n == latest else \
+                (api(f"repos/{repo}/actions/runs/{run['id']}/attempts/{n}") or {}).get("conclusion")
+            url = f"{run.get('html_url', '')}/attempts/{n}" if latest > 1 else run.get("html_url", "")
+            common = dict(run=run["id"], attempt=n, branch=run.get("head_branch") or "?", sha=run.get("head_sha", ""),
+                          url=url)
+            if conclusion == "success":
+                out.append(Attempt(**common, passed=True))
+            elif conclusion in RED_RUN:
+                listed = api(f"repos/{repo}/actions/runs/{run['id']}/attempts/{n}/jobs?per_page=100") or {}
+                jobs = listed.get("jobs", [])
+                tests: list[str] = []
+                for job in jobs:
+                    if job.get("conclusion") in RED_RUN:
+                        tests += [t for t in failed_tests(repo, job) if t not in tests]
+                out.append(Attempt(**common, passed=False, failed=tuple(tests)))
+    return out, cut
+
+
+class Suspect(NamedTuple):
+    test: str
+    rules: list[str]
+    evidence: list[Attempt]
+
+
+def flaky_suspects(attempts: list[Attempt], touched, changed) -> list[Suspect]:  # noqa: ANN001
+    """The tests that look flaky, by two rules:
+
+    - **the same commit**: it failed in one attempt, and an attempt on the same commit passed (the
+      run attempted again, or another run of the same head). Nothing changed, so the test did;
+    - **unrelated branches**: it failed on two or more branches whose own changes don't touch its file.
+
+    A failure that a later commit on the same branch fixed counts for neither: that was a real bug on that
+    branch. It is fixed when the branch's next commit to pass (a later run on another commit) changed the
+    test's own file since the failure; a later pass that didn't is the same test passing again, which is
+    what a flake does. ``touched(sha, branch)`` is the set of files the branch's own changes touch at that
+    commit, and ``changed(base, head)`` the files changed between two commits; either is ``None`` when it
+    can't be told, and a failure that can't be told counts for nothing. Runs are in the order GitHub
+    numbered them."""
+    passed: dict[str, list[Attempt]] = {}
+    for a in attempts:
+        if a.passed:
+            passed.setdefault(a.sha, []).append(a)
+    failing: dict[str, list[Attempt]] = {}
+    for a in attempts:
+        for test in a.failed:
+            failing.setdefault(test, []).append(a)
+    found = []
+    for test, fails in sorted(failing.items()):
+        rules: list[str] = []
+        evidence: list[Attempt] = []
+        again = [a for a in fails if a.sha in passed]
+        if again:
+            rules.append(SAME_COMMIT)
+            for a in again:
+                evidence += [a, *passed[a.sha]]
+        path = test.split("::")[0]
+        unrelated = [a for a in fails if (files := touched(a.sha, a.branch)) is not None and path not in files
+                     and not _fixed_later(a, path, attempts, changed)]
+        if len({a.branch for a in unrelated}) >= 2:
+            rules.append(UNRELATED)
+            evidence += unrelated
+        if rules:
+            seen: list[Attempt] = []
+            for a in sorted(evidence, key=lambda a: (a.branch, a.run, a.attempt)):
+                if a not in seen:
+                    seen.append(a)
+            found.append(Suspect(test, rules, seen))
+    return found
+
+
+def _fixed_later(failed: Attempt, path: str, attempts: list[Attempt], changed) -> bool:  # noqa: ANN001
+    """Whether a later commit on the failure's branch fixed it: the branch's next commit to pass changed the
+    test's file since the failing one. A change that can't be read counts as fixed, so it counts for nothing."""
+    later = sorted((a for a in attempts if a.passed and a.branch == failed.branch and a.sha != failed.sha
+                    and a.run > failed.run), key=lambda a: (a.run, a.attempt))
+    if not later:
+        return False
+    files = changed(failed.sha, later[0].sha)
+    return files is None or path in files
+
+
+def _files(reply: object) -> set[str] | None:
+    files = (reply or {}).get("files", [])
+    return None if len(files) >= TOUCHED_MOST else {f["filename"] for f in files}
+
+
+def _compare_files(api, repo: str):  # noqa: ANN001, ANN202
+    """``changed(base, head)``: the files changed between two commits, or ``None`` when that can't be told."""
+    known: dict[tuple[str, str], set[str] | None] = {}
+
+    def changed(base: str, head: str) -> set[str] | None:
+        if (base, head) not in known:
+            try:
+                known[base, head] = _files(api(f"repos/{repo}/compare/{base}...{head}"))
+            except (subprocess.CalledProcessError, OSError, ValueError):
+                known[base, head] = None
+        return known[base, head]
+    return changed
+
+
+def _touched_files(api, repo: str):  # noqa: ANN001, ANN202
+    """``touched(sha, branch)``: the files a branch's own changes touch at that commit, or ``None`` when that
+    can't be told. On the default branch they are the commit's own change. Elsewhere they are what the
+    commit changes from the default branch; once the default branch holds the commit (the branch was merged
+    with a merge commit), that compare is empty whatever the branch changed, so it can't be told."""
+    default = (api(f"repos/{repo}") or {}).get("default_branch", "main")
+    known: dict[tuple[str, bool], set[str] | None] = {}  # by commit, and whether it ran on the default branch
+
+    def touched(sha: str, branch: str) -> set[str] | None:
+        key = (sha, branch == default)
+        if key not in known:
+            try:
+                if branch == default:
+                    known[key] = _files(api(f"repos/{repo}/commits/{sha}"))
+                else:
+                    reply = api(f"repos/{repo}/compare/{default}...{sha}") or {}
+                    known[key] = None if not reply.get("ahead_by") else _files(reply)
+            except (subprocess.CalledProcessError, OSError, ValueError):
+                known[key] = None
+        return known[key]
+    return touched
+
+
+def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | None = None,
+                api=_gh_api, failed_tests=_failed_tests) -> None:  # noqa: ANN001
+    """The section. It reports; it never fails the run, and a CI history it can't read is said so."""
+    rep.section(f"Flaky test suspects (past {FLAKY_DAYS} days of CI)")
+    now = now or dt.datetime.now(dt.UTC)
+    since = (now - dt.timedelta(days=FLAKY_DAYS)).date().isoformat()
+    try:
+        attempts, cut = ci_attempts(api, failed_tests, repo, workflow, since)
+        found = flaky_suspects(attempts, _touched_files(api, repo), _compare_files(api, repo))
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError) as err:
+        rep.add(f"_Couldn't read the CI runs of `{workflow}`: {type(err).__name__}: {str(err)[:300]}_")
+        rep.note("Flaky test suspects", "not checked")
+        return
+    red = sum(1 for a in attempts if not a.passed)
+    rep.add(f"Read {len(attempts)} finished attempts of `{workflow}` since {since}, on every branch of this "
+            f"repository ({red} failed; forks' pull requests are left out). "
+            f"A test is a suspect when it {SAME_COMMIT} (a run attempted again, or two runs of one head), or "
+            f"when it {UNRELATED} (a branch whose changes can't be read counts for neither). A failure that a "
+            "later commit on the same branch fixed (its next commit to pass changed the test's file) meets "
+            "neither rule. Whether a suspect is real is for the triage to judge.", "")
+    if cut:
+        rep.add(f"_More than {FLAKY_PAGES * 100} runs: only the newest were read._", "")
+    if not found:
+        rep.add("None.")
+    else:
+        rep.table(["Test", "Rule", "Runs"], [
+            ["`" + s.test.replace("`", "'") + "`", "; ".join(s.rules),
+             ", ".join(f"[{a.branch} @ {a.sha[:7]}{'' if a.passed else ' ✗'}]({a.url})" for a in s.evidence)]
+            for s in found])
+        rep.add("", "✗ marks an attempt it failed in; the others passed.")
+    rep.note("Flaky test suspects", f"{'⚠️ ' if found else '✅ '}{len(found)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--title", default="Health report")
@@ -512,6 +734,8 @@ def main() -> int:
     ap.add_argument("--tests", default="tests", help="the tests folder, for the code only the tests call")
     ap.add_argument("--docs", action="append", default=[], help="docs to check status lines in (repeat)")
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name, for a bare #123")
+    ap.add_argument("--ci-workflow", default="",
+                    help="the CI workflow's file (e.g. ci.yml): list the tests its past week's runs show as flaky")
     ap.add_argument("--out", help="also write the report here")
     args = ap.parse_args()
 
@@ -535,6 +759,8 @@ def main() -> int:
               lambda: lint_breadth(rep, args.src), lambda: layering(rep), lambda: ratchets(rep, args.ratchet)]
     if args.docs and args.repo:
         steps.append(lambda: stale_status(rep, args.docs, args.repo))
+    if args.ci_workflow and args.repo:
+        steps.append(lambda: flaky_tests(rep, args.repo, args.ci_workflow))
     for step in steps:
         try:
             step()
