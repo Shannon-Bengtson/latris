@@ -188,7 +188,20 @@ _EDITABLE_FOUNDATION_FIELDS = (
     "coverage_dimensions",
     "granularity_level",
     "audience",
+    "probability_scale",
 )
+
+
+def _check_field(field: str, value: str) -> None:
+    """Refuse a value a foundation field can't hold: an empty name, a scale the registry doesn't hold."""
+    if field == "name" and not value.strip():
+        raise ValueError("The project needs a name.")
+    if field == "probability_scale":
+        from latris.operations import reader
+
+        if value not in reader.SCALES:
+            raise ValueError(f"no probability scale is called {value!r}; the scales are: {', '.join(reader.SCALES)} "
+                             "(`latris foundations` describes each)")
 
 
 def set_foundation_field(
@@ -207,8 +220,7 @@ def set_foundation_field(
         raise ValueError(
             f"field must be one of {_EDITABLE_FOUNDATION_FIELDS}; got {field!r}"
         )
-    if field == "name" and not value.strip():
-        raise ValueError("The project needs a name.")
+    _check_field(field, value)
     paths, existing = load_foundation(root)
     updated = existing.model_copy(update={field: value})
     dump_model(updated, paths.project_yaml)
@@ -237,11 +249,11 @@ def update_foundation(
     they keep their side effects, all inside one batch.
     """
     fields = {k: v for k, v in (fields or {}).items() if v is not None}
-    if "name" in fields and not str(fields["name"]).strip():
-        raise ValueError("The project needs a name.")
     unknown = sorted(set(fields) - set(_EDITABLE_FOUNDATION_FIELDS))
     if unknown:
         raise ValueError(f"field must be one of {_EDITABLE_FOUNDATION_FIELDS}; got {unknown}")
+    for name, value in fields.items():
+        _check_field(name, str(value))
     paths, foundation = load_foundation(root)
     changed = {k: v for k, v in fields.items() if getattr(foundation, k) != v}
     statement_changed = statement is not None and statement != foundation.statement

@@ -345,6 +345,9 @@ class SpecContext(_Spec):
     boundary: str | None = None  # what's in and out of scope
     exclusions: str | None = None  # what was left out and why
     intuition: str | None = None  # what the person expects the answer to be, in their words
+    # The scale of probability words the project uses (``ProjectFoundation.probability_scale``); written by an
+    # export only when the project chose one other than the default.
+    probability_scale: str | None = None
 
 
 # ── quantitative parameters (System Dynamics, Bayesian networks) ─────────

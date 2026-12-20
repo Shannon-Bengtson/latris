@@ -212,8 +212,9 @@ def rewrite_jsonl(records: Sequence[BaseModel], path: Path) -> None:
 def dump_model(model: BaseModel, path: Path) -> None:
     """Serialise a pydantic model to ``path`` atomically (see :func:`atomic_write_text`).
 
-    A model may name fields its file leaves out while they are empty (``OMIT_WHEN_EMPTY``): a field added
-    to a file that earlier versions also read, which then stays as it was until the field is used. This
+    A model may name fields its file leaves out while they are empty (``OMIT_WHEN_EMPTY``), or while they
+    hold their default (``OMIT_WHEN_DEFAULT``): a field added to a file that earlier versions also read,
+    which then stays as it was until the field is used. This
     holds for a model anywhere in the file (each source in the reference library), not only the top one."""
     data = model.model_dump(mode="json")
     _omit_empty(model, data)
@@ -221,9 +222,13 @@ def dump_model(model: BaseModel, path: Path) -> None:
 
 
 def _omit_empty(model: BaseModel, data: dict) -> None:
-    """Drop, from ``data`` (``model`` dumped), each empty field a model in it names in ``OMIT_WHEN_EMPTY``."""
+    """Drop, from ``data`` (``model`` dumped), each empty field a model in it names in ``OMIT_WHEN_EMPTY``,
+    and each field it names in ``OMIT_WHEN_DEFAULT`` that holds its default."""
     for name in getattr(type(model), "OMIT_WHEN_EMPTY", ()):
         if not data.get(name):
+            data.pop(name, None)
+    for name in getattr(type(model), "OMIT_WHEN_DEFAULT", ()):
+        if getattr(model, name, None) == type(model).model_fields[name].get_default(call_default_factory=True):
             data.pop(name, None)
     for name in type(model).model_fields:
         value, dumped = getattr(model, name, None), data.get(name)

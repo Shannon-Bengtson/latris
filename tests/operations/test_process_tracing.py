@@ -56,16 +56,22 @@ def test_the_verdict_is_the_default_scales_word(p, word):
     assert pt.verdict(p) == word
 
 
-def test_the_api_names_exactly_the_default_scales_words():
-    """The response model lists the words a verdict can be; they are the default scale's, no more or fewer."""
+def test_the_api_names_exactly_the_scales_words():
+    """The response model lists the words a verdict can be: every scale's, no more or fewer (a project
+    chooses its scale, #412), and each scale gives all of its own and no other."""
     from typing import get_args
 
     from latris.operations import reader
     from latris.operations.specs.toc import Verdict
 
-    words = [band.word for band in reader.scale(reader.DEFAULT_SCALE).bands]
-    assert sorted(get_args(Verdict)) == sorted(words)
-    assert {pt.verdict(i / 1000) for i in range(1, 1000)} == set(words)
+    every = {band.word for s in reader.SCALES.values() for band in s.bands}
+    assert sorted(get_args(Verdict)) == sorted(every)
+    assert len(get_args(Verdict)) == len(every)
+    words = {band.word for band in reader.scale(reader.DEFAULT_SCALE).bands}
+    assert {pt.verdict(i / 1000) for i in range(1, 1000)} == words
+    assert {pt.verdict(i / 1000, "ipcc") for i in range(0, 1001)} == (
+        {band.word for band in reader.scale("ipcc").bands} - {"more likely than not"})  # never the narrowest
+    assert {pt.verdict(i / 1000, "counts") for i in range(0, 1001)} == {None}  # the counts scale has no words
 
 
 def test_the_verdict_words_that_changed():
@@ -86,10 +92,13 @@ def test_the_verdict_is_the_word_of_the_percentage_shown():
     assert f"{0.806:.0%}" == "81%" and pt.verdict(0.806) == "very likely"
 
 
-def test_a_verdict_can_name_another_scale_but_not_one_without_words():
+def test_a_verdict_can_name_another_scale_and_has_no_word_on_one_without_words():
+    """A project may choose the counts scale (#412): its trace then gives the number with no word, rather
+    than refusing."""
     assert pt.verdict(0.97, "ipcc") == "extremely likely"
-    with pytest.raises(ValueError, match="no words"):
-        pt.verdict(0.97, "counts")
+    assert pt.verdict(0.97, "counts") is None
+    with pytest.raises(ValueError, match="unknown scale"):
+        pt.verdict(0.97, "no-such-scale")
 
 
 # ── on a project ────────────────────────────────────────────────────

@@ -219,6 +219,14 @@ def _pct(x: float) -> str:
     return f"{x:.0%}"
 
 
+def _verdict(lk: dict[str, Any]) -> str | None:
+    """A link's word, on the scale in force when the result is read (the project's), not the one it was
+    recorded with: changing the project's scale changes the words without re-running the trace."""
+    from latris.operations.process_tracing import verdict
+
+    return verdict(lk["posterior"])
+
+
 def _render_trace(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
     from latris.operations.process_tracing import describe
@@ -235,7 +243,7 @@ def _render_trace(p: dict[str, Any]) -> list[str]:
         done = [t for t in lk["tests"] if t["found"] is not None]
         tests = "; ".join(f"{t['test']} ({t['type']}, {'passed' if t['found'] else 'failed'}, ×{t['ratio']:.2g})"
                           for t in done) or "—"
-        rows.append([lk["link"], _pct(lk["prior"]), tests, _pct(lk["posterior"]), lk["verdict"]])
+        rows.append([lk["link"], _pct(lk["prior"]), tests, _pct(lk["posterior"]), _verdict(lk) or "—"])
     if rows:
         out += ["Each link: its prior, the tests carried out (type, result, and the factor each multiplied the "
                 "odds by) and the posterior.", ""]
@@ -269,8 +277,11 @@ def _claims_trace(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     for lk in p["links"]:
         done = [t for t in lk["tests"] if t["found"] is not None]
         if done:
+            said = _verdict(lk)
+            # "likely (73%, from 50% …)"; on a scale with no words, "73% (from 50% …)"
+            lead = f"{said} ({_pct(lk['posterior'])}, " if said else f"{_pct(lk['posterior'])} ("
             out["confidence_assessment"].append(
-                f"{lk['link']}: {lk['verdict']} ({_pct(lk['posterior'])}, from {_pct(lk['prior'])} before "
+                f"{lk['link']}: {lead}from {_pct(lk['prior'])} before "
                 f"{len(done)} test(s): " + ", ".join(f"{t['type']} {'passed' if t['found'] else 'failed'}"
                                                       for t in done) + ")."
             )

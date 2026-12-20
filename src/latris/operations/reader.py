@@ -22,6 +22,12 @@ words never say more than the number does.
 reference, and how a number on a boundary or outside every band is worded. Adding one is one entry
 in ``_SCALES``; the methods registry (``operations/foundations.py``) lists each from here.
 
+**A project words every probability on one scale.** Its choice is ``ProjectFoundation.probability_scale``
+(:data:`DEFAULT_SCALE` when nothing was chosen). A function given no scale uses the one in force:
+:func:`using` puts a project's in force for a block, and the places that word results for a project's reader
+(a result shown, the report's results, the interpretation's claims, process tracing) do so around their work,
+with :func:`for_project`. So a result is worded on the scale chosen when it is read, never when it was run.
+
 **A word is that of the percentage shown.** The band is looked up for the whole percent a reader sees
 (80.4% is shown as 80%, and worded as 80%), so the word and the number beside it can't disagree.
 
@@ -32,13 +38,20 @@ Nothing here knows a model type, and nothing calls an AI. docs/engineering/REPOR
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from latris.operations import units as unit_text
+from latris.schema.project import DEFAULT_PROBABILITY_SCALE
 
-DEFAULT_SCALE = "icd203"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+DEFAULT_SCALE = DEFAULT_PROBABILITY_SCALE  # "icd203": the scale of a project that has chosen none
 FIGURES = 2  # significant figures a reader is shown, unless an interval needs more
 MAX_FIGURES = 6  # never more than this, however narrow the interval
 # A count is given out of the smallest of these that is close enough to the probability.
@@ -163,12 +176,43 @@ _SCALES: tuple[Scale, ...] = (
 SCALES: dict[str, Scale] = {s.id: s for s in _SCALES}
 
 
-def scale(scale_id: str = DEFAULT_SCALE) -> Scale:
-    """The scale with this id; a ``ValueError`` naming the known ones otherwise."""
+def scale(scale_id: str | None = None) -> Scale:
+    """The scale with this id (the one in force when none is named); a ``ValueError`` naming the known ones
+    otherwise."""
+    scale_id = scale_id or current()
     try:
         return SCALES[scale_id]
     except KeyError:
         raise ValueError(f"unknown scale {scale_id!r}; the scales are: {', '.join(SCALES)}") from None
+
+
+_IN_FORCE: ContextVar[str | None] = ContextVar("probability_scale", default=None)
+
+
+def current() -> str:
+    """The id of the scale in force: the one :func:`using` set, else :data:`DEFAULT_SCALE`."""
+    return _IN_FORCE.get() or DEFAULT_SCALE
+
+
+@contextmanager
+def using(scale_id: str | None) -> Iterator[Scale]:
+    """Put a scale in force for the block (``None``: the default), so every function here given no scale
+    words with it. A scale the registry doesn't hold is refused before anything is worded."""
+    chosen = scale(scale_id or DEFAULT_SCALE)
+    token = _IN_FORCE.set(chosen.id)
+    try:
+        yield chosen
+    finally:
+        _IN_FORCE.reset(token)
+
+
+def for_project(root: Path | None = None) -> str:
+    """The scale a project words its probabilities on: its foundation's ``probability_scale``."""
+    from latris.repo.project import require_project
+    from latris.repo.yaml_io import load_model
+    from latris.schema import ProjectFoundation
+
+    return load_model(ProjectFoundation, require_project(root).project_yaml).probability_scale
 
 
 # ── numbers ──────────────────────────────────────────────────────────
@@ -261,8 +305,9 @@ def _toward_even(band: Band) -> float:
     return abs((band.low + band.high) / 2 - 50)
 
 
-def word(p: float, scale_id: str = DEFAULT_SCALE) -> str | None:
-    """The scale's word for ``p``, or ``None`` for a scale with no words (``counts``).
+def word(p: float, scale_id: str | None = None) -> str | None:
+    """The scale's word for ``p`` (the scale in force when none is named), or ``None`` for a scale with no
+    words (``counts``).
 
     The band is that of the whole percentage shown for ``p``. In more than one band, the scale's own
     rule picks (``Scale.pick``); outside every band, the nearest band's word.
@@ -279,7 +324,7 @@ def word(p: float, scale_id: str = DEFAULT_SCALE) -> str | None:
     return min(inside, key=_toward_even).word
 
 
-def worded(p: float, scale_id: str = DEFAULT_SCALE, *, group: str | None = None) -> str:
+def worded(p: float, scale_id: str | None = None, *, group: str | None = None) -> str:
     """A word beside the probability, always with the number: "likely (80%)". The ``counts`` scale has
     no word, so it gives the count and the percentage (:func:`count`), for ``group`` when one is named."""
     said = word(p, scale_id)
@@ -425,7 +470,7 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
             f"{_text(_to_figures(lo, figures))} and {_text(_to_figures(hi, figures))}")
 
 
-def chance(p: float, group: str | None = None, scale_id: str = DEFAULT_SCALE) -> str:
+def chance(p: float, group: str | None = None, scale_id: str | None = None) -> str:
     """A probability as a count with its group named, then its percentage and the scale's word:
     "about 27 in 100 cases (27%, unlikely)". The ``counts`` scale has no word, so it is :func:`count`'s.
     The word is that of the count's own percentage, so the two can't disagree."""

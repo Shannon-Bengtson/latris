@@ -25,8 +25,12 @@ posteriors, treating links as independent). For tests not yet carried out, the
 analysis says what each would do to its link if passed or failed — which
 test to run next.
 
-Each posterior is given a word (``verdict``) from a published scale of
-probability words, the reader's form's default (``operations/reader.py``).
+Each posterior is given a word (``verdict``) from the published scale of
+probability words the project chose (``ProjectFoundation.probability_scale``;
+``operations/reader.py``), and none on the ``counts`` scale, which has no
+words. The word is the scale's when the result is read: a report and the
+interpretation's claims word the recorded posterior again on the project's
+scale, so changing the scale changes the words and never the numbers.
 
 Priors and tests are stored with provenance (``schema/process_tracing.py``);
 links are the theory of change's own (``operations/toc.py``).
@@ -178,14 +182,12 @@ def posterior(prior: float, ratios: list[float]) -> float:
     return odds / (1 + odds)
 
 
-def verdict(p: float, scale: str = reader.DEFAULT_SCALE) -> str:
+def verdict(p: float, scale: str | None = None) -> str | None:
     """The word beside a link's posterior, from a published scale of probability words
-    (``operations/reader.py``; the default scale until a project can choose one). The word is that of
-    the whole percentage shown, so it never disagrees with the number beside it."""
-    said = reader.word(p, scale)
-    if said is None:
-        raise ValueError(f"the scale {scale!r} has no words; a verdict needs one that does")
-    return said
+    (``operations/reader.py``; the scale in force when none is named, the project's where a project's
+    results are worded); ``None`` on a scale with no words (``counts``). The word is that of the whole
+    percentage shown, so it never disagrees with the number beside it."""
+    return reader.word(p, scale)
 
 
 def _test_row(t: PTTestEntry) -> dict[str, Any]:
@@ -232,6 +234,13 @@ def analyse(*, root: Path | None = None) -> dict[str, Any]:
     from latris.operations import toc
 
     paths = require_project(root)
+    with reader.using(reader.for_project(paths.root)):
+        return _analyse(paths)
+
+
+def _analyse(paths: Any) -> dict[str, Any]:
+    from latris.operations import toc
+
     result, substrate = toc.load_analysis(root=paths.root)
     labels = {e.id: e.label for e in substrate.entities}
     names = {lk.edge_id: f"{labels[lk.from_id]} → {labels[lk.to_id]}" for lk in result.links}
