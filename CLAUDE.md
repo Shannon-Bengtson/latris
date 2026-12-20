@@ -224,7 +224,7 @@ reopened when its time comes.
 - The private app repo adds `agent-blocked` (an agent's command was refused
   and it couldn't fix the cause) and its areas `ops`, `security` and
   `telemetry`.
-- `health-report` marks the one issue the weekly health check rewrites,
+- `health-report` marks the one issue the health check workflow rewrites,
   and `release-failed`
   the one a failed release opens ("Versioning"). `ci-red` marks the one
   issue open while CI fails on `main`, and `flaky` a test that failed there
@@ -326,9 +326,11 @@ related issues as one night's piece can carry (each marked with
 over on the issue (the `take-agent-ready-issue` skill). Later the same
 evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.
-The weekly health report is also written to the open issue labelled
-`health-report`, where a scheduled triage agent reads it and opens issues
-for what needs doing.
+The weekly health report is run by a scheduled agent in its own session
+(`scripts/health_report.py`, re-running a failed section alone with
+`--only`), which reads it and opens issues for what needs doing; the
+`health.yml` workflow is the fallback, started by hand, and writes the report
+to the open issue labelled `health-report` (TESTING.md → "Weekly").
 
 ## What an agent decides alone
 
@@ -424,7 +426,10 @@ Publish, below),
   one. More than five at once is the machine: one issue, for a person.
 
 Only runs on `main` count, never a pull request's, so nothing a pull
-request's logs say reaches an issue. The app's repository calls the same
+request's logs say reaches an issue from the alarm. The weekly health report
+reads the past week's runs on every branch of the repository (never a fork's
+pull request) and lists the tests that look flaky, for the weekly triage to
+file (TESTING.md → "Weekly"). The app's repository calls the same
 workflow for its own CI. To see what it would do about any past run,
 changing nothing: `gh workflow run ci-alarm.yml -f run=<a CI run's id>`.
 
@@ -448,13 +453,20 @@ over and whose review allows it (`nightly_batch.py pieces`), squashes each into 
 in latris, runs the sibling check on it), and opens one pull request per
 repo, ready for review so its CI runs once. Its body starts with each
 piece's `## In short`, then what the founder must do, the conflicts it
-resolved, what it sent back, and each piece's choices and notes.
+resolved, the fixes it made, what it sent back, and each piece's choices
+and notes.
 
 The batch may resolve a **minor** conflict itself: a generated file
 (regenerated, never hand-merged), entries both pieces add to one list or
 index, nearby sentences of a doc, or a rename followed through. It lists
-each one under `## Conflicts I resolved`. Anything else, and a test that
-fails only once pieces are combined, **sends the later piece back** to its
+each one under `## Conflicts I resolved`. It may also make a **small fix**
+for a test, lint or type-check failure that appears only once pieces are
+combined: about ten lines at most, in what the pieces added, never a
+significant choice, a changed meaning or a weakened test, at most one per
+pair of pieces and three per batch. Each is a commit of its own after the
+pieces' (trailer `Batch-fix:`), so each piece's commit stays as it was
+reviewed, and is listed under `## Fixes I made`; the batch tells both
+pieces' issues. Anything else **sends the later piece back** to its
 builder with the reason (`nightly_batch.py send-back`), and the batch is
 built without it. A sent-back piece, or one the founder commented on, is
 its builder's again until it hands over anew.
@@ -590,7 +602,8 @@ latris-app, whose reviews run on that private repository's monthly Actions
 minutes: there the founder asks when they want one. The next night's batch
 answers the findings, as above, before it replaces that pull request: a
 finding about a piece that is right sends the piece back to its builder, one
-about the batch's own conflict resolution is fixed in the rebuild. A comment
+about the batch's own conflict resolution is fixed in the rebuild, and one
+that a small fix of its is wrong sends back the pieces it reconciled. A comment
 saying the review didn't run needs no reply.
 
 The same workflow serves the other three repos (each has its own

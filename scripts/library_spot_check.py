@@ -6,7 +6,8 @@ compared it with its source, in ``checked``: ``no``, ``ai`` or ``person``. The l
 that its engines reproduce published results, so a value a person has read in the source makes that
 stronger. Two a week gets there.
 
-Each week ``.github/workflows/health.yml`` runs ``open``, which opens one issue labelled ``decision``
+``open`` (run by ``.github/workflows/health.yml`` after the report; what runs it each week, now that a
+scheduled agent runs the weekly report, waits on latris#442) opens one issue labelled ``decision``
 naming two values: published ones (``basis: published``) that no person has checked, from the model types
 with the fewest person-checked values first, and never one an open spot-check already names. The person
 answers in a comment, in plain words; what a builder then does with the answer is in

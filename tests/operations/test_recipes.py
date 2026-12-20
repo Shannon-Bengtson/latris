@@ -552,7 +552,9 @@ def test_a_helper_folder_named_like_a_package_python_already_has_is_refused(
 def test_the_same_recipe_run_twice_gives_the_same_fingerprints(root: Path) -> None:
     _three(root)
     first, _ = recipes.run("wet", root=root)
-    second, _ = recipes.run("wet", root=root)
+    second, _ = recipes.run("wet", root=root, fresh=True)  # run again, not reused
+    assert second.reused == []
+    assert [r.fingerprint for r in second.runs] == [r.fingerprint for r in first.runs]
     assert [r.output for r in second.runs] == [r.output for r in first.runs]
     assert [r.inputs for r in second.runs] == [r.inputs for r in first.runs]
     assert [r.columns for r in second.runs] == [r.columns for r in first.runs]

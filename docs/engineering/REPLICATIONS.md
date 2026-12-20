@@ -371,8 +371,10 @@ The expected values were transcribed from their sources and compared with them b
 recomputations in the test suite were written by an AI too. A value a person has read in the source
 makes the library's claim stronger, so each week a person is asked about two.
 
-**The question.** The weekly health check (`.github/workflows/health.yml`) runs
-`python scripts/library_spot_check.py open`, which opens one issue labelled `decision`. It names two
+**The question.** `python scripts/library_spot_check.py open` opens one issue labelled `decision`. The
+health workflow (`.github/workflows/health.yml`, started by hand) runs it after the report; what runs it
+each week, now that a scheduled agent runs the weekly report, waits on
+[#442](https://github.com/Shannon-Bengtson/latris/issues/442). It names two
 values: published ones (`basis: published`) that are not `checked: person`, from the model types with the
 fewest person-checked values first, a value nobody has read (`no`) before one an AI has, and never one
 that an open spot-check already names. A value named in an open spot-check counts for its model type as

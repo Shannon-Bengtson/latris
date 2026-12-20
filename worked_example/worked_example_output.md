@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.27.0",
+  "latris_version": "0.28.0",
   "workflow": {
     "stages": [
       {
@@ -1037,7 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -1496,16 +1496,26 @@ _A review can be taken back: the AQI→Health edge goes back to proposed._
 
 Add references and attach evidence to attributes.
 
-### `latris ref add who2021 --title WHO Global Air Quality Guidelines 2021 --author World Health Organization --year 2021 --doi 10.1186/978-92-4-003422-8`
+### `latris ref add who2021 --title WHO Global Air Quality Guidelines 2021 --author World Health Organization --year 2021 --doi 10.1186/978-92-4-003422-8 --type report`
 
 ```
-added reference who2021 · commit 2352d836f9
+added reference who2021 · commit 6bf873a3a5
 ```
 
-### `latris ref add defra2023 --title Air Quality Strategy for England --author DEFRA --year 2023`
+### `latris ref add defra2023 --title Air Quality Strategy for England --author DEFRA --year 2023 --type report`
 
 ```
-added reference defra2023 · commit 4e0800862c
+added reference defra2023 · commit b57da07c35
+```
+
+_`--type` says what kind of publication a source is, in the words of CSL (the Citation Style Language that Zotero, Mendeley and EndNote share): `article-journal`, `report`, `book`, `article-newspaper`, `webpage`, ... A word outside CSL's list is refused, naming the closest._
+
+### `latris ref add gov2023 --title Clean air plan --type techreport`
+
+```
+error: 'techreport' isn't a CSL item type; the closest is 'report'. A source's 
+type is one of the CSL 1.0.2 item types, spelt as CSL spells them (see `latris 
+help gather-references`).
 ```
 
 ### `latris ref list`
@@ -1521,7 +1531,7 @@ added reference defra2023 · commit 4e0800862c
 └───────────┴──────┴───────────────────────────────┴───────────────────────────┘
 ```
 
-_BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key already in the library is left as it is._
+_BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key already in the library is left as it is. Each entry's type becomes the source's CSL type (`@article` is `article-journal`, `@techreport` is `report`); `@misc` stays untyped._
 
 ### `latris ref import @article{ostro2004, title={Outdoor air pollution: assessing the environmental burden of disease}, author={Ostro, Bart}, year={2004}, journal={WHO Environmental Burden of Disease Series}}`
 
@@ -1539,6 +1549,7 @@ snapshot set for who2021 (abstract) · commit d74db09268
 
 ```
 who2021  WHO Global Air Quality Guidelines 2021
+  Type: report
   Authors: World Health Organization
   Year: 2021
   DOI: 10.1186/978-92-4-003422-8
@@ -2737,6 +2748,25 @@ Posterior marginals  (given node_01KE6ME0T3QCTJZ10BW83045MJ=poor)
 └───────────────────┴──────────────────────────┘
 
 recorded · run analysis-run_01KE6… · commit 326ced7104
+```
+
+_The same result for someone who has to decide something: `results show --reader` gives its reader's form, with names in words, each probability as a count with its percentage and a word from a published scale, and the change from before anything was known. `--json` carries both forms._
+
+### `latris results show analysis-run_01KE6SJT836MCKBEYD509ESVD9 --reader`
+
+```
+bn-query · analysis-run_01KE6SJT836MCKBEYD509ESVD9
+Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+
+Answer to question
+- Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+- Where Respiratory Health is poor, Vehicle Emissions is high in about 66 in 100
+cases like this (66%, likely). Knowing this takes it from 50 in 100 to about 66 
+in 100 (about 1.3 times as likely).
 ```
 
 _Analyses also speak --json — one object an agent can read instead of a table. The hosted MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it._
@@ -7394,7 +7424,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.27.0. Nothing was recorded.
+latris 0.28.0. Nothing was recorded.
 ```
 
 
@@ -8534,7 +8564,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.27.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.28.0.
 Nothing was recorded.
 ```
 
@@ -9297,7 +9327,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.27.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.28.0. 
 Nothing was recorded.
 ```
 
@@ -9718,7 +9748,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.27.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.28.0. 
 Nothing was recorded.
 ```
 
@@ -9956,12 +9986,24 @@ held
 done heart-by-age: means, relative stored · commit 6e05427e62
 ```
 
+_Each record also holds what ran: the step's code (its file and every file of the project it imports), the environment (Python, the platform, each installed package's version) and a fingerprint over those, its data and its settings. Run again with nothing changed and every fingerprint matches its last run, so each stored output is reused and nothing runs; after a change only the steps it touches run. --fresh runs every step regardless._
+
 ### `latris data run heart-by-age --output means`
+
+```
+reused banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · unchanged since run
+data-run_01KE78EWMG9328XZ1FAAQW02QF
+reused means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · unchanged since run 
+data-run_01KE78EWMJ7CT8546JSCM8K9F5
+done heart-by-age: means stored
+```
+
+### `latris data run heart-by-age --output means --fresh`
 
 ```
 ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s · 2 checks held
 ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s · 1 check held
-done heart-by-age: means stored · commit 7420e74e27
+done heart-by-age: means stored · commit 2348f75c64
 ```
 
 _A check that fails marks the step's output as failed: the run stops there, and the steps after it don't run. Here the survey is held to ages it doesn't keep to._
@@ -10865,7 +10907,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.27.0. Nothing was recorded.
+0.28.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -12353,7 +12395,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.27.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.28.0. 
 Nothing was recorded.
 ```
 
@@ -12849,7 +12891,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.27.0. Nothing was recorded.
+0.28.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -14661,7 +14703,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.27.0. Nothing was recorded.
+latris 0.28.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -14678,7 +14720,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.27.0. Nothing was recorded.
+latris 0.28.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -14728,7 +14770,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.27.0
+commit d97ec7948d · written with latris 0.28.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -14756,13 +14798,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.27.0. Nothing was recorded.
+signed-off, written with latris 0.28.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.27.0", "written_with": "0.27.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.28.0", "written_with": "0.28.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -14787,7 +14829,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.27.0
+commit 67ffce1e9a · written with latris 0.28.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -14803,7 +14845,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.27.0. Nothing was recorded.
+signed-off, written with latris 0.28.0. Nothing was recorded.
 ```
 
 
@@ -15474,7 +15516,7 @@ Methods and foundations
 │                         │ likelihood              │ (2015), *Intelligence    │
 │                         │                         │ Community Directive 203: │
 │                         │                         │ Analytic Standards*,     │
-│                         │                         │ section D.6.a(2), the    │
+│                         │                         │ section D.6.e(2)(a), the │
 │                         │                         │ table of expressions of  │
 │                         │                         │ likelihood or            │
 │                         │                         │ probability              │
@@ -16374,7 +16416,7 @@ beside a posterior uses it today; the reports do not yet.
   reference:
   - *ICD 203* (the default): almost no chance (1–5%), very unlikely (5–20%), unlikely (20–45%), roughly even chance (45–55%), likely (55–80%), very likely (80–95%), almost certain (95–99%)
     (Office of the Director of National Intelligence 2015, section
-    D.6.a(2)). Neighbouring bands share an edge in the source; a number on
+    D.6.e(2)(a)). Neighbouring bands share an edge in the source; a number on
     one takes the word nearer an even chance, so a probability and its
     complement get matching words. Below 1% and above 99% the outermost
     word is kept and the number says how far.

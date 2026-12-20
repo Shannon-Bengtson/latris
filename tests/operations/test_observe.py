@@ -266,15 +266,34 @@ def test_listening_clears_itself_when_the_block_raises(tmp_path: Path) -> None:
     assert not _observe.is_listening()
 
 
-def test_a_file_outside_the_project_is_written_in_full(tmp_path: Path) -> None:
+def test_a_file_outside_the_project_is_written_by_its_name_alone(tmp_path: Path) -> None:
+    # The founder's answer on #422: the record is committed, so no path of the machine goes into it.
     outside = tmp_path / "elsewhere" / "notes.txt"
     outside.parent.mkdir()
     outside.write_text("x", encoding="utf-8")
     project = tmp_path / "proj"
     project.mkdir()
+    (project / "notes.txt").write_text("y", encoding="utf-8")
     with _observe.listening(project) as observed:
         outside.read_text(encoding="utf-8")
-    assert [(s.kind, s.what, s.mode) for s in observed().seen] == [("file", outside.resolve().as_posix(), "read")]
+        (project / "notes.txt").read_text(encoding="utf-8")
+    seen = observed().seen
+    assert [(s.kind, s.what, s.mode, s.outside) for s in seen] == [
+        ("file", "notes.txt", "read", True), ("file", "notes.txt", "read", False)]
+    assert all(tmp_path.name not in s.what and "elsewhere" not in s.what for s in seen)
+
+
+def test_two_files_outside_the_project_with_one_name_are_one_entry(tmp_path: Path) -> None:
+    # Accepted on #422: they can't be told apart in the record.
+    project = tmp_path / "proj"
+    project.mkdir()
+    for folder in ("a", "b"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "x.csv").write_text("1", encoding="utf-8")
+    with _observe.listening(project) as observed:
+        for folder in ("a", "b"):
+            (tmp_path / folder / "x.csv").read_text(encoding="utf-8")
+    assert [(s.what, s.outside) for s in observed().seen] == [("x.csv", True)]
 
 
 def test_beyond_the_limit_things_are_counted_not_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
