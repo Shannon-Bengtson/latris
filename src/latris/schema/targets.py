@@ -71,13 +71,22 @@ SCENARIO = TargetKind(name="scenario", id_kind="scenario", words="a scenario", a
 # failed, which a decision about it accepts (a waiver).
 TEST = TargetKind(name="test", id_kind="test", words="a test", attributes=("statement", "criterion", "failure"))
 
+# A decision threshold (``schema/thresholds.py``): the number a decision turns on. ``value`` is the number
+# and which side of it is meant; ``description`` is what the person says it is.
+THRESHOLD = TargetKind(
+    name="threshold", id_kind="threshold", words="a decision threshold", attributes=("description", "value"),
+)
+
 TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
+    THRESHOLD,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):
 # each needs its provenance shown where the thing is shown before entries may be written about it.
-NOT_YET_TARGETS: dict[IDKind, str] = {}
+NOT_YET_TARGETS: dict[IDKind, str] = {
+    "step": "a step of a recipe (DATA.md → \"Trust\"): reviewed, decided about and challenged once #366 lands",
+}
 
 _ENTRY = "an entry: entries are about parts of the model, never about each other"
 _ORIGIN = "a record of what produced a thing (a `source_id` points at it), not a part of the model"
@@ -102,6 +111,8 @@ NOT_TARGETS: dict[IDKind, str] = {
     "view": _PLUMBING,
     "data-action": _PLUMBING,
     "data-version": _PLUMBING,
+    "recipe": "a file that wires steps together: its steps are what is reviewed and decided about",
+    "data-run": "one run of a step: a fact of that run, kept on its record",
     "interpret-section": "written interpretation: what it claims is a finding, and the finding is the target",
     "missing-var": "a suggestion not yet in the model",
     "story": _PLUMBING,

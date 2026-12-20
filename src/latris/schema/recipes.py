@@ -1,0 +1,302 @@
+"""Recipes, steps and the record of a step's run (docs/engineering/DATA.md → "The recipe", "Running a recipe").
+
+A **recipe** is a committed file, ``data/recipes/<name>.yaml``: the datasets it starts from, the steps it
+wires into a graph, and the steps whose results it keeps. A **step** names a plain Python function in the
+project (``data/steps/``), where each of the function's data inputs comes from, and its settings. A
+**step run** is what one run of one step did, appended to ``data/runs.jsonl`` and never edited.
+
+A step can list **checks**: conditions held on every run's output (``StepCheck``; DATA.md → "Checks and
+tests"). A step run records each one's result, and what the runner saw the step read that it wasn't handed
+(``Observation``; DATA.md → "What a step read: observed, not guaranteed").
+
+Only tables are run so far; the fingerprints of code and environment, and reuse of stored results, are #359.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from typing_extensions import TypeAliasType
+
+from latris.schema._base import SchemaModel
+from latris.schema.common import HumanActor, Provenanced, now_utc
+from latris.schema.fingerprint import Fingerprint
+from latris.schema.ids import validate_id
+
+# A name a recipe gives something: the recipe itself (its file is named for it), a step, a dataset's local
+# name. Safe as a file name on every platform, and never a path.
+_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
+# ``<file under data/>:<function>``: a forward-slash path to a Python file, and a Python name.
+_RUN = re.compile(r"(?P<file>[^:\\]+\.py):(?P<function>[A-Za-z_][A-Za-z0-9_]*)")
+
+# A setting's value: anything a YAML file holds. Written exactly as given, and recorded exactly as run.
+Setting = TypeAliasType(  # type: ignore[misc]
+    "Setting", "bool | int | float | str | None | list[Setting] | dict[str, Setting]",
+)
+
+DataType = Literal["table"]  # what a step produced; grids and shapes come with #370 and #371
+
+# The checks Latris has by name (``operations/step_checks.py`` says what each holds a table to).
+BUILT_IN_CHECKS = ("no-new-missing", "rows-unchanged", "key-unique", "columns-present", "in-range")
+
+# The sentence a report prints beside what the runner observed (DATA.md → "What a step read: observed, not guaranteed").
+OBSERVED_NOTE = (
+    "This lists what the runner saw the step open, start or connect to while its function ran, beyond its "
+    "own code and Python's own files. It is what was seen, not everything the step read: reads made "
+    "through compiled libraries (Parquet through pyarrow, HDF5) and inside child processes aren't seen."
+)
+
+
+class _Base(SchemaModel):
+    """Shared base for this module's models (strict; see ``schema._base``)."""
+
+
+def valid_name(value: str, what: str) -> str:
+    """*value* when it can name a recipe, a step or a dataset in a recipe; ``ValueError`` saying why not."""
+    if not isinstance(value, str) or not _NAME.fullmatch(value) or ".." in value:
+        raise ValueError(
+            f"{what} {value!r} can't be used as a name: use letters, digits, '_', '-' and '.', "
+            "starting with a letter, a digit or '_'"
+        )
+    return value
+
+
+def split_run(run: str) -> tuple[str, str]:
+    """``steps/clean.py:tidy`` as (``steps/clean.py``, ``tidy``); ``ValueError`` when it isn't written so."""
+    match = _RUN.fullmatch(run) if isinstance(run, str) else None
+    if match is None or any(part in ("", ".", "..") for part in match["file"].split("/")):
+        raise ValueError(
+            f"run {run!r} isn't '<file>:<function>': name a Python file under data/steps/ and a function in it, "
+            "as in 'steps/clean.py:tidy'"
+        )
+    return match["file"], match["function"]
+
+
+class StepCheck(_Base):
+    """One check a step lists: a condition held on every run's output.
+
+    Either ``check`` names a built-in one (``BUILT_IN_CHECKS``) or ``run`` names a function of the project,
+    written as a step's is (``steps/checks.py:no_negative_totals``), that takes the output and returns a
+    list of problems, empty when it holds. ``params`` are the check's settings, written exactly."""
+
+    check: str | None = None
+    run: str | None = None
+    params: dict[str, Setting] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _one_of_them(self) -> StepCheck:
+        if (self.check is None) == (self.run is None):
+            raise ValueError("a check has either 'check' (a built-in one: "
+                             f"{', '.join(BUILT_IN_CHECKS)}) or 'run' (a function, as 'steps/checks.py:name'), "
+                             "and not both")
+        if self.check is not None and self.check not in BUILT_IN_CHECKS:
+            raise ValueError(f"there is no built-in check {self.check!r} (there are: {', '.join(BUILT_IN_CHECKS)}); "
+                             "a check of your own is a function, named under 'run'")
+        if self.run is not None:
+            split_run(self.run)
+        return self
+
+    @property
+    def name(self) -> str:
+        """What the check is called in a record and a message: its built-in name, or its function as written."""
+        return self.check if self.check is not None else str(self.run)
+
+    @property
+    def file(self) -> str | None:
+        """A function check's file, from ``data/``; None for a built-in one."""
+        return split_run(self.run)[0] if self.run is not None else None
+
+    @property
+    def function(self) -> str | None:
+        return split_run(self.run)[1] if self.run is not None else None
+
+
+class Step(Provenanced):
+    """One step of a recipe: a function, what it reads and its settings.
+
+    ``inputs`` maps each data argument of the function to where it comes from: a dataset's local name in
+    the recipe, or another step's name. ``params`` are the function's settings (its keyword-only
+    parameters), written exactly. ``key`` names the columns that identify a row of its output, for a view
+    of what changed (#364). ``keep`` marks a step whose result a full run stores though it is no output.
+    ``checks`` are conditions held on every run's output: one that fails marks that output as failed.
+    It carries the provenance fields like every authored thing: who or what wrote it, and whether a person
+    has checked it."""
+
+    id: str
+    name: str
+    run: str
+    inputs: dict[str, str] = Field(default_factory=dict)
+    params: dict[str, Setting] = Field(default_factory=dict)
+    key: list[str] = Field(default_factory=list)
+    keep: bool = False
+    checks: list[StepCheck] = Field(default_factory=list)
+
+    @field_validator("id")
+    @classmethod
+    def _step_id(cls, value: str) -> str:
+        return validate_id(value, kind="step")
+
+    @field_validator("name")
+    @classmethod
+    def _step_name(cls, value: str) -> str:
+        return valid_name(value, "step")
+
+    @field_validator("run")
+    @classmethod
+    def _file_and_function(cls, value: str) -> str:
+        split_run(value)
+        return value
+
+    @property
+    def file(self) -> str:
+        """The step's file, from ``data/``."""
+        return split_run(self.run)[0]
+
+    @property
+    def function(self) -> str:
+        return split_run(self.run)[1]
+
+
+class Recipe(_Base):
+    """A recipe: datasets, steps wired into a graph, and the steps whose results it keeps.
+
+    ``datasets`` gives each dataset the recipe reads a local name (what a step's ``inputs`` say) and holds
+    its ID. ``outputs`` are step names. Whether the wiring fits the functions is not a matter for this
+    model: ``latris data recipe check`` says (``operations/recipes.py``)."""
+
+    id: str
+    name: str
+    datasets: dict[str, str] = Field(default_factory=dict)
+    steps: list[Step] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
+
+    @field_validator("id")
+    @classmethod
+    def _recipe_id(cls, value: str) -> str:
+        return validate_id(value, kind="recipe")
+
+    @field_validator("name")
+    @classmethod
+    def _recipe_name(cls, value: str) -> str:
+        return valid_name(value, "recipe")
+
+    @field_validator("datasets")
+    @classmethod
+    def _dataset_names(cls, value: dict[str, str]) -> dict[str, str]:
+        for local, dataset_id in value.items():
+            valid_name(local, "dataset name")
+            validate_id(dataset_id, kind="dataset")
+        return value
+
+
+class ColumnSummary(_Base):
+    """One column of a step's output, summarised over every row.
+
+    ``type`` is the column's type as a table's fingerprint names it (``operations/_table_identity.py``).
+    ``minimum`` and ``maximum`` are numbers for a numeric column, ISO dates and times for a date column and
+    text for a text column; ``mean`` and ``std`` (the sample standard deviation) are given for numbers
+    only. A statistic that doesn't apply, or that no value gives, is None."""
+
+    name: str
+    type: str
+    missing: int
+    distinct: int
+    minimum: float | str | None = None
+    maximum: float | str | None = None
+    mean: float | None = None
+    std: float | None = None
+
+
+class CheckResult(_Base):
+    """What one check found on one run's output: the check as the step listed it (``check`` is its built-in
+    name or its function as written, ``params`` its settings), whether it held, and each problem in words
+    when it didn't."""
+
+    check: str
+    params: dict[str, Setting] = Field(default_factory=dict)
+    passed: bool
+    problems: list[str] = Field(default_factory=list)
+
+
+class Seen(_Base):
+    """One thing the runner saw a step do that it wasn't handed: a ``file`` it opened (``what`` is its path,
+    from the project's folder when it is inside it; ``mode`` says whether it was opened to ``read`` or to
+    ``write``), a ``process`` it started (``what`` is the program) or a ``network`` connection it made
+    (``what`` is the address)."""
+
+    kind: Literal["file", "process", "network"]
+    what: str
+    mode: Literal["read", "write"] | None = None
+
+
+class Observation(_Base):
+    """What the runner observed while a step's function ran: each thing seen, once, in the order first
+    seen (``more`` counts those beyond the ones listed), and the sentence a report prints with it. Evidence,
+    not a guarantee: ``note`` says what can't be seen."""
+
+    seen: list[Seen] = Field(default_factory=list)
+    more: int = 0
+    note: str = OBSERVED_NOTE
+
+
+class StepRun(_Base):
+    """What one run of one step did. Appended to ``data/runs.jsonl``; never edited.
+
+    ``inputs`` holds the fingerprint of each data argument as the step was handed it, and ``params`` its
+    settings. A run whose function returned a table says what it produced: the output's fingerprint (of the
+    table, defined in ``operations/_table_identity.py``), the object the store holds it as (``stored_as``,
+    the fingerprint of its Parquet bytes), its type, rows, columns and each column's statistics. A step
+    that raised has ``error`` and no output.
+
+    ``checks`` holds the result of each check the step lists. When one failed the output is a failed one:
+    ``succeeded`` is False and ``error`` names the checks, though the output is still described (so it can
+    be looked at), and nothing reads it.
+
+    ``observed`` is what the runner saw the step read beyond what it was handed (None when whatever wrote
+    the record didn't listen). ``isolated`` is True only when whatever ran the step did so with nothing but
+    the recipe's declared data present and no network; Latris's own runner never sets it."""
+
+    id: str
+    step_id: str
+    step: str  # the step's name when it ran
+    recipe_id: str
+    recipe: str  # the recipe's name when it ran
+    recipe_commit: str  # the project's commit the recipe was read at ("" before a first commit)
+    inputs: dict[str, Fingerprint] = Field(default_factory=dict)
+    params: dict[str, Setting] = Field(default_factory=dict)
+    succeeded: bool
+    error: str | None = None
+    output: Fingerprint | None = None
+    stored_as: Fingerprint | None = None
+    output_type: DataType | None = None
+    rows: int | None = None
+    columns: list[ColumnSummary] = Field(default_factory=list)
+    checks: list[CheckResult] = Field(default_factory=list)
+    observed: Observation | None = None
+    isolated: bool = False
+    author: HumanActor
+    started_at: datetime = Field(default_factory=now_utc)
+    duration_seconds: float
+
+    @property
+    def failed_checks(self) -> list[CheckResult]:
+        """The checks that didn't hold on this run's output."""
+        return [c for c in self.checks if not c.passed]
+
+    @field_validator("id")
+    @classmethod
+    def _run_id(cls, value: str) -> str:
+        return validate_id(value, kind="data-run")
+
+    @field_validator("step_id")
+    @classmethod
+    def _of_a_step(cls, value: str) -> str:
+        return validate_id(value, kind="step")
+
+    @field_validator("recipe_id")
+    @classmethod
+    def _of_a_recipe(cls, value: str) -> str:
+        return validate_id(value, kind="recipe")

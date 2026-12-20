@@ -4,7 +4,7 @@ Every operation, route and chat operation that takes a target passes what it
 was given through ``resolve`` and stores the ``Address`` it returns, so an
 entry is never written about something that isn't there (a typo, a label kept
 as text, an attribute the thing doesn't have). The kinds of target are the
-registry in ``schema/targets.py``; ``tests/operations/test_targets_guard.py``
+registry in ``schema/targets.py``; ``tests/operations/test_targets.py``
 holds the entry writers to this module.
 
 ``operations/_resolve.py`` stays what it is: how a factor or a link is found
@@ -147,6 +147,12 @@ def _test_ids(paths: ProjectPaths) -> dict[str, str]:
     return {t.id: t.statement for t in load_model(ModelTestRegister, paths.tests_yaml).tests}
 
 
+def _threshold_ids(paths: ProjectPaths) -> dict[str, str]:
+    from latris.operations._thresholds import names_of
+
+    return names_of(paths)
+
+
 # Kind name → {id: name for a reader}, for the kinds found by ID. Tried in this order.
 _STORES = {
     "mapping": _mapping_ids,
@@ -158,6 +164,7 @@ _STORES = {
     "result": _result_ids,
     "scenario": _scenario_ids,
     "test": _test_ids,
+    "threshold": _threshold_ids,
 }
 
 

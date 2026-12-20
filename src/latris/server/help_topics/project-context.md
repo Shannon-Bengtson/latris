@@ -14,6 +14,21 @@ The project's modelling question is the headline, but on its own it is rarely en
 - **Exclusions** — things deliberately not modelled, with reasons.
 - **Predictions** — the behaviour you expect the model to explain (a reference mode), checked against what the AI produces.
 
+## The number the decision turns on
+
+Many decisions turn on a number: "stock above 30 kt at year 10", "failure below 1 in 10,000 a year", "cost under 2 million". Record it as a **decision threshold**, so a result can be read against the line that matters and not only as a value and a range:
+
+```bash
+latris threshold add "Fish stock" above 30 --units kt --time 10 --description "The council's minimum stock"
+latris threshold list
+```
+
+A threshold is about one factor, says which side of the value is meant (above or below), and may name a time on the model's clock. Its units must convert to the factor's own where the model gives the factor units.
+
+Say where the number comes from the way you would for any value in the model, naming the threshold by the ID `latris threshold list` shows: cite a source (`latris evidence add <id> value <key>`), record an assumption (`latris assumption add "..." --target <id>`) or the decision that set it (`latris decision add "..." --rationale "..." --target <id>`). A question, a challenge and a sign-off attach the same way, and `latris mature review <id>` records that a person has checked it. `latris provenance <id>` lists everything recorded about it.
+
+A threshold with nothing attached is accepted. It is shown for what it is: the gate into Interpret lists it as having no source or reasoning, and the report says so beside it. The report states each threshold near its top, under "What the decision turns on", with what it rests on.
+
 Without Background filled in, AI prompts produce generic suggestions ("agricultural trends") instead of mechanistic ones ("phosphorus loading from catchment runoff"). Background is the difference between a textbook answer and a project answer.
 
 ## The scope contract (optional, high-leverage)

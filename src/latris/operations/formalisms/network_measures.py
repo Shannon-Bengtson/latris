@@ -92,6 +92,17 @@ def _render(p: dict[str, Any]) -> list[str]:
     return out
 
 
+def _in_words(p: dict[str, Any]) -> str:
+    """The one thing the measures say that needs no term of art: which factors the routes run through."""
+    through = [r["label"] for r in p["by_factor"][:3] if r["betweenness"] > 0]
+    if not through:
+        return ""
+    if len(through) == 1:
+        return f"The shortest routes from one factor to another most often pass through {through[0]}."
+    return ("The shortest routes from one factor to another most often pass through "
+            f"{', '.join(through[:-1])} and {through[-1]}, in that order.")
+
+
 def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     from latris.operations.network_measures import NOT_SETTLED, describe
 
@@ -123,7 +134,7 @@ def _kind(model_type: str) -> ResultKind:
     return ResultKind(step="analyse.structural", tool=ChatTool(f"network_{model_type}",
                                                                _TOOL.format(what=what.lower())),
                       kind=kind, title=f"{what}: network measures", render=_render, analysis=analysis, run=run,
-                      definition=definition, claims=_claims)
+                      definition=definition, claims=_claims, in_words=_in_words)
 
 
 def _register() -> None:

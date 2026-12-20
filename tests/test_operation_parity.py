@@ -79,12 +79,14 @@ def _fixture(base: Path) -> Path:
     edge_ops.remove_edge("Burnout -> Workload", root=root)
     _elicitation(root, b.id)
     _provenance(root)
+    _recipe(root)
     _sd(root)
     _bn(root)
     _formalisms(root)
     _dag(root)
     _lineage(root)
     _interpret(root)
+    _thresholds(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
@@ -204,6 +206,32 @@ def _provenance(root: Path) -> None:
         provenance.record_signoff(target_id="Burnout", role="Reviewer", root=root)
         provenance.record_session(__import__("datetime").date(2026, 1, 2), ["Ana"], root=root)
         outcomes.add_prediction("Burnout falls.", "a year", root=root)
+
+
+def _recipe(root: Path) -> None:
+    """A recipe over the roster, with the name the data examples use: one step, which sorts it by hours,
+    run once."""
+    from latris.operations import recipes
+    from latris.operations.specs.data import EXAMPLE_RECIPE
+    from latris.repo.layout import ProjectPaths
+
+    steps = ProjectPaths(root).data_steps_dir
+    steps.mkdir(parents=True, exist_ok=True)
+    (steps / "tidy.py").write_text(
+        "def by_hours(table, *, ascending=True):\n    return table.sort_values('hours', ascending=ascending)\n\n\n"
+        "def numbered(table):\n    table.insert(0, 'row', range(1, len(table) + 1))\n    return table\n\n\n"
+        "def capped(table, *, most):\n    table['hours'] = table['hours'].clip(upper=most)\n"
+        "    return table[table['row'] != 1]\n",
+        encoding="utf-8")
+    # `capped` has a key and changes cells and drops a row, so `data view` has a change to give on both surfaces.
+    recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted", "capped"], root=root,
+                          steps=[
+        {"name": "sorted", "run": "steps/tidy.py:by_hours", "inputs": {"table": "roster"},
+         "params": {"ascending": False}},
+        {"name": "numbered", "run": "steps/tidy.py:numbered", "inputs": {"table": "roster"}},
+        {"name": "capped", "run": "steps/tidy.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 45},
+         "key": ["row"]}])
+    assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
 
 
 def _mock_network(monkeypatch) -> None:
@@ -409,6 +437,18 @@ def _eq(root: Path) -> None:
     eq.set_scenario("Shallow", ["Depth=0.5 m"], root=root)
 
 
+def _thresholds(root: Path) -> None:
+    """threshold: two decision thresholds on Burnout, with the IDs the examples name (one read, one removed)."""
+    from unittest import mock
+
+    from latris.operations import thresholds
+    from latris.operations.specs.threshold import EXAMPLE_REMOVED, EXAMPLE_THRESHOLD
+
+    for threshold_id, value in ((EXAMPLE_THRESHOLD, 3), (EXAMPLE_REMOVED, 9)):
+        with mock.patch.object(thresholds, "new_id", lambda kind, _id=threshold_id: _id):
+            thresholds.add_threshold("Burnout", "below", value, description="A line the board set.", root=root)
+
+
 def _tests(root: Path) -> None:
     """test: two direction tests on the loop, with the IDs the examples name; the second expects the wrong
     direction and has run, so it failed."""
@@ -583,8 +623,12 @@ def test_the_cli_and_the_route_give_the_same_json(name: str, i: int, two_copies,
     assert result.output.strip(), (result.exception, result.output)
     cli = json.loads(result.output)
     assert "error" not in cli, cli
+    if op.route is None:  # the command line's alone (NO_ROUTE): its JSON is still what its output model describes
+        assert name in NO_ROUTE
+        assert _as_declared(op, cli) == [], "the command's JSON isn't what its output model describes"
+        return
 
-    method, path = op.route  # type: ignore[misc]
+    method, path = op.route
     url = path.format(**{p: inputs[p] for p in op.path_params})
     rest = {k: v for k, v in inputs.items() if k not in op.path_params}
     client = TestClient(create_app(project_root=route_root))
@@ -622,9 +666,17 @@ def _differences(a: Any, b: Any, at: str = "") -> list[str]:
     return [] if a == b else [f"{at}: route {str(a)[:60]!r} ≠ cli {str(b)[:60]!r}"]
 
 
+# The operations with a command and no route, and why. Anything else is on both surfaces.
+NO_ROUTE = {
+    "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
+                "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
+}
+
+
 def test_every_operation_has_a_command_a_route_and_an_example() -> None:
-    """The parity above covers every operation: none is on one surface only, and each has an example."""
-    assert [n for n, op in OPERATIONS.items() if op.route is None] == []
+    """The parity above covers every operation: none is on one surface only unless ``NO_ROUTE`` says why,
+    and each has an example."""
+    assert sorted(n for n, op in OPERATIONS.items() if op.route is None) == sorted(NO_ROUTE)
     assert [n for n, op in OPERATIONS.items() if not op.example_inputs()] == []
 
 
