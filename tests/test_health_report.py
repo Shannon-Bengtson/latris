@@ -90,8 +90,9 @@ class Recorded:
     logs name, and the files each commit changes from the default branch."""
 
     def __init__(self, runs: list[dict], *, attempts: dict | None = None, failed: dict | None = None,
-                 touched: dict | None = None) -> None:
+                 touched: dict | None = None, merged: tuple = (), between: dict | None = None) -> None:
         self.runs, self.attempts, self.failed, self.touched = runs, attempts or {}, failed or {}, touched or {}
+        self.merged, self.between = merged, between or {}  # commits main already holds; files changed base...head
         self.asked: list[str] = []
 
     def api(self, path: str) -> object:
@@ -110,7 +111,19 @@ class Recorded:
             run, attempt = path.split("/runs/")[1].split("/attempts/")
             return {"conclusion": self.attempts[(int(run), int(attempt))]}
         if "/compare/main..." in path:
-            return {"files": [{"filename": f} for f in self.touched.get(path.rsplit("...", 1)[1], [])]}
+            sha = path.rsplit("...", 1)[1]
+            if sha in self.merged:  # GitHub's reply once main holds the commit: nothing ahead, no files
+                return {"status": "behind", "ahead_by": 0, "files": []}
+            return {"status": "diverged", "ahead_by": 1,
+                    "files": [{"filename": f} for f in self.touched.get(sha, [])]}
+        if "/compare/" in path:
+            base, head = path.rsplit("/compare/", 1)[1].split("...")
+            files = self.between.get((base, head), [])
+            if files is None:
+                raise subprocess.CalledProcessError(1, ["gh", "api", path], stderr="HTTP 404: Not Found")
+            return {"files": [{"filename": f} for f in files]}
+        if "/commits/" in path:
+            return {"files": [{"filename": f} for f in self.touched.get(path.rsplit("/", 1)[1], [])]}
         raise AssertionError(path)
 
     def failed_tests(self, repo: str, job: dict) -> list[str]:
@@ -145,7 +158,7 @@ def test_two_runs_of_one_head_count_as_the_same_commit():
 def _read(recorded: Recorded):  # noqa: ANN202
     attempts, cut = health_report.ci_attempts(recorded.api, recorded.failed_tests, REPO, "ci.yml", "2026-12-13")
     assert not cut
-    return attempts, health_report._touched_files(recorded.api, REPO)
+    return attempts, health_report._touched_files(recorded.api, REPO), health_report._compare_files(recorded.api, REPO)
 
 
 def test_a_failure_on_two_branches_that_dont_touch_its_file_is_a_suspect():
@@ -178,6 +191,66 @@ def test_a_failure_a_later_commit_on_the_same_branch_fixed_is_not_a_suspect():
     assert "None." in text and "Flaky test suspects | ✅ 0" in text and not rep.failed
 
 
+def test_failures_on_two_branches_each_fixed_by_a_later_commit_are_not_a_suspect():
+    path = OTHER.split("::")[0]
+    recorded = Recorded([_run(1, "one", "c1", "failure"), _run(2, "two", "c2", "failure"),
+                         _run(3, "one", "c3", "success"), _run(4, "two", "c4", "success")],
+                        failed={(1, 1): [OTHER], (2, 1): [OTHER]},
+                        touched={"c1": ["src/latris/a.py"], "c2": ["src/latris/b.py"]},
+                        between={("c1", "c3"): ["src/latris/a.py", path], ("c2", "c4"): [path]})
+    text, _ = section(recorded)
+    assert "None." in text and "Flaky test suspects | ✅ 0" in text
+
+
+def test_a_later_pass_that_didnt_change_the_tests_file_is_the_test_passing_again():
+    recorded = Recorded([_run(1, "one", "c1", "failure"), _run(2, "two", "c2", "failure"),
+                         _run(3, "one", "c3", "success"), _run(4, "two", "c4", "success")],
+                        failed={(1, 1): [MC], (2, 1): [MC]},
+                        touched={"c1": ["src/latris/a.py"], "c2": ["docs/b.md"]},
+                        between={("c1", "c3"): ["src/latris/a.py"], ("c2", "c4"): ["docs/c.md"]})
+    found = health_report.flaky_suspects(*_read(recorded))
+    assert [(s.test, s.rules) for s in found] == [(MC, [health_report.UNRELATED])]
+    assert {a.sha for a in found[0].evidence} == {"c1", "c2"}
+
+
+def test_only_the_branchs_next_pass_says_whether_it_was_fixed():
+    path = MC.split("::")[0]
+    # one: its next pass (c3) changed nothing of the test's; a pass after that (c5) did, but by then the
+    # test had already passed again, so the failure wasn't fixed by a later commit
+    recorded = Recorded([_run(1, "one", "c1", "failure"), _run(2, "two", "c2", "failure"),
+                         _run(3, "one", "c3", "success"), _run(5, "one", "c5", "success")],
+                        failed={(1, 1): [MC], (2, 1): [MC]},
+                        between={("c1", "c3"): ["x.py"], ("c1", "c5"): [path]})
+    assert [s.test for s in health_report.flaky_suspects(*_read(recorded))] == [MC]
+
+
+def test_a_fix_that_cant_be_read_counts_for_nothing():
+    recorded = Recorded([_run(1, "one", "c1", "failure"), _run(2, "two", "c2", "failure"),
+                         _run(3, "one", "c3", "success")],
+                        failed={(1, 1): [MC], (2, 1): [MC]}, between={("c1", "c3"): None})
+    assert health_report.flaky_suspects(*_read(recorded)) == []
+
+
+def test_a_branch_the_default_branch_already_holds_counts_for_neither_rule():
+    # merged with a merge commit: main...<its head> is empty whatever the branch changed, so it can't be told
+    path = MC.split("::")[0]
+    recorded = Recorded([_run(1, "one", "c1", "failure"), _run(2, "two", "c2", "failure")],
+                        failed={(1, 1): [MC], (2, 1): [MC]}, touched={"c1": [path], "c2": [path]},
+                        merged=("c1", "c2"))
+    assert health_report.flaky_suspects(*_read(recorded)) == []
+
+
+def test_on_the_default_branch_its_own_changes_are_the_commits():
+    path = MC.split("::")[0]
+    changed_it = Recorded([_run(1, "main", "m1", "failure"), _run(2, "two", "c2", "failure")],
+                          failed={(1, 1): [MC], (2, 1): [MC]}, touched={"m1": [path, "src/x.py"]})
+    assert health_report.flaky_suspects(*_read(changed_it)) == []
+    assert f"repos/{REPO}/commits/m1" in changed_it.asked
+    left_it = Recorded([_run(1, "main", "m1", "failure"), _run(2, "two", "c2", "failure")],
+                       failed={(1, 1): [MC], (2, 1): [MC]}, touched={"m1": ["src/x.py"]})
+    assert [s.test for s in health_report.flaky_suspects(*_read(left_it))] == [MC]
+
+
 def test_a_branch_whose_changes_cant_be_read_counts_for_neither_rule():
     recorded = Recorded([_run(1, "one", "c1", "failure"), _run(2, "two", "c2", "failure")],
                         failed={(1, 1): [MC], (2, 1): [MC]},
@@ -188,9 +261,9 @@ def test_a_branch_whose_changes_cant_be_read_counts_for_neither_rule():
 def test_cancelled_attempts_say_nothing():
     recorded = Recorded([_run(1, "one", "c1", "cancelled"), _run(2, "one", "c1", "failure")],
                         failed={(2, 1): [MC]})
-    attempts, _ = _read(recorded)
+    attempts, _, _ = _read(recorded)
     assert [a.run for a in attempts] == [2]
-    assert health_report.flaky_suspects(attempts, lambda sha: set()) == []
+    assert health_report.flaky_suspects(attempts, lambda sha, branch: set(), lambda base, head: set()) == []
 
 
 def test_a_refused_api_is_said_and_the_rest_of_the_report_goes_on():

@@ -335,8 +335,11 @@ Three scheduled runs look at what a push doesn't:
   `ci.yml` and the logs of their failed jobs through the API (with the CI alarm's log reader; nothing is
   run again), and lists a test that failed and passed on the same commit (a run attempted again, or two
   runs of one head), or that failed on two or more branches whose own changes don't touch its file,
-  each with the rule it met and its runs, linked. A failure a later commit on the same branch fixed
-  meets neither rule. It says "None" when there are none, and that it couldn't read the runs when the
+  each with the rule it met and its runs, linked. A branch's own changes are what its commit changes from
+  the default branch (on the default branch, the commit's own change); a branch the default branch already
+  holds can't be told, and counts for neither rule. A failure a later commit on the same branch fixed (the
+  branch's next commit to pass changed the test's file) meets neither rule; a later pass that didn't is
+  the test passing again. It says "None" when there are none, and that it couldn't read the runs when the
   API refuses; it never fails the run. Which suspects are real is the triage's to judge: it files each
   new one as a `flaky` issue, opened `proposed`, or comments on the open one. Tested with recorded API
   replies in `tests/test_health_report.py`. The report is the run's summary page, kept as an artifact for 90 days. It fails

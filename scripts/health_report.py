@@ -588,16 +588,20 @@ class Suspect(NamedTuple):
     evidence: list[Attempt]
 
 
-def flaky_suspects(attempts: list[Attempt], touched) -> list[Suspect]:  # noqa: ANN001
+def flaky_suspects(attempts: list[Attempt], touched, changed) -> list[Suspect]:  # noqa: ANN001
     """The tests that look flaky, by two rules:
 
     - **the same commit**: it failed in one attempt, and an attempt on the same commit passed (the
       run attempted again, or another run of the same head). Nothing changed, so the test did;
     - **unrelated branches**: it failed on two or more branches whose own changes don't touch its file.
 
-    A test that failed on one branch and passed after a later commit there met neither: that was a real
-    bug on that branch, fixed. ``touched(sha)`` is the set of files a commit changes from the default
-    branch, or ``None`` when that can't be told; a branch that can't be told counts for nothing."""
+    A failure that a later commit on the same branch fixed counts for neither: that was a real bug on that
+    branch. It is fixed when the branch's next commit to pass (a later run on another commit) changed the
+    test's own file since the failure; a later pass that didn't is the same test passing again, which is
+    what a flake does. ``touched(sha, branch)`` is the set of files the branch's own changes touch at that
+    commit, and ``changed(base, head)`` the files changed between two commits; either is ``None`` when it
+    can't be told, and a failure that can't be told counts for nothing. Runs are in the order GitHub
+    numbered them."""
     passed: dict[str, list[Attempt]] = {}
     for a in attempts:
         if a.passed:
@@ -616,7 +620,8 @@ def flaky_suspects(attempts: list[Attempt], touched) -> list[Suspect]:  # noqa: 
             for a in again:
                 evidence += [a, *passed[a.sha]]
         path = test.split("::")[0]
-        unrelated = [a for a in fails if (files := touched(a.sha)) is not None and path not in files]
+        unrelated = [a for a in fails if (files := touched(a.sha, a.branch)) is not None and path not in files
+                     and not _fixed_later(a, path, attempts, changed)]
         if len({a.branch for a in unrelated}) >= 2:
             rules.append(UNRELATED)
             evidence += unrelated
@@ -629,15 +634,52 @@ def flaky_suspects(attempts: list[Attempt], touched) -> list[Suspect]:  # noqa: 
     return found
 
 
+def _fixed_later(failed: Attempt, path: str, attempts: list[Attempt], changed) -> bool:  # noqa: ANN001
+    """Whether a later commit on the failure's branch fixed it: the branch's next commit to pass changed the
+    test's file since the failing one. A change that can't be read counts as fixed, so it counts for nothing."""
+    later = sorted((a for a in attempts if a.passed and a.branch == failed.branch and a.sha != failed.sha
+                    and a.run > failed.run), key=lambda a: (a.run, a.attempt))
+    if not later:
+        return False
+    files = changed(failed.sha, later[0].sha)
+    return files is None or path in files
+
+
+def _files(reply: object) -> set[str] | None:
+    files = (reply or {}).get("files", [])
+    return None if len(files) >= TOUCHED_MOST else {f["filename"] for f in files}
+
+
+def _compare_files(api, repo: str):  # noqa: ANN001, ANN202
+    """``changed(base, head)``: the files changed between two commits, or ``None`` when that can't be told."""
+    known: dict[tuple[str, str], set[str] | None] = {}
+
+    def changed(base: str, head: str) -> set[str] | None:
+        if (base, head) not in known:
+            try:
+                known[base, head] = _files(api(f"repos/{repo}/compare/{base}...{head}"))
+            except (subprocess.CalledProcessError, OSError, ValueError):
+                known[base, head] = None
+        return known[base, head]
+    return changed
+
+
 def _touched_files(api, repo: str):  # noqa: ANN001, ANN202
+    """``touched(sha, branch)``: the files a branch's own changes touch at that commit, or ``None`` when that
+    can't be told. On the default branch they are the commit's own change. Elsewhere they are what the
+    commit changes from the default branch; once the default branch holds the commit (the branch was merged
+    with a merge commit), that compare is empty whatever the branch changed, so it can't be told."""
     default = (api(f"repos/{repo}") or {}).get("default_branch", "main")
     known: dict[str, set[str] | None] = {}
 
-    def touched(sha: str) -> set[str] | None:
+    def touched(sha: str, branch: str) -> set[str] | None:
         if sha not in known:
             try:
-                files = (api(f"repos/{repo}/compare/{default}...{sha}") or {}).get("files", [])
-                known[sha] = None if len(files) >= TOUCHED_MOST else {f["filename"] for f in files}
+                if branch == default:
+                    known[sha] = _files(api(f"repos/{repo}/commits/{sha}"))
+                else:
+                    reply = api(f"repos/{repo}/compare/{default}...{sha}") or {}
+                    known[sha] = None if not reply.get("ahead_by") else _files(reply)
             except (subprocess.CalledProcessError, OSError, ValueError):
                 known[sha] = None
         return known[sha]
@@ -652,7 +694,7 @@ def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | Non
     since = (now - dt.timedelta(days=FLAKY_DAYS)).date().isoformat()
     try:
         attempts, cut = ci_attempts(api, failed_tests, repo, workflow, since)
-        found = flaky_suspects(attempts, _touched_files(api, repo))
+        found = flaky_suspects(attempts, _touched_files(api, repo), _compare_files(api, repo))
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError) as err:
         rep.add(f"_Couldn't read the CI runs of `{workflow}`: {type(err).__name__}: {str(err)[:300]}_")
         rep.note("Flaky test suspects", "not checked")
@@ -662,8 +704,8 @@ def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | Non
             f"repository ({red} failed; forks' pull requests are left out). "
             f"A test is a suspect when it {SAME_COMMIT} (a run attempted again, or two runs of one head), or "
             f"when it {UNRELATED} (a branch whose changes can't be read counts for neither). A failure that a "
-            "later commit on the same branch fixed meets neither rule. Whether a suspect is real is for the "
-            "triage to judge.", "")
+            "later commit on the same branch fixed (its next commit to pass changed the test's file) meets "
+            "neither rule. Whether a suspect is real is for the triage to judge.", "")
     if cut:
         rep.add(f"_More than {FLAKY_PAGES * 100} runs: only the newest were read._", "")
     if not found:
