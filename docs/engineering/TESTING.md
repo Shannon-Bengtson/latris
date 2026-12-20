@@ -341,7 +341,9 @@ These runs look at what a push doesn't:
   work is provably on the default branch or was deliberately closed: it has nothing the default
   branch lacks; or it is a piece's branch (`agent/issue-<n>` and the like) whose issue is closed,
   the default branch has the commit carrying `Piece-branch: <the branch>`, and nothing was
-  committed to it since; or its newest pull request was merged or closed more than a week ago and
+  committed to it since (shown from GitHub's own records, never a commit's date: the branch is at
+  the head its issue's newest hand-over names, posted before the pull request that brought the
+  piece in was opened); or its newest pull request was merged or closed more than a week ago and
   the branch is still at the commit that pull request ended on. It **never deletes** the default
   branch, a protected branch, a branch with an open pull request, a piece's branch whose issue is
   open or can't be read, or anything committed to in the last fortnight. Whatever no rule covers
