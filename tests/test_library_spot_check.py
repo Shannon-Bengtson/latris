@@ -207,6 +207,15 @@ def test_one_opened_in_the_last_days_is_recent():
     assert sc.opened_recently([old, new], NOW)["number"] == 2
 
 
+def test_the_cooldown_is_six_days_to_the_second():
+    """Within six days of the last one nothing opens; just after, a weekly run that starts early still does."""
+    body = sc.marker([(NS(id="gamma"), NS(id="g2"))])
+    inside = _issue(1, body, created="2026-12-14T19:30:01Z")  # six days less a second before NOW
+    outside = _issue(2, body, created="2026-12-14T19:29:59Z")  # six days and a second before NOW
+    assert sc.opened_recently([inside], NOW)["number"] == 1
+    assert sc.opened_recently([outside], NOW) is None
+
+
 class _Gh:
     """Stands in for `gh`: lists ``open_`` and ``closed`` issues, and keeps what is posted."""
 

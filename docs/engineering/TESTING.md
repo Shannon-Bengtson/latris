@@ -388,7 +388,8 @@ Three scheduled runs look at what a push doesn't:
   labelled `decision` asking a person to compare two of the library's published values with their sources,
   chosen from the model types with the fewest person-checked values and never one an open spot-check
   names. The person answers in a comment; a builder records the answer (REPLICATIONS.md → "Spot-checks by
-  a person"). It opens at most one a week however often the workflow runs, and a failure to open it fails
+  a person"). It opens none within six days of the last one however often the workflow runs (six, not seven, so a
+  weekly run that starts a little early still opens the week's), and a failure to open it fails
   the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release

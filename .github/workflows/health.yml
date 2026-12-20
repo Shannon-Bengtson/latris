@@ -11,7 +11,7 @@ name: Weekly health check
 # didn't finish in its time limit or a section that crashed, and is cancelled if it outruns the job's;
 # then it opens an issue labelled `health-check` (or comments on the open one), and closes it once a run
 # passes. A run also opens the week's spot-check: one issue asking a person to compare two of the
-# library's published values with their sources (scripts/library_spot_check.py; at most one a week).
+# library's published values with their sources (scripts/library_spot_check.py; none within six days of the last).
 on:
   workflow_dispatch:
 
@@ -107,7 +107,7 @@ jobs:
 
       # Two of the library's published values for a person to compare with their sources: one issue
       # labelled `decision` a week at most (scripts/library_spot_check.py; REPLICATIONS.md -> "Spot-checks by a
-      # person"). A second run in the same week opens nothing.
+      # person"). A run within six days of the last one opens nothing.
       - name: Open the week's spot-check of the library's values
         if: always() && hashFiles('health-report.md') != ''
         env:

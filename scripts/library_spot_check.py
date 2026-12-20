@@ -36,7 +36,9 @@ from typing import Any
 COUNT = 2  # values a week
 LABEL = "decision"  # so it is listed with the questions waiting on a person, and its answer is taken as work
 MARK = "library-spot-check"  # the comment at the end of the issue that names its values
-DAYS_APART = 6  # a second run in the same week (started by hand, or twice) opens nothing
+# A run within this many days of the last spot-check (started by hand, or twice) opens nothing. Six, not
+# seven: a weekly run that starts a few hours earlier than the last one still opens the week's.
+DAYS_APART = 6
 PER_PAGE, MAX_PAGES = 100, 50  # how the issues are listed: every page, up to a number no repository reaches
 OPENER = "github-actions[bot]"  # who opens it; a marker in anyone else's issue (bar the owner's) counts for nothing
 
