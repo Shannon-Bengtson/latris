@@ -2901,8 +2901,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "store", "verify"])
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
-            "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
-            "band, average each band, and set each person against their band (a branch and a join). Writing a "
+            "keyword-only parameters are settings. Here four steps over the survey: put each person in an age "
+            "band, average each band, set each person against their band (a branch and a join), and keep the "
+            "oldest bands' heart health. Writing a "
             "recipe by command comes later; this one is written through the library.")
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)

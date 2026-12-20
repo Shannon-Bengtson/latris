@@ -9899,7 +9899,7 @@ _The data store is where data will live outside git: each object named by the fi
 ok — 0 objects match their fingerprints
 ```
 
-_A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here three steps over the survey: put each person in an age band, average each band, and set each person against their band (a branch and a join). Writing a recipe by command comes later; this one is written through the library._
+_A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here four steps over the survey: put each person in an age band, average each band, set each person against their band (a branch and a join), and keep the oldest bands' heart health. Writing a recipe by command comes later; this one is written through the library._
 
 ### `latris data recipe list`
 
