@@ -739,15 +739,15 @@ def suite_runs(api, repo: str, workflow: str, since: str) -> tuple[list[SuiteRun
     nothing about how long the suite takes, and a fork's pull request is left out, as in the flaky list."""
     runs: list[dict] = []
     cut = False
+    ask = (f"repos/{repo}/actions/workflows/{workflow}/runs?event=pull_request&status=completed"
+           f"&created=%3E%3D{since}")
     for page in range(1, SUITE_PAGES + 1):
-        reply = api(f"repos/{repo}/actions/workflows/{workflow}/runs?event=pull_request&status=completed"
-                    f"&created=%3E%3D{since}&per_page=100&page={page}")
-        batch = (reply or {}).get("workflow_runs", [])
+        batch = (api(f"{ask}&per_page=100&page={page}") or {}).get("workflow_runs", [])
         runs += batch
         if len(batch) < 100:
             break
-    else:
-        cut = True
+    else:  # every page was full: cut short only if there is a run after them
+        cut = bool((api(f"{ask}&per_page=1&page={SUITE_PAGES * 100 + 1}") or {}).get("workflow_runs"))
     found: list[SuiteRun] = []
     for r in runs:
         if (r.get("head_repository") or {}).get("full_name") != repo:

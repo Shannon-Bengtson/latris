@@ -416,7 +416,8 @@ class RecordedTimes:
         self.asked.append(path)
         if "/actions/workflows/ci.yml/runs?" in path:
             assert "event=pull_request" in path and "created=%3E%3D2026-12-06" in path
-            return {"workflow_runs": self.runs if path.endswith("page=1") else []}
+            size, page = (int(part.split("=")[1]) for part in path.split("&")[-2:])
+            return {"workflow_runs": self.runs[(page - 1) * size:page * size]}
         if path.endswith("/jobs?per_page=100"):
             return {"jobs": self.jobs[int(path.split("/runs/")[1].split("/")[0])]}
         raise AssertionError(path)
@@ -488,3 +489,13 @@ def test_the_step_and_job_names_are_ci_ymls():
     ci = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "name: tests (${{ matrix.os }}, py${{ matrix.python-version }})" in ci
     assert "- name: Run tests with coverage" in ci and "matrix.os == 'ubuntu-latest'" in ci
+
+
+@pytest.mark.parametrize(("count", "cut"), [(300, False), (301, True)])
+def test_three_full_pages_are_cut_short_only_when_a_run_follows(count: int, cut: bool):
+    runs = [_pr_run(n, "2026-12-19T10:00:00Z") for n in range(1, count + 1)]
+    recorded = RecordedTimes(runs, {n: [_job(10.0)] for n in range(1, count + 1)})
+    found, was_cut = health_report.suite_runs(recorded.api, REPO, "ci.yml", "2026-12-06")
+    assert len(found) == 300 and was_cut is cut
+    text, _ = _times(recorded)
+    assert ("only the newest were read" in text) is cut
