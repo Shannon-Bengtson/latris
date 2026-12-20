@@ -728,8 +728,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   posteriors, and ranks tests still to run by how far they could move their
   link. Probabilities are kept open (strictly between 0 and 1), so no single
   test settles a link outright. Each posterior carries a word from a
-  published scale of probability words, ICD 203's (below, "Numbers worded
-  for a reader"), in place of the five bands of Latris's own it used before.
+  published scale of probability words, the project's (ICD 203's unless it
+  chose another; below, "Numbers worded for a reader"), in place of the five
+  bands of Latris's own it used before.
 - **Impact.** `latris toc impact` estimates the change in an outcome from a
   registered dataset. Without a comparison group it is an interrupted time
   series: segmented regression (Wagner et al. 2002; Bernal, Cummins &
@@ -871,6 +872,11 @@ beside a posterior uses it today; the reports do not yet.
     where two are equally narrow); read that way, *more likely than not* is
     never chosen.
   - *Counts*: no word at all, only the count and the percentage.
+
+  A project uses one scale for everything it words for a reader, never
+  mixed (`latris project set probability_scale <id>`). The words are given
+  when a result is read, so changing the scale changes them and not the
+  numbers.
 - **Limits.** A word is that of the whole percentage shown, so 80.4% is
   worded as 80% is. The words are a convention for communicating a number,
   not a judgement about it: the IPCC pairs its likelihood terms with a

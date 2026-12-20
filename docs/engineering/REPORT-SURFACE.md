@@ -156,17 +156,34 @@ The rules, each a constant or a few lines in the module:
   `counts` (no word: the count and the percentage). **Adding a scale is one
   entry there**: the methods registry lists each scale from it
   (`probability-words-<id>` in `latris foundations`), and a report's Methods
-  section cites a scale only when it shows a result whose every word is the
-  one that scale gives the number beside it: a trace recorded before the
-  scale keeps the words it was recorded with, and brings no citation for
-  them, even where an old word is also one of the scale's. The band
+  section cites the project's scale when it shows a result worded with it
+  (a process trace), and no scale when the project's has no words. The band
   edges are tested against the published tables, written out in the test
   and read against the primary documents (ICD 203 and the IPCC's guidance
   note) on 2026-12-20.
 
+**One scale per project.** A project words every probability on one scale,
+never mixed: `ProjectFoundation.probability_scale`, `icd203` when nothing was
+chosen, set with `latris project set probability_scale <id>` or `project
+update --probability-scale <id>` (each refuses an id the registry doesn't
+hold, listing those it does). The module's functions take the scale in
+force when none is named (`reader.using`, `reader.for_project`), and the
+places that word a project's results for a reader put the project's in force
+around their work: `results show` (the reader's form), the report's Results
+section, the interpretation's claims (`result_claims.claims_by_section`) and
+process tracing. A result is worded when it is read, never when it was run,
+so changing the scale changes the words and not the numbers, and nothing is
+run again. A recorded process trace keeps the word it was recorded with in its
+payload, but the report and the claims word its posterior again on the
+project's scale. An interpretation written before the scale changed is out
+of date wherever its claims carried a word, as it is whenever its claims
+change. A build spec carries the choice (`context.probability_scale`,
+written only when it isn't the default). One scale per report, per model
+type or per result isn't offered.
+
 **What uses it.** Process tracing's `verdict` (the word beside a link's
-posterior) takes the default scale's word; the API lists those seven words
-as the values the field can hold.
+posterior) takes the project's scale's word, and none on `counts`; the API
+lists every scale's words as the values the field can hold, and null.
 
 **A result's reader's form.** Beside its technical summary and claims, a
 result kind can give the same result worded for a reader:

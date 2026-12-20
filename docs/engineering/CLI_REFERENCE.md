@@ -159,9 +159,9 @@ latris init <name> --question "..."
 latris init <name> --from <library-id>   # start from a library model (`latris replicate list`), analyses run
 latris project show
 latris project set-question "..."
-latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience
+latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience | probability_scale
 latris project select-models <model-types>   # set the list; a type taken off has its decision closed as reversed
-latris project update [--name ...] [--question ...] [--background ...] [--audience ...] [--model-type T ...]  # several fields, one commit
+latris project update [--name ...] [--question ...] [--background ...] [--audience ...] [--probability-scale S] [--model-type T ...]  # several fields, one commit
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
 latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
@@ -186,6 +186,15 @@ decision about it is accepted: `latris gate interpret` lists it (`unsourced_thre
 and the report says no source or reasoning is recorded for it. The report states each threshold at its
 top, under "What the decision turns on". When the factor a threshold is about is removed, the threshold
 is kept and `latris check integrity` lists it.
+
+**The scale of probability words** a project's reports use is one of its fields: `latris project set
+probability_scale <id>` (or `project update --probability-scale <id>`; the routes `PUT /api/project/field` and
+`PATCH /api/project`), one of the scales `latris foundations` lists (`probability-words-<id>`), `icd203` when
+none is chosen. Each refuses an id that isn't one of them, listing those that are. It is used for every
+probability worded for a reader in the project (a result's reader's form, process tracing's word, the
+report), never mixed, and it changes the words and not the numbers: nothing is run again, and an
+interpretation whose claims carried a word shows as out of date. A build spec carries it as
+`context.probability_scale`.
 
 `build` is one operation with a route (`operations/specs/build.py`): `POST /api/build` takes the spec as
 data (`spec`) or as written in a file (`text`), with `verified_by`, `reuse` and `dry_run` (what it would add,
@@ -980,10 +989,13 @@ Impact estimates are recorded as `toc-impact` (one per outcome, dataset and
 design) and list a caution for each validity check that fails or can't be
 made. Process tracing is recorded as `toc-process-trace`; tests are classified as
 hoop, smoking gun, doubly decisive or straw in the wind from their two
-probabilities. Each link's posterior comes with a word (`verdict`) from ICD 203's
-scale: almost no chance, very unlikely, unlikely, roughly even chance, likely,
-very likely or almost certain (the bands are in `latris foundations` and the
-theory-of-change help topic; REPORT-SURFACE.md → "The reader's form").
+probabilities. Each link's posterior comes with a word (`verdict`) from the project's
+scale of probability words (`probability_scale`; ICD 203's unless another was
+chosen: almost no chance, very unlikely, unlikely, roughly even chance, likely,
+very likely or almost certain), and none on the counts scale (the bands are in
+`latris foundations` and the theory-of-change help topic; REPORT-SURFACE.md →
+"The reader's form"). A report and the interpretation's claims word a recorded
+trace again on the project's scale as it is when they are made.
 
 ## FT (Fault Trees)
 
