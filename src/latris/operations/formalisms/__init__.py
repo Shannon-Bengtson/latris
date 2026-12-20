@@ -126,6 +126,12 @@ class ResultKind:
     # appendix (``PackConfig.modeller_detail_last``) shows the sentence where the result would be, and the
     # result in the appendix.
     in_words: Callable[[dict[str, Any]], str] | None = None
+    # The reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form"): payload → the result's
+    # summary for someone who has to decide something, and (payload, claims by section) → its claims worded
+    # the same way. Every number in them comes through ``operations/reader.py``; the technical summary and
+    # ``claims`` stay as they are. A kind without them is listed in ``tests/operations/test_reader_claims.py``.
+    reader_summary: Callable[[dict[str, Any]], str] | None = None
+    reader_claims: Callable[[dict[str, Any], dict[str, list[str]]], None] | None = None
 
     def __post_init__(self) -> None:
         require_step(self.step, "analyse")

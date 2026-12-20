@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from latris.operations.spec import Arg, Done, OpContext, Opt, operation
 from latris.operations.specs.analyse import EXAMPLE_EXTERNAL as EXAMPLE_RUN  # a result the parity fixture records
@@ -69,28 +69,36 @@ class RunInput(BaseModel):
 
 
 class ResultShown(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
+
     run: AnalysisRun
     result: dict[str, Any] | None  # its payload
     report: str  # its section of the report (Markdown)
     claims: dict[str, Any]  # the claims it supports, for interpretation
+    # Its reader's form (operations/reader.py): the summary and claims worded for someone who has to decide
+    # something. None and {} for a kind that has no reader's form yet.
+    reader_summary: str | None = None
+    reader_claims: dict[str, list[str]] = {}
 
 
 @operation("results.show", cli="results show", route=("GET", "/api/results/{run_id}"), step="analyse",
            output=ResultShown, examples=[{"run_id": EXAMPLE_RUN}])
 def show(inp: RunInput, ctx: OpContext) -> ResultShown:
     """Show one recorded result in full: its run, its payload, its section of the report and the claims it
-    supports."""
+    supports, with the reader's form of its summary and claims beside them."""
     from latris.exporters.results import render_result
     from latris.operations import analysis_results as ar
-    from latris.operations.result_claims import claims_for
+    from latris.operations.result_claims import claims_for, reader_for
 
     run, payload = ar.get_result(inp.run_id, root=ctx.root)
     if payload is None:
         return ResultShown(run=run, result=None, report="", claims={})
     stale = next((r.stale for r in ar.report_results(include_hidden=True, root=ctx.root) if r.run.id == run.id),
                  False)
+    summary, reader_claims = reader_for(run.result_kind or "", payload)
     return ResultShown(run=run, result=payload, report="\n".join(render_result(run, payload, stale=stale)),
-                       claims=claims_for(run.result_kind or "", payload))
+                       claims=claims_for(run.result_kind or "", payload), reader_summary=summary,
+                       reader_claims=reader_claims)
 
 
 class ResultHidden(BaseModel):

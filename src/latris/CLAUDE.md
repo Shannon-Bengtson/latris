@@ -105,7 +105,9 @@ remove a hook, so it adds one for the process and sets a listener only while a s
 the hook only keeps the events, which the listener reads outside it, and it is never marked traceable
 (that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
-fingerprints stop matching. `operations/step_view.py` is a step's view (`data view`): it reads a run's
+fingerprints stop matching. A step's own fingerprint (its data, settings, code and environment) is
+`operations/step_identity.py`: a run reuses a stored output only when it matches, so anything that would
+make the runner produce a different result raises its `RULES`. `operations/step_view.py` is a step's view (`data view`): it reads a run's
 record and the stored tables and never loads a step's file, which is why it has a route. Counts,
 statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
 added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same

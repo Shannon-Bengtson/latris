@@ -1173,13 +1173,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ref", "add", "who2021", "--title",
             "WHO Global Air Quality Guidelines 2021",
             "--author", "World Health Organization", "--year", "2021",
-            "--doi", "10.1186/978-92-4-003422-8"])
+            "--doi", "10.1186/978-92-4-003422-8", "--type", "report"])
     ex.run(["ref", "add", "defra2023", "--title",
             "Air Quality Strategy for England",
-            "--author", "DEFRA", "--year", "2023"])
+            "--author", "DEFRA", "--year", "2023", "--type", "report"])
+    ex.note("`--type` says what kind of publication a source is, in the words of CSL (the Citation Style "
+            "Language that Zotero, Mendeley and EndNote share): `article-journal`, `report`, `book`, "
+            "`article-newspaper`, `webpage`, ... A word outside CSL's list is refused, naming the closest.")
+    ex.run(["ref", "add", "gov2023", "--title", "Clean air plan", "--type", "techreport"], expect_fail=True)
     ex.run(["ref", "list"])
     ex.note("BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key "
-            "already in the library is left as it is.")
+            "already in the library is left as it is. Each entry's type becomes the source's CSL type "
+            "(`@article` is `article-journal`, `@techreport` is `report`); `@misc` stays untyped.")
     ex.run(["ref", "import", "@article{ostro2004, title={Outdoor air pollution: assessing the environmental "
             "burden of disease}, author={Ostro, Bart}, year={2004}, journal={WHO Environmental Burden of "
             "Disease Series}}"])
@@ -1600,6 +1605,19 @@ def build_example(ex: WorkedExample) -> None:
     )
     ex.run(["bn", "query", "--evidence", "Respiratory Health=poor",
             "--query", "Transport Policy", "--query", "Vehicle Emissions"])
+    ex.note(
+        "The same result for someone who has to decide something: `results show --reader` gives its "
+        "reader's form, with names in words, each probability as a count with its percentage and a word "
+        "from a published scale, and the change from before anything was known. `--json` carries both forms."
+    )
+    from latris.operations import analysis_results as _ar_bn
+
+    _diagnostic = next(
+        run for run, _hidden, _stale in _ar_bn.list_results(root=ex.root)
+        if run.result_kind == "bn-query"
+        and [(payload := _ar_bn.get_result(run.id, root=ex.root)[1]) or {}][0].get("evidence")
+        and "Respiratory Health" in [payload["labels"].get(k, k) for k in payload["evidence"]])
+    ex.run(["results", "show", _diagnostic.id, "--reader"])
     ex.note(
         "Analyses also speak --json — one object an agent can read instead of a table. The hosted "
         "MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it."
@@ -2965,7 +2983,13 @@ def build_example(ex: WorkedExample) -> None:
             "fingerprint is the whole table's, and its check compares with the whole table, counted from the "
             "store.")
     ex.run(["data", "run", "heart-by-age"])
+    ex.note("Each record also holds what ran: the step's code (its file and every file of the project it "
+            "imports), the environment (Python, the platform, each installed package's version) and a "
+            "fingerprint over those, its data and its settings. Run again with nothing changed and every "
+            "fingerprint matches its last run, so each stored output is reused and nothing runs; after a "
+            "change only the steps it touches run. --fresh runs every step regardless.")
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
+    ex.run(["data", "run", "heart-by-age", "--output", "means", "--fresh"])
     ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
             "don't run. Here the survey is held to ages it doesn't keep to.")
     _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[

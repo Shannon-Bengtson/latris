@@ -32,9 +32,15 @@ failed: the run stops there, the record says which checks and why, and nothing r
 (``operations/_observe.py``) and records what it saw the step open, start or connect to beyond what it was
 handed. Evidence, not a guarantee: DATA.md → "What a step read: observed, not guaranteed" says what isn't seen.
 
-Until datasets move into the store (#363) a recipe's datasets are read from their committed files. The
-fingerprints of code and environment, and reuse of stored results, are #359; adding or changing a step by
-command is #360 (``create_recipe`` is what tests and the worked example write one with until then).
+**What ran, and reuse.** Before a step runs, the runner works out its fingerprint: its data, settings,
+code and environment (``operations/step_identity.py``; DATA.md → "What ran: four identities"). When an
+earlier successful run of the same step has the same fingerprint and its output is still in the store,
+unchanged, that output is reused: nothing runs and nothing is appended, and the run says the step was
+reused. ``fresh`` runs every step regardless.
+
+Until datasets move into the store (#363) a recipe's datasets are read from their committed files. Adding
+or changing a step by command is #360 (``create_recipe`` is what tests and the worked example write one
+with until then).
 """
 
 from __future__ import annotations
@@ -52,7 +58,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _observe, step_checks
+from latris.operations import _actor, _observe, step_checks, step_identity
 from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -62,7 +68,16 @@ from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_jsonl_append, dump_model, iter_jsonl, load_model
 from latris.schema import new_id
 from latris.schema.common import default_provenance, now_utc
-from latris.schema.recipes import CheckResult, ColumnSummary, Recipe, Step, StepCheck, StepRun, valid_name
+from latris.schema.recipes import (
+    CheckResult,
+    ColumnSummary,
+    Environment,
+    Recipe,
+    Step,
+    StepCheck,
+    StepRun,
+    valid_name,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -111,12 +126,14 @@ class RecipeError(ValueError):
 
 @dataclass(frozen=True)
 class RunOutcome:
-    """What a run did: the record of each step it ran, in order (the last one failed when ``succeeded`` is
-    False), and the fingerprint of each output it produced."""
+    """What a run did: the record of each step it needed, in order (the last one failed when ``succeeded``
+    is False), and the fingerprint of each output. ``reused`` names the steps whose stored output was
+    reused: their record is the earlier run's, and nothing was appended for them."""
 
     recipe: Recipe
     runs: list[StepRun]
     outputs: dict[str, str]
+    reused: list[str] = field(default_factory=list)
 
     @property
     def succeeded(self) -> bool:
@@ -797,6 +814,61 @@ def summarise(table: pd.DataFrame) -> list[ColumnSummary]:
     return out
 
 
+def _earlier_runs(paths: ProjectPaths) -> dict[tuple[str, str, str], StepRun]:
+    """Each step's newest successful run by its fingerprint, under the name it ran as: what a run may
+    reuse. A step renamed since runs again, so a reused record always names the step as it is now."""
+    out: dict[tuple[str, str, str], StepRun] = {}
+    for record in iter_jsonl(StepRun, paths.data_runs_jsonl):
+        if record.succeeded and record.fingerprint is not None:
+            out[(record.step_id, record.step, record.fingerprint)] = record
+    return out
+
+
+def _code_and_environment(running: _Running, step: Step) -> dict[str, Any]:
+    """The parts of a step's identity that don't depend on its inputs: its code, the environment and the
+    rules. Recorded for every run, even one whose inputs can't be read."""
+    entry = [_step_file(running.paths, step)]
+    entry += [_step_file(running.paths, _check_code(step, c)) for c in step.checks if c.run is not None]  # type: ignore[arg-type]
+    return {"code": step_identity.code_identity(running.paths, entry, running.commit),
+            "environment": running.environment, "rules": step_identity.RULES}
+
+
+def _identity(running: _Running, step: Step, known: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """What a step's record says it is, before it runs: its inputs' fingerprints, its code, its
+    environment, the rules and the fingerprint over them. Raises when an input can't be read."""
+    known = dict(known or _code_and_environment(running, step))
+    inputs = {argument: _fingerprint_of(running, source) for argument, source in step.inputs.items()}
+    return {**known, "inputs": inputs,
+            "fingerprint": step_identity.fingerprint(step, inputs, known["code"], running.environment)}
+
+
+def _fingerprint_of(running: _Running, source: str) -> str:
+    """The fingerprint of what *source* gives a step, without reading a stored table to find it."""
+    if source in running.made:
+        output = running.made[source].output
+        assert output is not None
+        return output
+    if source not in running.datasets:
+        table = _dataset_table(running.paths, running.recipe.datasets[source])
+        running.datasets[source] = (table, table_fingerprint(table))
+    return running.datasets[source][1]
+
+
+def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None:
+    """The newest earlier run of *step* with this *fingerprint* whose output may be reused: it succeeded,
+    and its stored table is in the store with its bytes unchanged."""
+    if running.fresh:
+        return None
+    earlier = running.earlier.get((step.id, step.name, fingerprint))
+    if earlier is None or earlier.stored_as is None or earlier.output is None:
+        return None
+    try:
+        store.verify(running.paths.root, earlier.stored_as)
+    except (OSError, store.StoreError):
+        return None  # gone or changed: run the step again
+    return earlier
+
+
 @dataclass
 class _Running:
     """A run in progress: what each dataset and each finished step holds."""
@@ -805,6 +877,10 @@ class _Running:
     recipe: Recipe
     commit: str
     author: Any
+    environment: Environment
+    fresh: bool = False
+    earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
+    reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
     stored: dict[str, str] = field(default_factory=dict)  # dataset's local name → its table's object in the store
@@ -843,15 +919,20 @@ class _Running:
 
 def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
-    check_functions: Mapping[str, Callable[..., Any]] | None = None,
+    check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
 ) -> StepRun:
-    """Run one step and append its record, whether it succeeded, raised or failed a check.
+    """Run one step and append its record, whether it succeeded, raised or failed a check. *identity* is
+    what ``_identity`` worked out for it, when the caller has it already.
 
     The runner listens for what the step reads only while its function runs: not while its inputs are
     loaded, its output stored or its checks run."""
     started_at, started = now_utc(), _clock()
     record: dict[str, Any] = {"inputs": {}}
+    known = identity or _code_and_environment(running, step)
+    record.update(known)
     try:
+        if identity is None:  # an input couldn't be read: this raises, and the record says why
+            record.update(_identity(running, step, known))
         tables: dict[str, Any] = {}
         lazy = _lazy_inputs(function)
         for argument, source in step.inputs.items():
@@ -900,8 +981,14 @@ def _head(root: Path) -> str:
         return ""
 
 
-def run(query: str, *, output: str | None = None, root: Path | None = None) -> tuple[RunOutcome, str | None]:
+def run(
+    query: str, *, output: str | None = None, fresh: bool = False, root: Path | None = None,
+) -> tuple[RunOutcome, str | None]:
     """Run a recipe: the steps its outputs need (or the one *output*), in dependency order.
+
+    A step whose fingerprint (its data, settings, code and environment) matches an earlier successful run
+    whose output is still in the store is reused: it doesn't run, and nothing is appended for it. *fresh*
+    runs every step regardless.
 
     A recipe whose wiring doesn't fit its functions is refused before anything runs (``RecipeError``).
     Each step is handed its inputs as pandas tables (one it asked for lazily, as a scan over its stored
@@ -920,24 +1007,37 @@ def run(query: str, *, output: str | None = None, root: Path | None = None) -> t
     if output is not None and output not in recipe.outputs:
         raise ValueError(f"{output!r} isn't an output of recipe {recipe.name!r} (outputs: {_listed(recipe.outputs)})")
     steps = needed(recipe, [output] if output is not None else recipe.outputs)
-    running = _Running(paths=paths, recipe=recipe, commit=_head(paths.root), author=_actor.author(paths.root))
+    running = _Running(paths=paths, recipe=recipe, commit=_head(paths.root), author=_actor.author(paths.root),
+                       environment=step_identity.environment(), fresh=fresh,
+                       earlier={} if fresh else _earlier_runs(paths))
     with _step_code(paths) as load:
         functions, check_functions = _load_functions(recipe, steps, load, paths)
         for step in steps:
-            record = _run_step(running, step, functions[step.name], check_functions[step.name])
+            try:
+                identity: dict[str, Any] | None = _identity(running, step)
+            except Exception:  # noqa: BLE001 - an input that can't be read: the step's run says why
+                identity = None
+            earlier = _reusable(running, step, identity["fingerprint"]) if identity else None
+            if earlier is not None:
+                running.made[step.name] = earlier
+                running.reused.append(step.name)
+                continue
+            record = _run_step(running, step, functions[step.name], check_functions[step.name], identity)
             running.made[step.name] = record
             if not record.succeeded:
                 break
     runs = list(running.made.values())
+    ran = [r for r in runs if r.step not in running.reused]
     failed = "" if runs[-1].succeeded else f", stopped at {runs[-1].step}"
+    reused = f", {len(running.reused)} reused" if running.reused else ""
     sha = auto_commit(
         paths.root,
-        subject=f"Data run: {recipe.name} ({len(runs)} step{'' if len(runs) == 1 else 's'}{failed})",
-        body="\n".join(f"{r.step}: {r.output if r.succeeded else r.error}" for r in runs),
+        subject=f"Data run: {recipe.name} ({len(ran)} step{'' if len(ran) == 1 else 's'} ran{reused}{failed})",
+        body="\n".join(f"{r.step}: {r.output if r.succeeded else r.error}" for r in ran),
         paths=[paths.data_runs_jsonl],
-    )
+    ) if ran else ""
     outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}
-    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs), sha or None
+    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused)), sha or None
 
 
 def list_runs(*, recipe: str | None = None, root: Path | None = None) -> list[StepRun]:

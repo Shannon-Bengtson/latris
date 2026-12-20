@@ -206,15 +206,18 @@ class RecipeCheck(_Shown):
 
 
 class RecipeRun(_Shown):
-    """What ``data run`` did: the record of each step it ran, in order, and the fingerprint of each output
-    it produced. When ``succeeded`` is False the last step failed, by raising or by its output failing a
-    check, and its record says why. Each record has the result of each check its step lists (``checks``)
-    and what the runner saw the step read beyond what it was handed (``observed``)."""
+    """What ``data run`` did: the record of each step the outputs needed, in order, and the fingerprint of
+    each output. When ``succeeded`` is False the last step failed, by raising or by its output failing a
+    check, and its record says why. Each record has the result of each check its step lists (``checks``),
+    what the runner saw the step read beyond what it was handed (``observed``), and the step's identity
+    (``fingerprint``, over its ``inputs``, ``params``, ``code`` and ``environment``). ``reused`` names the
+    steps whose stored output was reused, the fingerprint matching: their record is the earlier run's."""
 
     recipe: str
     succeeded: bool
     steps: list[StepRun]
     outputs: dict[str, str]
+    reused: list[str]
 
 
 @operation("data.recipe.list", cli="data recipe list", route=("GET", RECIPES), step=STEP, output=list[RecipeLine],
@@ -274,6 +277,7 @@ def recipe_check(inp: RecipeInput, ctx: OpContext) -> RecipeCheck:
 class RunInput(BaseModel):
     recipe: str = Arg(help="Recipe name or ID.")
     output: str | None = Opt(None, "--output", help="Run only what this output needs (default: every output).")
+    fresh: bool = Opt(False, "--fresh", help="Run every step, reusing no stored result.")
 
 
 # No route: running a recipe runs the project's own code, which is the command line's until running it
@@ -289,6 +293,12 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     A recipe whose wiring doesn't fit its functions is refused before anything runs (see `data recipe
     check`). A step that raises stops the run and exits non-zero; the steps before it keep their records.
 
+    A step whose fingerprint matches an earlier successful run is reused, not run: its data (each input's
+    fingerprint), its settings and checks, its code (its file and every project file it imports) and its
+    environment (Python, the platform, each installed package's version) are all unchanged, and its stored
+    output is still in the store. So after a change only the changed step and those downstream of it run.
+    The output says which steps ran and which were reused; --fresh runs every step.
+
     A step can list checks, conditions held on every run's output: no-new-missing, rows-unchanged,
     key-unique, columns-present, in-range, or a function under data/steps/ that takes the output and returns
     a list of problems. The record has each check's result. A check that fails marks the output as failed:
@@ -300,9 +310,9 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     processes aren't seen."""
     from latris.operations import recipes
 
-    outcome, sha = recipes.run(inp.recipe, output=inp.output, root=ctx.root)
+    outcome, sha = recipes.run(inp.recipe, output=inp.output, fresh=inp.fresh, root=ctx.root)
     return Done(RecipeRun(recipe=outcome.recipe.name, succeeded=outcome.succeeded, steps=outcome.runs,
-                          outputs=outcome.outputs), sha)
+                          outputs=outcome.outputs, reused=outcome.reused), sha)
 
 
 # ── Seeing a step (docs/engineering/DATA.md → "Seeing each step") ──────────────────────────────────────
