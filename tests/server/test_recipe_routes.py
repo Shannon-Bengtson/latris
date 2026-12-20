@@ -162,7 +162,13 @@ def test_data_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result["outputs"] == {"per_team": result["steps"][1]["output"]}
     assert result["steps"][1]["columns"][1] == {"name": "people", "type": "int64", "missing": 0, "distinct": 1,
                                                 "minimum": 1.0, "maximum": 1.0, "mean": 1.0, "std": 0.0}
-    assert again["commit_sha"] and len(recipes.list_runs(root=root)) == 4
+    assert result["reused"] == ["long", "per_team"]  # nothing changed: the stored outputs are reused
+    assert again["commit_sha"] is None and len(recipes.list_runs(root=root)) == 2
+    reused = runner.invoke(cli, ["data", "run", "long-hours"])
+    assert "reused long: 2 rows, 2 columns" in reused.output and "unchanged since run" in reused.output
+    fresh = json.loads(runner.invoke(cli, ["--json", "data", "run", "long-hours", "--fresh"]).output)
+    assert fresh["result"]["reused"] == [] and fresh["commit_sha"] and len(recipes.list_runs(root=root)) == 4
+    assert [s["fingerprint"] for s in fresh["result"]["steps"]] == [s["fingerprint"] for s in result["steps"]]
 
     refused = runner.invoke(cli, ["data", "run", "misspelt"])
     assert refused.exit_code == 2 and "recipe 'misspelt' can't run" in refused.output

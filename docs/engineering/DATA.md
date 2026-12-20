@@ -3,8 +3,8 @@
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
 issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
 (`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read, and a
-table step's view (`latris data view`: its output, and what it changed where its key matches rows); a
-step's fingerprint doesn't cover its code or environment yet, nothing is reused from the store, a failed
+table step's view (`latris data view`: its output, and what it changed where its key matches rows), and
+each step's fingerprint over its four identities, with a stored result reused when it matches; a failed
 check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
@@ -188,12 +188,38 @@ writes a record for each. Ordering steps is the easy part; these are the hard on
 | Identity | Covers | Doesn't cover |
 |---|---|---|
 | **Data** | every input and output, by a fingerprint defined for its type | types Latris doesn't know |
-| **Settings** | the step's `params`, exactly | |
+| **Settings** | the step's `params`, exactly, and the checks it lists with theirs | |
 | **Code** | the step's file and every project file it imports, directly or through others; the project's commit, and whether anything was uncommitted | code loaded dynamically; compiled libraries |
 | **Environment** | the Python version, the platform, every installed package and its version | how those packages were built |
 
 A step's **fingerprint** is the four together, with the version of the runner's own rules. A stored
 result is reused only when the whole fingerprint matches.
+
+How each is taken (`operations/step_identity.py`):
+
+- **Data**: each input's fingerprint, worked out before the step runs, so a step downstream of a change
+  runs again only when what it is handed changed.
+- **Settings**: one canonical text (keys sorted, each number as Python writes it), so key order and how
+  a number was written in YAML can't change it; `1` and `1.0` stay apart, since a function can tell
+  them apart.
+- **Code**: the step's file and its checks' files, then every file each imports, anywhere in it (inside
+  a function too), when the import names a file or a package folder under `data/steps/`, followed
+  through packages and relative imports. It is found by reading the imports (`ast`), never by running
+  anything. Each file is fingerprinted by its text, with Windows line endings read as `\n`. The project's
+  commit, and whether any of those files differed from it, are recorded beside the code but aren't part
+  of the fingerprint: the run's own record is committed, so the commit moves on every run. What isn't
+  covered is said once in words, and every record carries the sentence.
+- **Environment**: the Python version and implementation, the operating system and machine, and every
+  installed distribution by its normalised name with its version.
+- **Rules**: a number, raised when what a fingerprint covers or how the runner makes a result changes;
+  every result stored before is then run again once.
+
+A step is reused when an earlier successful run of the same step has the same fingerprint and its
+output is still in the store with its bytes unchanged. Nothing is appended for it, and the run says it
+was reused. A step renamed since runs again, so a reused record names the step as it is now. Latris's
+runner records the code, the environment and the rules for every run; the fingerprint is missing only
+when an input couldn't be read, and a record without one (or another writer's that couldn't establish
+it) is never reused. `--fresh` runs every step.
 
 ### The identity of data
 

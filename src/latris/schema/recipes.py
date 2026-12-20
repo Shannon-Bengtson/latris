@@ -9,7 +9,10 @@ A step can list **checks**: conditions held on every run's output (``StepCheck``
 tests"). A step run records each one's result, and what the runner saw the step read that it wasn't handed
 (``Observation``; DATA.md → "What a step read: observed, not guaranteed").
 
-Only tables are run so far; the fingerprints of code and environment, and reuse of stored results, are #359.
+A step run records its four identities (DATA.md → "What ran: four identities"): the data (``inputs``), the
+settings (``params``), the code (``CodeIdentity``) and the environment (``Environment``), and the step's
+``fingerprint`` over them all with the runner's rules (``operations/step_identity.py``). A stored result is
+reused only when the whole fingerprint matches. Only tables are run so far.
 """
 
 from __future__ import annotations
@@ -47,6 +50,15 @@ OBSERVED_NOTE = (
     "This lists what the runner saw the step open, start or connect to while its function ran, beyond its "
     "own code and Python's own files. It is what was seen, not everything the step read: reads made "
     "through compiled libraries (Parquet through pyarrow, HDF5) and inside child processes aren't seen."
+)
+
+
+# The sentence a report prints beside a run's code identity (DATA.md → "What ran: four identities").
+CODE_NOTE = (
+    "The code identity covers the step's file, its checks' files and every file of the project they import, "
+    "directly or through others, found by reading their imports. It doesn't cover code loaded dynamically (by "
+    "a name worked out while the step runs) or compiled libraries; installed packages are covered by their "
+    "versions, in the environment."
 )
 
 
@@ -242,6 +254,28 @@ class Observation(_Base):
     note: str = OBSERVED_NOTE
 
 
+class CodeIdentity(_Base):
+    """The code a step ran: each file of the project it ran, by its path from ``data/`` and the fingerprint
+    of its text (line endings read as ``\\n``); the project's ``commit`` when it ran ("" before a first
+    commit) and whether any of those files was ``uncommitted`` (changed since, or not in git). ``note``
+    says, for a report, what this doesn't cover."""
+
+    files: dict[str, Fingerprint] = Field(default_factory=dict)
+    commit: str = ""
+    uncommitted: bool = False
+    note: str = CODE_NOTE
+
+
+class Environment(_Base):
+    """Where a step ran: the Python version and implementation, the platform (operating system and
+    machine), and every installed distribution with its version, by its normalised name."""
+
+    python: str
+    implementation: str
+    platform: str
+    packages: dict[str, str] = Field(default_factory=dict)
+
+
 class StepRun(_Base):
     """What one run of one step did. Appended to ``data/runs.jsonl``; never edited.
 
@@ -257,7 +291,14 @@ class StepRun(_Base):
 
     ``observed`` is what the runner saw the step read beyond what it was handed (None when whatever wrote
     the record didn't listen). ``isolated`` is True only when whatever ran the step did so with nothing but
-    the recipe's declared data present and no network; Latris's own runner never sets it."""
+    the recipe's declared data present and no network; Latris's own runner never sets it.
+
+    ``fingerprint`` is the step's identity: its data (``inputs``), settings (``params`` and its checks), code
+    (``code``) and environment (``environment``), with the version of the runner's rules (``rules``);
+    ``operations/step_identity.py`` defines it. A later run reuses this run's output only when the whole
+    fingerprint matches. They are None when whatever wrote the record didn't establish them (a step whose
+    inputs couldn't be read, or another writer that couldn't tell), and a record with no fingerprint is
+    never reused."""
 
     id: str
     step_id: str
@@ -277,6 +318,10 @@ class StepRun(_Base):
     checks: list[CheckResult] = Field(default_factory=list)
     observed: Observation | None = None
     isolated: bool = False
+    fingerprint: Fingerprint | None = None
+    code: CodeIdentity | None = None
+    environment: Environment | None = None
+    rules: int | None = None
     author: HumanActor
     started_at: datetime = Field(default_factory=now_utc)
     duration_seconds: float

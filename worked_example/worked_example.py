@@ -2952,7 +2952,13 @@ def build_example(ex: WorkedExample) -> None:
             "project's own, a function that returns the problems it finds. The record has each check's result, "
             "and what Latris saw the step read beyond what it was handed (nothing, here).")
     ex.run(["data", "run", "heart-by-age"])
+    ex.note("Each record also holds what ran: the step's code (its file and every file of the project it "
+            "imports), the environment (Python, the platform, each installed package's version) and a "
+            "fingerprint over those, its data and its settings. Run again with nothing changed and every "
+            "fingerprint matches its last run, so each stored output is reused and nothing runs; after a "
+            "change only the steps it touches run. --fresh runs every step regardless.")
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
+    ex.run(["data", "run", "heart-by-age", "--output", "means", "--fresh"])
     ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
             "don't run. Here the survey is held to ages it doesn't keep to.")
     _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[

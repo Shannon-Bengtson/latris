@@ -733,7 +733,7 @@ sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kin
 latris data recipe list              # the project's recipes: steps and outputs
 latris data recipe show <recipe>     # its steps in running order, with what each reads
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
-latris data run <recipe> [--output NAME]   # run it: the steps its outputs need, each recorded
+latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 ```
 
@@ -788,6 +788,20 @@ observed, not guaranteed"). `isolated` is true only when whatever ran the step d
 the recipe's declared data present and no network; `data run` never sets it. A table's fingerprint is
 over its column names, types and values, in row and column order, so the same table has the same
 fingerprint whatever wrote it, and a run repeated on the same data gives the same fingerprints.
+
+**What ran, and reuse.** Each record also holds the step's four identities ([DATA.md](DATA.md) → "What
+ran: four identities"): the data (`inputs`), the settings (`params`), the code (`code`: `files`, each
+project file the step ran by its path from `data/` and the fingerprint of its text, found by reading the
+imports of the step's file and its checks' files; `commit`; `uncommitted`, whether any of those files
+differed from it; and `note`, what the code identity doesn't cover) and the environment (`environment`:
+`python`, `implementation`, `platform` and `packages`, every installed distribution with its version),
+with `rules`, the version of the runner's rules, and `fingerprint` over them all (the commit and
+`uncommitted` aren't in it). Before a step runs, `data run` works out its fingerprint; when an earlier
+successful run of the same step has the same one and its output is still in the store, unchanged, the
+step is reused: it doesn't run and nothing is appended. So after a change only the changed step and the
+steps it changes the input of run. The output says `ran` or `reused` for each step; `--json` lists the
+reused ones under `reused`, whose entries in `steps` are the earlier runs' records. A run that reuses
+every step commits nothing. `--fresh` runs every step.
 
 `data view` shows what a step did in its newest successful run ([DATA.md](DATA.md) → "Seeing each
 step"). It reads the run's record and the stored tables and runs no step. It gives:
