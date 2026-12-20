@@ -19,6 +19,7 @@ marks them where it marks a quote found or not found.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -31,7 +32,8 @@ WEB_TYPES: frozenset[str] = frozenset({"article-newspaper", "article-magazine", 
 MIN_QUOTE_WORDS = 8
 
 
-def high_confidence_on_web(citations: list[Evidence], confidence: dict[str, str], references: dict[str, Reference],
+def high_confidence_on_web(citations: list[Evidence], confidence: Mapping[str, str],
+                           references: Mapping[str, Reference],
                            links: set[str]) -> dict[str, list[str]]:
     """The links of *links* whose confidence is ``high`` and whose sources are all news or web pages, each with
     its sources' keys. A link's sources are the ones cited for it, not against it; a source with no type, or
