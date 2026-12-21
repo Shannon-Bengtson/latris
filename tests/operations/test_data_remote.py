@@ -484,6 +484,226 @@ def test_no_remote_is_said_plainly(empty_project_root: Path, monkeypatch: pytest
     assert push.exit_code != 0 and "data remote set" in push.output.replace("\n", " ")
 
 
+# ── An object is fetched when it is read, and the local store is kept under a size (#379) ───────────────
+
+
+@pytest.fixture
+def clone(project: Path, tmp_path: Path) -> Path:
+    """A fresh clone of a project whose three objects are all on the remote: its files, none of its data."""
+    assert data_remote.push(root=project).ok
+    return _clone(project, tmp_path / "clone")
+
+
+def test_reading_an_object_that_is_not_here_fetches_it_from_the_remote(clone: Path) -> None:
+    wanted = _sha(OBJECTS[1])
+    assert data_remote.ensure(clone, [wanted]) == [wanted]
+    assert store.path(clone, wanted).read_bytes() == OBJECTS[1]
+    store.verify(clone, wanted)
+    assert data_remote.missing_objects(clone) == sorted(_sha(data) for data in (OBJECTS[0], OBJECTS[2]))
+    assert data_remote.ensure(clone, [wanted]) == []  # it is here now: nothing is fetched twice
+
+
+def test_an_object_changed_on_the_remote_is_refused_when_read_and_no_part_of_it_is_kept(clone: Path) -> None:
+    wanted = _sha(OBJECTS[1])
+    target = _remote_object(clone, wanted)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    target.write_bytes(OBJECTS[1][:-1] + b"!")
+    with pytest.raises(store.CorruptObjectError) as refused:
+        data_remote.ensure(clone, [wanted])
+    assert refused.value.fingerprint == wanted
+    assert not store.has(clone, wanted) and _objects(clone) == {}
+    assert list(ProjectPaths(clone).store_tmp_dir.iterdir()) == []
+
+
+def test_a_fetch_cut_short_leaves_no_part_of_the_object(clone: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.repo import store_remote
+
+    def cut(path: Path):
+        yield OBJECTS[1][:10]
+        raise OSError("the connection dropped")
+
+    monkeypatch.setattr(store_remote, "_blocks", cut)
+    with pytest.raises(store_remote.RemoteError, match="can't read the remote '../remote'"):
+        data_remote.ensure(clone, [_sha(OBJECTS[1])])
+    assert _objects(clone) == {} and list(ProjectPaths(clone).store_tmp_dir.iterdir()) == []
+
+
+def test_with_no_remote_a_missing_object_fails_as_before_naming_it(empty_project_root: Path) -> None:
+    wanted = _sha(b"never stored")
+    with pytest.raises(store.MissingObjectError) as missing:
+        data_remote.ensure(empty_project_root, [wanted])
+    assert missing.value.fingerprint == wanted and wanted in str(missing.value)
+
+
+def test_an_object_the_remote_lacks_too_is_missing_by_name(clone: Path) -> None:
+    wanted = _sha(b"on neither side")
+    with pytest.raises(store.MissingObjectError) as missing:
+        data_remote.ensure(clone, [wanted])
+    assert missing.value.fingerprint == wanted
+    assert not data_remote.on_the_remote(clone, wanted) and data_remote.on_the_remote(clone, _sha(OBJECTS[0]))
+
+
+def test_a_remote_that_cannot_be_used_is_said_as_the_remotes_failure(clone: Path) -> None:
+    from latris.repo import store_remote
+
+    ProjectPaths(clone).data_remote_yaml.write_text("location: [not, a, place]\n", encoding="utf-8")
+    with pytest.raises(store_remote.RemoteError, match="data remote set"):
+        data_remote.ensure(clone, [_sha(OBJECTS[0])])
+    assert not data_remote.on_the_remote(clone, _sha(OBJECTS[0]))
+
+
+@pytest.mark.parametrize(("written", "size"), [
+    ("1234", 1234), ("500MB", 500_000_000), ("20 GB", 20_000_000_000), ("1.5tb", 1_500_000_000_000),
+    ("2KiB", 2048), ("3MiB", 3 * 1024**2), ("1GiB", 1024**3), ("1TiB", 1024**4), ("7kb", 7000), ("0", 0),
+])
+def test_the_limit_is_a_number_of_bytes_or_a_number_with_a_unit(
+    written: str, size: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", written)
+    assert data_remote.store_limit() == size
+
+
+def test_no_limit_unless_one_is_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LATRIS_STORE_LIMIT", raising=False)
+    assert data_remote.store_limit() is None
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "  ")
+    assert data_remote.store_limit() is None
+
+
+@pytest.mark.parametrize("written", ["lots", "-5", "5 parsecs", "GB", "1e9", "5GB extra"])
+def test_a_limit_that_is_not_a_size_is_refused_in_words(written: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", written)
+    with pytest.raises(ValueError, match="LATRIS_STORE_LIMIT is .* isn't a size.*20GB"):
+        data_remote.store_limit()
+
+
+def _used_in_order(root: Path, fingerprints: list[str]) -> None:
+    for when, fp in enumerate(fingerprints, start=1_000):
+        os.utime(store.path(root, fp), (when, when))
+
+
+def test_without_a_limit_nothing_is_ever_removed(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LATRIS_STORE_LIMIT", raising=False)
+    assert data_remote.push(root=project).ok
+    before = _objects(project)
+    assert data_remote.make_room(project) == [] and _objects(project) == before
+
+
+def test_an_object_that_was_never_pushed_is_never_removed(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The store stays over its limit rather than lose bytes nothing else holds."""
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "0")
+    before = _objects(project)
+    assert data_remote.make_room(project) == [] and _objects(project) == before  # nothing is on the remote
+    unpushed = store.put_bytes(project, b"made since the push" * 10)
+    _refer_to(project, [*(_sha(data) for data in OBJECTS[:2])])  # the commit no longer names the third
+    assert data_remote.push(root=project).ok  # sends the two the commit names
+    removed = data_remote.make_room(project)
+    assert sorted(removed) == sorted(_sha(data) for data in OBJECTS[:2])
+    assert store.has(project, unpushed) and store.has(project, _sha(OBJECTS[2]))  # neither was ever pushed
+    assert store.path(project, unpushed).read_bytes() == b"made since the push" * 10
+
+
+def test_a_part_of_an_object_on_the_remote_does_not_let_the_object_go(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert data_remote.push(root=project).ok
+    big = _sha(OBJECTS[1])
+    target = _remote_object(project, big)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    target.write_bytes(OBJECTS[1][:100])  # a file of another length under its name: not the object
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "0")
+    assert big not in data_remote.make_room(project)
+    assert store.has(project, big)
+
+
+def test_room_is_made_from_the_objects_used_longest_ago_and_never_from_the_ones_being_read(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert data_remote.push(root=project).ok
+    small, big, empty = (_sha(data) for data in OBJECTS)
+    _used_in_order(project, [big, small, empty])
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", str(len(OBJECTS[0])))
+    # The one being read stays, though it was used longest ago and alone is over the limit.
+    assert data_remote.make_room(project, keep=[big]) == [small, empty]
+    assert store.has(project, big)
+    assert data_remote.make_room(project) == [big]
+    assert data_remote.store_limit() >= store.status(project).total_bytes
+
+
+def test_nothing_is_removed_when_no_remote_is_set_or_it_cannot_be_reached(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.repo import store_remote
+
+    assert data_remote.push(root=project).ok
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "0")
+    before = _objects(project)
+
+    def unreachable(*_a: object, **_kw: object) -> bool:
+        raise store_remote.RemoteError("the remote is away")
+
+    monkeypatch.setattr(store_remote._FolderRemote, "has", unreachable)
+    assert data_remote.make_room(project) == [] and _objects(project) == before
+    monkeypatch.undo()
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "0")
+    ProjectPaths(project).data_remote_yaml.unlink()
+    assert data_remote.make_room(project) == [] and _objects(project) == before
+
+
+def test_fetching_past_the_limit_makes_room_but_keeps_everything_asked_for_together(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    small, big, empty = (_sha(data) for data in OBJECTS)
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", str(len(OBJECTS[1])))
+    assert data_remote.ensure(clone, [small]) == [small]
+    assert data_remote.ensure(clone, [big]) == [big]  # past the limit now: the one read before goes
+    assert not store.has(clone, small) and store.has(clone, big)
+    assert sorted(data_remote.ensure(clone, [small, big])) == [small]  # read together: both stay, over the limit
+    assert store.has(clone, small) and store.has(clone, big)
+    assert store.path(clone, small).read_bytes() == OBJECTS[0]
+
+
+def test_status_shows_the_limit_and_the_use(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = CliRunner()
+    monkeypatch.chdir(project)
+    monkeypatch.delenv("LATRIS_STORE_LIMIT", raising=False)
+    total = sum(len(data) for data in OBJECTS)
+    plain = runner.invoke(cli, ["--json", "data", "store", "status"])
+    assert json.loads(plain.output)["result"]["limit_bytes"] is None
+    assert "LATRIS_STORE_LIMIT" not in runner.invoke(cli, ["data", "store", "status"]).output
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "1GB")
+    result = json.loads(runner.invoke(cli, ["--json", "data", "store", "status"]).output)["result"]
+    assert result["limit_bytes"] == 1_000_000_000 and result["total_bytes"] == total
+    said = runner.invoke(cli, ["data", "store", "status"]).output.replace("\n", " ")
+    assert "kept under 953.7 MB on this machine (LATRIS_STORE_LIMIT)" in said and "over" not in said
+    with TestClient(create_app(project_root=project)) as client:
+        assert client.get("/api/data/store").json()["limit_bytes"] == 1_000_000_000
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "10")
+    over = runner.invoke(cli, ["data", "store", "status"]).output.replace("\n", " ")
+    assert "kept under 10 bytes" in over and "over" in over
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "plenty")
+    bad = runner.invoke(cli, ["data", "store", "status"])
+    assert bad.exit_code == 2 and "isn't a size" in bad.output.replace("\n", " ")
+
+
+def test_a_remote_that_fails_during_a_push_is_said_in_latris_words_with_no_traceback(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.repo import store_remote
+
+    def full(*_a: object, **_kw: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(store_remote, "atomic_replace", full)
+    monkeypatch.chdir(project)
+    pushed = CliRunner().invoke(cli, ["data", "push"])
+    flat = " ".join(pushed.output.split())
+    assert pushed.exit_code == 1, pushed.output
+    assert "can't write to the remote '../remote'" in flat and "No space left on device" in flat
+    assert "Traceback" not in pushed.output and not isinstance(pushed.exception, OSError)
+    assert [p for p in (project.parent / "remote").rglob("*") if p.is_file()] == []  # no object, no part
+
+
 # ── A part of an object left on the remote ─────────────────────────────────────────────────────────────
 
 
@@ -648,3 +868,141 @@ def test_run_records_written_but_not_committed_need_nothing(ran: tuple[Path, lis
     first = json.loads(text.splitlines()[0])
     runs.write_text(text + json.dumps({**first, "stored_as": _sha(b"never committed")}) + "\n", encoding="utf-8")
     assert data_remote.needed_objects(root) == outputs
+
+
+# ── A step gets the objects it reads when it reads them, under a limit (#379) ──────────────────────────
+
+CHAIN = """
+def add(table, *, by=1.0):
+    table["rain"] = table["rain"].fillna(0.0) + by
+    return table
+"""
+
+
+@pytest.fixture
+def chain(ran: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The project that ran, with a recipe of four steps in a row, each reading the one before; nothing of
+    it has run yet."""
+    from latris.operations import recipes
+
+    monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))  # Latris's own
+    monkeypatch.delenv("LATRIS_STORE_LIMIT", raising=False)
+    root, _ = ran
+    steps = ProjectPaths(root).data_steps_dir
+    (steps / "chain.py").write_text(CHAIN, encoding="utf-8")
+    auto_commit(root, subject="Chain steps", paths=[steps / "chain.py"])
+    names = ["one", "two", "three", "four"]
+    recipes.create_recipe("chain", datasets={"rain": "rain"}, outputs=names, root=root, steps=[
+        {"name": name, "run": "steps/chain.py:add", "inputs": {"table": before}, "params": {"by": float(i)}}
+        for i, (name, before) in enumerate(zip(names, ["rain", *names], strict=False), start=1)
+    ])
+    return root
+
+
+def test_a_step_reads_an_object_this_machine_does_not_have_and_gets_it(chain: Path, tmp_path: Path) -> None:
+    from latris.operations import recipes
+
+    first, _ = recipes.run("chain", output="two", root=chain)  # steps one and two, and no further
+    assert first.succeeded and [run.step for run in first.runs] == ["one", "two"]
+    one, two = (run.stored_as for run in first.runs)
+    assert data_remote.push(root=chain).ok
+    clone = _clone(chain, tmp_path / "clone")
+    assert not store.has(clone, one) and not store.has(clone, two)
+
+    there, _ = recipes.run("chain", root=clone)
+    assert there.succeeded and there.reused == ["one", "two"]
+    assert [run.step for run in there.runs] == ["one", "two", "three", "four"]
+    assert store.has(clone, two)  # step three read it, so it was fetched, and checked on arrival
+    store.verify(clone, two)
+    assert not store.has(clone, one)  # nothing read it here, so it never came
+    here, _ = recipes.run("chain", root=chain)  # the same steps where every object was at hand
+    assert there.outputs == here.outputs
+
+
+def test_a_reused_step_whose_output_is_on_neither_side_runs_again(chain: Path, tmp_path: Path) -> None:
+    from latris.operations import recipes
+
+    first, _ = recipes.run("chain", output="two", root=chain)
+    clone = _clone(chain, tmp_path / "clone")  # nothing was pushed: the remote holds neither output
+    there, _ = recipes.run("chain", root=clone)
+    assert there.succeeded and there.reused == []
+    assert there.outputs["two"] == first.outputs["two"]
+
+
+def test_an_object_changed_on_the_remote_fails_the_step_that_reads_it_and_is_not_used(
+    chain: Path, tmp_path: Path
+) -> None:
+    from latris.operations import recipes
+
+    first, _ = recipes.run("chain", output="two", root=chain)
+    two = first.runs[-1].stored_as
+    assert data_remote.push(root=chain).ok
+    target = _remote_object(chain, two)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    target.write_bytes(target.read_bytes()[:-1] + b"!")  # the same length, other bytes
+    clone = _clone(chain, tmp_path / "clone")
+    there, _ = recipes.run("chain", root=clone)
+    assert not there.succeeded and there.runs[-1].step == "three"
+    assert "CorruptObjectError" in there.runs[-1].error and two in there.runs[-1].error
+    assert not store.has(clone, two)
+    again, _ = recipes.run("chain", fresh=True, root=clone)  # and running it afresh mends it
+    assert again.succeeded and again.outputs["two"] == first.outputs["two"]
+
+
+def test_under_a_small_limit_a_run_keeps_the_store_under_it_and_gives_the_same_results(
+    chain: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.operations import recipes
+
+    first, _ = recipes.run("chain", root=chain)
+    assert first.succeeded and len({run.stored_as for run in first.runs}) == 4
+    sizes = [store.size(chain, run.stored_as) for run in first.runs]
+    assert data_remote.push(root=chain).ok
+    clone = _clone(chain, tmp_path / "clone")
+    limit = int(max(sizes) * 2.5)  # room for what a step reads and what it stores, not for all four
+    assert limit < sum(sizes)
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", str(limit))
+
+    seen: list[int] = []
+    real = data_remote.make_room
+
+    def watched(root: Path, **kw: object) -> list[str]:
+        removed = real(root, **kw)
+        seen.append(store.status(root).total_bytes)
+        return removed
+
+    monkeypatch.setattr(data_remote, "make_room", watched)
+    there, _ = recipes.run("chain", fresh=True, root=clone)  # every step runs here
+    assert there.succeeded and there.reused == []
+    assert there.outputs == first.outputs
+    assert [run.stored_as for run in there.runs] == [run.stored_as for run in first.runs]
+    assert len(seen) == 5 and max(seen) <= limit  # before each step, and when the run ends
+    assert store.status(clone).total_bytes <= limit and store.status(clone).objects < 4
+
+    gone = next(run.stored_as for run in first.runs if not store.has(clone, run.stored_as))
+    table = recipes._from_store(clone, gone)  # a view of a step whose table made way: it is fetched again
+    assert table.equals(recipes._from_store(chain, gone))
+    assert store.status(clone).total_bytes <= limit
+
+
+def test_under_a_limit_a_table_nobody_pushed_is_never_removed(chain: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.operations import recipes
+
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "1")
+    first, _ = recipes.run("chain", root=chain)  # the remote holds nothing of this
+    assert first.succeeded
+    assert all(store.has(chain, run.stored_as) for run in first.runs)
+    assert store.status(chain).total_bytes > 1  # over the limit, and said so by status, rather than lost
+    assert data_remote.missing_objects(chain) == []
+
+
+def test_a_limit_that_cannot_be_read_stops_a_run_before_anything_runs(
+    chain: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.operations import recipes
+
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "plenty")
+    before = ProjectPaths(chain).data_runs_jsonl.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="LATRIS_STORE_LIMIT"):
+        recipes.run("chain", root=chain)
+    assert ProjectPaths(chain).data_runs_jsonl.read_text(encoding="utf-8") == before

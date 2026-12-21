@@ -100,6 +100,10 @@ def _size(n: int) -> str:
 def _store_status(s: Any) -> None:
     console.print(f"[bold]{escape(s.location)}[/bold]: {s.objects} object{'' if s.objects == 1 else 's'}, "
                   f"{_size(s.total_bytes)}")
+    if s.limit_bytes is not None:
+        over = " [yellow](over: what is left was never pushed, or is in use)[/yellow]" \
+            if s.total_bytes > s.limit_bytes else ""
+        console.print(f"kept under {_size(s.limit_bytes)} on this machine (LATRIS_STORE_LIMIT){over}")
     if not s.needed:
         console.print("[dim]the current commit refers to no stored objects[/dim]")
         return

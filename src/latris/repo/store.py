@@ -15,6 +15,10 @@ line; the first write here adds it to a project that lacks it), so nothing in it
 
 A recipe's run keeps each step's output here (``operations/recipes.py``); datasets will (#363).
 
+The store can be kept under a size: ``trim`` removes objects, the least recently used first (``use`` marks
+one as just used; an object's modification time is that mark, since its bytes never change), and only
+those its caller says can be had again. The store itself never decides that an object can go.
+
 Objects travel to and from a remote through ``repo/store_remote.py``, which reads and writes the remote's
 folder and comes here for this one's: ``chunks`` streams an object out, and ``receive`` takes one in only
 when what arrived has the fingerprint it was asked for.
@@ -27,7 +31,7 @@ import hashlib
 import os
 import stat
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -147,7 +151,9 @@ def _put(root: Path, chunks: Iterator[bytes], *, expected: str | None = None) ->
         if expected is not None and hexdigest != expected:
             raise CorruptObjectError(fingerprint_from_hex(expected), "what arrived doesn't match its fingerprint")
         target = paths.store_object(hexdigest)
-        if not target.exists():
+        if target.exists():
+            _mark_used(target)
+        else:
             target.parent.mkdir(parents=True, exist_ok=True)
             os.chmod(tmp, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
             try:
@@ -221,6 +227,53 @@ def chunks(root: Path, fingerprint: str) -> Iterator[bytes]:
             yield from _chunks_from(fh)
 
     return read()
+
+
+# ── Keeping the store under a size ─────────────────────────────────────────────────────────────────────
+
+
+def _mark_used(target: Path) -> None:
+    with contextlib.suppress(OSError):  # a store that can't be marked (read-only media) still reads
+        os.utime(target)
+
+
+def use(root: Path, fingerprint: str) -> None:
+    """Mark the object as used just now, so ``trim`` removes it after those used longer ago."""
+    _mark_used(path(root, fingerprint))
+
+
+def trim(
+    root: Path, limit: int, *, keep: Collection[str] = (), removable: Callable[[str, int], bool],
+) -> list[str]:
+    """Remove objects until the store holds *limit* bytes or fewer; return the fingerprints removed.
+
+    The least recently used go first. One in *keep* is never removed, nor one *removable* (handed the
+    fingerprint and the object's size) doesn't answer for: the caller says which objects can be had
+    again, and is asked only about those that would go. A file that isn't an object is left where it
+    is. The store may stay over the limit when what is left can't go."""
+    held: list[tuple[int, str, Path, int]] = []
+    total = 0
+    for name, file in _entries(root):
+        try:
+            info = file.stat()
+        except FileNotFoundError:  # another run removed it meanwhile
+            continue
+        total += info.st_size
+        try:
+            validate_fingerprint(name)
+        except ValueError:
+            continue
+        held.append((info.st_mtime_ns, name, file, info.st_size))
+    removed: list[str] = []
+    for _, name, file, size in sorted(held):
+        if total <= limit:
+            break
+        if name in keep or not removable(name, size):
+            continue
+        _remove(file)
+        total -= size
+        removed.append(name)
+    return removed
 
 
 # ── Checking ───────────────────────────────────────────────────────────────────────────────────────────

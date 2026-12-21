@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _observe, step_checks, step_identity
+from latris.operations import _actor, _observe, data_remote, step_checks, step_identity
 from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -695,6 +695,7 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
     """A stored table, its bytes checked against their fingerprint first: changed bytes are never used quietly."""
     import pandas as pd
 
+    data_remote.ensure(root, [stored_as])  # fetched from the remote when it isn't here
     store.verify(root, stored_as)
     return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
 
@@ -798,10 +799,15 @@ def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None
     earlier = running.earlier.get((step.id, step.name, fingerprint))
     if earlier is None or earlier.stored_as is None or earlier.output is None:
         return None
+    root = running.paths.root
+    if not store.has(root, earlier.stored_as) and data_remote.on_the_remote(root, earlier.stored_as):
+        # Not fetched to be looked at: a step that reads it fetches it then, checked as it arrives
+        # (operations/data_remote.py), so a machine with little disk holds only what it reads.
+        return earlier
     try:
-        store.verify(running.paths.root, earlier.stored_as)
+        store.verify(root, earlier.stored_as)
     except (OSError, store.StoreError):
-        return None  # gone or changed: run the step again
+        return None  # gone (here and on the remote) or changed: run the step again
     return earlier
 
 
@@ -838,6 +844,12 @@ class _Stopped(Exception):
     """The step did what a step may not (``_observe.StepStopped``): its record's error is the reason alone."""
 
 
+def _input_objects(running: _Running, step: Step) -> list[str]:
+    """The stored objects a step reads: the outputs of the earlier steps it takes as inputs."""
+    records = (running.made.get(source) for source in step.inputs.values())
+    return sorted({record.stored_as for record in records if record is not None and record.stored_as})
+
+
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
     """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
     table handed over lazily is read from its file as the step uses it). An earlier step's output is its
@@ -872,6 +884,11 @@ def _run_step(
     try:
         if identity is None:  # an input couldn't be read: this raises, and the record says why
             record.update(_identity(running, step, known))
+        # Every stored table the step reads is here before any is loaded: fetched from the remote when
+        # it isn't. Then the store is brought under its limit, if it has one, keeping those tables.
+        reads = _input_objects(running, step)
+        data_remote.ensure(running.paths.root, reads)
+        data_remote.make_room(running.paths.root, keep=reads)
         tables: dict[str, Any] = {}
         for argument, source in step.inputs.items():
             tables[argument], record["inputs"][argument] = running.table(source)
@@ -947,6 +964,7 @@ def run(
     if problems:
         raise RecipeError(recipe.name, problems)
     _require_table_libraries()
+    data_remote.store_limit()  # a limit that can't be read is refused before anything runs
     if output is not None and output not in recipe.outputs:
         raise ValueError(f"{output!r} isn't an output of recipe {recipe.name!r} (outputs: {_listed(recipe.outputs)})")
     steps = needed(recipe, [output] if output is not None else recipe.outputs)
@@ -969,6 +987,7 @@ def run(
             running.made[step.name] = record
             if not record.succeeded:
                 break
+    data_remote.make_room(paths.root)  # what this run stored counts towards the store's limit
     runs = list(running.made.values())
     ran = [r for r in runs if r.step not in running.reused]
     failed = "" if runs[-1].succeeded else f", stopped at {runs[-1].step}"

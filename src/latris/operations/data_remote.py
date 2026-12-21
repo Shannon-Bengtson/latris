@@ -11,12 +11,21 @@ anywhere. Each kind of file that refers to stored objects adds one function to `
 the commit through a ``Committed``; nothing else has to change for ``push``, ``pull`` and ``data store
 status`` to cover it. Today one does: recipes' run records (``data/runs.jsonl``), each naming the object
 its step's output is stored as (``_step_outputs``). Datasets' registrations (#363) will add theirs.
+
+**An object is also fetched when it is read** (``ensure``): whatever reads a stored object asks for it
+here first, and one the local store lacks comes from the remote, checked as it arrives. So a machine
+with little disk needn't pull everything. **And the local store can be kept under a size**
+(``store_limit``, the ``LATRIS_STORE_LIMIT`` setting of the machine, never of the project): past it,
+``make_room`` removes the objects used longest ago, and only ones the remote holds whole, so nothing is
+removed that couldn't be fetched again. An object that was never pushed is never removed.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable
+import os
+import re
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -232,3 +241,103 @@ def pull(*, root: Path | None = None) -> Transfer:
             else:
                 done.copied.append(fp)
     return done
+
+
+# ── Fetching an object when it is read, and keeping the local store under a size ───────────────────────
+
+STORE_LIMIT_ENV = "LATRIS_STORE_LIMIT"
+_UNITS = {"": 1, "B": 1, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
+          "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3, "TIB": 1024**4}
+_LIMIT = re.compile(r"(\d+(?:\.\d+)?)\s*([A-Za-z]*)")
+
+
+def store_limit() -> int | None:
+    """The size the local store is kept under, in bytes, or ``None`` when no limit is set.
+
+    It is this machine's setting, the environment variable ``LATRIS_STORE_LIMIT``, never the project's:
+    a number of bytes, or a number with a unit (``500MB``, ``20GB``, ``1.5TB`` in thousands; ``KiB``,
+    ``MiB``, ``GiB``, ``TiB`` in 1024s). Anything else is refused in words."""
+    raw = os.environ.get(STORE_LIMIT_ENV, "").strip()
+    if not raw:
+        return None
+    match = _LIMIT.fullmatch(raw)
+    unit = _UNITS.get(match.group(2).upper()) if match else None
+    if match is None or unit is None:
+        raise ValueError(
+            f"{STORE_LIMIT_ENV} is {raw!r}, which isn't a size: give a number of bytes, or a number with "
+            "a unit, such as 500MB or 20GB (KB, MB, GB, TB; or KiB, MiB, GiB, TiB)"
+        )
+    return int(float(match.group(1)) * unit)
+
+
+def _remote_or_none(root: Path) -> store_remote.Remote | None:
+    """The project's remote, opened, or ``None`` when none is set. A remote that is named and can't be
+    used is a ``RemoteError``, as one that can't be reached is."""
+    try:
+        remote = get_remote(root=root)
+        return None if remote is None else store_remote.open_remote(remote.location, root)
+    except ValueError as exc:
+        raise store_remote.RemoteError(str(exc)) from exc
+
+
+def ensure(root: Path, fingerprints: Collection[str]) -> list[str]:
+    """Have each of these objects in the local store, to be read now; return the ones fetched.
+
+    One the store holds is marked as used. One it lacks is fetched from the project's remote and checked
+    against its fingerprint as it arrives (nothing of a changed or part-arrived object is kept:
+    ``CorruptObjectError``). With no remote set, or when the remote lacks it too, the read fails as it
+    always did, naming the object (``MissingObjectError``). When anything was fetched and a limit is set
+    (``store_limit``), room is made afterwards, keeping all of *fingerprints*."""
+    fetched: list[str] = []
+    remote: store_remote.Remote | None = None
+    for fp in fingerprints:
+        if store.has(root, fp):
+            store.use(root, fp)
+            continue
+        if remote is None:
+            remote = _remote_or_none(root)
+            if remote is None:
+                raise store.MissingObjectError(fp)
+        if not remote.has(fp):
+            raise store.MissingObjectError(fp)
+        store.receive(root, fp, remote.read(fp))
+        fetched.append(fp)
+    if fetched:
+        make_room(root, keep=fingerprints)
+    return fetched
+
+
+def on_the_remote(root: Path, fingerprint: str) -> bool:
+    """Whether the project's remote holds the object, so that a read can fetch it. ``False`` when no remote
+    is set or it can't be reached now."""
+    try:
+        remote = _remote_or_none(root)
+        return remote is not None and remote.has(fingerprint)
+    except store_remote.RemoteError:
+        return False
+
+
+def make_room(root: Path, *, keep: Collection[str] = ()) -> list[str]:
+    """Bring the local store under its limit (``store_limit``); return the objects removed.
+
+    The objects used longest ago go first. Never one in *keep* (what the step running reads), and never
+    one the remote doesn't hold whole: an object that hasn't been pushed, or any object when no remote is
+    set or it can't be reached now, stays, so the store may remain over its limit. With no limit set
+    nothing is removed."""
+    limit = store_limit()
+    if limit is None or store.status(root).total_bytes <= limit:
+        return []
+    try:
+        remote = _remote_or_none(root)
+    except store_remote.RemoteError:
+        return []
+    if remote is None:
+        return []
+
+    def held_whole(fingerprint: str, size: int) -> bool:
+        try:
+            return remote.has(fingerprint, size)
+        except store_remote.RemoteError:
+            return False
+
+    return store.trim(root, limit, keep=frozenset(keep), removable=held_whole)

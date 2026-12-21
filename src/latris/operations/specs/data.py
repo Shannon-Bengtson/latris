@@ -65,13 +65,15 @@ STORE = "/api/data/store"
 
 
 class StoreStatus(BaseModel):
-    """The project's local store: how many objects it holds and their total size, which objects the
-    current commit refers to (``needed``, their fingerprints), and which of those aren't here (``missing``;
-    `data pull` fetches them)."""
+    """The project's local store: how many objects it holds and their total size, the size it is kept
+    under on this machine (``limit_bytes``; ``None`` when no limit is set), which objects the current commit
+    refers to (``needed``, their fingerprints), and which of those aren't here (``missing``; `data pull`
+    fetches them all, and a step or a view fetches the ones it reads)."""
 
     location: str  # the store's folder, from the project's root
     objects: int
     total_bytes: int
+    limit_bytes: int | None  # LATRIS_STORE_LIMIT on this machine; never part of the project
     needed: list[str]
     missing: list[str]
 
@@ -96,8 +98,9 @@ class StoreVerification(BaseModel):
 @operation("data.store.status", cli="data store status", route=("GET", STORE), step=STEP, output=StoreStatus,
            examples=[{}])
 def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
-    """How many objects the data store holds and their total size; which objects the current commit
-    refers to, and which of those are missing here."""
+    """How many objects the data store holds and their total size, against the limit set on this machine
+    (``LATRIS_STORE_LIMIT``) when there is one; which objects the current commit refers to, and which of
+    those are missing here."""
     from latris.operations import data_remote
     from latris.repo import store
     from latris.repo.project import require_project
@@ -105,7 +108,7 @@ def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
     paths = require_project(ctx.root)
     st = store.status(paths.root)
     return StoreStatus(location=store.location(), objects=st.objects, total_bytes=st.total_bytes,
-                       needed=data_remote.needed_objects(paths.root),
+                       limit_bytes=data_remote.store_limit(), needed=data_remote.needed_objects(paths.root),
                        missing=data_remote.missing_objects(paths.root))
 
 

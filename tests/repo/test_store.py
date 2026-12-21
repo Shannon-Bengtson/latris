@@ -253,3 +253,76 @@ def test_chunks_stream_an_object_out(project: Path) -> None:
     assert len(parts) == 4 and b"".join(parts) == data
     with pytest.raises(store.MissingObjectError):
         store.chunks(project, _sha(b"absent"))
+
+
+# ── Kept under a size: the least recently used go first, and only what the caller answers for (#379) ───
+
+
+def _used_at(project: Path, fingerprint: str, when: int) -> None:
+    os.utime(store.path(project, fingerprint), (when, when))
+
+
+def _three(project: Path) -> list[str]:
+    """Three objects of 100 bytes, used in order: the first longest ago."""
+    fingerprints = [store.put_bytes(project, bytes([i]) * 100) for i in range(3)]
+    for when, fp in enumerate(fingerprints, start=1_000):
+        _used_at(project, fp, when)
+    return fingerprints
+
+
+def test_trim_removes_the_least_recently_used_until_the_store_fits(project: Path) -> None:
+    a, b, c = _three(project)
+    assert store.trim(project, 250, removable=lambda fp, size: True) == [a]
+    assert [store.has(project, fp) for fp in (a, b, c)] == [False, True, True]
+    assert store.status(project).total_bytes == 200
+    assert store.trim(project, 250, removable=lambda fp, size: True) == []  # it fits: nothing more goes
+    assert store.trim(project, 0, removable=lambda fp, size: True) == [b, c]
+    assert store.status(project).objects == 0
+
+
+def test_using_an_object_puts_it_last_in_line(project: Path) -> None:
+    a, b, c = _three(project)
+    store.use(project, a)
+    assert store.trim(project, 100, removable=lambda fp, size: True) == [b, c]
+    assert store.has(project, a)
+
+
+def test_putting_bytes_the_store_already_holds_counts_as_using_them(project: Path) -> None:
+    a, b, c = _three(project)
+    assert store.put_bytes(project, bytes([0]) * 100) == a
+    assert store.trim(project, 200, removable=lambda fp, size: True) == [b]
+
+
+def test_trim_never_removes_what_is_kept_or_what_the_caller_does_not_answer_for(project: Path) -> None:
+    a, b, c = _three(project)
+    asked: list[tuple[str, int]] = []
+
+    def only_c(fingerprint: str, size: int) -> bool:
+        asked.append((fingerprint, size))
+        return fingerprint == c
+
+    assert store.trim(project, 0, keep={c}, removable=lambda fp, size: True) == [a, b]
+    a, b, c = _three(project)
+    assert store.trim(project, 0, keep={a}, removable=only_c) == [c]  # over the limit still: the rest can't go
+    assert asked == [(b, 100), (c, 100)]  # the kept one isn't asked about
+    assert store.has(project, a) and store.has(project, b)
+
+
+def test_trim_asks_about_no_more_objects_than_have_to_go(project: Path) -> None:
+    a, b, c = _three(project)
+    asked: list[str] = []
+    store.trim(project, 200, removable=lambda fp, size: asked.append(fp) or True)
+    assert asked == [a]
+
+
+def test_trim_leaves_a_file_that_is_not_an_object_and_counts_its_size(project: Path) -> None:
+    a, b, c = _three(project)
+    stray = ProjectPaths(project).store_objects_dir / "notes.txt"
+    stray.write_bytes(b"x" * 100)
+    assert store.trim(project, 200, removable=lambda fp, size: True) == [a, b]  # 400 held: two must go
+    assert stray.exists()
+
+
+def test_using_an_object_the_store_lacks_names_it(project: Path) -> None:
+    with pytest.raises(store.MissingObjectError, match="sha256:"):
+        store.use(project, _sha(b"never stored"))
