@@ -17,11 +17,11 @@ guaranteed"; #395): ``listening`` given the step's name makes the hook raise ``S
 itself, so the file isn't read, the process isn't started and the connection isn't made, and the listener
 keeps the first reason (``stopped``) for the runner, which fails the step with it even when the step caught
 the exception. Allowed: a file opened only to write, or one the step made itself and reads back; a folder;
-code being loaded (told by who opened it: the import system, never by the file's name), and a code file
-of the project's steps read as text; Python's own files and the system's shared data libraries read for
-themselves (time zones, public certificates, locale, and the few device and kernel files that say what
-the machine is: ``_PSEUDO``); and the files of the step's own inputs, by their exact paths, which aren't
-noted either. Nothing else is: there is no way to allow a read.
+code being loaded (told by who opened it: the import system, never by the file's name), and the source
+of a loaded module of the project's steps read as text; Python's own files and the system's shared data
+libraries read for themselves (time zones, public certificates, locale, and the few device and kernel
+files that say what the machine is: ``_PSEUDO``); and the files of the step's own inputs, by their exact
+paths, which aren't noted either. Nothing else is: there is no way to allow a read.
 
 The hook decides that and raises, and does nothing else: it keeps every event for the listener, which
 notes them outside it, when the observation is asked for, and drops an event that can't be read. A decision
@@ -56,8 +56,8 @@ _install_lock = threading.Lock()
 
 # Opening any of these for writing, or with a mode that can write.
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
-# Code files: a step's own folder may be read for these alone (a warning or ``inspect`` reading a step's
-# source), besides what the import system loads, wherever it is.
+# Code files: in a step's own folder, the source of a module loaded now may be read as text (a warning or
+# ``inspect`` reading a step's line), besides what the import system loads, wherever it is.
 _CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
 # Where the import system's own code is: an ``open`` made from there is a module (or its cached bytecode)
 # being loaded, not data being read. Told by the frame that opened it, not by the file's name, since a step
@@ -188,6 +188,29 @@ def _pythons_own_folders() -> tuple[str, ...]:
     return tuple(sorted(out))
 
 
+def _state(real: str) -> tuple[int, int, int] | None:
+    """A file's identity, last change and size, to tell whether it changed; None when it can't be read."""
+    try:
+        found = os.stat(real)
+    except OSError:
+        return None
+    return found.st_ino, found.st_mtime_ns, found.st_size
+
+
+def _loaded_source(real: str) -> bool:
+    """Whether *real* is the source file of a module loaded now (a step's file, or a helper it imported):
+    code, not data kept in a file named like code."""
+    key = os.path.normcase(real)
+    for module in list(sys.modules.values()):
+        try:
+            file = vars(module).get("__file__")
+        except TypeError:  # not a module: nothing to compare
+            continue
+        if isinstance(file, str) and os.path.normcase(os.path.realpath(file)) == key:
+            return True
+    return False
+
+
 def _under(path: str, folders: tuple[str, ...]) -> bool:
     """Whether *path* is one of *folders* or inside one (compared as the platform compares file names)."""
     path = os.path.normcase(path)
@@ -241,7 +264,9 @@ class _Listener:
         self.step = step  # the step being run, when what it may not do is stopped; None only observes
         self._allowed = frozenset(os.path.normcase(os.path.realpath(p)) for p in allowed)
         self._store = os.path.realpath(store) if store is not None else None
-        self._made: set[str] = set()  # files the step made (created or emptied) and may read back
+        # Files the step set out to make (create, or empty) and may read back once it has: each with what it
+        # was before (None: not there), since the hook runs before the open, which may yet fail.
+        self._made: dict[str, tuple[int, int, int] | None] = {}
         self.stopped: str | None = None  # why the step was stopped, the first time it was
         self.seen: dict[tuple[str, str, str | None, bool], Seen] = {}
         self._beyond: set[tuple[str, str, str | None, bool]] = set()  # seen past the limit: counted, once each
@@ -266,13 +291,21 @@ class _Listener:
             return None
         absolute = os.path.abspath(path)
         real = os.path.realpath(absolute)
-        if absolute.lower().endswith(_CODE_SUFFIXES) and _under(real, (self._steps,)):
+        if absolute.lower().endswith(_CODE_SUFFIXES) and _under(real, (self._steps,)) and _loaded_source(real):
             return None
         if _under(absolute, self._own) or _under(real, self._own) or _under(absolute, _PSEUDO) or _under(real, _PSEUDO):
             return None
         if _under(real, (self._root,)):
             return Path(os.path.relpath(real, self._root)).as_posix(), False
         return (Path(real).name or Path(real).as_posix()), True
+
+    def _made_it(self, key: str, real: str) -> bool:
+        """Whether what *real* holds now is the step's own: it set out to make it, and the open did. A file
+        that was there and is just as it was (the open to empty it failed, say) still holds what it held."""
+        if key not in self._made:
+            return False
+        before = self._made[key]
+        return before is None or before[2] == 0 or _state(real) != before
 
     def __call__(self) -> Observation:
         return self.observation()
@@ -337,10 +370,10 @@ class _Listener:
             return None  # a folder (removing one opens it; so does a nameless temporary file): no data in it
         exists = os.path.exists(real)
         if empties or (creates and not exists):
-            self._made.add(key)  # what it holds from now on, the step wrote: it may read it back
+            self._made.setdefault(key, _state(real) if exists else None)
         if not reads or empties or not exists:
             return None  # nothing that was there before is read
-        if key in self._made or key in self._allowed or self._file(path, loading=loading) is None:
+        if self._made_it(key, real) or key in self._allowed or self._file(path, loading=loading) is None:
             return None
         if self._store is not None and _under(real, (self._store,)):
             return (f"{step} opened a stored table that isn't one of its own inputs. {handed}: name the step or "

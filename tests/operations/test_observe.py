@@ -150,6 +150,19 @@ def opens_twice(table):
     return table
 
 
+def reads_own_source(table):
+    import inspect
+    import linecache
+    linecache.clearcache()  # read the file now, as a warning quoting this step's line does
+    assert "def only_inputs" in inspect.getsource(only_inputs)
+    return table
+
+
+def reads_data_beside(table):
+    open(Path(__file__).parent / "numbers_beside.py", encoding="utf-8").read()
+    return table
+
+
 def imports_late(table):
     import helper_beside
     return helper_beside.same(table)
@@ -179,6 +192,7 @@ def _base(base: Path) -> Path:
     paths.data_steps_dir.mkdir(parents=True)
     (paths.data_steps_dir / "reach.py").write_text(STEPS, encoding="utf-8")
     (paths.data_steps_dir / "helper_beside.py").write_text(HELPER, encoding="utf-8")
+    (paths.data_steps_dir / "numbers_beside.py").write_text("1,2\n3,4\n", encoding="utf-8")  # data, named as code
     (paths.data_steps_dir / "loads_a_process.py").write_text(LOADS_A_PROCESS, encoding="utf-8")
     (paths.data_steps_dir / "top_import.py").write_text(TOP_IMPORT, encoding="utf-8")
     (paths.data_dir / "extra.csv").write_text("a,b\n1,2\n", encoding="utf-8")
@@ -423,6 +437,15 @@ def test_a_dataset_the_step_is_handed_may_be_opened_and_no_other(root: Path, tmp
     assert run.error == f"Step `out` opened `{shown}`. {TELLS} and pass it in as an input."
 
 
+def test_a_step_may_read_its_own_source_but_not_data_named_as_code_beside_it(root: Path) -> None:
+    run = _run(root, "reads_own_source")
+    assert run.succeeded, run.error
+    assert run.observed is not None and run.observed.seen == []
+    run = _run(root, "reads_data_beside")
+    assert not run.succeeded
+    assert run.error == f"Step `out` opened `data/steps/numbers_beside.py`. {TELLS} and pass it in as an input."
+
+
 def test_the_steps_own_code_is_not_a_read(root: Path) -> None:
     """A helper imported while the function runs is code being loaded, not data."""
     run = _run(root, "imports_late")
@@ -573,7 +596,6 @@ def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
     with _observe.listening(tmp_path) as observed:
         sys.audit("open", os.__file__, "r", os.O_RDONLY)
         sys.audit("open", str(Path(os.__file__).parent / "encodings" / "aliases.txt"), "r", os.O_RDONLY)
-        sys.audit("open", str(ProjectPaths(tmp_path).data_steps_dir / "helper.py"), "r", os.O_RDONLY)
         if os.name == "posix":
             sys.audit("open", "/dev/null", "w", os.O_WRONLY)
             sys.audit("open", "/proc/cpuinfo", "r", os.O_RDONLY)
@@ -612,6 +634,40 @@ def test_data_in_a_code_file_or_a_bytecode_folder_is_a_read(tmp_path: Path) -> N
     with _observe.listening(tmp_path) as observed:
         open(tmp_path / "data" / "secret.py", encoding="utf-8").close()  # noqa: SIM115
     assert [(s.kind, s.what) for s in observed().seen] == [("file", "data/secret.py")]
+
+
+def test_data_in_a_code_file_of_the_steps_folder_is_a_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the source of a module that is loaded is code: a `.py` file of data beside the steps is a read."""
+    import types
+
+    steps = ProjectPaths(tmp_path).data_steps_dir
+    steps.mkdir(parents=True)
+    (steps / "secret.py").write_text("a,b\n1,2\n", encoding="utf-8")
+    (steps / "code.py").write_text("x = 1\n", encoding="utf-8")
+    with _stopping(tmp_path), pytest.raises(_observe.StepStopped) as stopped:
+        open(steps / "secret.py", encoding="utf-8").close()  # noqa: SIM115 - the open is the event under test
+    assert str(stopped.value).startswith("Step `s` opened `data/steps/secret.py`.")
+    code = types.ModuleType("code_loaded_for_this_test")
+    code.__file__ = str(steps / "code.py")
+    monkeypatch.setitem(sys.modules, code.__name__, code)
+    with _stopping(tmp_path) as observed:
+        open(steps / "code.py", encoding="utf-8").close()  # noqa: SIM115 - a warning quoting a line reads so
+    assert observed.stopped is None and observed().seen == []
+
+
+def test_a_file_the_step_failed_to_empty_is_still_a_read(tmp_path: Path) -> None:
+    """The hook hears an open before it is made: an open to empty a file that fails (a file it may not
+    write) leaves the file as it was, and reading it after is reading what was there."""
+    (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
+    with _stopping(tmp_path), pytest.raises(_observe.StepStopped) as stopped:
+        sys.audit("open", str(tmp_path / "there.csv"), "w", None)  # heard; the open itself never happens
+        open(tmp_path / "there.csv", encoding="utf-8").close()  # noqa: SIM115 - the open is the event under test
+    assert str(stopped.value).startswith("Step `s` opened `there.csv`.")
+    # Emptied for real, what it holds is the step's own.
+    with _stopping(tmp_path) as observed:
+        (tmp_path / "there.csv").write_text("b\n2\n", encoding="utf-8")
+        assert (tmp_path / "there.csv").read_text(encoding="utf-8") == "b\n2\n"
+    assert observed.stopped is None
 
 
 def test_only_public_certificates_are_shared_data(tmp_path: Path) -> None:
@@ -657,11 +713,16 @@ def test_what_a_step_may_not_do_is_stopped_on_the_event(tmp_path: Path) -> None:
         assert "secret" not in str(stopped.value)
 
 
-def test_what_a_step_may_do_is_not_stopped(tmp_path: Path) -> None:
+def test_what_a_step_may_do_is_not_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import types
+
     (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
     steps = ProjectPaths(tmp_path).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "helper.py").write_text("x = 1\n", encoding="utf-8")
+    helper = types.ModuleType("helper_loaded_for_this_test")
+    helper.__file__ = str(steps / "helper.py")
+    monkeypatch.setitem(sys.modules, helper.__name__, helper)  # a step's helper, loaded
     with _stopping(tmp_path) as observed:
         sys.audit("open", str(tmp_path / "new.csv"), "w", None)  # writing
         sys.audit("open", str(tmp_path / "new.csv"), "r", None)  # and reading back what it wrote

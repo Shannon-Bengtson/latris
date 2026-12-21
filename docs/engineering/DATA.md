@@ -278,7 +278,8 @@ function is to be held to the same rule. Allowed while it runs:
 
 - its code and the project files it imports: what the import system loads (told by who opened the
   file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
-  the code files of the project's steps folder read as text (a warning quoting a line);
+  the source of a loaded module of the project's steps folder read as text (a warning quoting a
+  line); a file there that no module was loaded from is data, and a read;
 - what libraries read for themselves: the Python installation and its packages, the system's
   shared read-only data (time zones, public certificates, locale, file types; not the private keys
   kept beside certificates), and the few device and kernel
@@ -290,7 +291,8 @@ function is to be held to the same rule. Allowed while it runs:
   object, a dataset its registered file. Reading them isn't noted in the record either. Any other store
   object, or another dataset's file, is stopped like any other file;
 - writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
-  files are a library's business. Opening a file that was there to read and change it is a read.
+  files are a library's business. An open to empty a file that failed made nothing: reading the file
+  after is a read. Opening a file that was there to read and change it is a read.
 
 Opening a folder reads no data and isn't stopped; looking a name up isn't a connection (the connection
 that follows is). The rule catches what the runner sees, which is not every read (the table above): on a
