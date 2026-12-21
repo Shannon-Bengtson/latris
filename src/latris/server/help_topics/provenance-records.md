@@ -1,7 +1,7 @@
 ---
 title: Provenance Records
 summary: Use assumptions, decisions, questions, exclusions, predictions, sessions, and sign-offs to make reasoning auditable.
-place: evidence
+place: references
 ---
 
 ## What provenance records capture

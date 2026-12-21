@@ -14,6 +14,9 @@ def test_workflow_serves_the_registry(empty_project_root):
     assert [st["id"] for st in analyse["steps"]] == list(wf.step_ids("analyse"))
     assert [t["id"] for t in body["tracks"]] == list(wf.TRACK_IDS)
     assert body["composite"] == "composite"
+    references = next(t for t in body["tracks"] if t["id"] == "references")
+    assert references["name"] == "References"
+    assert "evidence" not in [t["id"] for t in body["tracks"]]
 
 
 def test_analyses_carry_their_step(empty_project_root):

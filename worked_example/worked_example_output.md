@@ -506,8 +506,8 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
         "description": "AI proposals and chains, and checkpoints: where an AI building a model stops to ask the person."
       },
       {
-        "id": "evidence",
-        "name": "Evidence",
+        "id": "references",
+        "name": "References",
         "description": "Sources, citations, source checks, extracts and provenance records."
       },
       {
