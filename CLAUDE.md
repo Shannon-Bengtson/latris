@@ -448,7 +448,11 @@ the pull request and leave the test alone.
 
 ## The nightly batch
 
-The founder reads one pull request per repo each morning, not one per agent.
+The founder reads one pull request per repo at each sitting, not one per
+agent: the batch runs twice a day (the nightly batch at 3:37am Sydney time,
+read with the morning digest, and the afternoon batch at 3:07pm, read at
+about 5 to 6pm; added 2026-12-21), and each takes what is ready then. The
+afternoon batch's branch is `agent/batch-<date>-pm`.
 The builders (above) each build a piece on its branch and **hand it over**:
 a comment on the issue, written by `python scripts/nightly_batch.py handover`,
 that names the head of each of the piece's branches and says in plain words
@@ -676,7 +680,10 @@ publishes to PyPI. It starts three ways:
   is. Never a major. A Claude scheduled task, "Latris clock: release"
   (7:30am in the founder's time, after they has read the digest and merged),
   starts it with a plain `gh workflow run publish.yml`, so what they merge
-  is released, pinned in the app and deployed before the working day.
+  is released, pinned in the app and deployed before the working day. A
+  second task, "Latris clock: evening release" (6:43pm, after the founder
+  merges the afternoon batch; added 2026-12-21), starts the same run again,
+  so the afternoon's merge is released the same evening.
   GitHub's own scheduler starts this account's jobs hours late or not at
   all; the workflow's schedule (21:40 UTC, after the clock in summer and
   winter) stays as a second start. A run that finds nothing new stops at
