@@ -402,13 +402,16 @@ These runs look at what a push doesn't:
   branch lacks; or it is a piece's branch (`agent/issue-<n>` and the like) whose issue is closed,
   and the branch is still at exactly the commit the default branch took: the newest commit there
   carrying `Piece-branch: <the branch>` also carries `Piece-head: <sha>`, the head the nightly
-  batch squashed, and the branch is at it (any commit added since moves it off, whatever its date;
+  batch squashed, in full, and the branch is at it (any commit added since moves it off, whatever its date;
   a piece that went in without that trailer is kept); or its newest pull request was merged or closed more than a week ago and
   the branch is still at the commit that pull request ended on. Each delete is a git push of the deletion
   with a lease on the commit the run read (`--force-with-lease`), so GitHub refuses it when someone pushed
   to the branch meanwhile, and the branch stays. It **never deletes** the default
   branch, a protected branch, a branch with an open pull request, a piece's branch whose issue is
-  open or can't be read, or anything committed to in the last fortnight. Whatever no rule covers
+  open or can't be read, or anything committed to or pushed to in the last fortnight (when it was
+  pushed to, created or restored is GitHub's record of the repository's activity, not a commit's date; a
+  branch whose record can't be read is kept). It runs the default branch's scripts whichever branch it
+  was started on. Whatever no rule covers
   is kept, and **listed** for a person once it is older than thirty days. The run's summary page
   (kept as the `branches-report` artifact for 90 days) says what was deleted, each with the commit
   it was at (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second

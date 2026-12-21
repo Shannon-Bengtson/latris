@@ -11,16 +11,17 @@ A branch is **deleted** only when its work is provably on the default branch or 
 - it has nothing the default branch lacks;
 - it is a piece's branch (``agent/issue-<n>`` and the like), its issue is closed, and the branch is still
   at exactly the commit the default branch took: the newest commit there carrying ``Piece-branch: <the
-  branch>`` also carries ``Piece-head: <sha>``, the head the nightly batch squashed, and the branch is at
-  it. Any commit added since moves the branch off it, whatever its date says (whoever commits sets that,
+  branch>`` also carries ``Piece-head: <sha>``, the head the nightly batch squashed (in full: a prefix
+  proves nothing), and the branch is at it. Any commit added since moves the branch off it, whatever its date says (whoever commits sets that,
   so dates prove nothing). A piece that went in without that trailer (before the batch wrote it, or with
   several pieces in one commit) is kept;
 - its newest pull request was merged or closed more than ``CLOSED_DAYS`` days ago, and the branch is
   still at the commit that pull request ended on.
 
 It is **never deleted** when it is the default branch, is protected, has an open pull request, is a
-piece's branch whose issue is open (or can't be read), or was committed to in the last ``FRESH_DAYS``
-days. Anything no rule covers is kept, and **listed** once it is older than ``OLD_DAYS`` days. Each
+piece's branch whose issue is open (or can't be read), or was committed to, or pushed to, in the last
+``FRESH_DAYS`` days. When it was pushed to (created or restored too) is GitHub's record of the repository's
+activity, not a commit's date; a branch whose record can't be read is kept. Anything no rule covers is kept, and **listed** once it is older than ``OLD_DAYS`` days. Each
 deleted branch is written with the commit it was at, so it can be restored
 (``git push origin <sha>:refs/heads/<name>``).
 
@@ -53,6 +54,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -65,7 +67,7 @@ OLD_DAYS = 30  # older than this with no rule to go by: a person is asked
 PULL_PAGES = 10  # how far back closed pull requests are read (100 a page); older ones delete nothing
 COMMIT_PAGES = 5  # how far back the default branch is read for Piece-branch trailers
 TRAILER = re.compile(r"^Piece-branch:\s*(\S+)\s*$", re.MULTILINE)
-HEAD_TRAILER = re.compile(r"^Piece-head:\s*([0-9a-f]{7,40})\s*$", re.MULTILINE)
+HEAD_TRAILER = re.compile(r"^Piece-head:\s*([0-9a-f]{40})\s*$", re.MULTILINE)  # in full: a prefix proves nothing
 # Names a machine gives, which say nothing about the work: safe to write for a private repository.
 MACHINE_NAME = re.compile(r"agent/(?:issue|app-issue|site-issue|examples-issue)-\d+|agent/batch-[\d-]+"
                           r"|latris-\d+\.\d+\.\d+")
@@ -100,6 +102,10 @@ class Branch:
     # The head the default branch took: ``Piece-head:`` on the newest commit there carrying its
     # ``Piece-branch:`` trailer; None when there is no such commit or it names no single head.
     piece_head: str | None = None
+    # When it was last pushed to, created or restored, as GitHub's record of the repository's activity says
+    # (not the commit's date, which whoever commits sets); None when nothing is recorded in the last month.
+    pushed: dt.datetime | None = None
+    pushed_known: bool = True  # False: that record couldn't be read, so freshness can't be told
 
 
 @dataclass(frozen=True)
@@ -122,6 +128,10 @@ def decide(branch: Branch, now: dt.datetime) -> Decision:
                         else "its issue couldn't be read")
     if age <= dt.timedelta(days=FRESH_DAYS):
         return Decision("keep", f"committed to in the last {FRESH_DAYS} days")
+    if not branch.pushed_known:
+        return Decision("keep", "when it was last pushed to couldn't be read")
+    if branch.pushed is not None and now - branch.pushed <= dt.timedelta(days=FRESH_DAYS):
+        return Decision("keep", f"pushed to in the last {FRESH_DAYS} days")
     if branch.ahead == 0:
         return Decision("delete", "it has nothing the default branch lacks")
     if branch.issue and is_the_head_that_went_in(branch):
@@ -141,7 +151,7 @@ def is_the_head_that_went_in(branch: Branch) -> bool:
     """Whether a piece's branch is still at exactly the commit the default branch took (its ``Piece-head:``).
     No date is compared: a commit pushed afterwards, with any date at all, moves the branch off it."""
     head = branch.piece_head
-    return head is not None and len(head) >= 7 and branch.sha.startswith(head)
+    return head is not None and branch.sha == head
 
 
 # --- Reading GitHub -------------------------------------------------------------------------------
@@ -162,7 +172,7 @@ class Repo:
     def name(self) -> str:
         return self.full.split("/", 1)[1]
 
-    def api(self, path: str, *argv: str) -> object:
+    def api(self, path: str, *argv: str) -> Any:  # noqa: ANN401 - JSON as GitHub gives it
         return json.loads(release_report._gh("api", *argv, f"repos/{self.full}{path}", token=self.token) or "null")
 
     def pages(self, path: str, limit: int = 50) -> list[dict]:
@@ -219,6 +229,9 @@ def read(repo: Repo, issue_state) -> tuple[list[Branch], list[str]]:  # noqa: AN
             detail = repo.api(f"/branches/{safe}")
             commit = detail["commit"]["commit"]
             date = _when(commit["committer"]["date"])
+            if date is None:
+                raise ValueError("no date")
+            pushed = last_pushed(repo, name)
         except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
             unread.append(f"{repo.name}: a branch whose newest commit couldn't be read (kept)")
             continue
@@ -233,7 +246,8 @@ def read(repo: Repo, issue_state) -> tuple[list[Branch], list[str]]:  # noqa: AN
             repo=repo.name, name=name, sha=listed["commit"]["sha"], date=date,
             subject=(commit.get("message") or "").split("\n", 1)[0], default=name == repo.default,
             protected=bool(listed.get("protected")), ahead=ahead, pulls=tuple(pulls.get(name, ())),
-            issue=issue, issue_state=issue_state(issue) if issue else None, piece_head=merged.get(name)))
+            issue=issue, issue_state=issue_state(issue) if issue else None, piece_head=merged.get(name),
+            pushed=pushed[0], pushed_known=pushed[1]))
     return branches, unread
 
 
@@ -275,6 +289,18 @@ def _git_env(token: str) -> dict[str, str]:
             "GIT_CONFIG_COUNT": "2",
             "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": "",
             "GIT_CONFIG_KEY_1": "http.extraHeader", "GIT_CONFIG_VALUE_1": f"Authorization: Basic {basic}"}
+
+
+def last_pushed(repo: Repo, name: str) -> tuple[dt.datetime | None, bool]:
+    """When the branch was last pushed to, created or restored, from GitHub's record of the repository's
+    activity over the last month (newest first), and whether that record could be read. A commit's date
+    says nothing about when it reached the branch: an old commit pushed yesterday is fresh."""
+    ref = quote(f"refs/heads/{name}", safe="")
+    try:
+        found = repo.api(f"/activity?ref={ref}&time_period=month&per_page=1&direction=desc")
+        return (_when(found[0]["timestamp"]) if found else None), True
+    except (subprocess.CalledProcessError, KeyError, TypeError, ValueError, IndexError):
+        return None, False
 
 
 def _status(err: Exception) -> str:
@@ -428,7 +454,7 @@ def run(repos: list[Repo], now: dt.datetime, *, dry_run: bool,
                 (branch, decision))
             if decision.action == "delete" and not dry_run and deleted is not None:
                 deleted(outcome)
-    unreadable = sorted({b.issue.split("#")[0] for b, d in decided if d.why == "its issue couldn't be read"})
+    unreadable = sorted({(b.issue or "").split("#")[0] for b, d in decided if d.why == "its issue couldn't be read"})
     if unreadable:
         outcome.unread.append(f"the issues of {', '.join(unreadable)}: their pieces' branches are kept until "
                               "the token used there can read issues")

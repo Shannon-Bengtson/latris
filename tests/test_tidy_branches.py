@@ -118,9 +118,24 @@ def test_a_piece_whose_head_the_default_branch_does_not_name_is_not_deleted():
     assert tidy.decide(piece, NOW) == tidy.Decision("keep", "no rule covers it yet")
 
 
-def test_a_head_is_named_in_full_or_by_a_prefix_of_seven():
-    assert tidy.decide(branch("agent/issue-93", **went_in(head=SHA[:7])), NOW).action == "delete"
-    assert tidy.decide(branch("agent/issue-93", **went_in(head=SHA[:6])), NOW).action == "keep"
+def test_a_head_is_matched_in_full_and_a_prefix_proves_nothing():
+    """#391's second review: a prefix of the branch's head could be a prefix of another commit's too."""
+    assert tidy.decide(branch("agent/issue-93", **went_in(head=SHA)), NOW).action == "delete"
+    for short in (SHA[:7], SHA[:39]):
+        assert tidy.decide(branch("agent/issue-93", **went_in(head=short)), NOW).action == "keep"
+    assert tidy.HEAD_TRAILER.findall(f"Piece-head: {SHA[:7]}\nPiece-head: {SHA}\n") == [SHA]
+
+
+def test_an_old_commit_pushed_this_fortnight_is_never_deleted():
+    """Freshness is when the branch was pushed to, as GitHub records it, not the commit's own date, which
+    whoever commits sets: an old commit pushed or restored yesterday is kept (#391's second review)."""
+    old = branch(days=40, ahead=0)
+    assert tidy.decide(old, NOW).action == "delete"
+    assert tidy.decide(branch(days=40, ahead=0, pushed=ago(1)), NOW) == tidy.Decision(
+        "keep", "pushed to in the last 14 days")
+    assert tidy.decide(branch(days=40, ahead=0, pushed=ago(15)), NOW).action == "delete"
+    assert tidy.decide(branch(days=40, ahead=0, pushed_known=False), NOW) == tidy.Decision(
+        "keep", "when it was last pushed to couldn't be read")
 
 
 def test_the_newest_squash_naming_a_branch_says_which_head_went_in(monkeypatch):
@@ -237,6 +252,9 @@ class FakeGitHub:
             return json.dumps({"private": repo["private"], "default_branch": default})
         if rest == "/pulls":
             return json.dumps([p for p in repo["pulls"] if p["state"] in query] if page == 1 else [])
+        if rest == "/activity":
+            ref = unquote(dict(part.split("=", 1) for part in query.split("&"))["ref"]).removeprefix("refs/heads/")
+            return json.dumps(repo.get("activity", {}).get(ref, []))
         if rest == "/commits":
             return json.dumps(repo["commits"] if page == 1 else [])
         if rest == "/branches":
@@ -302,6 +320,30 @@ def test_a_run_keeps_a_piece_pushed_to_after_it_went_in_whatever_the_commits_dat
     outcome, _ = tidy.run(_repos(), NOW, dry_run=False)
     assert "o/latris:agent/issue-93" not in github.deleted
     assert ("agent/issue-93", "no rule covers it yet") in {(b.name, d.why) for b, d in outcome.kept}
+
+
+def test_a_run_keeps_a_branch_github_saw_pushed_this_fortnight(github):
+    """The branch's commit is 25 days old, but GitHub's record says it was pushed (restored, say) yesterday."""
+    github.repos["o/latris"]["activity"] = {"claude/same-as-main": [
+        {"ref": "refs/heads/claude/same-as-main", "activity_type": "branch_creation",
+         "timestamp": ago(1).strftime("%Y-%m-%dT%H:%M:%SZ")}]}
+    outcome, _ = tidy.run(_repos(), NOW, dry_run=False)
+    assert "o/latris:claude/same-as-main" not in github.deleted
+    assert ("claude/same-as-main", "pushed to in the last 14 days") in {(b.name, d.why) for b, d in outcome.kept}
+
+
+def test_a_run_keeps_every_branch_when_github_cant_say_when_it_was_pushed(github, monkeypatch):
+    real = github.__call__
+
+    def no_activity(*argv, **more):  # noqa: ANN002, ANN003, ANN202
+        if "/activity" in argv[-1]:
+            import subprocess
+            raise subprocess.CalledProcessError(1, "gh", stderr="gh: Forbidden (HTTP 403)")
+        return real(*argv, **more)
+
+    monkeypatch.setattr(tidy.release_report, "_gh", no_activity)
+    outcome, _ = tidy.run(_repos(), NOW, dry_run=False)
+    assert github.deleted == [] and outcome.deleted == []
 
 
 def test_a_run_keeps_a_piece_whose_squash_names_no_head(github):
@@ -520,3 +562,14 @@ def test_the_workflow_reads_back_a_run_that_failed_part_way_too():
     assert "--previous last-run/branches.md" in workflow
     keep = workflow.split("- name: Keep the summary", 1)[1]
     assert "if: always()" in keep.split("uses:", 1)[0]
+
+
+def test_the_workflow_runs_only_the_default_branchs_scripts_with_its_tokens():
+    """#391's second review: started on another branch, a plain checkout would run that branch's scripts
+    with the tokens that can delete branches."""
+    workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "branches.yml").read_text(
+        encoding="utf-8")
+    checkout = workflow.split("uses: actions/checkout@", 1)[1].split("- name:", 1)[0]
+    assert "ref: ${{ github.event.repository.default_branch }}" in checkout
+    assert "persist-credentials: false" in checkout
+    assert workflow.index("actions/checkout@") < workflow.index("python scripts/tidy_branches.py")

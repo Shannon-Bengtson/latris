@@ -29,7 +29,8 @@ concurrency:
 
 jobs:
   # Runs two scripts of the default branch and installs nothing, so the token that can delete branches
-  # never meets a dependency's code.
+  # never meets a dependency's code. The default branch whatever ref the run was started on: started on
+  # another branch, it would otherwise run that branch's scripts with these tokens.
   branches:
     name: tidy branches
     runs-on: ubuntu-latest
@@ -37,6 +38,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false  # the script pushes a deletion with its own token, not the checkout's
 
       - name: Set up Python
         uses: actions/setup-python@v6
