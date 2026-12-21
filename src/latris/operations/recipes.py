@@ -826,6 +826,21 @@ class _Running:
         return table.copy(deep=True), fingerprint
 
 
+class _Stopped(Exception):
+    """The step did what a step may not (``_observe.StepStopped``): its record's error is the reason alone."""
+
+
+def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
+    """The store objects a step may open while it runs: those of its own declared inputs, by their exact
+    paths (a table handed over lazily is read from its object as the step uses it)."""
+    out: list[Path] = []
+    for source in step.inputs.values():
+        record = running.made.get(source)
+        if record is not None and record.stored_as is not None:
+            out.append(store.path(running.paths.root, record.stored_as))
+    return tuple(out)
+
+
 def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
@@ -833,8 +848,10 @@ def _run_step(
     """Run one step and append its record, whether it succeeded, raised or failed a check. *identity* is
     what ``_identity`` worked out for it, when the caller has it already.
 
-    The runner listens for what the step reads only while its function runs: not while its inputs are
-    loaded, its output stored or its checks run."""
+    The runner listens for what the step reads only while its function runs: not while its module and its
+    inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
+    connects or starts a process is stopped there (DATA.md → "What a step read"): its record's error says what
+    it did and what to do instead, and the run stops."""
     started_at, started = now_utc(), _clock()
     record: dict[str, Any] = {"inputs": {}}
     known = identity or _code_and_environment(running, step)
@@ -847,11 +864,17 @@ def _run_step(
             tables[argument], record["inputs"][argument] = running.table(source)
         # Taken before the step has the tables: it may change them.
         facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
-        with _observe.listening(running.paths.root) as observed:
+        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
+                                store=running.paths.store_dir) as observed:
             try:
                 returned = _call(function, step, tables)
+            except Exception:
+                if observed.stopped is None:
+                    raise
             finally:
                 record["observed"] = observed()
+        if observed.stopped is not None:  # even when the step caught it and went on
+            raise _Stopped(observed.stopped)
         table = as_table(returned)
         fingerprint = table_fingerprint(table)
         record.update(
@@ -863,6 +886,8 @@ def _run_step(
         if failed:
             record.update(succeeded=False, error=f"{len(failed)} check{'' if len(failed) == 1 else 's'} failed "
                                                  f"on the output: {', '.join(failed)}")
+    except _Stopped as exc:
+        record.update(succeeded=False, error=str(exc))
     except Exception as exc:  # noqa: BLE001 - whatever a project's step raises is its run's error
         record.update(succeeded=False, error=f"{type(exc).__name__}: {exc}")
     run = StepRun(

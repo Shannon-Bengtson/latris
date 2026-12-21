@@ -12,9 +12,17 @@ step is observed, and it does nothing unless a listener is set: ``listening`` se
 ``with`` and clears it on the way out, whatever happened inside. One listener at a time: a run is one
 writer of one project (``operations/write_lock``), and steps run one after another.
 
-A hook that raises would stop the very call it was told about, so the hook does no more than keep the
-events the listener reads; the listener reads them outside it, when the observation is asked for, and drops
-an event that can't be read. Python doesn't trace a hook, so this also keeps the listener's own lines
+**While a step runs, what it may not do is stopped** (DATA.md → "What a step read"; #395): ``listening``
+given the step's name makes the hook raise ``StepStopped`` on the event itself, so the file isn't read, the
+process isn't started and the connection isn't made, and the listener keeps the first reason (``stopped``)
+for the runner, which fails the step with it even when the step caught the exception. Allowed: a file opened
+only to write, or one the step made itself and reads back; code being loaded; Python's own files and the
+system's shared data libraries read for themselves (time zones, certificates, locale); and the store
+objects of the step's own inputs, by their exact paths. Nothing else is: there is no way to allow a read.
+
+The hook decides that and raises, and does nothing else: it keeps every other event for the listener,
+which reads them outside it, when the observation is asked for, and drops an event that can't be read. A
+decision that can't be made (an event with arguments it can't read) lets the call go ahead. Python doesn't trace a hook, so this also keeps the listener's own lines
 visible to a coverage run. The hook mustn't be marked traceable (``__cantrace__``): coverage on Python 3.14
 raises audit events while holding its own lock, and tracing the hook then waits on that lock for ever.
 """
@@ -29,7 +37,7 @@ import site
 import sys
 import sysconfig
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -50,12 +58,31 @@ _CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
 # there are reads one).
 _PSEUDO = ("/dev", "/proc", "/sys")
 
+# The system's shared read-only data, which libraries read for themselves: time zones (``zoneinfo``'s own
+# path is added where it is read), the local zone, locale data, file types and certificates (``ssl``'s are
+# added where they are read).
+_SHARED = ("/etc/localtime", "/etc/timezone", "/usr/share/zoneinfo", "/usr/lib/zoneinfo", "/usr/share/lib/zoneinfo",
+           "/usr/share/locale", "/usr/lib/locale", "/usr/share/i18n", "/etc/mime.types", "/etc/ssl", "/etc/pki",
+           "/etc/ca-certificates", "/usr/share/ca-certificates", "/etc/apache2/mime.types", "/etc/httpd/mime.types",
+           "/etc/httpd/conf/mime.types", "/usr/local/etc/mime.types", "/usr/local/etc/httpd/conf/mime.types")
+
 # Each audit event that starts a process, and where in its arguments the program is.
 _PROCESS_EVENTS = {"subprocess.Popen": 0, "os.system": 0, "os.exec": 0, "os.posix_spawn": 0, "os.spawn": 1,
-                   "os.startfile": 0}
+                   "os.startfile": 0, "_winapi.CreateProcess": 1}
 _FORK_EVENTS = ("os.fork", "os.forkpty")
 # Each that reaches for the network, and where its address is.
 _NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None}
+# Those of them that make a connection, which a step is stopped for. Looking a name up makes none: the
+# connection that follows is what stops it.
+_CONNECTING = frozenset({"socket.connect", "socket.sendto"})
+# Where multiprocessing's own sockets are (a pool started through a fork server connects to one).
+_POOL_SOCKET = "pymp-"
+
+_O_ACCMODE = getattr(os, "O_ACCMODE", os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
+
+
+class StepStopped(Exception):
+    """Raised on the event a step may not make, so it isn't made; the message says what to do instead."""
 
 
 # The events the listener reads; the hook keeps no others.
@@ -63,13 +90,18 @@ _WANTED = frozenset({"open", *_PROCESS_EVENTS, *_FORK_EVENTS, *_NETWORK_EVENTS})
 
 
 def _hook(event: str, args: tuple[Any, ...]) -> None:
-    # Only keeps the event; the listener reads it outside the hook. Python doesn't trace an audit hook, so the
-    # less that runs in here, the less a coverage run can't see. Don't mark it ``__cantrace__``: on Python 3.14
-    # coverage restarts its tracer at the end of a run while holding its own lock, that raises audit events,
-    # and tracing this hook then waits on the same lock forever.
+    # Keeps the event, which the listener reads outside the hook, and, while a step runs, stops one it may not
+    # make. Python doesn't trace an audit hook (nor what it calls), so the less that runs in here, the less a
+    # coverage run can't see: ``_Listener.refusal`` is tested on its own too. Don't mark it ``__cantrace__``: on
+    # Python 3.14 coverage restarts its tracer at the end of a run while holding its own lock, that raises
+    # audit events, and tracing this hook then waits on the same lock forever.
     listener = _listener
     if listener is not None and event in _WANTED:
         listener.pending.append((event, args))
+        if listener.step is not None:
+            refusal = listener.refusal(event, args)
+            if refusal is not None:
+                raise StepStopped(refusal)
 
 
 def _install() -> None:
@@ -86,8 +118,9 @@ def is_listening() -> bool:
 
 
 def _pythons_own_folders() -> tuple[str, ...]:
-    """Where Python and its installed packages live: reads there are the interpreter's own."""
-    places: set[str] = set()
+    """Where Python and its installed packages live, and the system's shared data libraries read for
+    themselves: reads there are the interpreter's own, or a library's."""
+    places: set[str] = set(_SHARED)
     for key in ("stdlib", "platstdlib", "purelib", "platlib"):
         with contextlib.suppress(KeyError):
             places.add(sysconfig.get_path(key))
@@ -100,6 +133,11 @@ def _pythons_own_folders() -> tuple[str, ...]:
         import zoneinfo
 
         places.update(zoneinfo.TZPATH)
+    with contextlib.suppress(Exception):  # where ssl finds certificates
+        import ssl
+
+        found = ssl.get_default_verify_paths()
+        places.update(p for p in (found.cafile, found.capath, found.openssl_cafile, found.openssl_capath) if p)
     places.update(p for p in sys.path if p and os.path.basename(p.rstrip("/\\")) in ("site-packages", "dist-packages"))
     out: set[str] = set()
     for place in places:
@@ -154,9 +192,15 @@ def _address(value: Any) -> str | None:
 class _Listener:
     """Notes what the events say, once each, in the order first seen."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, step: str | None = None, allowed: tuple[Path, ...] = (),
+                 store: Path | None = None) -> None:
         self._root = os.path.realpath(root)
         self._own = _pythons_own_folders()
+        self.step = step  # the step being run, when what it may not do is stopped; None only observes
+        self._allowed = frozenset(os.path.normcase(os.path.realpath(p)) for p in allowed)
+        self._store = os.path.realpath(store) if store is not None else None
+        self._made: set[str] = set()  # files the step made (created or emptied) and may read back
+        self.stopped: str | None = None  # why the step was stopped, the first time it was
         self.seen: dict[tuple[str, str, str | None, bool], Seen] = {}
         self._beyond: set[tuple[str, str, str | None, bool]] = set()  # seen past the limit: counted, once each
         self.pending: collections.deque[tuple[str, tuple[Any, ...]]] = collections.deque()  # kept by the hook
@@ -185,7 +229,83 @@ class _Listener:
             return Path(os.path.relpath(real, self._root)).as_posix(), False
         return (Path(real).name or Path(real).as_posix()), True
 
-    def __call__(self, event: str, args: tuple[Any, ...]) -> None:
+    def __call__(self) -> Observation:
+        return self.observation()
+
+    def refusal(self, event: str, args: tuple[Any, ...]) -> str | None:
+        """Why the step may not make this event, or None when it may; the first reason is kept in
+        ``stopped``. Called in the hook, so it never raises: an event it can't read is let through."""
+        try:
+            reason = self._refusal(event, args)
+        except Exception:  # noqa: BLE001 - a malformed event is no reason to stop a step
+            return None
+        if reason is not None and self.stopped is None:
+            self.stopped = reason
+        return reason
+
+    def _refusal(self, event: str, args: tuple[Any, ...]) -> str | None:
+        step = f"Step `{self.step}`"
+        handed = "A step reads only what it is handed"
+        if event == "open":
+            return self._file_refusal(step, handed, args)
+        if event in _FORK_EVENTS:
+            return (f"{step} started a copy of itself (a process pool, say). Where heavy work runs is the "
+                    "runner's choice, not the step's: do the work in the step itself (dask's default threads are "
+                    "fine), without starting processes or a cluster.")
+        if event in _PROCESS_EVENTS:
+            index = _PROCESS_EVENTS[event]
+            program = (_program(args[index]) if len(args) > index else None) or (_program(args[0]) if args else None)
+            return (f"{step} started a process (`{Path(program).name if program else 'a process'}`), and what a "
+                    "process reads can't be seen. Do the work in the step itself; where heavy work runs is the "
+                    "runner's choice, not the step's. Data it fetched goes under `datasets:` at the top of the "
+                    "recipe, passed in as an input.")
+        if event in _CONNECTING:
+            if len(args) < 2:
+                return None  # an event that doesn't say where: let it go ahead, as any unreadable one
+            address = _address(args[1])
+            if address is not None and _POOL_SOCKET in address:
+                return (f"{step} started a process pool. Where heavy work runs is the runner's choice, not the "
+                        "step's: do the work in the step itself (dask's default threads are fine), without "
+                        "starting processes or a cluster.")
+            return (f"{step} connected to `{address or 'the network'}`. {handed}: fetch the data before the run, "
+                    "add it under `datasets:` at the top of the recipe and pass it in as an input.")
+        return None
+
+    def _file_refusal(self, step: str, handed: str, args: tuple[Any, ...]) -> str | None:
+        path = _text(args[0]) if args else None
+        if path is None:
+            return None  # a file descriptor: whatever opened it was seen then
+        mode, flags = (*args[1:3], None, None)[:2]
+        absolute = os.path.abspath(path)
+        real = os.path.realpath(absolute)
+        key = os.path.normcase(real)
+        if isinstance(flags, int):
+            reads = flags & _O_ACCMODE != os.O_WRONLY
+            empties = bool(flags & os.O_TRUNC)
+            creates = bool(flags & os.O_CREAT)
+        else:
+            reads = isinstance(mode, str) and ("r" in mode or "+" in mode)
+            empties = isinstance(mode, str) and "w" in mode
+            creates = isinstance(mode, str) and any(letter in mode for letter in "wxa")
+        if os.path.isdir(real):
+            return None  # a folder (removing one opens it; so does a nameless temporary file): no data in it
+        exists = os.path.exists(real)
+        if empties or (creates and not exists):
+            self._made.add(key)  # what it holds from now on, the step wrote: it may read it back
+        if not reads or empties or not exists:
+            return None  # nothing that was there before is read
+        if key in self._made or key in self._allowed or self._file(path) is None:
+            return None
+        if self._store is not None and _under(real, (self._store,)):
+            return (f"{step} opened a stored table that isn't one of its own inputs. {handed}: name the step or "
+                    "dataset it needs under the step's `inputs:`.")
+        shown = self._file(path)
+        assert shown is not None
+        return (f"{step} opened `{shown[0]}`. {handed}: add it under `datasets:` at the top of the recipe and "
+                "pass it in as an input.")
+
+    def read(self, event: str, args: tuple[Any, ...]) -> None:
+        """Note what one event says."""
         if event == "open":
             path = _text(args[0]) if args else None
             if path is not None:
@@ -209,7 +329,7 @@ class _Listener:
         while self.pending:
             event, args = self.pending.popleft()
             try:
-                self(event, args)
+                self.read(event, args)
             except Exception:  # noqa: BLE001 - a malformed event is no reason to fail the step's run
                 continue
 
@@ -219,16 +339,20 @@ class _Listener:
 
 
 @contextlib.contextmanager
-def listening(root: Path) -> Iterator[Callable[[], Observation]]:
-    """Listen while the block runs; what it yields gives the observation so far. The listener is cleared
-    on the way out, whatever the block did."""
+def listening(root: Path, *, step: str | None = None, allowed: tuple[Path, ...] = (),
+              store: Path | None = None) -> Iterator[_Listener]:
+    """Listen while the block runs; what it yields, called, gives the observation so far. Given the *step*'s
+    name, what a step may not do is stopped (``StepStopped``, and the listener's ``stopped`` says why);
+    *allowed* are the store objects it may read, by their paths, and *store* the store's folder, so a stored
+    table that isn't one of them is named as one. The listener is cleared on the way out, whatever the block
+    did."""
     global _listener
     if _listener is not None:
         raise RuntimeError("a step is already being observed: steps run one at a time")
-    listener = _Listener(root)
+    listener = _Listener(root, step=step, allowed=allowed, store=store)
     _install()
     _listener = listener
     try:
-        yield listener.observation
+        yield listener
     finally:
         _listener = None

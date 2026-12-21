@@ -1,8 +1,10 @@
-"""What the runner saw a step read (#362; docs/engineering/DATA.md → "What a step read: observed, not
-guaranteed"). The table there of what is and isn't seen is measured here."""
+"""What the runner saw a step read (#362), and the rule that stops a step reading what it wasn't handed
+(#395; docs/engineering/DATA.md → "What a step read: observed, not guaranteed"). The table there of what is
+and isn't seen is measured here."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import socket
 import subprocess
@@ -80,9 +82,66 @@ def writes_file(table):
     return table
 
 
-def opens_then_raises(table):
-    open(EXTRA, encoding="utf-8").close()
-    raise RuntimeError("after reading")
+def writes_then_raises(table):
+    (HERE.parent / "side.txt").write_text("left behind", encoding="utf-8")
+    raise RuntimeError("after writing")
+
+
+def swallows(table):
+    try:
+        open(EXTRA, encoding="utf-8").close()
+    except Exception:
+        pass
+    return table
+
+
+def opens_to_change(table):
+    with open(EXTRA, "r+", encoding="utf-8") as handle:
+        handle.read()
+    return table
+
+
+def scratch(table):
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        place = Path(folder) / "scratch.csv"
+        table.to_csv(place, index=False)
+        back = pd.read_csv(place)
+    with tempfile.NamedTemporaryFile("w+", suffix=".txt", encoding="utf-8") as handle:
+        handle.write("x")
+        handle.seek(0)
+        handle.read()
+    return back
+
+
+def ordinary_work(table):
+    """pandas and numpy as a step uses them, a time-zone conversion included."""
+    out = table.copy()
+    out["when"] = pd.date_range("2026-01-01", periods=len(out), freq="D", tz="UTC").tz_convert("Australia/Sydney")
+    out["when"] = out["when"].dt.tz_localize(None)
+    out["z"] = (out["rain"] - np.nanmean(out["rain"])) / np.nanstd(out["rain"])
+    out = out.pivot_table(index="station", values="rain", aggfunc="sum").reset_index()
+    return out
+
+
+def with_xarray(table):
+    import xarray as xr
+    grid = xr.Dataset.from_dataframe(table.set_index(["station", "day"]))
+    grid = grid.assign_coords(time=("day", pd.date_range("2026-01-01", periods=grid.sizes["day"], tz="UTC")
+                                    .tz_convert("Europe/Paris").tz_localize(None)))
+    return grid["rain"].mean("day").to_dataframe().reset_index()
+
+
+def starts_a_pool(table, *, method):
+    import multiprocessing
+    with multiprocessing.get_context(method).Pool(2) as pool:
+        pool.map(abs, [1, -2])
+    return table
+
+
+def opens_object(table, *, place):
+    open(place, "rb").close()
+    return table
 
 
 def opens_twice(table):
@@ -98,6 +157,14 @@ def imports_late(table):
 
 HELPER = "def same(table):\n    return table\n"
 
+# A library that starts a process while it loads (to find a shared library, say): imported at the top of a
+# step's file, so it loads before the runner listens.
+LOADS_A_PROCESS = (
+    "import subprocess, sys\n"
+    "subprocess.run([sys.executable, '-c', 'pass'], check=True)\n"
+)
+TOP_IMPORT = "import loads_a_process  # noqa: F401\n\n\ndef uses_it(table):\n    return table\n"
+
 
 def _base(base: Path) -> Path:
     from latris.operations import datasets
@@ -112,6 +179,8 @@ def _base(base: Path) -> Path:
     paths.data_steps_dir.mkdir(parents=True)
     (paths.data_steps_dir / "reach.py").write_text(STEPS, encoding="utf-8")
     (paths.data_steps_dir / "helper_beside.py").write_text(HELPER, encoding="utf-8")
+    (paths.data_steps_dir / "loads_a_process.py").write_text(LOADS_A_PROCESS, encoding="utf-8")
+    (paths.data_steps_dir / "top_import.py").write_text(TOP_IMPORT, encoding="utf-8")
     (paths.data_dir / "extra.csv").write_text("a,b\n1,2\n", encoding="utf-8")
     (paths.data_dir / "numbers.txt").write_text("1 2\n3 4\n", encoding="utf-8")
     pd.DataFrame({"a": [1, 2]}).to_parquet(paths.data_dir / "extra.parquet")
@@ -123,13 +192,18 @@ def root(built_once) -> Path:
     return built_once(_base)
 
 
-def _run(root: Path, function: str, **params) -> StepRun:
+def _run(root: Path, function: str, *, file: str = "reach.py", **params) -> StepRun:
     name = function.replace("_", "-")
+    if params:  # one recipe per set of settings
+        name += "-" + hashlib.sha256(repr(sorted(params.items())).encode("utf-8")).hexdigest()[:8]
     recipes.create_recipe(name, datasets={"rain": "rain"}, outputs=["out"], root=root, steps=[
-        {"name": "out", "run": f"steps/reach.py:{function}", "inputs": {"table": "rain"}, "params": params},
+        {"name": "out", "run": f"steps/{file}:{function}", "inputs": {"table": "rain"}, "params": params},
     ])
     outcome, _ = recipes.run(name, root=root)
     return outcome.runs[-1]
+
+
+TELLS = "A step reads only what it is handed: add it under `datasets:` at the top of the recipe"
 
 
 def _seen(run: StepRun) -> list[tuple[str, str, str | None]]:
@@ -144,12 +218,15 @@ def test_a_step_that_reads_only_its_inputs_records_nothing(root: Path) -> None:
     assert run.isolated is False
 
 
-def test_a_step_that_opens_an_undeclared_csv_has_it_in_its_record(root: Path) -> None:
+def test_a_step_that_opens_an_undeclared_csv_is_stopped_and_told_what_to_do(root: Path) -> None:
     run = _run(root, "opens_csv")
-    assert run.succeeded, run.error
+    assert not run.succeeded
+    assert run.error == f"Step `out` opened `data/extra.csv`. {TELLS} and pass it in as an input."
+    assert run.output is None and run.stored_as is None
     assert _seen(run) == [("file", "data/extra.csv", "read")]
     # The record on disk says it too, with the sentence a report prints.
     stored = list(iter_jsonl(StepRun, ProjectPaths(root).data_runs_jsonl))[-1]
+    assert stored.error == run.error
     assert [(s.kind, s.what) for s in stored.observed.seen] == [("file", "data/extra.csv")]
     assert stored.observed.note == OBSERVED_NOTE
     assert "compiled libraries" in OBSERVED_NOTE and "child processes" in OBSERVED_NOTE
@@ -159,54 +236,148 @@ def test_a_step_that_opens_an_undeclared_csv_has_it_in_its_record(root: Path) ->
     ("reads_csv_with_pandas", "data/extra.csv"),
     ("loads_with_numpy", "data/numbers.txt"),
 ])
-def test_reads_through_pandas_csv_and_numpy_are_seen(root: Path, function: str, file: str) -> None:
+def test_reads_through_pandas_csv_and_numpy_are_seen_and_stopped(root: Path, function: str, file: str) -> None:
     run = _run(root, function)
-    assert run.succeeded, run.error
+    assert not run.succeeded
+    assert run.error == f"Step `out` opened `{file}`. {TELLS} and pass it in as an input."
     assert ("file", file, "read") in _seen(run)
 
 
+def test_a_step_that_catches_the_stop_is_stopped_all_the_same(root: Path) -> None:
+    run = _run(root, "swallows")
+    assert not run.succeeded and run.output is None
+    assert run.error.startswith("Step `out` opened `data/extra.csv`.")
+
+
+def test_opening_a_file_to_read_and_change_it_is_a_read(root: Path) -> None:
+    run = _run(root, "opens_to_change")
+    assert not run.succeeded and run.error.startswith("Step `out` opened `data/extra.csv`.")
+
+
+def test_a_scratch_file_the_step_wrote_may_be_read_back(root: Path) -> None:
+    run = _run(root, "scratch")
+    assert run.succeeded, run.error
+
+
+def test_ordinary_pandas_and_numpy_work_runs(root: Path) -> None:
+    run = _run(root, "ordinary_work")
+    assert run.succeeded, run.error
+
+
+def test_ordinary_xarray_work_runs(root: Path) -> None:
+    pytest.importorskip("xarray")
+    run = _run(root, "with_xarray")
+    assert run.succeeded, run.error
+
+
 def test_a_parquet_read_through_pyarrow_is_not_seen(root: Path) -> None:
-    """DATA.md's table: pyarrow opens the file in compiled code, which raises no audit event. If this
-    starts failing, pyarrow has changed and the table (and the note) can say more."""
+    """DATA.md's table: pyarrow opens the file in compiled code, which raises no audit event, so the rule
+    can't stop it. If this starts failing, pyarrow has changed and the table (and the note) can say more."""
     run = _run(root, "reads_parquet")
     assert run.succeeded, run.error
     assert not [s for s in run.observed.seen if "extra.parquet" in s.what]
 
 
-def test_a_started_process_is_seen_and_what_it_read_is_not(root: Path) -> None:
+def test_a_started_process_is_stopped_before_it_reads(root: Path) -> None:
     run = _run(root, "child_reads")
-    assert run.succeeded, run.error
+    assert not run.succeeded
+    assert run.error.startswith(f"Step `out` started a process (`{Path(sys.executable).name}`)")
+    assert "where heavy work runs is the runner's choice, not the step's" in run.error
     seen = _seen(run)
-    assert [kind for kind, _, _ in seen if kind == "process"], seen
     assert any(Path(what).name == Path(sys.executable).name for kind, what, _ in seen if kind == "process"), seen
     assert not [what for kind, what, _ in seen if kind == "file" and what.endswith("extra.csv")]
     # The program is recorded without its arguments: a command line can carry a secret.
-    assert not [what for _, what, _ in seen if "sys.argv" in what]
+    assert not [what for _, what, _ in seen if "sys.argv" in what] and "sys.argv" not in run.error
 
 
-def test_a_network_connection_is_seen(root: Path) -> None:
+def test_a_network_connection_is_stopped(root: Path) -> None:
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen(1)
         port = server.getsockname()[1]
         run = _run(root, "connects", port=port)
-    assert run.succeeded, run.error
+    assert not run.succeeded
+    assert run.error == (f"Step `out` connected to `127.0.0.1:{port}`. A step reads only what it is handed: fetch "
+                         "the data before the run, add it under `datasets:` at the top of the recipe and pass it in "
+                         "as an input.")
     assert ("network", f"127.0.0.1:{port}", None) in _seen(run)
 
 
-def test_a_file_opened_for_writing_says_so(root: Path) -> None:
+def _pool_methods() -> list[str]:
+    """The ways of starting a pool the rule can see (DATA.md's table): a fork, and a fork server, where the
+    platform has them; Windows's spawn. A spawn on Linux or macOS raises no event."""
+    import multiprocessing
+
+    have = multiprocessing.get_all_start_methods()
+    wanted = ["spawn"] if os.name == "nt" else ["fork", "forkserver"]
+    return [method for method in wanted if method in have]
+
+
+@pytest.mark.parametrize("method", _pool_methods())
+def test_a_step_that_starts_a_process_pool_is_stopped(root: Path, method: str) -> None:
+    run = _run(root, "starts_a_pool", method=method)
+    assert not run.succeeded
+    assert "Where heavy work runs is the runner's choice, not the step's" in run.error, run.error
+    assert "dask's default threads are fine" in run.error
+
+
+def test_a_file_opened_for_writing_is_not_stopped(root: Path) -> None:
     run = _run(root, "writes_file")
+    assert run.succeeded, run.error
     assert ("file", "data/side.txt", "write") in _seen(run)
 
 
-def test_a_step_that_raises_still_records_what_it_read(root: Path) -> None:
-    run = _run(root, "opens_then_raises")
-    assert not run.succeeded and "after reading" in (run.error or "")
-    assert _seen(run) == [("file", "data/extra.csv", "read")]
+def test_a_step_that_raises_still_records_what_it_did(root: Path) -> None:
+    run = _run(root, "writes_then_raises")
+    assert not run.succeeded and run.error == "RuntimeError: after writing"
+    assert _seen(run) == [("file", "data/side.txt", "write")]
 
 
-def test_each_thing_is_listed_once(root: Path) -> None:
-    assert _seen(_run(root, "opens_twice")) == [("file", "data/extra.csv", "read")]
+def test_a_stopped_step_is_listed_once(root: Path) -> None:
+    run = _run(root, "opens_twice")
+    assert not run.succeeded and _seen(run) == [("file", "data/extra.csv", "read")]
+
+
+def test_the_steps_before_a_stopped_step_keep_their_records(root: Path) -> None:
+    recipes.create_recipe("two", datasets={"rain": "rain"}, outputs=["second"], root=root, steps=[
+        {"name": "first", "run": "steps/reach.py:only_inputs", "inputs": {"table": "rain"}},
+        {"name": "second", "run": "steps/reach.py:opens_csv", "inputs": {"table": "first"}},
+        {"name": "third", "run": "steps/reach.py:only_inputs", "inputs": {"table": "second"}},
+    ])
+    outcome, _ = recipes.run("two", output=None, fresh=True, root=root)
+    assert [(r.step, r.succeeded) for r in outcome.runs] == [("first", True), ("second", False)]
+    assert outcome.runs[0].stored_as and outcome.runs[1].error.startswith("Step `second` opened `data/extra.csv`.")
+    stored = [r for r in iter_jsonl(StepRun, ProjectPaths(root).data_runs_jsonl) if r.recipe == "two"]
+    assert [(r.step, r.succeeded) for r in stored] == [("first", True), ("second", False)]
+
+
+def test_a_library_that_starts_a_process_while_its_module_loads_is_not_stopped(root: Path) -> None:
+    """The listener is on only while the step's function runs: its file's imports have loaded by then."""
+    run = _run(root, "uses_it", file="top_import.py")
+    assert run.succeeded, run.error
+    assert run.observed.seen == []
+
+
+def test_a_store_object_that_is_not_the_steps_own_input_is_stopped(root: Path) -> None:
+    from latris.repo import store
+
+    first = _run(root, "only_inputs")
+    assert first.succeeded, first.error
+    place = str(store.path(root, first.stored_as))
+    # Handed the dataset, it opens another step's stored table: stopped.
+    run = _run(root, "opens_object", place=place)
+    assert not run.succeeded
+    assert run.error == ("Step `out` opened a stored table that isn't one of its own inputs. A step reads only "
+                         "what it is handed: name the step or dataset it needs under the step's `inputs:`.")
+    # Handed that step's output, it may open the output's own object (a table handed over lazily is read so).
+    recipes.create_recipe("own-object", datasets={"rain": "rain"}, outputs=["out"], root=root, steps=[
+        {"name": "first", "run": "steps/reach.py:only_inputs", "inputs": {"table": "rain"}},
+        {"name": "out", "run": "steps/reach.py:opens_object", "inputs": {"table": "first"},
+         "params": {"place": place}},
+    ])
+    outcome, _ = recipes.run("own-object", root=root)
+    assert outcome.runs[0].stored_as == first.stored_as  # the same table, so the same object
+    assert outcome.runs[-1].succeeded, outcome.runs[-1].error
 
 
 def test_the_steps_own_code_is_not_a_read(root: Path) -> None:
@@ -220,7 +391,7 @@ def test_the_listener_is_gone_after_the_run(root: Path, tmp_path: Path) -> None:
     assert not _observe.is_listening()
     _run(root, "opens_csv")
     assert not _observe.is_listening()
-    _run(root, "opens_then_raises")
+    _run(root, "writes_then_raises")
     assert not _observe.is_listening()
     # And nothing opened afterwards reaches a later step's record.
     (tmp_path / "later.txt").write_text("x", encoding="utf-8")
@@ -371,3 +542,126 @@ def test_two_steps_are_never_observed_at_once(tmp_path: Path) -> None:
     with _observe.listening(tmp_path), pytest.raises(RuntimeError), _observe.listening(tmp_path):
         pass
     assert not _observe.is_listening()
+
+
+def _stopping(root: Path, **kwargs):
+    return _observe.listening(root, step="s", **kwargs)
+
+
+def test_what_a_step_may_not_do_is_stopped_on_the_event(tmp_path: Path) -> None:
+    """The events themselves, raised by hand: the hook raises on them, so the call they announce isn't made."""
+    (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
+    cases = [
+        (("open", str(tmp_path / "there.csv"), "r", os.O_RDONLY), "Step `s` opened `there.csv`."),
+        (("open", str(tmp_path / "there.csv"), "a+", None), "Step `s` opened `there.csv`."),
+        (("subprocess.Popen", ["/usr/bin/curl", "--user", "me:secret"], None, None, None), "(`curl`)"),
+        (("os.system", "curl --user me:secret https://example.org"), "(`curl`)"),
+        (("os.posix_spawn", "/usr/bin/convert", [], None), "(`convert`)"),
+        (("os.spawn", 0, "/usr/bin/convert", [], None), "(`convert`)"),
+        (("_winapi.CreateProcess", None, "convert.exe a.png", None), "(`convert.exe`)"),
+        (("os.fork",), "started a copy of itself (a process pool, say)"),
+        (("socket.connect", None, ("example.org", 443)), "connected to `example.org:443`"),
+        (("socket.sendto", None, ("10.0.0.1", 53)), "connected to `10.0.0.1:53`"),
+        (("socket.connect", None, "/tmp/pymp-abc/listener-x"), "started a process pool"),
+    ]
+    for event, says in cases:
+        with _stopping(tmp_path) as observed, pytest.raises(_observe.StepStopped) as stopped:
+            sys.audit(*event)
+        assert says in str(stopped.value), (event, str(stopped.value))
+        assert observed.stopped == str(stopped.value)
+        assert "secret" not in str(stopped.value)
+
+
+def test_what_a_step_may_do_is_not_stopped(tmp_path: Path) -> None:
+    (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
+    with _stopping(tmp_path) as observed:
+        sys.audit("open", str(tmp_path / "new.csv"), "w", None)  # writing
+        sys.audit("open", str(tmp_path / "new.csv"), "r", None)  # and reading back what it wrote
+        sys.audit("open", str(tmp_path / "there.csv"), "a", None)  # appending reads nothing
+        sys.audit("open", str(tmp_path / "missing.csv"), "r", None)  # nothing there to read
+        sys.audit("open", str(tmp_path / "helper.py"), "r", None)  # code being loaded
+        sys.audit("open", os.__file__, "r", os.O_RDONLY)  # Python's own
+        sys.audit("open", 7, "r", 0)  # a file descriptor
+        sys.audit("open", str(tmp_path), None, os.O_RDONLY)  # a folder
+        sys.audit("socket.getaddrinfo", "example.org", 443, 0, 0, 0)  # a look-up connects to nothing
+        sys.audit("open")  # an event that can't be read lets the call go ahead
+        sys.audit("socket.connect")
+        sys.audit("import", "json", None, None, None, None)
+    assert observed.stopped is None
+
+
+def test_a_file_appended_to_and_read_back_is_still_a_read(tmp_path: Path) -> None:
+    """Only what the step made itself (created, or emptied) may be read back: appending to a file that was
+    there is no way round the rule."""
+    (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
+    with _stopping(tmp_path), pytest.raises(_observe.StepStopped):
+        sys.audit("open", str(tmp_path / "there.csv"), "a", None)
+        sys.audit("open", str(tmp_path / "there.csv"), "r", None)
+
+
+def test_flags_say_what_an_open_reads(tmp_path: Path) -> None:
+    (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
+    there = str(tmp_path / "there.csv")
+    with _stopping(tmp_path) as observed:
+        sys.audit("open", there, None, os.O_WRONLY | os.O_APPEND)
+        sys.audit("open", str(tmp_path / "made.bin"), None, os.O_RDWR | os.O_CREAT | os.O_EXCL)
+        sys.audit("open", str(tmp_path / "made.bin"), None, os.O_RDONLY)
+    assert observed.stopped is None
+    with _stopping(tmp_path), pytest.raises(_observe.StepStopped):
+        sys.audit("open", there, None, os.O_RDWR)
+
+
+def test_systems_shared_data_is_not_stopped(tmp_path: Path) -> None:
+    import ssl
+    import zoneinfo
+
+    places = [Path(p) / "UTC" for p in zoneinfo.TZPATH]
+    found = ssl.get_default_verify_paths()
+    places += [Path(p) for p in (found.cafile, found.openssl_cafile) if p]
+    places += [Path("/etc/localtime"), Path("/usr/share/locale/locale.alias"), Path("/etc/mime.types")]
+    with _stopping(tmp_path) as observed:
+        for place in places:
+            sys.audit("open", str(place), "r", os.O_RDONLY)
+    assert observed.stopped is None
+
+
+def test_only_the_steps_own_store_objects_may_be_opened(tmp_path: Path) -> None:
+    store = tmp_path / ".graph-tooling" / "store" / "objects"
+    store.mkdir(parents=True)
+    own, other = store / "aa11", store / "bb22"
+    for place in (own, other):
+        place.write_bytes(b"x")
+    with _stopping(tmp_path, allowed=(own,), store=store.parent) as observed:
+        sys.audit("open", str(own), "rb", os.O_RDONLY)
+    assert observed.stopped is None
+    with _stopping(tmp_path, allowed=(own,), store=store.parent), pytest.raises(_observe.StepStopped) as stopped:
+        sys.audit("open", str(other), "rb", os.O_RDONLY)
+    assert "a stored table that isn't one of its own inputs" in str(stopped.value)
+
+
+def test_the_first_reason_is_kept(tmp_path: Path) -> None:
+    (tmp_path / "a.csv").write_text("1", encoding="utf-8")
+    with _stopping(tmp_path) as observed:
+        for event in (("open", str(tmp_path / "a.csv"), "r", None), ("os.fork",)):
+            with pytest.raises(_observe.StepStopped):
+                sys.audit(*event)
+    assert observed.stopped.startswith("Step `s` opened `a.csv`.")
+
+
+def test_a_reason_that_cannot_be_worked_out_lets_the_call_go_ahead(tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_args):
+        raise ValueError("can't tell")
+
+    with _stopping(tmp_path) as observed:
+        monkeypatch.setattr(observed, "_refusal", broken)
+        sys.audit("os.fork")
+    assert observed.stopped is None
+
+
+def test_observing_alone_stops_nothing(tmp_path: Path) -> None:
+    (tmp_path / "a.csv").write_text("1", encoding="utf-8")
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("open", str(tmp_path / "a.csv"), "r", None)
+        sys.audit("os.fork")
+    assert observed.stopped is None and len(observed().seen) == 2
