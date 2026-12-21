@@ -68,11 +68,16 @@ That fault now fails on every machine. CI sets `PYTHONWARNDEFAULTENCODING=1` for
 Python warn wherever the default encoding is used, and pytest turns the warning into an error
 (`pyproject.toml`, `filterwarnings`): in the suite and in the worked example. The wheel's smoke test
 is a script, so CI runs it with `-W error::EncodingWarning`. So in a test, in a script and in the
-library: name the encoding, `encoding="utf-8"`, every time. To see it locally before CI does:
+library: name the encoding, `encoding="utf-8"`, every time.
 
-```bash
-PYTHONWARNDEFAULTENCODING=1 python -m pytest tests/the_file_you_changed.py
-```
+A local run catches it too, with nothing set. Python reads that switch only as it starts, so a `pytest`
+or `python -m pytest` run without it is started again with it (`tests/conftest.py`, `pytest_configure`):
+the same command and arguments (a launcher that hides the `pytest` script from the interpreter gets
+`python -m pytest` with the same arguments), before any test runs, and its exit code is the run's. A run inside
+another program (`pytest.main` from an editor or a script) can't be started again, and stops with a
+usage error saying to set `PYTHONWARNDEFAULTENCODING=1`. `tests/test_encoding_flag.py` holds it: a
+pytest started with the switch taken out of its environment fails on a `read_text()` with no encoding
+named (`tests/encoding_probe.py`, which the suite itself never collects).
 
 A library of someone else's that trips the warning gets one `ignore` line there, with the library named.
 
@@ -109,7 +114,8 @@ smallest that does. They cover what examples and replications can't reach: the i
   probability; a word is a band the shown percentage falls in (the narrowest, on the IPCC's scale), and
   ICD 203 words a probability and its complement alike; a rounded value lies within its rounded range; a
   change's two counts and its relative figure agree. The scales' band edges are example tests, written
-  out from the published tables.
+  out from the published tables and read against the primary documents (the date and pages are in the
+  test's comment).
 - `tests/schema/test_round_trip_properties.py` — the model map, numbers, probability tables and
   uncertainty specs read back as written, byte for byte, whatever text they hold (`yes`, `null`, `1e3`,
   quotes, line breaks, other scripts) and whatever floats.
@@ -155,7 +161,7 @@ what to do.
 | `tests/operations/test_every_entry_every_target.py` | Every entry on every target: for each kind of entry and each kind of target, the entry is added by the name a person types, resolves, is in the thing's block and the register, is beside the thing in the report, shows in the diff naming it, and is kept or removed with it. The kinds the report has no place for are listed with why; the list only shrinks. |
 | `tests/operations/test_one_ladder.py` | One ladder: no stored model keeps a rung or an approval flag (the exceptions are listed with what they say instead); only a person checks; only `operations/maturity.py` works out a rung; a person's citation check is the check, and any other change of verdict clears it. |
 | `tests/schema/test_one_block.py` | One block and one name: a stored schema model that declares `origin`, `source_id`, `checked` or `rationale` inherits `Provenanced` (the exceptions are listed there with their reasons; the list only shrinks), and the names the block replaced (`authored_by`, `reason`, `informants`, `maturity`, …) stay out of the schema. |
-| `tests/test_operation_parity.py` | One description per operation (#155): every operation in `operations/specs/` has a command, a route, a place and an example (an operation with a command and no route is in `NO_ROUTE` with why: `data run`, which runs a project's own code; its CLI JSON is still held to its declared `output`), and its CLI `--json` and its route give the same JSON for each example, run on two copies of one fixture project; that JSON, read into the operation's declared `output` (its route's response model) and written back, is unchanged, so the API description says what the route sends. Every CLI command is an operation or is in `NOT_OPERATIONS` with why (it reads this machine, holds a key, or talks to the shared copy with credentials); `cli/` and `server/` import nothing private from `operations/` (`PRIVATE_IMPORTS_LEFT` is empty); and no OpenAPI schema keeps a module-path name. |
+| `tests/test_operation_parity.py` | One description per operation (#155): every operation in `operations/specs/` has a command, a route, a place and an example (an operation with a command and no route is in `NO_ROUTE` with why: `data run`, which runs a project's own code, and `data remote set`, `data push` and `data pull`, which make the machine reach a place the caller names; their CLI JSON is still held to their declared `output`), and its CLI `--json` and its route give the same JSON for each example, run on two copies of one fixture project; that JSON, read into the operation's declared `output` (its route's response model) and written back, is unchanged, so the API description says what the route sends. Every CLI command is an operation or is in `NOT_OPERATIONS` with why (it reads this machine, holds a key, or talks to the shared copy with credentials); `cli/` and `server/` import nothing private from `operations/` (`PRIVATE_IMPORTS_LEFT` is empty); and no OpenAPI schema keeps a module-path name. |
 | `tests/schema/test_no_shims.py` | No shims (#154): no comment or docstring in `schema/` says a field or a reader is there for older records ("written before", "legacy", "back-compat", …). Older projects are refused on load, so the schema reads one shape; a deliberate exception is listed with why, and the list is empty. |
 | `tests/test_help_covers_model_types.py` | Every stable model type in the registry has a help topic of its own (category `model-types`, the type named in its title) and an entry in the overview topic's list of current types; no topic stands for two types, and the overview lists nothing that isn't one. |
 | `tests/test_public_content_check.py` | The public-content scanner (`scripts/check_public_content.py`, run on every pull request by `public-content.yml` against a private list) finds a listed term in added lines, file names and commit messages, and never prints the term. |
@@ -313,25 +319,79 @@ second attempt files each test that failed the first time as `flaky`. A test in 
 at its cause (what it waits for, what it shares), never with a retry or a longer timeout. CLAUDE.md →
 "When `main` is red".
 
+The alarm sees only `main`, where a merged pull request's commit runs nothing, and nearly every failure
+happens on a pull request's or a batch's run. So the weekly health report also reads the past week's CI
+runs on every branch and lists the tests that look flaky ("Flaky test suspects", under "Weekly"); the
+weekly triage files each new one as a `flaky` issue, opened `proposed`, or comments on the open one.
+
 ## Weekly
 
 Three scheduled runs look at what a push doesn't:
 
-- **Health check** (`.github/workflows/health.yml`, Monday morning in Australia): `scripts/health_report.py`
+- **Health check** (weekly): a scheduled agent runs `scripts/health_report.py` in its own session, reads
+  the report and files issues for what needs doing; a section that failed it runs again alone with
+  `--only "<section>"` (repeatable; an unknown name is refused with the list of names) after a retry or a
+  fix, without running the rest. `.github/workflows/health.yml` runs the same report when started by hand
+  (`gh workflow run health.yml`), as the fallback; it has no schedule. The report
   runs the suite against today's releases of every dependency (with coverage, and the ten least-covered
-  files, so the trend shows), times it against the limit in `tests/suite_minutes.txt` (minutes, a number
-  that only goes down) and lists its slowest tests, audits the dependencies for known
+  files, so the trend shows) and lists its slowest tests, without timing the whole suite: a container's
+  time isn't comparable with CI's machine. How long the suite takes is read from CI instead
+  (`--ci-suite-time`): the time of the test step (`Run tests with coverage`) in the past seven days'
+  pull-request runs of `ci.yml` on `ubuntu-latest` (a batch's pull request among them; forks' are left
+  out), read through the API, as the median and the slowest, with the median of the week before. The
+  median is held to the limit in `tests/suite_minutes.txt` (minutes, a number that only goes down); when
+  the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
   of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
-  name a closed issue (`--docs`; it needs the network, so it isn't in the suite). The report is the run's summary page, kept as an artifact for 90 days. It fails
-  on a known vulnerability, a failing test, a suite over its time limit or not finished in 40 minutes, or a section that
-  crashed, and is cancelled if it outruns the job's limit; any of these opens an issue labelled
-  `health-check` (or comments on the open one), which closes when a run passes. Each run also rewrites one open issue labelled
-  `health-report` with the report's text, where a scheduled triage agent reads it and opens issues for
-  what needs doing. Try it locally with
+  name a closed issue (`--docs`; it needs the network, so it isn't in the suite), and the **flaky test
+  suspects** of the past seven days of CI (`--ci-workflow ci.yml`): it reads every branch's runs of
+  `ci.yml` and the logs of their failed jobs through the API (with the CI alarm's log reader; nothing is
+  run again), and lists a test that failed and passed on the same commit (a run attempted again, or two
+  runs of one head), or that failed on two or more branches whose own changes don't touch its file,
+  each with the rule it met and its runs, linked. A branch's own changes are what its commit changes from
+  the default branch (on the default branch, the commit's own change); a branch the default branch already
+  holds can't be told, and counts for neither rule. A failure a later commit on the same branch fixed (the
+  branch's next commit to pass changed the test's file) meets neither rule; a later pass that didn't is
+  the test passing again. It says "None" when there are none, and that it couldn't read the runs when the
+  API refuses; it never fails the run. Which suspects are real is the triage's to judge: it files each
+  new one as a `flaky` issue, opened `proposed`, or comments on the open one. Tested with recorded API
+  replies in `tests/test_health_report.py`, and so is the suite's time from CI. The report fails (exits 1)
+  on a known vulnerability, a failing test, CI's suite over its limit at the median, a suite not finished in
+  40 minutes, or a section that crashed. In the workflow the report is the run's summary page, kept as an
+  artifact for 90 days; a failed run, or one cancelled for outrunning the job's limit, opens an issue
+  labelled `health-check` (or comments on the open one), which closes when a run passes, and each run
+  rewrites the one open issue labelled `health-report` with the report's text. Try it locally with
   `python scripts/health_report.py --src src/latris --skip-tests` (the tools are listed in the workflow).
+
+  Its **Library coverage** section (`scripts/library_coverage.py`) measures how much of Latris the library
+  of textbook models checks, two ways. The *capability map* takes what each model type can do from the
+  registries (every analysis a formalism records, one per method where it offers several, and the measures
+  a replication can read from the map itself) and says which library models check each against a published
+  result, opening with the gaps as sentences ("never checked"); a model checks an analysis when one of its
+  checks whose `basis` is `published` reads a result of that kind (an `exact` or `closed_form` value is
+  worked out, not taken from a source, so it credits nothing, and what it reads counts as unread). With
+  the projects that run keeps, it then names the analyses that are checked only in part: a library model
+  checks them, and their recorded result holds figures (a part with a decimal number in it) that no check
+  reads, such as a decision tree's value of information. The
+  *library's own coverage* runs `latris replicate check` under coverage and gives the share of statements
+  the library alone runs for every module of `operations/formalisms/`, least covered first, and for the
+  fifteen least covered of the `operations` modules those import. It ends with who has compared the
+  library's expected values with their sources, per model type (`checked`: a person, an AI, nobody). It
+  is reported only: no limit and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
+  building the library), and `--skip-library` leaves it out of the health report.
+
+  Right after the report, the weekly agent opens the week's **spot-check**
+  (`python scripts/library_spot_check.py open --repo Shannon-Bengtson/latris`), and the workflow, when
+  started, does the same after its report
+  ([#442](https://github.com/Shannon-Bengtson/latris/issues/442)): one issue
+  labelled `decision` asking a person to compare two of the library's published values with their sources,
+  chosen from the model types with the fewest person-checked values and never one an open spot-check
+  names. The person answers in a comment; a builder records the answer (REPLICATIONS.md → "Spot-checks by
+  a person"). It opens none within six days of the last one however often it is run (six, not seven, so a
+  weekly run that starts a little early still opens the week's, and the agent and the workflow both
+  running it open one), and in the workflow a failure to open it fails the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't

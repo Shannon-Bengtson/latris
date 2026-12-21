@@ -213,12 +213,31 @@ def dump_model(model: BaseModel, path: Path) -> None:
     """Serialise a pydantic model to ``path`` atomically (see :func:`atomic_write_text`).
 
     A model may name fields its file leaves out while they are empty (``OMIT_WHEN_EMPTY``): a field added
-    to a file that earlier versions also read, which then stays as it was until the field is used."""
+    to a file that earlier versions also read, which then stays as it was until the field is used. This
+    holds for a model anywhere in the file (each source in the reference library), not only the top one."""
     data = model.model_dump(mode="json")
+    _omit_empty(model, data)
+    atomic_write_text(path, _dump_text(_normalise_for_yaml(data)))
+
+
+def _omit_empty(model: BaseModel, data: dict) -> None:
+    """Drop, from ``data`` (``model`` dumped), each empty field a model in it names in ``OMIT_WHEN_EMPTY``."""
     for name in getattr(type(model), "OMIT_WHEN_EMPTY", ()):
         if not data.get(name):
             data.pop(name, None)
-    atomic_write_text(path, _dump_text(_normalise_for_yaml(data)))
+    for name in type(model).model_fields:
+        value, dumped = getattr(model, name, None), data.get(name)
+        if isinstance(value, BaseModel) and isinstance(dumped, dict):
+            _omit_empty(value, dumped)
+        elif isinstance(value, list) and isinstance(dumped, list) and len(value) == len(dumped):
+            for item, item_data in zip(value, dumped, strict=True):
+                if isinstance(item, BaseModel) and isinstance(item_data, dict):
+                    _omit_empty(item, item_data)
+        elif isinstance(value, dict) and isinstance(dumped, dict):
+            for key, item in value.items():
+                item_data = dumped.get(key)
+                if isinstance(item, BaseModel) and isinstance(item_data, dict):
+                    _omit_empty(item, item_data)
 
 
 def load_raw_text(text: str):
@@ -330,4 +349,12 @@ def iter_jsonl(cls: type[T], path: Path):
             raw = raw.strip()
             if not raw:
                 continue
+            yield cls.model_validate_json(raw)
+
+
+def iter_jsonl_text(cls: type[T], text: str):
+    """Iterate validated records from the text of a JSONL file (one read from a commit, say)."""
+    for raw in text.splitlines():
+        raw = raw.strip()
+        if raw:
             yield cls.model_validate_json(raw)

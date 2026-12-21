@@ -2,19 +2,23 @@ name: Weekly health check
 
 # The code-quality review that isn't run on every push (scripts/health_report.py): known vulnerabilities
 # in the dependencies, risky patterns, complexity, size, duplication, dead code, type errors and the
-# ratchet lists, and the whole suite against today's releases of every dependency. The report is the
-# run's summary page. A run fails on a known vulnerability, a test that fails with today's
-# dependencies, a suite that didn't finish in its time limit or a section that crashed, and is cancelled
-# if it outruns the job's; then it opens an issue labelled `health-check` (or comments on the open one),
-# and closes it once a run passes. Scheduled runs start from the default branch only.
+# ratchet lists, the whole suite against today's releases of every dependency, the tests the past
+# week's CI runs on every branch show as flaky, and how long the suite took in the past week's
+# pull-request runs (both read through the API, never run again). A scheduled agent runs the report
+# weekly in its own session and triages it; this workflow is the fallback, started by hand only
+# (docs/engineering/TESTING.md -> "Weekly"). The report is the run's summary page. A run fails on a known
+# vulnerability, a test that fails with today's dependencies, CI's suite over its limit, a suite that
+# didn't finish in its time limit or a section that crashed, and is cancelled if it outruns the job's;
+# then it opens an issue labelled `health-check` (or comments on the open one), and closes it once a run
+# passes. A run also opens the week's spot-check: one issue asking a person to compare two of the
+# library's published values with their sources (scripts/library_spot_check.py; none within six days of the last).
 on:
-  schedule:
-    - cron: "23 19 * * 0"  # Sunday 19:23 UTC: Monday morning in Australia, ready for the week
   workflow_dispatch:
 
 permissions:
   contents: read
   issues: write
+  actions: read  # the flaky test suspects and CI's suite time: the past week's CI runs, their jobs and logs
 
 concurrency:
   group: health
@@ -58,11 +62,13 @@ jobs:
         id: report
         env:
           LATRIS_AI_MOCK: "1"
-          GH_TOKEN: ${{ github.token }}  # the docs' status lines: is the issue they name still open?
+          # The docs' status lines (is the issue they name still open?), the flaky test suspects (the
+          # past week's CI runs and the logs of their failed jobs) and CI's suite time (their jobs' steps).
+          GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/health_report.py --title "latris health report" --src src/latris \
             --docs docs --docs README.md --docs llms.txt --docs src/latris/server/help_topics \
-            --pytest-args "-n auto" \
+            --pytest-args "-n auto" --ci-workflow ci.yml --ci-suite-time \
             --ratchet tests/complexity_exceptions.txt --ratchet tests/type_errors.txt \
             --ratchet tests/server/untested_routes.txt --ratchet worked_example/not_in_worked_example.txt \
             --ratchet tests/wording_exceptions.txt \
@@ -99,9 +105,18 @@ jobs:
             gh issue create --title "Weekly health report" --label health-report --body-file health-issue.md
           fi
 
+      # Two of the library's published values for a person to compare with their sources: one issue
+      # labelled `decision` a week at most (scripts/library_spot_check.py; REPLICATIONS.md -> "Spot-checks by a
+      # person"). A run within six days of the last one opens nothing.
+      - name: Open the week's spot-check of the library's values
+        if: always() && hashFiles('health-report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/library_spot_check.py open --repo "$GITHUB_REPOSITORY"
+
       - name: Open or update the health-check issue
         # cancelled() too: a run stopped by the job's time limit publishes no report, so it must not pass silently
-        if: (failure() || cancelled()) && github.event_name == 'schedule'
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -110,7 +125,7 @@ jobs:
           if [ "${{ job.status }}" = "cancelled" ]; then
             body="The weekly health check was cancelled before it finished (most likely the job's time limit), so no report was published this week. Run: $RUN_URL"
           else
-            body="The weekly health check failed: a known vulnerability in a dependency, a test that fails with today's releases, a suite that didn't finish in time, or a section that crashed. Report: $RUN_URL"
+            body="The weekly health check failed: a known vulnerability in a dependency, a test that fails with today's releases, CI's suite over its limit, a suite that didn't finish in time, a section that crashed, or a spot-check that couldn't be opened. Report: $RUN_URL"
           fi
           number=$(gh issue list --label health-check --state open --json number --jq '.[0].number')
           if [ -n "$number" ]; then
@@ -120,7 +135,7 @@ jobs:
           fi
 
       - name: Close the health-check issue
-        if: success() && github.event_name == 'schedule'
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

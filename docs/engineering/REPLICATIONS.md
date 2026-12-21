@@ -52,8 +52,9 @@ It also states who has compared the value with the original, in `checked`:
 - `person`: a person has.
 
 This follows Latris's rule that evidence stays unverified until someone reads it, and that an AI's
-reading is recorded as an AI's. Nothing here is `person` yet. A person who checks a replication
-against its source changes the value.
+reading is recorded as an AI's. A person who checks a value against its source changes it to `person`;
+"Spot-checks by a person" below is how that happens, two values a week, and lists the values checked
+so far.
 
 Every expected value is recomputed in `tests/operations/test_replications.py` without Latris. The
 test suite uses joint-distribution enumeration, cohort arithmetic, roll-back, grounded labelling,
@@ -364,7 +365,75 @@ notes and `where`, and the check uses the value the source's own inputs give.
     ([#140](https://github.com/Shannon-Bengtson/latris/issues/140)), its other switching weights and dominators ([#141](https://github.com/Shannon-Bengtson/latris/issues/141)), and an event tree
     heading taken from a fault tree ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)).
 
+## Spot-checks by a person
+
+The expected values were transcribed from their sources and compared with them by an AI, and the
+recomputations in the test suite were written by an AI too. A value a person has read in the source
+makes the library's claim stronger, so each week a person is asked about two.
+
+**The question.** `python scripts/library_spot_check.py open` opens one issue labelled `decision`. The
+scheduled agent that runs the weekly health report runs it right after the report, and the health
+workflow (`.github/workflows/health.yml`, started by hand) does the same as the fallback (the founder's
+answer to [#442](https://github.com/Shannon-Bengtson/latris/issues/442)). It names two
+values: published ones (`basis: published`) that are not `checked: person`, from the model types with the
+fewest person-checked values first, a value nobody has read (`no`) before one an AI has, and never one
+that an open spot-check already names. A value named in an open spot-check counts for its model type as
+though it were checked, so the model types take turns. For each value the issue gives the library model
+and its id, the check's id and claim, the expected value and tolerance, the source's citation and link,
+and where in the source to look (a source whose manifest records neither a link nor a DOI, a book for
+the most part, is asked about all the same, and the issue says none is recorded). A run within six days of the last spot-check opens nothing (six, not
+seven, so a weekly run that starts a little early still opens the week's), and so does a run with
+nothing left to ask. An unanswered spot-check can simply be closed: its values are offered again later.
+`--dry-run` prints the issue and opens nothing. An issue an agent opens ends with the agent's line, since
+agents post from the owner's account (AGENTS.md → "Sign what you post"); the workflow's own doesn't. The values `exact` and `closed_form` are never asked
+about: there is no printed number to compare.
+
+**The answer.** The person replies in a comment, in plain words: "matches", or what the source says.
+
+**What a builder does with it.** An answered spot-check is an answered decision (CLAUDE.md → "An
+answered decision is work"), built as a piece like any other:
+
+1. For a value that **matches**, set `checked: person` on that check in the model's `replication.yaml`.
+2. For a value that **differs**, set `expected` to what the person says the source prints, and correct
+   the independent recomputation in `tests/operations/test_replications.py` where it holds the old
+   number. Then run `latris replicate check <id>` and that model's tests there.
+   - **Both pass**: keep the change with `checked: person`, and say what was wrong under "Errors found
+     in the sources" above (here the error was in the transcription).
+   - **Latris fails the check**, or the recomputation can't reach the source's number: the engine, the
+     recomputation or the model's inputs disagree with the source, and that isn't settled here. Undo
+     both edits, so the manifest's value, its `checked` and the recomputation are exactly as they were
+     and still agree with each other; add a line to the model's `notes` giving the number the person
+     read and the spot-check's link; reproduce the failure and open a bug that links the spot-check
+     (`issue_gate.py propose`, `bug`, `agent:found`). The bug's fix changes the manifest, the
+     recomputation and `checked: person` together, and takes the note out.
+3. An answer that is neither (the person couldn't open the source, or isn't sure) changes nothing in the
+   manifest: say so on the issue.
+4. Run `python scripts/library_spot_check.py table` to rewrite the table below (it refuses, and writes
+   nothing, when the table's two markers aren't each there once, the start first), and
+   `pytest tests/test_library_spot_check.py tests/operations/test_replications.py`.
+5. Close the spot-check with a comment saying where the change is.
+
+Only the person's own words in the answer change a value; nothing is marked `person` on an AI's reading.
+
+The health report's "Library coverage" section counts, per model type, how many expected values are
+`person`, `ai` and `no`. The values a person has checked:
+
+<!-- person-checked:start (generated: python scripts/library_spot_check.py table) -->
+
+No value has been checked by a person yet.
+
+<!-- person-checked:end -->
+
 ## Not yet covered
+
+What the library checks of what Latris can do is measured each week, not kept here: the health report's
+"Library coverage" section (`scripts/library_coverage.py`; TESTING.md → "Weekly") lists, for each model
+type, every analysis it records and the library models that check it against a published result (a check
+whose `basis` is `published`; an `exact` or `closed_form` one doesn't count), or
+"never checked", how much of the formalism code the library runs by itself, and who has compared the
+expected values with their sources. Run it with
+`python scripts/library_coverage.py`. The list below is the reasoning that measure can't give: what is
+left out on purpose, and what a replication would need.
 
 These have no seminal replication yet.
 

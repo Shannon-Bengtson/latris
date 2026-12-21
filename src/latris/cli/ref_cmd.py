@@ -15,7 +15,7 @@ from latris.cli._spec import command
 app = typer.Typer(help="Manage the research-base reference library.", no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = "evidence"
+PLACE = "references"
 console = Console()
 
 
@@ -38,7 +38,8 @@ def _table(refs: list[Any], empty: str) -> None:
 
 def _show(r: Any) -> None:
     console.print(f"[bold]{escape(r.bibkey)}[/bold]  {escape(r.title)}")
-    for label, value in (("Authors", "; ".join(r.authors)), ("Year", r.year), ("In", r.container), ("DOI", r.doi),
+    for label, value in (("Type", r.type), ("Authors", "; ".join(r.authors)), ("Year", r.year), ("In", r.container),
+                         ("DOI", r.doi),
                          ("URL", r.url), ("Read via", r.cited_via), ("Notes", r.notes)):
         if value:
             console.print(f"  {label}: {escape(str(value))}")

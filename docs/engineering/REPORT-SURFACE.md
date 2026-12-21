@@ -160,7 +160,9 @@ The rules, each a constant or a few lines in the module:
   one that scale gives the number beside it: a trace recorded before the
   scale keeps the words it was recorded with, and brings no citation for
   them, even where an old word is also one of the scale's. The band
-  edges are tested against the published tables, written out in the test.
+  edges are tested against the published tables, written out in the test
+  and read against the primary documents (ICD 203 and the IPCC's guidance
+  note) on 2026-12-20.
 
 **What uses it.** Process tracing's `verdict` (the word beside a link's
 posterior) takes the default scale's word; the API lists those seven words

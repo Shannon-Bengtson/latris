@@ -858,7 +858,7 @@ beside a posterior uses it today; the reports do not yet.
   reference:
   - *ICD 203* (the default): almost no chance (1–5%), very unlikely (5–20%), unlikely (20–45%), roughly even chance (45–55%), likely (55–80%), very likely (80–95%), almost certain (95–99%)
     (Office of the Director of National Intelligence 2015, section
-    D.6.a(2)). Neighbouring bands share an edge in the source; a number on
+    D.6.e(2)(a)). Neighbouring bands share an edge in the source; a number on
     one takes the word nearer an even chance, so a probability and its
     complement get matching words. Below 1% and above 99% the outermost
     word is kept and the number says how far.

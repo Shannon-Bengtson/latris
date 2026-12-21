@@ -392,6 +392,17 @@ def has_uncommitted_changes(cwd: Path) -> bool:
     return bool(out.strip())
 
 
+def paths_uncommitted(cwd: Path, paths: list[str]) -> bool:
+    """Whether any of *paths* (relative to *cwd*) differs from HEAD in the working tree or the index, or
+    isn't tracked. True when there is no commit to compare with, or *cwd* isn't a repository."""
+    if not paths:
+        return False
+    done = run_git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", *paths], cwd=cwd, check=False)
+    if done.returncode != 0 or not ref_exists(cwd, "HEAD"):
+        return True
+    return bool(done.stdout.strip("\0"))
+
+
 def has_conflicts(cwd: Path) -> bool:
     """True if the working tree has unmerged (conflicted) paths."""
     out = run_git(["diff", "--name-only", "--diff-filter=U"], cwd=cwd).stdout

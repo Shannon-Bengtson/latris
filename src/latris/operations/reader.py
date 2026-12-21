@@ -88,7 +88,7 @@ _SCALES: tuple[Scale, ...] = (
         ),
         reference=(
             "Office of the Director of National Intelligence (2015), *Intelligence Community Directive 203: "
-            "Analytic Standards*, section D.6.a(2), the table of expressions of likelihood or probability"
+            "Analytic Standards*, section D.6.e(2)(a), the table of expressions of likelihood or probability"
         ),
         bands=(
             Band("almost no chance", 1, 5),

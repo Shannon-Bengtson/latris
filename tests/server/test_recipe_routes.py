@@ -162,7 +162,13 @@ def test_data_run(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result["outputs"] == {"per_team": result["steps"][1]["output"]}
     assert result["steps"][1]["columns"][1] == {"name": "people", "type": "int64", "missing": 0, "distinct": 1,
                                                 "minimum": 1.0, "maximum": 1.0, "mean": 1.0, "std": 0.0}
-    assert again["commit_sha"] and len(recipes.list_runs(root=root)) == 4
+    assert result["reused"] == ["long", "per_team"]  # nothing changed: the stored outputs are reused
+    assert again["commit_sha"] is None and len(recipes.list_runs(root=root)) == 2
+    reused = runner.invoke(cli, ["data", "run", "long-hours"])
+    assert "reused long: 2 rows, 2 columns" in reused.output and "unchanged since run" in reused.output
+    fresh = json.loads(runner.invoke(cli, ["--json", "data", "run", "long-hours", "--fresh"]).output)
+    assert fresh["result"]["reused"] == [] and fresh["commit_sha"] and len(recipes.list_runs(root=root)) == 4
+    assert [s["fingerprint"] for s in fresh["result"]["steps"]] == [s["fingerprint"] for s in result["steps"]]
 
     refused = runner.invoke(cli, ["data", "run", "misspelt"])
     assert refused.exit_code == 2 and "recipe 'misspelt' can't run" in refused.output
@@ -259,17 +265,32 @@ def test_a_failed_check_exits_non_zero_and_says_why(root: Path, monkeypatch: pyt
     assert result["steps"][0]["output"] and result["steps"][0]["succeeded"] is False
 
 
-def test_data_run_prints_what_a_step_was_seen_to_read(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_data_run_prints_why_a_step_was_stopped_and_what_it_was_seen_to_read(
+        root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _checked(root, at_most=5, function="keep_and_peek")
     monkeypatch.chdir(root)
     ran = runner.invoke(cli, ["data", "run", "watched"])
-    assert ran.exit_code == 0, ran.output
+    assert ran.exit_code == 1, ran.output  # a run that stopped, as one whose check failed
     flat = " ".join(ran.output.split())
+    assert ("failed long: Step `long` opened `data/steps/imported.txt`. A step reads only what it is handed: add it "
+            "under `datasets:` at the top of the recipe and pass it in as an input.") in flat
     assert "observed beyond what it was handed: file data/steps/imported.txt (read)" in flat
     assert "not everything the step read" in flat
+    assert "stopped watched" in flat
     steps = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]["steps"]
-    assert steps[0]["observed"]["seen"] == [{"kind": "file", "what": "data/steps/imported.txt", "mode": "read"}]
-    assert steps[1]["observed"]["seen"] == []
+    assert [s["step"] for s in steps] == ["long"] and not steps[0]["succeeded"]
+    assert steps[0]["observed"]["seen"] == [
+        {"kind": "file", "what": "data/steps/imported.txt", "mode": "read", "outside": False}]
+
+
+def test_data_run_says_a_file_was_outside_the_project() -> None:
+    from latris.cli.data_cmd import _seen
+    from latris.schema.recipes import Seen
+
+    assert _seen(Seen(kind="file", what="notes.txt", mode="read", outside=True)) == \
+        "file notes.txt (read, outside the project)"
+    assert _seen(Seen(kind="file", what="data/x.csv", mode="write")) == "file data/x.csv (write)"
+    assert _seen(Seen(kind="process", what="gdal_translate")) == "process gdal_translate"
 
 
 # ── Seeing a step (#364) ───────────────────────────────────────────────────────────────────────────────

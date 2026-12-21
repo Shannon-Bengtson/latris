@@ -39,7 +39,17 @@ def test_analyse_and_formalise_steps() -> None:
 
 
 def test_tracks() -> None:
-    assert wf.TRACK_IDS == ("ai", "evidence", "data", "review", "checks", "versions", "project")
+    assert wf.TRACK_IDS == ("ai", "references", "data", "review", "checks", "versions", "project")
+
+
+def test_the_track_for_sources_and_citations_is_references() -> None:
+    """Renamed from Evidence (id ``evidence``); the old id is not kept as an alias."""
+    track = next(t for t in wf.TRACKS if t.id == "references")
+    assert track.name == "References"
+    places = [*wf.STAGE_IDS, *wf.TRACK_IDS, *wf.step_ids(), wf.COMPOSITE]
+    assert "evidence" not in places
+    assert not wf.is_place("evidence")
+    assert "Evidence" not in [t.name for t in wf.TRACKS]
 
 
 def test_ids_are_unique_and_steps_belong_to_their_stage() -> None:
@@ -57,12 +67,12 @@ def test_names_and_descriptions_are_written() -> None:
         assert item.name and item.description.endswith(".")
 
 
-@pytest.mark.parametrize("place", ["analyse.uncertainty", "analyse", "evidence", "composite"])
+@pytest.mark.parametrize("place", ["analyse.uncertainty", "analyse", "references", "composite"])
 def test_is_place(place: str) -> None:
     assert wf.is_place(place)
 
 
-@pytest.mark.parametrize("place", ["", "analyse.monte_carlo", "uncertainty", "tracks.evidence", "Analyse"])
+@pytest.mark.parametrize("place", ["", "analyse.monte_carlo", "uncertainty", "tracks.references", "Analyse", "evidence"])
 def test_is_not_place(place: str) -> None:
     assert not wf.is_place(place)
 

@@ -48,6 +48,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
 - [`scripts/`](./scripts/) — `dev-server.sh` / `dev-stop.sh` (backend
   process lifecycle for dev), `bump-version.sh` (version + tag),
   `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
+  `library_coverage.py` (its "Library coverage" section: what the textbook
+  models check of what Latris can do), `library_spot_check.py` (the week's
+  issue asking a person to compare two of the library's published values
+  with their sources; REPLICATIONS.md → "Spot-checks by a person"),
   `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
   track" index; the places guard checks it), `gen_link_sourcing.py`
   (regenerates REPLICATIONS.md's link-sourcing table; a test checks it),
@@ -217,10 +221,26 @@ reopened when its time comes.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`agent:found`**: an agent filed it while doing other work.
+- **Builder tier**, exactly one on every task: `hard` or `standard`. The
+  scheduled builders come in two tiers: strong ones on the most capable
+  model and standard ones on the next, each told its tier in its scheduled
+  task's prompt. `hard` is for a task that needs the stronger model: a
+  schema change, security or a sandbox, a delicate change across repos;
+  everything else is `standard`. Whoever writes a task suggests its tier,
+  and a session with the founder asks them, or settles it and says so,
+  before approving: `propose` and `approve` refuse a task without one, and
+  `missing` names it; `/ready` labels a task without one `standard` and says
+  so (added 2026-12-21, at the founder's request). `issue_gate.py
+  candidates --tier strong` offers `hard` tasks first, then the rest;
+  `--tier standard` leaves them out, except a `priority` one nobody strong
+  has taken after `issue_gate.HARD_WAIT`, so the critical path doesn't stall
+  when the strong builders can't run. Adding it later doesn't undo an
+  approval made with `/ready` or a session's `approve`, which record the
+  task's text.
 - The private app repo adds `agent-blocked` (an agent's command was refused
   and it couldn't fix the cause) and its areas `ops`, `security` and
   `telemetry`.
-- `health-report` marks the one issue the weekly health check rewrites,
+- `health-report` marks the one issue the health check workflow rewrites,
   and `release-failed`
   the one a failed release opens ("Versioning"). `ci-red` marks the one
   issue open while CI fails on `main`, and `flaky` a test that failed there
@@ -267,9 +287,9 @@ line and `/ready`'s reply say what can start now and what waits its turn.
 call.** An agent or a session writes it from the one template (`python
 scripts/issue_gate.py template > task.md`, filled in) and opens it with
 `python scripts/issue_gate.py propose --repo OWNER/REPO --title "…"
---body-file task.md --label enhancement`. That opens the issue as `proposed`
-only when every heading has something real under it, it has one kind, and
-every issue under `## Waits on` can be read; otherwise it opens nothing and
+--body-file task.md --label enhancement --label standard`. That opens the
+issue as `proposed` only when every heading has something real under it, it
+has one kind and one builder tier, and every issue under `## Waits on` can be read; otherwise it opens nothing and
 says what to fix (`--check` says so without opening anything). A person
 uses the Task form, which asks for the same headings. After editing a
 task's text, run `issue_gate.py missing` on it.
@@ -322,9 +342,14 @@ related issues as one night's piece can carry (each marked with
 over on the issue (the `take-agent-ready-issue` skill). Later the same
 evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.
-The weekly health report is also written to the open issue labelled
-`health-report`, where a scheduled triage agent reads it and opens issues
-for what needs doing.
+The weekly health report is run by a scheduled agent in its own session
+(`scripts/health_report.py`, re-running a failed section alone with
+`--only`), which reads it and opens issues for what needs doing, and right
+after the report opens the week's spot-check of the library's values
+(`scripts/library_spot_check.py open`; REPLICATIONS.md → "Spot-checks by a
+person"); the
+`health.yml` workflow is the fallback, started by hand, and writes the report
+to the open issue labelled `health-report` (TESTING.md → "Weekly").
 
 ## What an agent decides alone
 
@@ -334,7 +359,8 @@ is the test, for all four repos; the others point here and add their own.
 
 **A minor choice: make it, and say so.** A choice is minor when one later
 pull request could change it and nobody outside the repository would have to
-change anything of theirs: an internal name or where code lives; the wording
+change anything of theirs: an internal name or where code lives; a new
+public name that [NAMING.md](./docs/engineering/NAMING.md) settles; the wording
 or placement of something on a screen, in a report or in help; how something
 is tested; which of the options the issue itself offers; leaving a part for
 later. Take the cautious option. List each one in the hand-over (or the pull
@@ -348,9 +374,12 @@ significant when a release would commit people to it, or it would be hard to
 take back. Any of these is:
 
 - the format of a stored file, or the schema (people's projects are written
-  in it);
-- the name or meaning of a command, an option, a route, a response field or
-  the public Python API;
+  in it); naming a key the task has settled is stored follows NAMING.md;
+- the meaning of a command, an option, a route, a response field or the
+  public Python API; renaming or removing one people already have; and a
+  new name [NAMING.md](./docs/engineering/NAMING.md) doesn't settle. A new
+  name it does settle is minor: list it, with the names it follows
+  (founder's decision, 2026-12-21);
 - what a number means: a method, a formula, or a default that changes a
   result people already get;
 - a new dependency, or a raised floor on one;
@@ -420,7 +449,10 @@ Publish, below),
   one. More than five at once is the machine: one issue, for a person.
 
 Only runs on `main` count, never a pull request's, so nothing a pull
-request's logs say reaches an issue. The app's repository calls the same
+request's logs say reaches an issue from the alarm. The weekly health report
+reads the past week's runs on every branch of the repository (never a fork's
+pull request) and lists the tests that look flaky, for the weekly triage to
+file (TESTING.md → "Weekly"). The app's repository calls the same
 workflow for its own CI. To see what it would do about any past run,
 changing nothing: `gh workflow run ci-alarm.yml -f run=<a CI run's id>`.
 
@@ -430,7 +462,11 @@ the pull request and leave the test alone.
 
 ## The nightly batch
 
-The founder reads one pull request per repo each morning, not one per agent.
+The founder reads one pull request per repo at each sitting, not one per
+agent: the batch runs twice a day (the nightly batch at 3:37am Sydney time,
+read with the morning digest, and the afternoon batch at 3:07pm, read at
+about 5 to 6pm; added 2026-12-21), and each takes what is ready then. The
+afternoon batch's branch is `agent/batch-<date>-pm`.
 The builders (above) each build a piece on its branch and **hand it over**:
 a comment on the issue, written by `python scripts/nightly_batch.py handover`,
 that names the head of each of the piece's branches and says in plain words
@@ -444,13 +480,20 @@ over and whose review allows it (`nightly_batch.py pieces`), squashes each into 
 in latris, runs the sibling check on it), and opens one pull request per
 repo, ready for review so its CI runs once. Its body starts with each
 piece's `## In short`, then what the founder must do, the conflicts it
-resolved, what it sent back, and each piece's choices and notes.
+resolved, the fixes it made, what it sent back, and each piece's choices
+and notes.
 
 The batch may resolve a **minor** conflict itself: a generated file
 (regenerated, never hand-merged), entries both pieces add to one list or
 index, nearby sentences of a doc, or a rename followed through. It lists
-each one under `## Conflicts I resolved`. Anything else, and a test that
-fails only once pieces are combined, **sends the later piece back** to its
+each one under `## Conflicts I resolved`. It may also make a **small fix**
+for a test, lint or type-check failure that appears only once pieces are
+combined: about ten lines at most, in what the pieces added, never a
+significant choice, a changed meaning or a weakened test, at most one per
+pair of pieces and three per batch. Each is a commit of its own after the
+pieces' (trailer `Batch-fix:`), so each piece's commit stays as it was
+reviewed, and is listed under `## Fixes I made`; the batch tells both
+pieces' issues. Anything else **sends the later piece back** to its
 builder with the reason (`nightly_batch.py send-back`), and the batch is
 built without it. A sent-back piece, or one the founder commented on, is
 its builder's again until it hands over anew.
@@ -586,7 +629,8 @@ latris-app, whose reviews run on that private repository's monthly Actions
 minutes: there the founder asks when they want one. The next night's batch
 answers the findings, as above, before it replaces that pull request: a
 finding about a piece that is right sends the piece back to its builder, one
-about the batch's own conflict resolution is fixed in the rebuild. A comment
+about the batch's own conflict resolution is fixed in the rebuild, and one
+that a small fix of its is wrong sends back the pieces it reconciled. A comment
 saying the review didn't run needs no reply.
 
 The same workflow serves the other three repos (each has its own
@@ -650,7 +694,10 @@ publishes to PyPI. It starts three ways:
   is. Never a major. A Claude scheduled task, "Latris clock: release"
   (7:30am in the founder's time, after they has read the digest and merged),
   starts it with a plain `gh workflow run publish.yml`, so what they merge
-  is released, pinned in the app and deployed before the working day.
+  is released, pinned in the app and deployed before the working day. A
+  second task, "Latris clock: evening release" (6:43pm, after the founder
+  merges the afternoon batch; added 2026-12-21), starts the same run again,
+  so the afternoon's merge is released the same evening.
   GitHub's own scheduler starts this account's jobs hours late or not at
   all; the workflow's schedule (21:40 UTC, after the clock in summer and
   winter) stays as a second start. A run that finds nothing new stops at

@@ -100,6 +100,15 @@ def _size(n: int) -> str:
 def _store_status(s: Any) -> None:
     console.print(f"[bold]{escape(s.location)}[/bold]: {s.objects} object{'' if s.objects == 1 else 's'}, "
                   f"{_size(s.total_bytes)}")
+    if not s.needed:
+        console.print("[dim]the current commit refers to no stored objects[/dim]")
+        return
+    console.print(f"the current commit refers to {len(s.needed)} object{'' if len(s.needed) == 1 else 's'}; "
+                  + (f"[yellow]{len(s.missing)} missing here[/yellow] (`latris data pull`)" if s.missing
+                     else "all are here"))
+    missing = set(s.missing)
+    for fp in s.needed:
+        console.print(f"  {escape(fp)}  " + ("[yellow]missing[/yellow]" if fp in missing else "here"))
 
 
 def _store_verify(v: Any) -> None:
@@ -116,6 +125,42 @@ command(store_app, "data.store.status", human=_store_status)
 command(store_app, "data.store.verify", human=_store_verify)
 
 
+# ---------- the store's remote ----------
+
+remote_app = typer.Typer(help="The data store's remote: where objects are pushed to and pulled from.",
+                         no_args_is_help=True)
+app.add_typer(remote_app, name="remote")
+
+
+def _remote_show(r: Any) -> None:
+    if r.location is None:
+        console.print("[dim](no remote — `latris data remote set <url-or-path>`)[/dim]")
+        return
+    console.print(f"[bold]{escape(r.location)}[/bold] ({r.kind})")
+
+
+def _remote_set(r: Any, sha: str | None) -> None:
+    console.print(f"[green]remote[/green] {escape(r.location)} ({r.kind})"
+                  + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else " · unchanged"))
+
+
+def _transferred(verb: str, there: str, source: str) -> Any:
+    def show(t: Any) -> None:
+        n = len(t.copied)
+        console.print(f"[green]{verb}[/green] {n} object{'' if n == 1 else 's'} · {t.already_there} already "
+                      f"{there} · the commit refers to {t.needed} · remote {escape(t.remote)}")
+        for fp in t.missing:
+            console.print(f"  [yellow]missing[/yellow] {escape(fp)}: not {source} either")
+        for r in t.refused:
+            console.print(f"  [red]refused[/red] {escape(r.fingerprint)}: {escape(r.message)}")
+
+    return show
+
+
+command(remote_app, "data.remote.show", human=_remote_show)
+command(remote_app, "data.remote.set", human=_remote_set)
+command(app, "data.push", human=_transferred("pushed", "on the remote", "here"))
+command(app, "data.pull", human=_transferred("pulled", "here", "on the remote"))
 # ---------- recipes ----------
 
 recipe_app = typer.Typer(help="Recipes: steps wired into a graph, run with `latris data run`.",
@@ -166,12 +211,19 @@ def _recipe_check(c: Any) -> None:
 
 
 def _seen(s: Any) -> str:
-    return f"{s.kind} {s.what}" + (f" ({s.mode})" if s.mode else "")
+    said = [s.mode] if s.mode else []
+    if getattr(s, "outside", False):
+        said.append("outside the project")
+    return f"{s.kind} {s.what}" + (f" ({', '.join(said)})" if said else "")
 
 
 def _ran(r: Any, sha: str | None) -> None:
     for s in r.steps:
         held = f" · {len(s.checks)} check{'' if len(s.checks) == 1 else 's'} held" if s.checks else ""
+        if s.step in r.reused:
+            console.print(f"[cyan]reused[/cyan] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
+                          f"{s.output[:19]}… · unchanged since run [dim]{s.id}[/dim]")
+            continue
         if s.succeeded:
             console.print(f"[green]ran[/green] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
                           f"{s.output[:19]}… · {s.duration_seconds}s{held}")

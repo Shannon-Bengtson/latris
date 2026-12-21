@@ -3,9 +3,9 @@
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
 issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
 (`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read, and a
-table step's view (`latris data view`: its output, and what it changed where its key matches rows); a
-step's fingerprint doesn't cover its code or environment yet, nothing is reused from the store, a failed
-check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
+table step's view (`latris data view`: its output, and what it changed where its key matches rows), and
+each step's fingerprint over its four identities, with a stored result reused when it matches; a failed
+check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed, connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read: observed, not guaranteed"). What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -56,7 +56,19 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   `.graph-tooling/store/objects/<first 2 hex>/<remaining 62 hex>`, written and read by `repo/store.py`
   alone, its folder in the project's `.gitignore`. A fingerprint is written `sha256:<64 hex>`. A remote
   is a folder, a bucket or any place a filesystem library can reach; `push` and `pull` copy the
-  objects a project's commit refers to. This is the pattern DVC and Git LFS use: a pointer in git,
+  objects a project's commit refers to. It is named in `data/remote.yaml`, committed: a place, never
+  a credential (a URL carrying a user name, a password, a query or a fragment is refused). A remote
+  is laid out as the local store is, `objects/<first 2 hex>/<remaining 62 hex>` under its place. An
+  object is checked against its fingerprint as it arrives on either side, and a changed one is never
+  kept. Nothing under an object's name on a remote is ever removed or written in place (a remote is
+  shared, and no filesystem library acts "only if unchanged"): a name is given only by moving a
+  checked copy onto it. A part of an object that a failed move leaves there is told by its length,
+  replaced by the next push and refused by a pull
+  (`repo/store_remote.py`; that a part may be left on the kinds of place whose move isn't one step,
+  rather than removed, was decided in [#425](https://github.com/Shannon-Bengtson/latris/issues/425)). "The objects a commit refers to" is one function,
+  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends
+  (today the step run records, each naming its output's object; datasets' registrations next);
+  it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A
@@ -188,12 +200,38 @@ writes a record for each. Ordering steps is the easy part; these are the hard on
 | Identity | Covers | Doesn't cover |
 |---|---|---|
 | **Data** | every input and output, by a fingerprint defined for its type | types Latris doesn't know |
-| **Settings** | the step's `params`, exactly | |
+| **Settings** | the step's `params`, exactly, and the checks it lists with theirs | |
 | **Code** | the step's file and every project file it imports, directly or through others; the project's commit, and whether anything was uncommitted | code loaded dynamically; compiled libraries |
 | **Environment** | the Python version, the platform, every installed package and its version | how those packages were built |
 
 A step's **fingerprint** is the four together, with the version of the runner's own rules. A stored
 result is reused only when the whole fingerprint matches.
+
+How each is taken (`operations/step_identity.py`):
+
+- **Data**: each input's fingerprint, worked out before the step runs, so a step downstream of a change
+  runs again only when what it is handed changed.
+- **Settings**: one canonical text (keys sorted, each number as Python writes it), so key order and how
+  a number was written in YAML can't change it; `1` and `1.0` stay apart, since a function can tell
+  them apart.
+- **Code**: the step's file and its checks' files, then every file each imports, anywhere in it (inside
+  a function too), when the import names a file or a package folder under `data/steps/`, followed
+  through packages and relative imports. It is found by reading the imports (`ast`), never by running
+  anything. Each file is fingerprinted by its text, with Windows line endings read as `\n`. The project's
+  commit, and whether any of those files differed from it, are recorded beside the code but aren't part
+  of the fingerprint: the run's own record is committed, so the commit moves on every run. What isn't
+  covered is said once in words, and every record carries the sentence.
+- **Environment**: the Python version and implementation, the operating system and machine, and every
+  installed distribution by its normalised name with its version.
+- **Rules**: a number, raised when what a fingerprint covers or how the runner makes a result changes;
+  every result stored before is then run again once.
+
+A step is reused when an earlier successful run of the same step has the same fingerprint and its
+output is still in the store with its bytes unchanged. Nothing is appended for it, and the run says it
+was reused. A step renamed since runs again, so a reused record names the step as it is now. Latris's
+runner records the code, the environment and the rules for every run; the fingerprint is missing only
+when an input couldn't be read, and a record without one (or another writer's that couldn't establish
+it) is never reused. `--fresh` runs every step.
 
 ### The identity of data
 
@@ -219,13 +257,19 @@ Python's audit hook sees some reads and not others. Measured:
 | How a step reads | Seen |
 |---|---|
 | `open()`, `pandas.read_csv`, `numpy.loadtxt`; starting a subprocess; a network connection | yes |
+| a `multiprocessing` pool started by forking or through a fork server (Linux's defaults), or on Windows | yes |
 | `pandas.read_parquet` (pyarrow); NetCDF through `h5netcdf` and `h5py`; a file read inside a child process | no |
+| a `multiprocessing` pool started with `spawn` on Linux or macOS (macOS's default) | no |
 
 (Not measured yet: dask's distributed workers, Zarr, shapefiles through `pyogrio`.) So a record
 states one of two things, and which:
 
 - **Observed.** On a person's own machine the record lists the undeclared reads the runner saw, and
-  says it cannot see them all. Evidence, not a guarantee, and not a security boundary.
+  says it cannot see them all. Evidence, not a guarantee, and not a security boundary. A file is
+  written by its path from the project's folder; one outside the project by its file name alone,
+  marked `outside`, since the record is committed and a full path would put a path of the machine
+  into it (so two outside files with one name are one entry). A process is written by its program,
+  without its arguments, which can carry a password.
 - **Isolated.** Where the run happens with only the recipe's declared data present and no network,
   no step could have read anything from outside the run. Within the run, a step reading data that is
   another step's is caught only when the runner sees it (the table above).
@@ -234,21 +278,53 @@ The design makes the declared route the easy one: a step is handed loaded data a
 open a file. It is also the only one. **A step reads only what it is handed:** data comes in at the top
 of a recipe, under `datasets:`, and reaches a step as an argument (a large table lazily, so only the
 part a step uses is read). When the runner sees a step open a file for reading, connect to the network
-or start a process, it stops the run there and says what to add at the top. The runner listens only
-while the step's function runs, after its module and the imports at its top have loaded (so a library
-that starts a process as it loads doesn't count); a step's own chart function is held to the same
-rule. Allowed: the store objects of the step's own declared inputs, by their exact paths, read lazily;
-its code and imports; and what libraries read for themselves (the Python installation, its packages,
-the system's shared data). The rule catches what the runner sees, which is not every read (the table
-above). An isolated run adds a wall around the whole run: nothing from outside the recipe's data is
-there to read. Tracked in
-[#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
-[#396](https://github.com/Shannon-Bengtson/latris/issues/396).
+or start a process, it stops the step on that call, so the file isn't read, the connection isn't made
+and the process doesn't start. The step's record fails with what it did and what to do instead (for
+a file: add it under `datasets:` at the top of the recipe and pass it in as an input), the steps after
+it don't run, and the steps before it keep their records. A step that catches the error is stopped all
+the same. There is no way to allow a read.
+
+The runner listens only while the step's function runs, after its module and the imports at its top
+have loaded (so a library that starts a process as it loads doesn't count); a step's own chart
+function is to be held to the same rule when it is built
+([#401](https://github.com/Shannon-Bengtson/latris/issues/401)). Allowed while it runs:
+
+- its code and the project files it imports: what the import system loads (told by who opened the
+  file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
+  the source of a loaded module of the project's steps folder read as text (a warning quoting a
+  line); a file there that no module was loaded from is data, and a read;
+- what libraries read for themselves: the Python installation and its packages, the system's
+  shared read-only data (time zones, public certificates, locale, file types; not the private keys
+  kept beside certificates), and the few device and kernel
+  files that say what the machine is (how many processors, how much memory, what the process may use;
+  `_PSEUDO` in `operations/_observe.py` names each). Not the rest of `/dev`, `/proc` and `/sys`: this
+  process's environment, say, is stopped like any other file;
+- the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
+  ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
+  object, a dataset its registered file. Reading them isn't noted in the record either. Any other store
+  object, or another dataset's file, is stopped like any other file;
+- writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
+  files are a library's business. An open to empty a file that failed made nothing: reading the file
+  after is a read. Opening a file that was there to read and change it is a read.
+
+Opening a folder reads no data and isn't stopped. Looking a name up on the network is stopped like a
+connection: it asks the network, and the step gets the answer. A file opened to read by a relative name
+is stopped, whatever is at that name where the step runs: it may name a file in a folder the step
+opened (`os.open(name, dir_fd=…)`), and the event doesn't say which folder. The message names it by
+its file name alone. Not stopped: writing by a relative name, opening a folder (`O_DIRECTORY`), and
+Python's own folder walks (`os.fwalk`, and `shutil.rmtree` removing a temporary folder with folders in
+it), which open a folder by name to list or remove it. A scratch file to read back goes in a
+temporary folder, named in full. The rule catches what the runner sees, which is not every read (the table above): on a
+machine where the run isn't isolated, a read through a compiled library or inside a process started
+in a way the runner doesn't see gets past it. An isolated run adds a wall around the whole run: nothing
+from outside the recipe's data is there to read. The rule's arrival raised the runner's rules
+(`step_identity.RULES`), so a result stored before it is run again once.
 
 ### The record
 
 One per step, per run: the four identities; the output's fingerprint, type, shape and statistics; the
-checks; what the runner observed and whether the run was isolated; who ran it, where, when, for how
+checks; what the runner observed and whether the run was isolated; why it failed, when it did (a step the
+read rule stopped says what it did and what to do instead); who ran it, where, when, for how
 long. The record doesn't depend on Latris's runner having written it: another writer (an import from
 a notebook or a pipeline) writes the same record, saying what it could and couldn't establish. It
 follows OpenLineage where that fits.

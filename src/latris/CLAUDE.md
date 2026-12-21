@@ -33,7 +33,13 @@ All access to these concerns goes through exactly one file:
   (`tests/operations/test_one_writer.py`)
 - `repo/store.py` — the data store, `.graph-tooling/store/`: content-addressed
   objects outside git (docs/engineering/DATA.md → "No data in git"); nothing
-  else reads or writes its folder (`tests/repo/test_store.py`)
+  else reads or writes its folder (`tests/repo/test_store.py`). Its remote
+  (`repo/store_remote.py`: a folder, or a URL through the optional `fsspec`)
+  reads and writes only the remote's place. Which objects a project needs is
+  `operations/data_remote.needed_objects`, read from the current commit: a new
+  kind of file that refers to stored objects adds one function to `REFERRERS`
+  there (it is handed a `Committed`, never the working files), and `data push`,
+  `data pull` and `data store status` then cover it
 
 ## Adding a new feature (end-to-end trace)
 
@@ -100,10 +106,15 @@ built-in one is a function in `operations/step_checks.py` plus its name in `sche
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
 remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
-the hook only keeps the events, which the listener reads outside it, and it is never marked traceable
-(that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
+the hook keeps the events, which the listener reads outside it, and while a step runs it raises
+`StepStopped` on one the step may not make (a file opened to read, a connection, a process; DATA.md →
+"What a step read: observed, not guaranteed"), deciding with `_Listener.refusal`, which never raises and is tested on its own since
+nothing the hook calls is traced. The runner fails the step with the listener's `stopped` reason even when
+the step caught the error. The hook is never marked traceable (that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
-fingerprints stop matching. `operations/step_view.py` is a step's view (`data view`): it reads a run's
+fingerprints stop matching. A step's own fingerprint (its data, settings, code and environment) is
+`operations/step_identity.py`: a run reuses a stored output only when it matches, so anything that would
+make the runner produce a different result raises its `RULES`. `operations/step_view.py` is a step's view (`data view`): it reads a run's
 record and the stored tables and never loads a step's file, which is why it has a route. Counts,
 statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
 added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same

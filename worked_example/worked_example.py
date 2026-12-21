@@ -1173,13 +1173,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["ref", "add", "who2021", "--title",
             "WHO Global Air Quality Guidelines 2021",
             "--author", "World Health Organization", "--year", "2021",
-            "--doi", "10.1186/978-92-4-003422-8"])
+            "--doi", "10.1186/978-92-4-003422-8", "--type", "report"])
     ex.run(["ref", "add", "defra2023", "--title",
             "Air Quality Strategy for England",
-            "--author", "DEFRA", "--year", "2023"])
+            "--author", "DEFRA", "--year", "2023", "--type", "report"])
+    ex.note("`--type` says what kind of publication a source is, in the words of CSL (the Citation Style "
+            "Language that Zotero, Mendeley and EndNote share): `article-journal`, `report`, `book`, "
+            "`article-newspaper`, `webpage`, ... A word outside CSL's list is refused, naming the closest.")
+    ex.run(["ref", "add", "gov2023", "--title", "Clean air plan", "--type", "techreport"], expect_fail=True)
     ex.run(["ref", "list"])
     ex.note("BibTeX entries come in with `ref import`: the text itself, or a .bib file's path. A key "
-            "already in the library is left as it is.")
+            "already in the library is left as it is. Each entry's type becomes the source's CSL type "
+            "(`@article` is `article-journal`, `@techreport` is `report`); `@misc` stays untyped.")
     ex.run(["ref", "import", "@article{ostro2004, title={Outdoor air pollution: assessing the environmental "
             "burden of disease}, author={Ostro, Bart}, year={2004}, journal={WHO Environmental Burden of "
             "Disease Series}}"])
@@ -2912,6 +2917,19 @@ def build_example(ex: WorkedExample) -> None:
             "say what it holds and re-hash every object against its name.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "store", "verify"])
+    ex.note("With data outside git, a project cloned elsewhere has its files and none of its data, so the store "
+            "has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the "
+            "project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones "
+            "missing here. Each object is checked against its fingerprint as it arrives, and one that fails is "
+            "refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is "
+            "nothing to copy; after the recipes below, there is.")
+    ex.run(["data", "remote", "set", "../clean-air-data"])
+    ex.run(["data", "remote", "show"])
+    ex.run(["data", "push"])
+    ex.run(["data", "pull"])
+    ex.note("The remote is a place, never a credential: a URL that carries a key is refused, and what was "
+            "typed isn't repeated.")
+    ex.run(["data", "remote", "set", "s3://access-key:secret-key@clean-air/data"], expect_fail=True)
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
             "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
@@ -2965,7 +2983,13 @@ def build_example(ex: WorkedExample) -> None:
             "project's own, a function that returns the problems it finds. The record has each check's result, "
             "and what Latris saw the step read beyond what it was handed (nothing, here).")
     ex.run(["data", "run", "heart-by-age"])
+    ex.note("Each record also holds what ran: the step's code (its file and every file of the project it "
+            "imports), the environment (Python, the platform, each installed package's version) and a "
+            "fingerprint over those, its data and its settings. Run again with nothing changed and every "
+            "fingerprint matches its last run, so each stored output is reused and nothing runs; after a "
+            "change only the steps it touches run. --fresh runs every step regardless.")
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
+    ex.run(["data", "run", "heart-by-age", "--output", "means", "--fresh"])
     ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
             "don't run. Here the survey is held to ages it doesn't keep to.")
     _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[
@@ -2975,8 +2999,35 @@ def build_example(ex: WorkedExample) -> None:
          "params": {"column": "Heart health"}},
     ])
     ex.run(["data", "run", "under-forties"], expect_fail=True)
+    ex.note("A step reads only what it is handed: its data comes in at the top of the recipe, under datasets:, "
+            "and reaches it as an input. Here a step reaches for a file of targets itself. While a step's "
+            "function runs, Latris stops it if it opens a file to read, connects to the network or starts a "
+            "process, and says what to do instead; there is no way to allow it.")
+    _targets = Path(_tempfile.gettempdir()) / "latris_demo_targets.csv"
+    _targets.write_text("age_band,target\n20,70\n", encoding="utf-8")
+    (_steps_dir / "targets.py").write_text(
+        '"""A step that reaches for data it wasn\'t handed."""\n\n'
+        "import pandas as pd\n\n\n"
+        "def against_targets(table, *, targets):\n"
+        '    """Each band\'s mean set against a target read from a file: not how a step gets its data."""\n'
+        '    return table.merge(pd.read_csv(targets), on="age_band", how="left")\n',
+        encoding="utf-8", newline="")
+    _recipes.create_recipe("against-targets", datasets={"survey": "survey"}, outputs=["targeted"], root=est_root,
+                           steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}},
+        {"name": "targeted", "run": "steps/targets.py:against_targets", "inputs": {"table": "means"},
+         "params": {"targets": str(_targets)}},
+    ])
+    ex.run(["data", "run", "against-targets"], expect_fail=True)
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
+    ex.note("Each committed run record names the object its step's output is stored as, so the project now "
+            "needs those objects: status lists them, and push copies them to the remote, where a clone pulls "
+            "them from. A step that failed stored nothing and needs nothing.")
+    ex.run(["data", "store", "status"])
+    ex.run(["data", "push"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
             "as a sample. This step has no key, so nothing says which row of its input is which row of its "

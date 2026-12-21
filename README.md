@@ -96,6 +96,7 @@ Optional extras:
 | `server` | FastAPI, uvicorn, pandas, scipy, pyarrow, pgmpy | The API server (`python -m latris.server`) |
 | `data` | pandas, scipy, pyarrow | Dataset wrangling and statistics; running recipes |
 | `quant` | pgmpy | Quantitative inference (also in `server`) |
+| `remote` | fsspec | A data store remote that is a URL (object storage, HTTP); a folder remote needs nothing |
 | `dev` | pytest, xdist, ruff, build | Running the test suite |
 
 ## Quickstart
@@ -411,7 +412,7 @@ latris view set cld <edge-id> polarity + --rationale "More hours, more exhaustio
 #   re-running view set replaces the value and the rationale
 #   negative numbers need `--`:  latris view set fcm <edge-id> weight -- -0.4
 
-latris ref add smith2021 --title "Volunteer burnout" --author "Smith, J" --year 2021
+latris ref add smith2021 --title "Volunteer burnout" --author "Smith, J" --year 2021 --type article-journal
 latris ref snapshot smith2021 --url "https://..." --extract "Abstract: ..."   # what you read
 latris ref add jones2019 --title "..." --cited-via smith2021   # read only as described in smith2021
 latris evidence add <edge-id> polarity smith2021

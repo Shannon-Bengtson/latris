@@ -47,8 +47,8 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data recipe check`, `data recipe list`, `data recipe show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
+| *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
+| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe check`, `data recipe list`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -268,7 +268,10 @@ latris attr set <target-id> <attribute> <value>   # description | confidence
 #   (by-definition: true by definition or accounting; needs no source and
 #   doesn't count against evidence coverage)
 
-latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--url ...] [--cited-via <key>]
+latris ref add <bibkey> --title "..." --author "..." --year ... [--doi ...] [--url ...] [--cited-via <key>] [--type <csl type>]
+#   --type: what kind of publication, as a CSL item type (article-journal, report, book, chapter, webpage,
+#   article-newspaper, thesis, ...); refused outside CSL's list, naming the closest. `ref import` and
+#   `ref import-doi` set it from the BibTeX entry type and from what OpenAlex says.
 latris ref edit <bibkey> [--title ...] [--author ...] [--year ...] [--doi ...] [--url ...] [--notes ...] [--cited-via <key>]   # "" clears
 latris ref remove <bibkey> [--with-citations] [--rationale "..."]
 latris ref list
@@ -715,8 +718,12 @@ The app's data workspace has the full set of cleaning and reshaping
 operations (`/api/datasets/*`).
 
 ```bash
-latris data store status    # the data store: how many objects, their total size
+latris data store status    # the data store: how many objects and their size; which objects the commit needs, which are missing here
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
+latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
+latris data remote show
+latris data push            # copy to the remote every object the current commit refers to that the remote lacks
+latris data pull            # copy from the remote every such object that is missing here
 ```
 
 The data store keeps bytes beside the project and outside git, each object named by its
@@ -727,13 +734,44 @@ output there; datasets will follow. `--json` prints what the routes answer: `GET
 sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
 `stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
 
+A project cloned elsewhere has its files and none of its data, so the store has a **remote**. `data
+remote set` names it in `data/remote.yaml`, which is committed: a folder (a path, read from the
+project's root when relative) or a URL a filesystem library reaches (`s3://bucket/project`). A folder
+needs nothing more; a URL needs the `remote` extra (`pip install "latris[remote]"`, which brings
+`fsspec`, and the fsspec package for that kind of place), and is refused without it, saying so. The
+file holds a place and never a credential: a URL with a user name, a password, a query or a fragment
+is refused, and keys come from the environment or the filesystem library's own configuration.
+
+`data push` and `data pull` copy the objects the current commit refers to: `push` the ones
+the remote lacks, `pull` the ones missing here. What is needed is read from the commit, never from the
+working files, so an edit that isn't committed sends no data anywhere. Each object is checked against its fingerprint as it
+arrives, written under a temporary name first, and given its name only when it is whole and matches. Nothing
+under an object's name on a remote is ever removed or written in place, since another copy of the project
+may have just put it there. On a URL remote whose move fails where it can't be put right, part of an object can be left under its
+name: `push` compares lengths, so it isn't counted as there and the next `push` moves the whole object
+onto it, and `pull` refuses it. A `push` from a copy of the project that doesn't hold an object has no
+length to compare, so it reads what the remote holds under that name and counts it as there only when
+it is the object; otherwise the object is `missing`. Both answer `ok`, `remote`,
+`needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
+`already_there` (how many the destination held), `missing` (the ones the side they were to come from
+doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
+anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
+(the fingerprints of the objects the commit refers to; in a push's or a pull's answer `needed` is how
+many) and `missing` (the ones of those that aren't here), and prints each needed object as here or
+missing. `data remote show` is also
+`GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
+the machine it runs on reach a place the caller names, and whether a server should do that for whoever
+calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). What the commit refers
+to is, today, the object each committed step run record in `data/runs.jsonl` names as its output (a run
+that failed names none); datasets' registrations will add theirs when datasets move into the store.
+
 ### Recipes
 
 ```bash
 latris data recipe list              # the project's recipes: steps and outputs
 latris data recipe show <recipe>     # its steps in running order, with what each reads
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
-latris data run <recipe> [--output NAME]   # run it: the steps its outputs need, each recorded
+latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 ```
 
@@ -777,9 +815,18 @@ check stops it the same way: `succeeded` is false and `error` names the checks, 
 run, and its output is in no `outputs`; the record still describes the output, which is stored, so it can
 be looked at.
 
+A step reads only what it is handed: when, while its function runs, it opens a file to read, reaches
+the network (a name lookup too) or starts a process (a process pool too), the runner stops it on that call. Its record fails
+(exit 1) with an `error` saying what it did and what to do instead (for a file, to add it under
+`datasets:` and pass it in as an input), the steps after it don't run, and the steps before it keep
+theirs. Not stopped: the step's code and its imports, Python's own files, the system's shared data
+(time zones, certificates, locale), the files of its own inputs (a step's stored output, a dataset's file), writing, and reading back a
+file it made itself while it ran ([DATA.md](DATA.md) → "What a step read: observed, not guaranteed").
+
 While a step's function runs, the runner listens to Python's audit events and records under `observed`
 what it saw the step do beyond what it was handed: `seen`, each a `kind` (`file`, `process` or `network`)
-and `what` (a file's path, from the project's folder when inside it; a program, without its arguments; an
+and `what` (a file's path, from the project's folder when inside it, and only its file name when it isn't,
+with `outside` true, so no path of the machine is committed; a program, without its arguments; an
 address), a file with the `mode` it was opened in (`read` or `write`); `more`, how many further ones
 weren't listed; and `note`, the sentence a report prints with them. Code being loaded and Python's own
 files aren't listed. It is what was seen and no more: reads through compiled libraries (Parquet through
@@ -788,6 +835,20 @@ observed, not guaranteed"). `isolated` is true only when whatever ran the step d
 the recipe's declared data present and no network; `data run` never sets it. A table's fingerprint is
 over its column names, types and values, in row and column order, so the same table has the same
 fingerprint whatever wrote it, and a run repeated on the same data gives the same fingerprints.
+
+**What ran, and reuse.** Each record also holds the step's four identities ([DATA.md](DATA.md) → "What
+ran: four identities"): the data (`inputs`), the settings (`params`), the code (`code`: `files`, each
+project file the step ran by its path from `data/` and the fingerprint of its text, found by reading the
+imports of the step's file and its checks' files; `commit`; `uncommitted`, whether any of those files
+differed from it; and `note`, what the code identity doesn't cover) and the environment (`environment`:
+`python`, `implementation`, `platform` and `packages`, every installed distribution with its version),
+with `rules`, the version of the runner's rules, and `fingerprint` over them all (the commit and
+`uncommitted` aren't in it). Before a step runs, `data run` works out its fingerprint; when an earlier
+successful run of the same step has the same one and its output is still in the store, unchanged, the
+step is reused: it doesn't run and nothing is appended. So after a change only the changed step and the
+steps it changes the input of run. The output says `ran` or `reused` for each step; `--json` lists the
+reused ones under `reused`, whose entries in `steps` are the earlier runs' records. A run that reuses
+every step commits nothing. `--fresh` runs every step.
 
 `data view` shows what a step did in its newest successful run ([DATA.md](DATA.md) → "Seeing each
 step"). It reads the run's record and the stored tables and runs no step. It gives:
