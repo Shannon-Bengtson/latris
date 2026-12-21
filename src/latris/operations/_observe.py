@@ -87,7 +87,8 @@ _SHARED = ("/etc/localtime", "/etc/timezone", "/usr/share/zoneinfo", "/usr/lib/z
 
 # Each audit event that starts a process, and where in its arguments the program is: the first of them that
 # names one. A ``PATH`` argument is the program's path, kept whole (it may have a space in it); a ``COMMAND``
-# is a command line, whose program is its first word, or its first quoted part. On Windows
+# is a command line, whose program is its first word, or its first quoted part (in double or single quotes). On
+# Linux and macOS ``subprocess.Popen`` always names its program first and hands a list. On Windows
 # ``subprocess.Popen`` names no program unless the caller gave ``executable``; its second argument is then
 # the command line, and ``_winapi.CreateProcess`` (which it calls there) is the same: the application name,
 # usually none, then the command line.
@@ -273,8 +274,8 @@ def _program(value: Any, given_as: str = _COMMAND) -> str | None:
     text = text.strip()
     if given_as == _PATH:
         return text
-    if text.startswith('"'):  # a quoted program, as a Windows command line writes one with a space in it
-        quoted, closed, _ = text[1:].partition('"')
+    if text[0] in "\"'":  # a quoted program with a space in it: "…" on Windows or in a shell, '…' in a shell
+        quoted, closed, _ = text[1:].partition(text[0])
         if closed:
             return quoted.strip() or None
         text = text[1:]  # no closing quote: read as a plain command line, so no argument comes with it

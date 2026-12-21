@@ -305,7 +305,14 @@ def test_opening_a_file_to_read_and_change_it_is_a_read(root: Path) -> None:
     assert not run.succeeded and run.error.startswith("Step `out` opened `data/extra.csv`.")
 
 
-def test_a_scratch_file_the_step_wrote_may_be_read_back(root: Path) -> None:
+@pytest.mark.parametrize("walk", ["fwalk", "walk"])
+def test_a_scratch_file_the_step_wrote_may_be_read_back(root: Path, walk: str, monkeypatch) -> None:
+    """``walk``: the step walks its folder with ``os.walk``, as it does on Windows, where there is no
+    ``os.fwalk`` (#441)."""
+    if walk == "walk":
+        monkeypatch.delattr(os, "fwalk", raising=False)
+    elif not hasattr(os, "fwalk"):
+        pytest.skip("no os.fwalk here")
     run = _run(root, "scratch")
     assert run.succeeded, run.error
 
@@ -651,6 +658,7 @@ def test_a_program_path_with_a_space_is_kept_whole_and_no_argument_comes_with_it
         sys.audit("subprocess.Popen", "/opt/my tools/run", ["/opt/my tools/run", "--token", "secret"], None, None)
         sys.audit("os.exec", "/opt/other tools/go", ["go", "secret"], None)
         sys.audit("os.system", '"/opt/quoted tools/sh" -c "echo secret"')
+        sys.audit("os.system", "'/opt/single quoted/sh' -c 'echo secret'")
         sys.audit("os.system", '"unclosed.exe -c secret')
         sys.audit("os.system", '"" secret')
     seen = [(s.kind, s.what) for s in observed().seen]
@@ -659,10 +667,21 @@ def test_a_program_path_with_a_space_is_kept_whole_and_no_argument_comes_with_it
         ("process", "/opt/my tools/run"),
         ("process", "/opt/other tools/go"),
         ("process", "/opt/quoted tools/sh"),
+        ("process", "/opt/single quoted/sh"),
         ("process", "unclosed.exe"),
         ("process", "(a process)"),  # an empty quoted program names none
     ]
     assert not [what for _, what in seen if "secret" in what]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux and macOS: Windows hands a command line (the test above)")
+def test_a_program_path_given_as_one_string_is_kept_whole(tmp_path: Path) -> None:
+    """``subprocess.Popen("/opt/my tools/run")`` names a program, not a command line: on Linux and macOS
+    Python's own event gives it first, whole, with the arguments as a list (#441's second review)."""
+    place = tmp_path / "my tools" / "run"
+    with _observe.listening(tmp_path) as observed, pytest.raises(OSError):
+        subprocess.Popen(str(place))  # no such program: the event comes first, then the error
+    assert [(s.kind, s.what) for s in observed().seen] == [("process", str(place))]
 
 
 def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
