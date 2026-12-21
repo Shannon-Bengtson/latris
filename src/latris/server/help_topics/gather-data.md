@@ -29,4 +29,18 @@ Data does not automatically prove a model claim. When a dataset supports a speci
 
 Data lives outside git, in the data store: a folder beside the project where each object is named by the fingerprint of its content (`sha256:` followed by its hash). The same bytes are kept once, and a name can never point at changed bytes. The store is in the project's `.gitignore`, so nothing in it reaches a commit.
 
-Each dataset's bytes are there, and a recipe's run puts each step's output there (see the Recipes topic). A project copied without its store still opens, lists its datasets and reports; whatever needs bytes that aren't here stops and names the dataset, its fingerprint and where it came from. Bytes that don't match their fingerprint are refused, never read. `latris data store status` says how many objects it holds and their total size; `latris data store verify` re-hashes every object and names each one whose bytes no longer match its fingerprint (it exits non-zero when one fails).
+Each dataset's bytes are there, and a recipe's run puts each step's output there (see the Recipes topic). A project copied without its store still opens, lists its datasets and reports; whatever needs bytes that aren't here stops and names the dataset, its fingerprint and where it came from. Bytes that don't match their fingerprint are refused, never read. `latris data store status` says how many objects it holds and their total size, which objects the current commit refers to, and which of those are missing here; `latris data store verify` re-hashes every object and names each one whose bytes no longer match its fingerprint (it exits non-zero when one fails).
+
+## Moving data between machines
+
+Because data isn't in git, a project cloned on another machine has its files and none of its data. The store has a remote for that: a place every copy of the project can reach.
+
+- `latris data remote set <url-or-path>` names it: a folder (a shared drive, a path beside the project) or a URL such as `s3://bucket/project`. `latris data remote show` says what it is. The name is committed with the project, so everyone who clones it has it.
+- `latris data push` copies to the remote every object the current commit refers to that the remote lacks.
+- `latris data pull` copies from the remote every object the current commit refers to that is missing here.
+
+What a project refers to is the bytes of every dataset it registers, with the earlier versions in each one's history, and the output of every step a recipe has run (each committed run record names the object its output is stored as; a step that failed stored nothing). Both read it from the commit, not from files you have edited and not yet committed, so data leaves your machine only for what the project's history records. After a pull, a step whose output arrived is reused rather than run again, as long as nothing else about it changed (its data, settings, code or environment). These three are run from the command line.
+
+The remote is a place, never a credential. A URL with a user name, a password or a signed query is refused: keys stay in your environment, or in the configuration of the library that reaches that kind of place. A folder needs nothing extra. A URL needs `pip install "latris[remote]"`, plus the fsspec package for that kind of place.
+
+Every object is checked against its fingerprint as it arrives. One that doesn't match is refused and named, and nothing of it is kept, so a damaged copy on the remote can't quietly become your data. If a transfer is cut off, run the command again: an object that didn't fully arrive is never counted as there, and is sent again whole. A second push or pull copies nothing.

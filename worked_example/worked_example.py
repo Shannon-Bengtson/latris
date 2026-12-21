@@ -2929,6 +2929,19 @@ def build_example(ex: WorkedExample) -> None:
             ".gitignore leaves out. These say what it holds and re-hash every object against its name.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "store", "verify"])
+    ex.note("With data outside git, a project cloned elsewhere has its files and none of its data, so the store "
+            "has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the "
+            "project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones "
+            "missing here. Each object is checked against its fingerprint as it arrives, and one that fails is "
+            "refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is "
+            "nothing to copy; after the recipes below, there is.")
+    ex.run(["data", "remote", "set", "../clean-air-data"])
+    ex.run(["data", "remote", "show"])
+    ex.run(["data", "push"])
+    ex.run(["data", "pull"])
+    ex.note("The remote is a place, never a credential: a URL that carries a key is refused, and what was "
+            "typed isn't repeated.")
+    ex.run(["data", "remote", "set", "s3://access-key:secret-key@clean-air/data"], expect_fail=True)
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
             "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
@@ -3000,6 +3013,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "run", "under-forties"], expect_fail=True)
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
+    ex.note("Each committed run record names the object its step's output is stored as, so the project now "
+            "needs those objects: status lists them, and push copies them to the remote, where a clone pulls "
+            "them from. A step that failed stored nothing and needs nothing.")
+    ex.run(["data", "store", "status"])
+    ex.run(["data", "push"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
             "as a sample. This step has no key, so nothing says which row of its input is which row of its "

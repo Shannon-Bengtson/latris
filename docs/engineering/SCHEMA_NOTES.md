@@ -399,6 +399,7 @@ or leaves out one it can.
 | Model settings | `SDSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options), `FCMSettings` (stored; a run's options over them) | `views/parameters/sd-settings.yaml`, `views/parameters/fcm-settings.yaml`; BN per run only (Markov's: below) |
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` |
+| The data store's remote (a place, never a credential; see DATA.md → "No data in git") | `DataRemote` | `data/remote.yaml` |
 | A dataset's bytes, a step's output | *(content-addressed objects, outside git)* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s; one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |

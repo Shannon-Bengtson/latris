@@ -79,6 +79,7 @@ def _fixture(base: Path) -> Path:
     edge_ops.remove_edge("Burnout -> Workload", root=root)
     _elicitation(root, b.id)
     _provenance(root)
+    _data_remote(root)
     _recipe(root)
     _sd(root)
     _bn(root)
@@ -89,6 +90,13 @@ def _fixture(base: Path) -> Path:
     _thresholds(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
+
+
+def _data_remote(root: Path) -> None:
+    """A folder remote for the data store, beside the project: what ``data push`` and ``data pull`` need."""
+    from latris.operations import data_remote
+
+    data_remote.set_remote("../parity-data-remote", root=root)
 
 
 def _elicitation(root: Path, burnout: str) -> None:
@@ -537,7 +545,20 @@ def _sd(root: Path) -> None:
     add_dataset(csv, name="levels", root=root)
 
 
-CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) for i in range(len(op.example_inputs()))]
+# The operations that are commands only, and why: everything else has a route too. It only grows by a
+# decision (CLAUDE.md → "What an agent decides alone"), and an entry leaves when its route is added.
+NO_ROUTE = {
+    "data.remote.set": "it names a folder or URL the machine will reach; whether a server does that for its callers is #403",
+    "data.push": "the machine writes objects to a place the remote names; over the API that is #403's question",
+    "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
+    "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
+                "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
+}
+
+CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) if op.route is not None
+         for i in range(len(op.example_inputs()))]
+COMMAND_ONLY_CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) if op.route is None
+                      for i in range(len(op.example_inputs()))]
 
 
 @pytest.fixture
@@ -666,18 +687,71 @@ def _differences(a: Any, b: Any, at: str = "") -> list[str]:
     return [] if a == b else [f"{at}: route {str(a)[:60]!r} ≠ cli {str(b)[:60]!r}"]
 
 
-# The operations with a command and no route, and why. Anything else is on both surfaces.
-NO_ROUTE = {
-    "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
-                "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
-}
-
-
 def test_every_operation_has_a_command_a_route_and_an_example() -> None:
-    """The parity above covers every operation: none is on one surface only unless ``NO_ROUTE`` says why,
-    and each has an example."""
+    """The parity above covers every operation: none is on one surface only but the ones ``NO_ROUTE``
+    lists with why, and each has an example."""
     assert sorted(n for n, op in OPERATIONS.items() if op.route is None) == sorted(NO_ROUTE)
     assert [n for n, op in OPERATIONS.items() if not op.example_inputs()] == []
+
+
+@pytest.mark.parametrize(("name", "i"), COMMAND_ONLY_CASES, ids=[f"{n}[{i}]" for n, i in COMMAND_ONLY_CASES])
+def test_a_command_with_no_route_runs_its_example_and_has_no_route(name: str, i: int, two_copies, monkeypatch) -> None:
+    """A command-only operation still gives its declared output as JSON, and the server offers no route
+    built from it."""
+    op = OPERATIONS[name]
+    cli_root, route_root = two_copies
+    monkeypatch.chdir(cli_root)
+    result = runner.invoke(cli_app, ["--json", *argv(op, dict(op.example_inputs()[i]))])
+    assert result.output.strip(), (result.exception, result.output)
+    cli = json.loads(result.output)
+    assert "error" not in cli, cli
+    assert _as_declared(op, cli if op.mutates else cli["result"]) == []
+    described = TestClient(create_app(project_root=route_root)).get("/openapi.json").json()
+    assert _routes_for(described, op) == [], name
+
+
+def _routes_for(described: dict, op) -> list[str]:
+    """The routes a server offers for a command-only operation: none, if it is one. Looked for three ways,
+    since a route can be built from the operation or written by hand: a route that says it is the
+    operation (every built one does), a path spelt as the command, and any way of changing something at
+    the path of the thing the command acts on (``data remote set`` acts on ``/api/data/remote``, which
+    may be read and nothing else)."""
+    words = list(op.cli)
+    spelt = "/api/" + "/".join(words)
+    acted_on = "/api/" + "/".join(words[:-1]) if len(words) > 2 else None
+    found = []
+    for path, methods in described["paths"].items():
+        for method, route in methods.items():
+            if not isinstance(route, dict):
+                continue
+            where = path.rstrip("/")
+            if (
+                route.get("x-latris-operation") == op.name
+                or where == spelt
+                or (where == acted_on and method.lower() not in ("get", "head", "options"))
+            ):
+                found.append(f"{method.upper()} {path}")
+    return found
+
+
+def test_the_look_for_a_command_only_operations_route_finds_one() -> None:
+    """The guard above is only as good as what it would catch: a route built from the operation, one
+    spelt as the command, and one that changes the thing the command acts on. Reading it is not a route
+    for the command."""
+    op = OPERATIONS["data.remote.set"]
+
+    def api(path: str, method: str, **extra: object) -> dict:
+        return {"paths": {path: {method: {"summary": "x", **extra}}}}
+
+    assert _routes_for(api("/api/anything", "post", **{"x-latris-operation": "data.remote.set"}), op)
+    assert _routes_for(api("/api/data/remote/set", "post"), op)
+    assert _routes_for(api("/api/data/remote", "put"), op) == ["PUT /api/data/remote"]
+    assert _routes_for(api("/api/data/remote", "post"), op)
+    assert _routes_for(api("/api/data/remote/", "patch"), op)
+    assert _routes_for(api("/api/data/remote", "get"), op) == []
+    assert _routes_for(api("/api/data", "post"), op) == []  # adding a dataset is another command's
+    push = OPERATIONS["data.push"]
+    assert _routes_for(api("/api/data/push", "post"), push) and _routes_for(api("/api/data", "post"), push) == []
 
 
 def test_every_operation_has_a_place() -> None:

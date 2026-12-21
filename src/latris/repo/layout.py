@@ -324,6 +324,11 @@ class ProjectPaths:
     def data_datasets_yaml(self) -> Path:
         return self.data_dir / "datasets.yaml"
 
+    @property
+    def data_remote_yaml(self) -> Path:
+        """Where the data store's remote is named (a place, never a credential): committed."""
+        return self.data_dir / "remote.yaml"
+
     # Recipes (docs/engineering/DATA.md → "The recipe"): one file per recipe, the step code beside them,
     # and the record of every step's run.
     @property

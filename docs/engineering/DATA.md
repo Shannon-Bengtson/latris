@@ -1,9 +1,11 @@
 # Data — design
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
-issues. Built so far: the store, with every dataset's bytes in it and its registration in git; one loader that
+issues. Built so far: the store, with every dataset's bytes in it and its registration in git, and a remote that a
+project's objects are pushed to and pulled from (`latris data push`, `pull`); one loader that
 every analysis and test reads data through (`operations/data_access.py`), a dataset or a recipe's output; and for
-tables the recipe, the runner and the record of each step's run (`latris data recipe`, `latris data run`), with a
+tables the recipe, built by command (`latris data step`), the runner and the record of each step's run
+(`latris data recipe`, `latris data run`), with a
 step's checks and what the runner observed it read, and a table step's view (`latris data view`: its output, and
 what it changed where its key matches rows), and each step's fingerprint over its four identities, with a stored
 result reused when it matches; a failed check can't yet be accepted
@@ -59,7 +61,19 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   `.graph-tooling/store/objects/<first 2 hex>/<remaining 62 hex>`, written and read by `repo/store.py`
   alone, its folder in the project's `.gitignore`. A fingerprint is written `sha256:<64 hex>`. A remote
   is a folder, a bucket or any place a filesystem library can reach; `push` and `pull` copy the
-  objects a project's commit refers to. This is the pattern DVC and Git LFS use: a pointer in git,
+  objects a project's commit refers to. It is named in `data/remote.yaml`, committed: a place, never
+  a credential (a URL carrying a user name, a password, a query or a fragment is refused). A remote
+  is laid out as the local store is, `objects/<first 2 hex>/<remaining 62 hex>` under its place. An
+  object is checked against its fingerprint as it arrives on either side, and a changed one is never
+  kept. Nothing under an object's name on a remote is ever removed or written in place (a remote is
+  shared, and no filesystem library acts "only if unchanged"): a name is given only by moving a
+  checked copy onto it. A part of an object that a failed move leaves there is told by its length,
+  replaced by the next push and refused by a pull
+  (`repo/store_remote.py`; that a part may be left on the kinds of place whose move isn't one step,
+  rather than removed, was decided in [#425](https://github.com/Shannon-Bengtson/latris/issues/425)). "The objects a commit refers to" is one function,
+  `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends
+  (the step run records, each naming its output's object, and the datasets' registrations, each naming its bytes and the earlier ones in its history);
+  it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A

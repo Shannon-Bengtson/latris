@@ -29,7 +29,7 @@ earlier successful run of the same step has the same fingerprint and its output 
 unchanged, that output is reused: nothing runs and nothing is appended, and the run says the step was
 reused. ``fresh`` runs every step regardless.
 
-Until datasets move into the store (#363) a recipe's datasets are read from their committed files. A recipe
+A recipe's datasets are read from the store through the one loader (``operations/data_access.py``). A recipe
 is built by command, a change at a time, in ``operations/recipe_edit.py``; ``create_recipe`` writes a whole
 one at once, for tests.
 """

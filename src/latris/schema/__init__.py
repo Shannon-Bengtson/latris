@@ -49,6 +49,7 @@ from latris.schema.completeness import (
     MissingVariableDisposition,
     MissingVariableSeverity,
 )
+from latris.schema.data_remote import DataRemote
 from latris.schema.datasets import ColumnSpec, Dataset, DatasetBytes, DatasetLibrary
 from latris.schema.elicitation import (
     ElicitationIndexEntry,
@@ -158,6 +159,7 @@ from latris.schema.substrate import (
 from latris.schema.views import View
 
 __all__ = [
+    "DataRemote",
     "ColumnSummary",
     "Recipe",
     "Step",
