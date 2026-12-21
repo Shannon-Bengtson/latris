@@ -442,11 +442,14 @@ class LeaveOut(BaseModel):
 
 
 class BriefData(BaseModel):
-    """The dataset the brief maps factors to: its name, file, rows, each factor's column and the factors it
-    doesn't measure."""
+    """The dataset the brief maps factors to: its name, where it came from, the fingerprint of what was read
+    and the file to read it from (``path``, from the project's folder: the store's object for it), its rows,
+    each factor's column and the factors it doesn't measure."""
 
     dataset: str
     location: str
+    fingerprint: str
+    path: str
     rows: int
     columns: dict[str, str]
     unmeasured: list[str]

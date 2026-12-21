@@ -18,7 +18,7 @@ from latris.operations import analysis_results, maturity, provenance, targets
 from latris.operations import provenance_view as pv
 from latris.operations._resolve import ResolveError
 from latris.operations.analysis_runs import iter_runs, record_run
-from latris.operations.datasets import apply_operation, get_dataset, update_column_metadata, add_dataset
+from latris.operations.datasets import add_dataset, get_dataset, update_column_metadata
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
 from latris.operations.references import add_reference, get_reference, update_reference
@@ -119,8 +119,10 @@ def test_changing_a_dataset_clears_its_check_and_lapses_its_signoff(project) -> 
 
     maturity.approve("Staff survey", role="Data owner", root=root)
     assert maturity.rung("Staff survey", root=root) == "signed-off"
-    # The same columns and rows, one value changed: the dataset is its file as well as its description.
-    apply_operation(dataset.id, "fill_nan", {"column": "burnout", "method": "value", "value": 3}, root=root)
+    # The same columns and rows, one value changed: the dataset is its bytes as well as its description.
+    changed = root.parent / "survey-changed.csv"
+    changed.write_text("hours,burnout\n40,2\n55,4\n70,3\n", encoding="utf-8")
+    add_dataset(changed, name="Staff survey", root=root)
     assert maturity.rung("Staff survey", root=root) == "proposed"
     signoff = pv.block("Staff survey", root=root).entries["signoff"][0]
     assert "given for an earlier state" in signoff.statement

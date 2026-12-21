@@ -189,9 +189,9 @@ def test_a_changed_dataset_or_structure_makes_the_run_inconclusive(heart: Path) 
     other = _add(heart, "Sleep", "Heart health", ["Age", "Exercise"])
     from latris.operations import datasets as data_ops
 
-    location = heart / data_ops.get_dataset("survey", root=heart).location
-    _data(300, seed=2).to_csv(location, index=False) if location.suffix == ".csv" else \
-        _data(300, seed=2).to_parquet(location)
+    changed = heart.parent / "survey-changed.csv"
+    _data(300, seed=2).to_csv(changed, index=False)
+    data_ops.add_dataset(changed, name="survey", root=heart)  # a new version of the dataset
     run = _run(heart, other)
     assert run.outcome == "inconclusive" and "dataset has changed" in run.detail
 

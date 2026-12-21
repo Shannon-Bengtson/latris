@@ -228,7 +228,7 @@ def _dataset_columns(paths, dataset: str, columns: dict[str, str] | None, substr
             raise EstimationError(f"the dataset has no column for {labels[nid]} ({role}); name one with "
                                   f"--column \"{labels[nid]}=<column>\"")
     return colmap, {"dataset": read.name, "location": read.source.came_from, "fingerprint": read.fingerprint,
-                    "rows": int(len(df))}
+                    "path": data_access.relative_path(read, paths), "rows": int(len(df))}
 
 
 _PARENTS = "the treatment's parents (always valid; the search for smaller sets stopped at its limit)"
@@ -387,7 +387,8 @@ def render_markdown(b: dict[str, Any]) -> str:
         lines.append("")
     if b.get("data"):
         d = b["data"]
-        lines += ["## Data", "", f"{d['dataset']} ({d['location']}, {d['rows']} rows). Columns:", ""]
+        lines += ["## Data", "", f"{d['dataset']} (from {d['location']}, {d['rows']} rows; read `{d['path']}`, "
+                  f"{d['fingerprint']}). Columns:", ""]
         lines += [f"- {k}: `{v}`" for k, v in d["columns"].items()]
         if d["unmeasured"]:
             lines += ["", f"Not measured: {', '.join(d['unmeasured'])}."]

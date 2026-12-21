@@ -224,11 +224,19 @@ def test_record_report_claims_and_stale_on_data_change(project):
     assert any("Adjusting for Age moved the estimate" in c for c in answer)
     limits = extract_claims("assumptions_limitations", "dag", root=project)
     assert any("causal only if the DAG leaves out no common cause" in c for c in limits)
-    f = ProjectPaths(project).data_files_dir / "survey.csv"
-    f.write_text(f.read_text(encoding="utf-8").replace("\n", "\n", 1) + "", encoding="utf-8")
-    with f.open("a", encoding="utf-8") as h:
-        h.write("50,5,60,no,smoker\n")
+    from latris.operations import datasets
+    from latris.repo import store
+
+    was = store.path(project, datasets.get_dataset("survey", root=project).fingerprint).read_text(encoding="utf-8")
+    changed = project.parent / "survey-changed.csv"
+    changed.write_text(was + "50,5,60,no,smoker\n", encoding="utf-8")
+    datasets.add_dataset(changed, name="survey", root=project)  # a new version of the dataset
     assert report_results(model_types=["dag"], root=project)[0].stale
+    from latris.operations.data_access import current_fingerprint
+
+    [(ref, read)] = report_results(model_types=["dag"], root=project)[0].run.input_fingerprints.items()
+    assert current_fingerprint(ref, project) != read  # what it read is no longer the dataset's bytes
+
 
 
 def test_cli_data_and_estimate(project, tmp_path):

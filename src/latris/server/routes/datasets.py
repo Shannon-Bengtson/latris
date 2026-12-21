@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from pydantic import BaseModel
 
+from latris.operations import data_access
 from latris.operations import datasets as ds_ops
 from latris.schema.datasets import ColumnDtype, Dataset
 from latris.server.deps import Root
@@ -137,7 +138,7 @@ def preview_data(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=10000),
 ) -> DataPage:
-    return DataPage(**ds_ops.preview_data(dataset_id, offset=offset, limit=limit, root=root))
+    return DataPage(**data_access.preview(dataset_id, offset=offset, limit=limit, root=root))
 
 
 @workspace.get("/{dataset_id}/stats/{column_name}")
@@ -146,7 +147,7 @@ def column_stats(
     column_name: str,
     root: Root,
 ) -> NumericDatasetColumnStats | DatasetColumnStats:
-    stats = ds_ops.column_stats(dataset_id, column_name, root=root)
+    stats = data_access.column_stats(dataset_id, column_name, root=root)
     return NumericDatasetColumnStats(**stats) if "infinite" in stats else DatasetColumnStats(**stats)
 
 

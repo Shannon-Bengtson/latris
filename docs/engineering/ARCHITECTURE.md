@@ -190,9 +190,7 @@ src/latris/
 │   ├── provenance.py  # the seven kinds of entry (Entry, ENTRY_KINDS) and the other logs
 │   ├── ai.py          # interactions.jsonl record
 │   ├── references.py  # extended BibTeX entries
-│   ├── datasets.py    # Dataset, ColumnSpec, DatasetLibrary
-│   ├── data_actions.py # DataAction, DataActionLog (audit trail)
-│   ├── data_versions.py # DatasetVersion, DatasetVersionLibrary
+│   ├── datasets.py    # Dataset (a registration of bytes in the store), DatasetBytes, ColumnSpec, DatasetLibrary
 │   ├── lineage.py     # LineageNode, Milestone, MilestoneLog
 │   ├── model_types.py # ModelTypeSpec registry (15 stable: CLD, DAG, FCM, BN, SD, ToC, FT, BT, ET, MCDA, ACH, DT, Markov, argument map, equation model; 8 planned)
 │   ├── roles.py       # RoleSet — formalism-specific entity classifications
@@ -213,7 +211,8 @@ src/latris/
 │   ├── init.py, nodes.py, edges.py, attributes.py
 │   ├── evidence.py, challenges.py, provenance.py, views.py
 │   ├── mappings.py, lineage.py, elicitation.py
-│   ├── datasets.py    # upload, apply_operation, versioning, preview
+│   ├── datasets.py    # register a dataset (its bytes to the store), column metadata, preview, stats
+│   ├── data_access.py # the one loader: a dataset or a recipe's output, as a table and the fingerprint read
 │   ├── references.py  # CRUD, BibTeX import, DOI import, OpenAlex search
 │   ├── checks/        # facts, no stage: structure.py (each type's problems + score), integrity.py, coherence.py
 │   ├── gates/         # stage gates: what moving on to each stage asks (stages.py), the handover list (communicate.py)
@@ -221,7 +220,7 @@ src/latris/
 │   ├── formalisms/    # one plugin module per model type (every stable type) — see "Adding a formalism"
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
-│   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
+│   ├── _tables.py     # read a dataset's bytes into a table; column types, statistics, correlations, a page
 │   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read
 │   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
 │   ├── _resolve.py, batch.py
@@ -533,7 +532,7 @@ been built:
 
 | Module | Status | Notes |
 |--------|--------|-------|
-| `operations/datasets.py` + `_data_engine.py` | **built** | Dataset registration, 39 pandas operations, versioning |
+| `operations/datasets.py` + `data_access.py` | **built** | Dataset registration (the bytes in the store, outside git), the one loader every analysis reads data through |
 | `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, OpenAlex search |
 | `operations/lineage.py` | **built** | Milestones, alternatives, version tree |
 | `operations/elicitation.py` | **built** | Session lifecycle, basic Q&A protocol |

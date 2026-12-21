@@ -496,7 +496,7 @@ class TestSuggestEdgesFromCorrelations:
 
 
 # ---------------------------------------------------------------------------
-# compute_correlations (data engine)
+# compute_correlations (operations/_tables.py)
 # ---------------------------------------------------------------------------
 
 
@@ -504,7 +504,7 @@ class TestComputeCorrelations:
     def test_basic_correlation(self):
         import pandas as pd
 
-        from latris.operations._data_engine import compute_correlations
+        from latris.operations._tables import compute_correlations
 
         df = pd.DataFrame({"x": [1, 2, 3, 4, 5], "y": [2, 4, 6, 8, 10]})
         result = compute_correlations(df, threshold=0.5)
@@ -516,7 +516,7 @@ class TestComputeCorrelations:
     def test_threshold_filters(self):
         import pandas as pd
 
-        from latris.operations._data_engine import compute_correlations
+        from latris.operations._tables import compute_correlations
 
         df = pd.DataFrame({"x": [1, 2, 3, 4, 5], "y": [5, 3, 4, 2, 1], "z": [1, 1, 1, 1, 1]})
         result = compute_correlations(df, threshold=0.8)
@@ -528,7 +528,7 @@ class TestComputeCorrelations:
     def test_spearman_method(self):
         import pandas as pd
 
-        from latris.operations._data_engine import compute_correlations
+        from latris.operations._tables import compute_correlations
 
         df = pd.DataFrame({"x": [1, 2, 3, 4, 5], "y": [2, 4, 6, 8, 10]})
         result = compute_correlations(df, method="spearman", threshold=0.5)
@@ -538,7 +538,7 @@ class TestComputeCorrelations:
     def test_fewer_than_two_numeric_columns(self):
         import pandas as pd
 
-        from latris.operations._data_engine import compute_correlations
+        from latris.operations._tables import compute_correlations
 
         df = pd.DataFrame({"name": ["a", "b", "c"], "x": [1, 2, 3]})
         result = compute_correlations(df, threshold=0.0)

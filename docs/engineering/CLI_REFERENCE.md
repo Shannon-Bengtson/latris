@@ -708,14 +708,31 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv> [--name NAME] [--description TEXT]   # copied into data/files, committed
-latris data list
-latris data show <name>                                                # columns and types
-latris data remove <name>                                              # with its action log and versions
+latris data add <file.csv|.tsv> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+                                         # the bytes to the data store, the registration committed
+latris data list                         # name, rows, columns, fingerprint, where from
+latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
+latris data remove <name>                # the registration and the evidence about it; the bytes stay in the store
 ```
 
-The app's data workspace has the full set of cleaning and reshaping
-operations (`/api/datasets/*`).
+`data add` puts the file's bytes in the data store (outside git) and commits the dataset's registration
+(`data/datasets.yaml`): the bytes' `fingerprint`, `size` and `retrieved_at`, where they came from
+(`location`: `--location` as given, or else the file's path in the project, or its name when it is outside),
+the reference it is cited by (`--reference`, stored as `reference_id`), its `kind` (`table`) and `format`
+(`csv` or `tsv`), and its columns. A name already registered with changed bytes is a new version: a new
+fingerprint, the earlier bytes kept in `history`, and a person's check cleared. The same bytes again change
+nothing (no commit; `--json` gives `commit_sha: null`). The app uploads a file instead
+(`POST /api/datasets/upload`, which records the uploaded file's name as `location`); a page of rows
+(`GET /api/datasets/{dataset}/preview`), a column's statistics (`GET /api/datasets/{dataset}/stats/{column}`)
+and a column's role and description (`PATCH /api/datasets/{dataset}/columns/{column}`) are read from the
+store. Nothing changes a dataset's bytes: data is prepared by a recipe (below).
+
+Every command and route that reads data (`analyse estimate` and `brief`, `bn learn`, `sd calibrate`,
+`markov fit-survival`, `toc impact`, `test add` with `--dataset`, the preview and statistics) reads it through one
+loader, and takes a recipe's output wherever it takes a dataset: `<recipe>/<output>`, read from the newest
+successful run of that step. A result records the fingerprint of each input it read and reads as out of
+date once one differs. Bytes that aren't in the store stop the command, naming the dataset, its
+fingerprint and where it came from; bytes that don't match their fingerprint are refused.
 
 ```bash
 latris data store status    # the data store: how many objects, their total size
@@ -724,8 +741,8 @@ latris data store verify    # re-hash every object; exits 1 and names each that 
 
 The data store keeps bytes beside the project and outside git, each object named by its
 fingerprint (`sha256:` and the hash of its content), in `.graph-tooling/store/`, which the project's
-`.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). A recipe's run puts each step's
-output there; datasets will follow. `--json` prints what the routes answer: `GET /api/data/store` and
+`.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). Each dataset's bytes are there, and
+a recipe's run puts each step's output there. `--json` prints what the routes answer: `GET /api/data/store` and
 `GET /api/data/store/verify`. `verify` answers as `check integrity` does: `ok` (every object
 sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
 `stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
@@ -873,9 +890,8 @@ fetched.
 `list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
 `/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
 `sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
-no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
-datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
-recipe by command comes next; until then it is a file written by hand or by an agent.
+no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). A recipe
+reads a registered dataset's bytes from the store, through the same loader as every analysis.
 
 ## FCM (Fuzzy Cognitive Maps)
 

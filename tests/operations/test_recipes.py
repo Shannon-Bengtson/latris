@@ -142,7 +142,7 @@ def _refused(root: Path, steps: list[dict], outputs: list[str] | None = None, da
     assert [p.message for p in refused.value.problems] == [p.message for p in problems]
     assert all(p.message in str(refused.value) for p in problems)
     assert not ProjectPaths(root).data_runs_jsonl.exists()
-    assert store.status(root).objects == 0
+    assert store.status(root).objects == 1  # the dataset's bytes alone
     for p in problems:
         assert p.kind in recipes.PROBLEM_KINDS
         if p.step is not None:
@@ -338,7 +338,7 @@ def test_three_steps_with_a_branch_and_a_join(root: Path) -> None:
     assert _git(root, "status", "--short", "--ignored").split() == ["!!", ".graph-tooling/"] or \
         ".graph-tooling" in _git(root, "status", "--short", "--ignored")
     assert not list(paths.data_steps_dir.rglob("__pycache__"))
-    assert store.status(root).objects == 3 and store.verify_all(root).ok
+    assert store.status(root).objects == 1 + 3 and store.verify_all(root).ok
 
 
 def test_the_statistics_of_each_column(root: Path) -> None:
@@ -420,7 +420,7 @@ def test_a_failed_step_is_recorded_and_stops_the_run(root: Path) -> None:
     # Both records are kept, and committed.
     assert list(iter_jsonl(StepRun, ProjectPaths(root).data_runs_jsonl)) == outcome.runs
     assert sha and "stopped at snow" in _git(root, "log", "-1", "--format=%s")
-    assert store.status(root).objects == 1
+    assert store.status(root).objects == 1 + 1  # the dataset's bytes, and one output
 
 
 def test_a_step_that_returns_no_table_fails(root: Path) -> None:
@@ -560,7 +560,7 @@ def test_the_same_recipe_run_twice_gives_the_same_fingerprints(root: Path) -> No
     assert [r.columns for r in second.runs] == [r.columns for r in first.runs]
     assert {r.id for r in first.runs}.isdisjoint(r.id for r in second.runs)
     assert len(recipes.list_runs(recipe="wet", root=root)) == 6  # appended, never replaced
-    assert store.status(root).objects == 3  # the same tables are the same objects
+    assert store.status(root).objects == 1 + 3  # the dataset, and the same tables are the same objects
 
 
 def test_only_what_an_output_needs_is_run(root: Path) -> None:

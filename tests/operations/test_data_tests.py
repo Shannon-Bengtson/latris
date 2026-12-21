@@ -132,10 +132,14 @@ def test_a_dataset_that_changed_under_the_test_makes_it_inconclusive(members: Pa
     from latris.operations import datasets
 
     test = _add(members, data=FITTED)
-    file = members / datasets.get_dataset("members", root=members).location
-    text = file.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n").split("\n")
+    from latris.repo import store
+
+    was = store.path(members, datasets.get_dataset("members", root=members).fingerprint)
+    text = was.read_text(encoding="utf-8").replace("\r\n", "\n").rstrip("\n").split("\n")
     month, value = text[-1].split(",")
-    file.write_text("\n".join([*text[:-1], f"{month},{float(value) + 40}"]) + "\n", encoding="utf-8")
+    changed = members.parent / "members-changed.csv"
+    changed.write_text("\n".join([*text[:-1], f"{month},{float(value) + 40}"]) + "\n", encoding="utf-8")
+    datasets.add_dataset(changed, name="members", root=members)  # a new version of the dataset
     [s], _ = model_tests.run_tests([test.id], root=members)
     assert s.state == "inconclusive" and "the dataset has changed" in s.run.detail
 
@@ -260,12 +264,10 @@ def test_a_fit_is_tested_on_rows_sampled_or_held_out_in_turn(members: Path, data
 
 
 def test_a_grouped_split_holds_out_each_group_in_turn(members: Path) -> None:
-    import pandas as pd
 
-    from latris.operations import datasets
+    from latris.operations import data_access, datasets
 
-    file = next((members / "data" / "files").glob("*.csv"))
-    df = pd.read_csv(file)
+    df = data_access.load("members", members).table
     df["season"] = ["early" if m < 6 else "late" for m in df["month"]]
     out = members / "by_season.csv"
     df.to_csv(out, index=False)

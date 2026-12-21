@@ -83,7 +83,7 @@ def test_bytes_that_dont_match_their_fingerprint_are_refused(root: Path) -> None
     with pytest.raises(data_access.CorruptDataError, match="no longer match"):
         data_access.load("rain", root)
     with pytest.raises(data_access.CorruptDataError):
-        ds_ops.preview_data("rain", root=root)
+        data_access.preview("rain", root=root)
 
 
 def test_a_recipe_output_is_named_recipe_slash_output(root: Path) -> None:

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from latris.operations import data_access
 from latris.operations import datasets as ds_ops
 from latris.operations.init import init_project
 from latris.repo import git, store
@@ -207,17 +208,17 @@ class TestColumnMetadata:
 # ---------------------------------------------------------------------------
 
 
-class TestPreviewAndStats:
+class TestPreviewAndStats:  # through the one loader
     def test_preview(self, project, sample_csv) -> None:
         dataset, _ = ds_ops.add_dataset(sample_csv, root=project)
-        preview = ds_ops.preview_data(dataset.id, root=project)
+        preview = data_access.preview(dataset.id, root=project)
         assert preview["total_rows"] == 4 and preview["columns"] == ["name", "age", "score"]
         assert len(preview["rows"]) == 4
-        page = ds_ops.preview_data(dataset.id, offset=1, limit=2, root=project)
+        page = data_access.preview(dataset.id, offset=1, limit=2, root=project)
         assert len(page["rows"]) == 2 and page["offset"] == 1 and page["total_rows"] == 4
 
     def test_column_stats(self, project, sample_csv) -> None:
         dataset, _ = ds_ops.add_dataset(sample_csv, root=project)
-        stats = ds_ops.column_stats(dataset.id, "score", root=project)
+        stats = data_access.column_stats(dataset.id, "score", root=project)
         assert (stats["name"], stats["count"], stats["nulls"], stats["total"]) == ("score", 3, 1, 4)
         assert stats["mean"] == pytest.approx((85.5 + 92.0 + 78.0) / 3)

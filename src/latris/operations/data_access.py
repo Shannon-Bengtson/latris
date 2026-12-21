@@ -1,4 +1,5 @@
-"""The one loader: what a dataset, or a recipe's output, holds as a table, and the fingerprint it read.
+"""The one loader: what a dataset, or a recipe's output, holds as a table, and the fingerprint it read; and
+read from it, a page of a dataset's rows and a column's statistics.
 
 Every analysis, test and view that reads data reads it here (docs/engineering/DATA.md → "No data in git"):
 estimation, BN learning, SD calibration, survival, impact, the tests against data, the data views. None of
@@ -121,13 +122,26 @@ def resolve(query: str, root: Path | ProjectPaths | None = None) -> Source:
     return Source(ref=dataset.id, name=dataset.name, dataset=dataset)
 
 
-def _output(query: str, paths: ProjectPaths) -> Source | None:
-    from latris.operations import recipes
+def _recipe(query: str, paths: ProjectPaths) -> Recipe | None:
+    """The recipe *query* names (its ID, or its name in any case), read from its file. Read here rather than
+    through ``operations/recipes.py``, which reads datasets through this module."""
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Recipe
 
+    if not paths.data_recipes_dir.is_dir():
+        return None
+    found = [load_model(Recipe, file) for file in sorted(paths.data_recipes_dir.glob("*.yaml"))]
+    for match in (lambda r: r.id == query, lambda r: r.name == query, lambda r: r.name.lower() == query.lower()):
+        named = [r for r in found if match(r)]
+        if named:
+            return named[0]
+    return None
+
+
+def _output(query: str, paths: ProjectPaths) -> Source | None:
     recipe_query, _, step_query = query.rpartition(SEPARATOR)
-    try:
-        recipe = recipes.get_recipe(recipe_query, paths.root)
-    except (ValueError, LookupError):
+    recipe = _recipe(recipe_query, paths)
+    if recipe is None:
         return None
     for step in recipe.steps:
         if step_query in (step.id, step.name):
@@ -141,11 +155,12 @@ def _output(query: str, paths: ProjectPaths) -> Source | None:
 
 def _latest_run(source: Source, paths: ProjectPaths) -> StepRun | None:
     """The newest successful run of the output's step, with something stored."""
-    from latris.operations import recipes
+    from latris.repo.yaml_io import iter_jsonl
+    from latris.schema import StepRun
 
     assert source.recipe is not None
     found = None
-    for run in recipes.list_runs(root=paths.root):
+    for run in iter_jsonl(StepRun, paths.data_runs_jsonl):
         if run.recipe_id == source.recipe.id and run.step_id == source.step_id and run.succeeded and run.stored_as:
             found = run
     return found
@@ -201,8 +216,35 @@ def load_source(source: Source, root: Path | ProjectPaths | None = None) -> Load
     return Loaded(source, pd.read_parquet(where, engine="pyarrow"), run.output)
 
 
+def relative_path(loaded: Loaded, root: Path | ProjectPaths | None = None) -> str:
+    """Where the bytes *loaded* read are, from the project's folder: the store's object for them, for someone
+    outside Latris to read (an analyst answering a brief). Read it, never write it."""
+    paths = _paths(root)
+    if loaded.dataset is not None:
+        where = store.path(paths.root, loaded.dataset.fingerprint)
+    else:
+        run = _latest_run(loaded.source, paths)
+        assert run is not None and run.stored_as is not None
+        where = store.path(paths.root, run.stored_as)
+    return where.relative_to(paths.root).as_posix()
+
+
 def load(query: str, root: Path | ProjectPaths | None = None) -> Loaded:
     """The table a dataset or a recipe output holds (``resolve`` says how *query* is read), and the
     fingerprint of what was read."""
     paths = _paths(root)
     return load_source(resolve(query, paths), paths)
+
+
+def preview(query: str, *, offset: int = 0, limit: int = 100, root: Path | ProjectPaths | None = None) -> dict:
+    """A page of the rows a dataset (or a recipe's output) holds."""
+    from latris.operations._tables import dataframe_to_page
+
+    return dataframe_to_page(load(query, root).table, offset, limit)
+
+
+def column_stats(query: str, column: str, *, root: Path | ProjectPaths | None = None) -> dict:
+    """Summary statistics for one column of a dataset (or a recipe's output)."""
+    from latris.operations._tables import compute_column_stats
+
+    return compute_column_stats(load(query, root).table, column)

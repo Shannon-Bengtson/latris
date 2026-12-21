@@ -323,7 +323,7 @@ def test_hernan_nhefs_round_trip(tmp_path, git_identity):
     # An analyst with only the brief and the data file.
     cols = b["data"]["columns"]
     a, y = cols[b["estimand"]["treatment"]], cols[b["estimand"]["outcome"]]
-    df = pd.read_csv(Path(root) / b["data"]["location"]).dropna(subset=[y])  # the book's 1,566
+    df = pd.read_csv(Path(root) / b["data"]["path"]).dropna(subset=[y])  # the book's 1,566
     X = sm.add_constant(df[[cols[f] for f in rec["set"]]])
     ps = sm.Logit(df[a], X).fit(disp=0).predict(X)
     w = np.where(df[a] == 1, 1 / ps, 1 / (1 - ps))

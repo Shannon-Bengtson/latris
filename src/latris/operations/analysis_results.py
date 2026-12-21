@@ -318,9 +318,10 @@ def record_result(
         raise Computed(kind, key, payload)
     paths = require_project(root)
     read = payload.get("dataset")
-    if isinstance(read, dict) and read.get("fingerprint") and read.get("id"):  # what the loader said it read
+    if input_fingerprints is None and isinstance(read, dict) and read.get("fingerprint") and read.get("id"):
+        # What the loader said it read, unless the caller says what was read here (a carried result: nothing).
         input_dataset_ids = input_dataset_ids or [str(read["id"])]
-        input_fingerprints = {str(read["id"]): str(read["fingerprint"]), **(input_fingerprints or {})}
+        input_fingerprints = {str(read["id"]): str(read["fingerprint"])}
     run_id = new_id("analysis-run")
     paths.analysis_outputs_dir.mkdir(parents=True, exist_ok=True)
     artifact = paths.analysis_outputs_dir / f"{run_id}.json"

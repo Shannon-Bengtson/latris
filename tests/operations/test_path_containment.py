@@ -113,14 +113,13 @@ def test_fetch_with_legacy_unsafe_bibkey_stays_inside_extracts_dir(project: Path
 # ── datasets ─────────────────────────────────────────────────────────
 
 
-def test_upload_traversal_name_stays_in_data_files(project: Path, sample_csv: Path, tmp_path: Path) -> None:
+def test_a_traversal_name_writes_nothing_outside_the_store(project: Path, sample_csv: Path, tmp_path: Path) -> None:
+    from latris.repo import store
+
     dataset, _ = ds_ops.add_dataset(sample_csv, name="../../../escaped", root=project)
-    paths = ProjectPaths(project)
-    stored = project / dataset.location
-    assert stored.exists()
-    assert paths.data_files_dir.resolve() in stored.resolve().parents
-    assert dataset.name == "../../../escaped"  # display name kept as typed
-    assert not (tmp_path / "escaped.csv").exists()
+    assert dataset.name == "../../../escaped"  # display name kept as typed: it names no file
+    assert store.has(project, dataset.fingerprint)
+    assert not (tmp_path / "escaped.csv").exists() and not (project / "data" / "files").exists()
 
 
 def test_upload_rejects_blank_name(project: Path, sample_csv: Path) -> None:
@@ -128,13 +127,16 @@ def test_upload_rejects_blank_name(project: Path, sample_csv: Path) -> None:
         ds_ops.add_dataset(sample_csv, name="   ", root=project)
 
 
-def test_crafted_location_is_refused(project: Path, sample_csv: Path) -> None:
+def test_a_crafted_location_reads_nothing_but_the_store(project: Path, sample_csv: Path) -> None:
+    """``location`` says where the bytes came from; it is never a path anything reads. A collaborator who
+    pushes a crafted one changes nothing that is read."""
+    from latris.operations import data_access
+
     dataset, _ = ds_ops.add_dataset(sample_csv, name="good", root=project)
     paths = ProjectPaths(project)
     library = load_model(DatasetLibrary, paths.data_datasets_yaml)
     library.entries[0].location = ".git/hooks/pre-commit"
     dump_model(library, paths.data_datasets_yaml)
-
-    with pytest.raises(ValueError, match="escapes"):
-        ds_ops.apply_operation(dataset.id, "round_values", {"column": "a", "decimals": 0}, root=project)
+    assert data_access.load("good", project).table.equals(data_access.load(dataset.id, project).table)
     assert not (project / ".git" / "hooks" / "pre-commit").exists()
+

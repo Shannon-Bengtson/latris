@@ -3,7 +3,7 @@ correlations between columns, and a page of rows.
 
 Internal module — never imported above the operations layer. It reads bytes it is handed and writes
 nothing: where the bytes come from is ``operations/data_access.py``'s business (the store), and nothing
-here changes a dataset (docs/engineering/DATA.md → "What this replaces").
+here changes a dataset (docs/engineering/DATA.md → "What this replaced").
 """
 
 from __future__ import annotations

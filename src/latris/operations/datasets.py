@@ -4,7 +4,7 @@ A dataset's registration is committed (``data/datasets.yaml``); its bytes go to 
 (``repo/store.py``; docs/engineering/DATA.md → "No data in git"). Nothing here changes a dataset's bytes:
 data is prepared by a recipe's steps (``operations/recipes.py``), and registering changed bytes under the
 same name gives the dataset a new fingerprint, keeping the earlier ones in its history. Reading the bytes
-goes through the one loader, ``operations/data_access.py``.
+(a page of rows, a column's statistics, an analysis) goes through the one loader, ``operations/data_access.py``.
 """
 
 from __future__ import annotations
@@ -251,35 +251,3 @@ def update_column_metadata(
         paths=[paths.data_datasets_yaml],
     )
     return dataset, sha
-
-
-# ---------------------------------------------------------------------------
-# Read-only: preview and stats, from the store
-# ---------------------------------------------------------------------------
-
-
-def preview_data(
-    dataset_id: str,
-    *,
-    offset: int = 0,
-    limit: int = 100,
-    root: Path | None = None,
-) -> dict:
-    """Return a paginated preview of a dataset (or a recipe output: ``data_access.resolve``)."""
-    from latris.operations import data_access
-    from latris.operations._tables import dataframe_to_page
-
-    return dataframe_to_page(data_access.load(dataset_id, root).table, offset, limit)
-
-
-def column_stats(
-    dataset_id: str,
-    column_name: str,
-    *,
-    root: Path | None = None,
-) -> dict:
-    """Compute summary statistics for a single column of a dataset (or a recipe output)."""
-    from latris.operations import data_access
-    from latris.operations._tables import compute_column_stats
-
-    return compute_column_stats(data_access.load(dataset_id, root).table, column_name)

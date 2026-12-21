@@ -27,7 +27,7 @@ from latris.operations import evidence, model_tests, provenance, sd_scenarios, t
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.checks import integrity
-from latris.operations.datasets import remove_dataset, add_dataset
+from latris.operations.datasets import add_dataset, remove_dataset
 from latris.operations.edges import add_edge, remove_edge
 from latris.operations.findings import record_new_finding
 from latris.operations.init import init_project
