@@ -18,7 +18,7 @@ class ProvenanceInput(BaseModel):
     open_only: bool = Opt(False, "--open", help="In the register, leave out closed entries.")
 
 
-@operation("provenance", cli="provenance", route=("GET", "/api/provenance"), step="evidence",
+@operation("provenance", cli="provenance", route=("GET", "/api/provenance"), step="references",
            output=list[EntryView] | Block,
            examples=[{}, {"target": "Workload"}, {"target": "Workload -> Burnout", "attribute": "polarity"},
                      {"model": True}, {"kind": "assumption", "open_only": True}])
