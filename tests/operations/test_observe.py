@@ -87,6 +87,22 @@ def opens_beside_a_folder(table):
     return table
 
 
+def opens_beside_a_folder_by_a_name_it_made(table):
+    import os
+    Path("extra.csv").write_text("mine", encoding="utf-8")  # made where the step runs: its own
+    folder = os.open(HERE.parent, os.O_RDONLY)
+    try:
+        os.close(os.open("extra.csv", os.O_RDONLY, dir_fd=folder))  # the project's, not its own
+    finally:
+        os.close(folder)
+    return table
+
+
+def opens_a_relative_path(table, *, name):
+    open(name, encoding="utf-8").close()
+    return table
+
+
 def looks_up(table):
     import socket
     socket.getaddrinfo("localhost", 80)
@@ -118,8 +134,13 @@ def opens_to_change(table):
 
 
 def scratch(table):
+    import os
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "inner" / "deeper").mkdir(parents=True)  # removing folders in it opens each by name
+        (Path(folder) / "inner" / "deeper" / "part.csv").write_text("a,1", encoding="utf-8")
+        for _ in os.fwalk(folder):
+            pass
         place = Path(folder) / "scratch.csv"
         table.to_csv(place, index=False)
         back = pd.read_csv(place)
@@ -768,33 +789,56 @@ def test_looking_a_name_up_is_reaching_for_the_network(tmp_path: Path, event: st
                                 "pass it in as an input.")
 
 
-def test_a_relative_name_that_is_not_a_file_where_the_step_runs_is_stopped(tmp_path: Path,
-                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_relative_name_is_stopped_whatever_is_at_it_where_the_step_runs(tmp_path: Path,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
     """The open event names a file as it was asked for, not the folder a relative name was opened in
-    (``dir_fd``): a name that isn't a file where the step runs is stopped, since what it read can't be told.
-    Opened to write, or there to be read where the step runs, it is judged as any other."""
+    (``dir_fd``), so which file a relative name reads can't be told: a read by one is stopped, even of a file
+    the step made where it runs. Writing by one, emptying, and opening a folder by its flags are not reads."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "here.csv").write_text("a\n1\n", encoding="utf-8")
-    with _stopping(tmp_path) as observed:
-        sys.audit("open", "made.csv", None, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)  # writing is not stopped
-        with pytest.raises(_observe.StepStopped):
-            sys.audit("open", "here.csv", "r", None)  # there, and read: stopped as a read of `here.csv`
-        assert observed.stopped is not None and observed.stopped.startswith("Step `s` opened `here.csv`.")
-        observed.stopped = None
-        with pytest.raises(_observe.StepStopped):
-            sys.audit("open", "elsewhere.csv", None, os.O_RDONLY)
+    relative = ("Step `s` opened `{}` by a name relative to a folder, so which file it read can't be told. A step "
+                "reads only what it is handed: add it under `datasets:` at the top of the recipe and pass it in as "
+                "an input. A scratch file goes in a temporary folder (`tempfile`), named in full.")
+    for name, mode, flags in (("here.csv", "r", None), ("elsewhere.csv", None, os.O_RDONLY),
+                              ("made.csv", "r", None)):
+        with _stopping(tmp_path) as observed:
+            sys.audit("open", "made.csv", None, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)  # writing is not stopped
+            sys.audit("open", "made.csv", "w+", None)  # nor emptying it to read back
+            if hasattr(os, "O_DIRECTORY"):
+                sys.audit("open", "sub", None, os.O_RDONLY | os.O_DIRECTORY)  # only a folder can be opened so
+            with pytest.raises(_observe.StepStopped):
+                sys.audit("open", name, mode, flags)
+        assert observed.stopped == relative.format(name)
+
+
+def test_a_relative_name_is_named_by_its_file_name_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record is committed: a relative name's folders (a user's name, say) aren't put in it."""
+    monkeypatch.chdir(tmp_path)
+    with _stopping(tmp_path) as observed, pytest.raises(_observe.StepStopped):
+        sys.audit("open", "../../Users/someone/private/missing.csv", "r", None)
     assert observed.stopped is not None
-    assert observed.stopped.startswith("Step `s` opened `elsewhere.csv`, a name that isn't a file in the folder it "
-                                       "runs in")
+    assert "`missing.csv`" in observed.stopped and "someone" not in observed.stopped
+
+
+def test_a_stopped_relative_name_leaves_its_folders_out_of_the_record(root: Path) -> None:
+    run = _run(root, "opens_a_relative_path", name="../../someone/private/missing.csv")
+    assert not run.succeeded
+    assert run.error is not None and run.error.startswith("Step `out` opened `missing.csv` by a name relative")
+    stored = list(iter_jsonl(StepRun, ProjectPaths(root).data_runs_jsonl))[-1]  # its settings hold the name
+    assert stored.error == run.error and "someone" not in (stored.error or "")
+    assert stored.observed is not None and all("someone" not in seen.what for seen in stored.observed.seen)
 
 
 @pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="this system's os.open takes no folder")
-def test_a_file_opened_in_a_folder_the_step_opened_is_stopped(root: Path) -> None:
-    run = _run(root, "opens_beside_a_folder")
+@pytest.mark.parametrize("function", ["opens_beside_a_folder", "opens_beside_a_folder_by_a_name_it_made"])
+def test_a_file_opened_in_a_folder_the_step_opened_is_stopped(root: Path, function: str, tmp_path: Path,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whether or not the same name is a file the step made where it runs: the open reads the project's."""
+    monkeypatch.chdir(tmp_path)  # where the step makes its own `extra.csv`
+    run = _run(root, function)
     assert not run.succeeded
     assert run.error is not None
-    assert run.error.startswith("Step `out` opened `extra.csv`, a name that isn't a file in the folder it runs in"), \
-        run.error
+    assert run.error.startswith("Step `out` opened `extra.csv` by a name relative to a folder"), run.error
 
 
 def test_a_step_that_looks_a_name_up_is_stopped(root: Path) -> None:

@@ -296,9 +296,13 @@ function is to be held to the same rule when it is built
   after is a read. Opening a file that was there to read and change it is a read.
 
 Opening a folder reads no data and isn't stopped. Looking a name up on the network is stopped like a
-connection: it asks the network, and the step gets the answer. A file opened by a relative name is
-judged where the step runs; a relative name that isn't a file there is stopped, since it may name a
-file in a folder the step opened (`os.open(name, dir_fd=…)`), and the event doesn't say which folder. The rule catches what the runner sees, which is not every read (the table above): on a
+connection: it asks the network, and the step gets the answer. A file opened to read by a relative name
+is stopped, whatever is at that name where the step runs: it may name a file in a folder the step
+opened (`os.open(name, dir_fd=…)`), and the event doesn't say which folder. The message names it by
+its file name alone. Not stopped: writing by a relative name, opening a folder (`O_DIRECTORY`), and
+Python's own folder walks (`os.fwalk`, and `shutil.rmtree` removing a temporary folder with folders in
+it), which open a folder by name to list or remove it. A scratch file to read back goes in a
+temporary folder, named in full. The rule catches what the runner sees, which is not every read (the table above): on a
 machine where the run isn't isolated, a read through a compiled library or inside a process started
 in a way the runner doesn't see gets past it. An isolated run adds a wall around the whole run: nothing
 from outside the recipe's data is there to read. The rule's arrival raised the runner's rules

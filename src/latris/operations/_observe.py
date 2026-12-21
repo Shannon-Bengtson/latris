@@ -37,6 +37,7 @@ import collections
 import contextlib
 import importlib.machinery
 import os
+import shutil
 import site
 import sys
 import sysconfig
@@ -116,7 +117,8 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
     # audit events, and tracing this hook then waits on the same lock forever.
     listener = _listener
     if listener is not None and event in _WANTED:
-        loading = event == "open" and _loading(sys._getframe(1))
+        # An open by the import system (code being loaded) or by one of Python's own folder walks reads no data.
+        loading = event == "open" and (_loading(sys._getframe(1)) or _walking(sys._getframe(1)))
         listener.pending.append((event, args, loading))
         if listener.step is not None:
             refusal = listener.refusal(event, args, loading=loading)
@@ -144,6 +146,21 @@ def _loading(frame: Any) -> bool:
     """Whether *frame*, the code that made an ``open`` event, is the import system's: a module being loaded."""
     name = frame.f_code.co_filename
     return name.startswith(_IMPORTING) or os.path.normcase(name) in _IMPORT_FILES
+
+
+# The folder walks of Python's own library that open a folder by its name inside another (``dir_fd``): removing
+# a temporary folder with folders in it (``shutil.rmtree``), and ``os.fwalk``. Each opens only a folder, to list
+# or remove it, and hands no file's data to anyone.
+# ``os`` is a frozen module where Python is built so (its code then names ``<frozen os>``, not its file).
+_WALKS = frozenset({(os.path.normcase(os.__file__), "_fwalk"), ("<frozen os>", "_fwalk"),
+                    (os.path.normcase(shutil.__file__), "_rmtree_safe_fd"),
+                    (os.path.normcase(shutil.__file__), "_rmtree_safe_fd_step")})
+
+
+def _walking(frame: Any) -> bool:
+    """Whether *frame*, the code that made an ``open`` event, is one of Python's own folder walks."""
+    code = frame.f_code
+    return (os.path.normcase(code.co_filename), code.co_name) in _WALKS
 
 
 def _install() -> None:
@@ -374,16 +391,18 @@ class _Listener:
             reads = isinstance(mode, str) and ("r" in mode or "+" in mode)
             empties = isinstance(mode, str) and "w" in mode
             creates = isinstance(mode, str) and any(letter in mode for letter in "wxa")
+        folder_only = isinstance(flags, int) and bool(flags & getattr(os, "O_DIRECTORY", 0))
+        if reads and not empties and not loading and not folder_only and not os.path.isabs(path):
+            # The event names the file as it was asked for, not the folder a relative name was opened in
+            # (``os.open(name, dir_fd=…)``), so which file a relative name reads can't be told: it is stopped,
+            # whatever is at that name in the folder the step runs in. Named by its file name alone, as the
+            # record names a file outside the project: the record is committed.
+            return (f"{step} opened `{Path(path).name or 'a file'}` by a name relative to a folder, so which file "
+                    f"it read can't be told. {handed}: add it under `datasets:` at the top of the recipe and pass "
+                    "it in as an input. A scratch file goes in a temporary folder (`tempfile`), named in full.")
         if os.path.isdir(real):
             return None  # a folder (removing one opens it; so does a nameless temporary file): no data in it
         exists = os.path.exists(real)
-        if reads and not empties and not exists and not loading and not os.path.isabs(path):
-            # The event names the file as it was asked for, not the folder a relative name was opened in
-            # (``os.open(name, dir_fd=…)``): a name that isn't a file in the folder the step runs in can't be
-            # told apart from a file read in a folder it opened, so it is stopped.
-            return (f"{step} opened `{path}`, a name that isn't a file in the folder it runs in (a file in a "
-                    f"folder it opened, say), so what it read can't be told. {handed}: add it under `datasets:` "
-                    "at the top of the recipe and pass it in as an input.")
         if empties or (creates and not exists):
             self._made.setdefault(key, _state(real) if exists else None)
         if not reads or empties or not exists:
