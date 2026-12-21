@@ -27,8 +27,9 @@ asks for the review of its piece the same way, on the issue, once it has handed 
 
 CLAUDE.md → "What an agent decides alone" is the test. A minor choice (one later pull request could
 change it, nobody outside the repo affected): make it, and list it in the pull request under
-`## Choices I made`. A significant one (a stored format, the name or meaning of a command, route, field
-or the public API, what a number means, a dependency, security or workflows, removing a feature, going
+`## Choices I made`; a new name that `docs/engineering/NAMING.md` settles is one of these. A significant
+one (a stored format, the meaning of a command, route, field or the public API, renaming or removing one,
+a new name NAMING.md doesn't settle, what a number means, a dependency, security or workflows, removing a feature, going
 against a design doc; in doubt, it is): don't make it. Open an issue labelled `decision` with the options
 and your recommendation, and finish the rest of the work.
 
