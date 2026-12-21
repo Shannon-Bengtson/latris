@@ -573,12 +573,54 @@ def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
     with _observe.listening(tmp_path) as observed:
         sys.audit("open", os.__file__, "r", os.O_RDONLY)
         sys.audit("open", str(Path(os.__file__).parent / "encodings" / "aliases.txt"), "r", os.O_RDONLY)
-        sys.audit("open", str(tmp_path / "__pycache__" / "x.bin"), "r", os.O_RDONLY)
-        sys.audit("open", str(tmp_path / "helper.py"), "r", os.O_RDONLY)
+        sys.audit("open", str(ProjectPaths(tmp_path).data_steps_dir / "helper.py"), "r", os.O_RDONLY)
         if os.name == "posix":
             sys.audit("open", "/dev/null", "w", os.O_WRONLY)
             sys.audit("open", "/proc/cpuinfo", "r", os.O_RDONLY)
     assert observed().seen == []
+
+
+def test_a_module_the_import_system_loads_is_not_a_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Code being loaded is told by who opened it (the import system), not by the file's name."""
+    import importlib
+
+    name = f"loaded_{os.getpid()}_{id(tmp_path)}"
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / f"{name}.py").write_text("X = 1\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path / "lib"))
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
+    with _stopping(tmp_path) as observed:
+        importlib.import_module(name)
+    try:
+        assert observed.stopped is None
+        assert observed().seen == [], observed().seen
+    finally:
+        sys.modules.pop(name, None)
+
+
+def test_data_in_a_code_file_or_a_bytecode_folder_is_a_read(tmp_path: Path) -> None:
+    """Named like code, but opened by the step rather than loaded: stopped, as any file it wasn't handed."""
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "secret.py").write_text("a,b\n1,2\n", encoding="utf-8")
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "__pycache__" / "table.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    for place, shown in ((tmp_path / "data" / "secret.py", "data/secret.py"),
+                         (tmp_path / "__pycache__" / "table.csv", "__pycache__/table.csv")):
+        with _stopping(tmp_path), pytest.raises(_observe.StepStopped) as stopped:
+            open(place, encoding="utf-8").close()  # noqa: SIM115 - the open is the event under test
+        assert str(stopped.value).startswith(f"Step `s` opened `{shown}`.")
+    with _observe.listening(tmp_path) as observed:
+        open(tmp_path / "data" / "secret.py", encoding="utf-8").close()  # noqa: SIM115
+    assert [(s.kind, s.what) for s in observed().seen] == [("file", "data/secret.py")]
+
+
+def test_only_public_certificates_are_shared_data(tmp_path: Path) -> None:
+    """Private keys live beside certificates: only the certificate folders are the system's shared data."""
+    listener = _observe._Listener(tmp_path, step="s")
+    for place in ("/etc/ssl/private/server.key", "/etc/pki/tls/private/server.key", "/etc/ssl/openssl.cnf"):
+        assert listener._file(place) is not None, place
+    for place in ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt"):
+        assert listener._file(place) is None, place
 
 
 def test_two_steps_are_never_observed_at_once(tmp_path: Path) -> None:
@@ -617,12 +659,15 @@ def test_what_a_step_may_not_do_is_stopped_on_the_event(tmp_path: Path) -> None:
 
 def test_what_a_step_may_do_is_not_stopped(tmp_path: Path) -> None:
     (tmp_path / "there.csv").write_text("a\n1\n", encoding="utf-8")
+    steps = ProjectPaths(tmp_path).data_steps_dir
+    steps.mkdir(parents=True)
+    (steps / "helper.py").write_text("x = 1\n", encoding="utf-8")
     with _stopping(tmp_path) as observed:
         sys.audit("open", str(tmp_path / "new.csv"), "w", None)  # writing
         sys.audit("open", str(tmp_path / "new.csv"), "r", None)  # and reading back what it wrote
         sys.audit("open", str(tmp_path / "there.csv"), "a", None)  # appending reads nothing
         sys.audit("open", str(tmp_path / "missing.csv"), "r", None)  # nothing there to read
-        sys.audit("open", str(tmp_path / "helper.py"), "r", None)  # code being loaded
+        sys.audit("open", str(steps / "helper.py"), "r", None)  # a step's code, read as text (a warning's line)
         sys.audit("open", os.__file__, "r", os.O_RDONLY)  # Python's own
         sys.audit("open", 7, "r", 0)  # a file descriptor
         sys.audit("open", str(tmp_path), None, os.O_RDONLY)  # a folder

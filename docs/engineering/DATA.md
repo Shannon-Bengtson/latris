@@ -276,9 +276,12 @@ The runner listens only while the step's function runs, after its module and the
 have loaded (so a library that starts a process as it loads doesn't count); a step's own chart
 function is to be held to the same rule. Allowed while it runs:
 
-- its code and the project files it imports;
+- its code and the project files it imports: what the import system loads (told by who opened the
+  file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
+  the code files of the project's steps folder read as text (a warning quoting a line);
 - what libraries read for themselves: the Python installation and its packages, the system's
-  shared read-only data (time zones, certificates, locale, file types), and the few device and kernel
+  shared read-only data (time zones, public certificates, locale, file types; not the private keys
+  kept beside certificates), and the few device and kernel
   files that say what the machine is (how many processors, how much memory, what the process may use;
   `_PSEUDO` in `operations/_observe.py` names each). Not the rest of `/dev`, `/proc` and `/sys`: this
   process's environment, say, is stopped like any other file;

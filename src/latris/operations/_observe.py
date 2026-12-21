@@ -17,10 +17,11 @@ guaranteed"; #395): ``listening`` given the step's name makes the hook raise ``S
 itself, so the file isn't read, the process isn't started and the connection isn't made, and the listener
 keeps the first reason (``stopped``) for the runner, which fails the step with it even when the step caught
 the exception. Allowed: a file opened only to write, or one the step made itself and reads back; a folder;
-code being loaded; Python's own files and the system's shared data libraries read for themselves (time
-zones, certificates, locale, and the few device and kernel files that say what the machine is: ``_PSEUDO``);
-and the files of the step's own inputs, by their exact paths, which aren't noted either. Nothing
-else is: there is no way to allow a read.
+code being loaded (told by who opened it: the import system, never by the file's name), and a code file
+of the project's steps read as text; Python's own files and the system's shared data libraries read for
+themselves (time zones, public certificates, locale, and the few device and kernel files that say what
+the machine is: ``_PSEUDO``); and the files of the step's own inputs, by their exact paths, which aren't
+noted either. Nothing else is: there is no way to allow a read.
 
 The hook decides that and raises, and does nothing else: it keeps every event for the listener, which
 notes them outside it, when the observation is asked for, and drops an event that can't be read. A decision
@@ -44,6 +45,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from latris.repo.layout import ProjectPaths
 from latris.schema.recipes import Observation, Seen
 
 LIMIT = 100  # how many distinct things one step's record lists; the rest are counted
@@ -54,9 +56,13 @@ _install_lock = threading.Lock()
 
 # Opening any of these for writing, or with a mode that can write.
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
-# Files that are code being loaded, wherever they are: the step's own file, a helper beside it, a package
-# installed for development outside Python's folders.
+# Code files: a step's own folder may be read for these alone (a warning or ``inspect`` reading a step's
+# source), besides what the import system loads, wherever it is.
 _CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
+# Where the import system's own code is: an ``open`` made from there is a module (or its cached bytecode)
+# being loaded, not data being read. Told by the frame that opened it, not by the file's name, since a step
+# may keep data in a file named ``.py`` or under ``__pycache__``.
+_IMPORTING = ("<frozen importlib._bootstrap", "<frozen zipimport")
 # Not files in the sense meant: the devices and the kernel's views of the machine that libraries read for
 # themselves (how many processors there are, how much memory, what the process may use). Named one by one,
 # not as the whole of /dev, /proc and /sys: those also hold what a step may not read, such as this process's
@@ -69,10 +75,12 @@ _PSEUDO = ("/dev/null", "/dev/zero", "/dev/random", "/dev/urandom",
            "/sys/devices/system/cpu", "/sys/devices/system/node", "/sys/fs/cgroup", "/sys/kernel/mm")
 
 # The system's shared read-only data, which libraries read for themselves: time zones (``zoneinfo``'s own
-# path is added where it is read), the local zone, locale data, file types and certificates (``ssl``'s are
-# added where they are read).
+# path is added where it is read), the local zone, locale data, file types and the public certificates
+# (``ssl``'s are added where they are read). Not the whole of ``/etc/ssl`` or ``/etc/pki``: private keys
+# are kept there too.
 _SHARED = ("/etc/localtime", "/etc/timezone", "/usr/share/zoneinfo", "/usr/lib/zoneinfo", "/usr/share/lib/zoneinfo",
-           "/usr/share/locale", "/usr/lib/locale", "/usr/share/i18n", "/etc/mime.types", "/etc/ssl", "/etc/pki",
+           "/usr/share/locale", "/usr/lib/locale", "/usr/share/i18n", "/etc/mime.types", "/etc/ssl/certs",
+           "/etc/ssl/cert.pem", "/etc/pki/tls/certs", "/etc/pki/tls/cert.pem", "/etc/pki/ca-trust/extracted",
            "/etc/ca-certificates", "/usr/share/ca-certificates", "/etc/apache2/mime.types", "/etc/httpd/mime.types",
            "/etc/httpd/conf/mime.types", "/usr/local/etc/mime.types", "/usr/local/etc/httpd/conf/mime.types")
 
@@ -107,11 +115,34 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
     # audit events, and tracing this hook then waits on the same lock forever.
     listener = _listener
     if listener is not None and event in _WANTED:
-        listener.pending.append((event, args))
+        loading = event == "open" and _loading(sys._getframe(1))
+        listener.pending.append((event, args, loading))
         if listener.step is not None:
-            refusal = listener.refusal(event, args)
+            refusal = listener.refusal(event, args, loading=loading)
             if refusal is not None:
                 raise StepStopped(refusal)
+
+
+def _import_system_files() -> tuple[str, ...]:
+    """The import system's own source files, for a Python run without its frozen modules."""
+    out: list[str] = []
+    with contextlib.suppress(Exception):
+        import importlib._bootstrap_external as external
+        import zipimport
+
+        for module in (external, importlib._bootstrap, zipimport):
+            if module.__file__:
+                out.append(os.path.normcase(os.path.realpath(module.__file__)))
+    return tuple(out)
+
+
+_IMPORT_FILES = _import_system_files()
+
+
+def _loading(frame: Any) -> bool:
+    """Whether *frame*, the code that made an ``open`` event, is the import system's: a module being loaded."""
+    name = frame.f_code.co_filename
+    return name.startswith(_IMPORTING) or os.path.normcase(name) in _IMPORT_FILES
 
 
 def _install() -> None:
@@ -205,6 +236,7 @@ class _Listener:
     def __init__(self, root: Path, *, step: str | None = None, allowed: tuple[Path, ...] = (),
                  store: Path | None = None) -> None:
         self._root = os.path.realpath(root)
+        self._steps = os.path.realpath(ProjectPaths(root).data_steps_dir)  # the project's step code
         self._own = _pythons_own_folders()
         self.step = step  # the step being run, when what it may not do is stopped; None only observes
         self._allowed = frozenset(os.path.normcase(os.path.realpath(p)) for p in allowed)
@@ -213,7 +245,7 @@ class _Listener:
         self.stopped: str | None = None  # why the step was stopped, the first time it was
         self.seen: dict[tuple[str, str, str | None, bool], Seen] = {}
         self._beyond: set[tuple[str, str, str | None, bool]] = set()  # seen past the limit: counted, once each
-        self.pending: collections.deque[tuple[str, tuple[Any, ...]]] = collections.deque()  # kept by the hook
+        self.pending: collections.deque[tuple[str, tuple[Any, ...], bool]] = collections.deque()  # kept by the hook
 
     def _note(self, kind: str, what: str, mode: str | None = None, *, outside: bool = False) -> None:
         key = (kind, what, mode, outside)
@@ -224,15 +256,18 @@ class _Listener:
             return
         self.seen[key] = Seen(kind=kind, what=what, mode=mode, outside=outside)  # type: ignore[arg-type]
 
-    def _file(self, path: str) -> tuple[str, bool] | None:
+    def _file(self, path: str, *, loading: bool = False) -> tuple[str, bool] | None:
         """*path* as the record writes it, and whether it is outside the project: inside, its path from the
         project's folder; outside, its file name alone, since the record is committed and a full path would
-        put a path of this machine (a user name, a folder's name) into it. None for code being loaded, one
-        of Python's own files, or a device."""
-        absolute = os.path.abspath(path)
-        if absolute.lower().endswith(_CODE_SUFFIXES) or "__pycache__" in Path(absolute).parts:
+        put a path of this machine (a user name, a folder's name) into it. None for code being loaded (by
+        the import system, *loading*), a code file of the project's steps, one of Python's own files, or a
+        device."""
+        if loading:
             return None
+        absolute = os.path.abspath(path)
         real = os.path.realpath(absolute)
+        if absolute.lower().endswith(_CODE_SUFFIXES) and _under(real, (self._steps,)):
+            return None
         if _under(absolute, self._own) or _under(real, self._own) or _under(absolute, _PSEUDO) or _under(real, _PSEUDO):
             return None
         if _under(real, (self._root,)):
@@ -242,22 +277,23 @@ class _Listener:
     def __call__(self) -> Observation:
         return self.observation()
 
-    def refusal(self, event: str, args: tuple[Any, ...]) -> str | None:
+    def refusal(self, event: str, args: tuple[Any, ...], *, loading: bool = False) -> str | None:
         """Why the step may not make this event, or None when it may; the first reason is kept in
-        ``stopped``. Called in the hook, so it never raises: an event it can't read is let through."""
+        ``stopped``. *loading*: the import system made it (a module being loaded). Called in the hook, so it
+        never raises: an event it can't read is let through."""
         try:
-            reason = self._refusal(event, args)
+            reason = self._refusal(event, args, loading)
         except Exception:  # noqa: BLE001 - a malformed event is no reason to stop a step
             return None
         if reason is not None and self.stopped is None:
             self.stopped = reason
         return reason
 
-    def _refusal(self, event: str, args: tuple[Any, ...]) -> str | None:
+    def _refusal(self, event: str, args: tuple[Any, ...], loading: bool = False) -> str | None:
         step = f"Step `{self.step}`"
         handed = "A step reads only what it is handed"
         if event == "open":
-            return self._file_refusal(step, handed, args)
+            return self._file_refusal(step, handed, args, loading)
         if event in _FORK_EVENTS:
             return (f"{step} started a copy of itself (a process pool, say). Where heavy work runs is the "
                     "runner's choice, not the step's: do the work in the step itself (dask's default threads are "
@@ -281,7 +317,7 @@ class _Listener:
                     "add it under `datasets:` at the top of the recipe and pass it in as an input.")
         return None
 
-    def _file_refusal(self, step: str, handed: str, args: tuple[Any, ...]) -> str | None:
+    def _file_refusal(self, step: str, handed: str, args: tuple[Any, ...], loading: bool = False) -> str | None:
         path = _text(args[0]) if args else None
         if path is None:
             return None  # a file descriptor: whatever opened it was seen then
@@ -304,7 +340,7 @@ class _Listener:
             self._made.add(key)  # what it holds from now on, the step wrote: it may read it back
         if not reads or empties or not exists:
             return None  # nothing that was there before is read
-        if key in self._made or key in self._allowed or self._file(path) is None:
+        if key in self._made or key in self._allowed or self._file(path, loading=loading) is None:
             return None
         if self._store is not None and _under(real, (self._store,)):
             return (f"{step} opened a stored table that isn't one of its own inputs. {handed}: name the step or "
@@ -314,13 +350,13 @@ class _Listener:
         return (f"{step} opened `{shown[0]}`. {handed}: add it under `datasets:` at the top of the recipe and "
                 "pass it in as an input.")
 
-    def read(self, event: str, args: tuple[Any, ...]) -> None:
+    def read(self, event: str, args: tuple[Any, ...], loading: bool = False) -> None:
         """Note what one event says. A file the step was handed (``allowed``) isn't noted: reading it, lazily,
         is reading what it was given, not something beyond it."""
         if event == "open":
             path = _text(args[0]) if args else None
             if path is not None and os.path.normcase(os.path.realpath(os.path.abspath(path))) not in self._allowed:
-                shown = self._file(path)
+                shown = self._file(path, loading=loading)
                 if shown is not None:
                     mode, flags = (*args[1:3], None, None)[:2]
                     self._note("file", shown[0], _opened_to(mode, flags), outside=shown[1])
@@ -338,9 +374,9 @@ class _Listener:
     def read_pending(self) -> None:
         """Read what the hook kept, in order. An event that can't be read is dropped."""
         while self.pending:
-            event, args = self.pending.popleft()
+            event, args, loading = self.pending.popleft()
             try:
-                self.read(event, args)
+                self.read(event, args, loading)
             except Exception:  # noqa: BLE001 - a malformed event is no reason to fail the step's run
                 continue
 
