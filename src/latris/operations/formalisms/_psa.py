@@ -111,8 +111,11 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]], parts: Parts) -> None:
             "a lower bound on the real uncertainty.")
 
 
-_PROBABILITY = re.compile(r"^P\((?P<what>.+?) = (?P<state>.+)\)(?P<rest>.*)$")
-_TRANSITION = re.compile(r"^P\((?P<start>.+?) → (?P<end>.+)\)(?P<rest>.*)$")
+# Each ``P(…)`` in a name, wherever it is: a group of inputs learnt together is their names joined by " and ".
+# A label may hold one level of parentheses of its own ("Court (refused)").
+_PART = r"(?:[^()]|\([^()]*\))"
+_PROBABILITY = re.compile(rf"P\((?P<what>{_PART}+?) = (?P<state>{_PART}+)\)")
+_TRANSITION = re.compile(rf"P\((?P<start>{_PART}+?) → (?P<end>{_PART}+)\)")
 _OPS = {"<": "less than", "<=": "at most", ">": "more than", ">=": "at least"}
 
 
@@ -120,11 +123,8 @@ def reader_input(name: str) -> str:
     """An input's name as a reader is shown it, without the notation: "P(Demand = High)" is "the chance that
     Demand is High", "P(Healthy → Sick) under New drug" is "the chance of going from Healthy to Sick each
     cycle under New drug"; any other name as it is."""
-    if m := _TRANSITION.match(name):
-        return f"the chance of going from {m['start']} to {m['end']} each cycle{m['rest']}"
-    if m := _PROBABILITY.match(name):
-        return f"the chance that {m['what']} is {m['state']}{m['rest']}"
-    return name
+    name = _TRANSITION.sub(lambda m: f"the chance of going from {m['start']} to {m['end']} each cycle", name)
+    return _PROBABILITY.sub(lambda m: f"the chance that {m['what']} is {m['state']}", name)
 
 
 def reader_list(names: list[str], *, most: int = 3) -> str:

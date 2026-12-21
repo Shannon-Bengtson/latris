@@ -133,10 +133,11 @@ def _reader_summary(p: dict[str, Any]) -> str:
     if not p.get("best"):
         return "The decision tree has no choice to make."
     u, options = p["units"], p["options"]
-    evs = [o["ev"] for o in options]
-    lo, hi = min(evs), max(evs)
-    line = f"The best first choice is {p['best']}: on average it comes to {_reader_value(p['ev'], u, low=lo, high=hi)}"
     others = [o for o in options if o["option"] != p["best"]]
+    # Rounded to tell apart the two values shown, not the ends of every option's (a third option far off
+    # would let two close ones read alike).
+    lo, hi = sorted((p["ev"], others[0]["ev"])) if others else (p["ev"], p["ev"])
+    line = f"The best first choice is {p['best']}: on average it comes to {_reader_value(p['ev'], u, low=lo, high=hi)}"
     if others:
         line += f", against {_reader_value(others[0]['ev'], u, low=lo, high=hi)} for {others[0]['option']}"
     return line + "."
@@ -187,7 +188,7 @@ def _reader_psa_summary(p: dict[str, Any]) -> str:
 
     best = next((o for o in p["outputs"] if o["output"] == p["best"]), None)
     if best is None:
-        return f"Over {p['runs']:,} runs of the uncertain inputs, no option came out best."
+        return f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, no option came out best."
     mean, low, high = best["mean"], best["p5"], best["p95"]
     if not low < high:
         said = _reader_value(mean, p["units"])
@@ -198,8 +199,8 @@ def _reader_psa_summary(p: dict[str, Any]) -> str:
         # mean, which the reader is told lies outside where most runs fall, never the median in its place.
         said = (f"{_reader_value(mean, p['units'])}, pulled outside where most runs fall by a few far from the "
                 f"rest; {reader.between(low, high, level=0.90, draws='runs')}")
-    return (f"Over {p['runs']:,} runs of the uncertain inputs, {p['best']} has the best expected value ({said}) "
-            f"and comes out best in {reader.chance(best['p_best'], 'runs')}.")
+    return (f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, {p['best']} has the best expected value "
+            f"({said}) and comes out best in {reader.chance(best['p_best'], 'runs')}.")
 
 
 def _reader_psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:

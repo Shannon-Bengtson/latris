@@ -42,6 +42,7 @@ BN_KINDS = ("bn-query", "bn-explanation", "bn-monte-carlo", "bn-options", "bn-se
 DECISION_KINDS = {"dt-analysis": "decision_tree", "dt-psa": "decision_tree", "markov-analysis": "markov",
                   "markov-psa": "markov", "ach-analysis": "ach", "toc-process-trace": "theory_of_change"}
 
+_LEVEL_90 = re.compile(r"\b90 in 100(?= \w+ fall between)")
 _NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 _COUNT = re.compile(r"(\d[\d,]*) in (\d[\d,]*)(?:[^(]*?\((?:less than |more than )?(\d[\d.]*)%)?")
 
@@ -110,12 +111,13 @@ def _derivable(shown: str, payload: dict[str, Any]) -> bool:
     places = len(shown.split(".")[1]) if "." in shown else 0
     # A whole number of more than two figures may have been rounded to two ("20,000" is 20,489 so rounded):
     # its trailing zeros past the first two figures aren't figures, so it may be off by half the last one
-    # that is. "20" or "140" is held to half a unit, and a number with a decimal point to half its last place.
+    # that is ("140" by 5, "20,000" by 500). "20" or "145" is held to half a unit, and a number with a
+    # decimal point to half its last place.
     digits = shown.replace(",", "")
     zeros = 0 if "." in digits or set(digits) <= {"0"} else len(digits) - len(digits.rstrip("0"))
     zeros = min(zeros, max(0, len(digits.lstrip("-")) - reader.FIGURES))
     tolerance = 0.5 * 10 ** (zeros - places) * (1 + 1e-9)
-    if n in {float(d) for d in reader.DENOMINATORS} | {95.0, 90.0, 1.0, 99.0}:
+    if n in {float(d) for d in reader.DENOMINATORS} | {95.0, 1.0, 99.0}:
         return True
     values = _numbers(payload)
     scales = (1, 100, *reader.DENOMINATORS)
@@ -300,8 +302,11 @@ def test_the_examples_say_what_their_results_mean(decision_payloads: dict) -> No
 
 @pytest.mark.xdist_group("examples")
 @pytest.mark.parametrize("kind", sorted(DECISION_KINDS))
-def test_the_decision_kinds_technical_claims_are_unchanged_beside_them(kind: str, decision_payloads: dict) -> None:
-    """The reader's form adds to a result; its technical summary's claims are what they were."""
+def test_the_decision_kinds_reader_claims_carry_no_notation_and_sit_beside_the_technical(
+        kind: str, decision_payloads: dict) -> None:
+    """The reader's claims have no notation, and where a kind has technical claims of its own, the reader's
+    are in the same interpretation sections. (That the technical claims themselves are as they were is held
+    by their own tests, which this piece doesn't change.)"""
     for payload in decision_payloads[kind]:
         technical = claims_for(kind, payload)
         assert all("P(" not in c for section in reader_for(kind, payload)[1].values() for c in section)
@@ -313,6 +318,12 @@ def test_the_decision_kinds_technical_claims_are_unchanged_beside_them(kind: str
     ("P(Demand = High)", "the chance that Demand is High"),
     ("P(Court (refused) = $5bn)", "the chance that Court (refused) is $5bn"),
     ("P(Healthy → Sick) under New drug", "the chance of going from Healthy to Sick each cycle under New drug"),
+    # A group of inputs learnt together (#436's second review): each name in words, none left in notation.
+    ("P(Demand = High) and P(Court (refused) = $5bn)",
+     "the chance that Demand is High and the chance that Court (refused) is $5bn"),
+    ("P(Healthy → Sick) under New drug and P(Sick → Dead) under New drug",
+     "the chance of going from Healthy to Sick each cycle under New drug and the chance of going from Sick to "
+     "Dead each cycle under New drug"),
     ("Launched, high demand (payoff)", "Launched, high demand (payoff)"),
 ])
 def test_an_inputs_notation_is_put_in_words(name: str, said: str) -> None:
@@ -402,7 +413,9 @@ def _check_text(text: str, payload: dict[str, Any], kind: str = "") -> None:
         assert int(denominator.replace(",", "")) in reader.DENOMINATORS, f"{kind}: {count} in {denominator}"
     for shown in _NUMBER.findall(_COUNT.sub(" ", plain)):
         assert _figures(shown) <= 3, f"{kind}: {shown} has more digits than a reader is given, in {text!r}"
-    for shown in _NUMBER.findall(plain):
+    # A 90% interval's level is the reader's form's own ("90 in 100 runs fall between"), not the result's;
+    # any other 90 must come from the result.
+    for shown in _NUMBER.findall(_LEVEL_90.sub(" ", plain)):
         assert _derivable(shown, payload), f"{kind}: {shown} doesn't come from the result, in {text!r}"
 
 
@@ -457,3 +470,33 @@ def test_an_interval_alone_reads_as_in_a_spread() -> None:
     assert reader.between(0.0, 50.0, level=0.9, draws="draws") == "90 in 100 draws fall between 0 and 50"
     with pytest.raises(ValueError, match="above the high end"):
         reader.between(5, 1)
+
+
+def test_the_checker_holds_a_number_to_what_its_rounding_allows() -> None:
+    """#436's second review: the checker's tolerance, and its one fixed level, said exactly."""
+    assert _derivable("140", {"v": 144.9}) and not _derivable("140", {"v": 145.6})  # two figures: 5 either way
+    assert _derivable("20,000", {"v": 20489.0}) and not _derivable("20,000", {"v": 20600.0})
+    assert _derivable("20", {"v": 20.4}) and not _derivable("20", {"v": 20.6})  # two figures: half a unit
+    assert not _derivable("90", {"v": 12.0})  # a 90 is no longer taken as given
+    _check_text("Over 2,000 runs, 90 in 100 runs fall between 0 and 50.", {"runs": 2000, "p5": 0.0, "p95": 50.0})
+    with pytest.raises(AssertionError, match="90 doesn't come from the result"):
+        _check_text("It comes to 90 $k.", {"ev": 12.0})
+
+
+def test_of_several_options_the_two_shown_are_told_apart(decision_payloads: dict) -> None:
+    """#436's second review: with a third option far off, two close ones still read differently."""
+    payload = json.loads(json.dumps(decision_payloads["dt-analysis"][0]))
+    best, other = payload["options"][0]["option"], payload["options"][1]["option"]
+    payload["best"], payload["ev"] = best, 1.02
+    payload["options"] = [{**payload["options"][0], "ev": 1.02}, {**payload["options"][1], "ev": 1.01},
+                          {**payload["options"][0], "option": "Far off", "ev": 0.0}]
+    summary, _ = reader_for("dt-analysis", payload)
+    assert summary.startswith(f"The best first choice is {best}: on average it comes to 1.02"), summary
+    assert f"against 1.01 {payload['units']} for {other}" in summary or f"against 1.01 for {other}" in summary
+
+
+def test_a_count_is_said_in_full() -> None:
+    assert reader.whole(2000) == "2,000" and reader.whole(7) == "7"
+    with pytest.raises(ValueError):
+        reader.whole(2.5)
+    assert [reader.given(x) for x in (0.5, 3.0, 1.25)] == ["0.5", "3", "1.25"]

@@ -424,6 +424,20 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
     return f"most likely {centre}; {between(low, high, level=level, draws=draws)}"
 
 
+def whole(n: int) -> str:
+    """A count of things (runs, cycles) as a reader is shown it: in full, thousands set apart ("2,000").
+    Never rounded: it is how many there were, not a measured value."""
+    if isinstance(n, bool) or int(n) != n:
+        raise ValueError(f"a count is a whole number, not {n!r}")
+    return f"{int(n):,}"
+
+
+def given(x: float) -> str:
+    """A number a person set (a cycle's length, say), as they wrote it, in its shortest form: 0.5, 3, 1.25.
+    Not rounded: it was chosen, not measured."""
+    return f"{x:g}"
+
+
 def between(low: float, high: float, *, level: float = 0.95, draws: str = "runs") -> str:
     """An interval alone, in :func:`spread`'s words: "95 in 100 runs fall between 28 and 55". For a central
     value that isn't inside it (the mean of a skewed run, say), said apart from it."""

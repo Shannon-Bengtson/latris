@@ -428,10 +428,12 @@ def _reader_amount(x: float, units: str | None) -> str:
 
 
 def _reader_horizon(s: dict[str, Any]) -> str:
+    from latris.operations import reader
+
     n, length, unit = s["num_cycles"], s["cycle_length"], str(s["time_units"])
     if length == 1:
-        return f"{n} {unit if n != 1 or not unit.endswith('s') else unit[:-1]}"
-    return f"{n} cycles of {length:g} {unit}"
+        return f"{reader.whole(n)} {unit if n != 1 or not unit.endswith('s') else unit[:-1]}"
+    return f"{reader.whole(n)} cycles of {reader.given(length)} {unit}"
 
 
 def _reader_summary(p: dict[str, Any]) -> str:
@@ -496,8 +498,8 @@ def _reader_psa_summary(p: dict[str, Any]) -> str:
 
     cu, ou = p["cost_units"], p["outcome_units"] or "outcome units"
     if not p.get("choice"):
-        return f"Over {p['runs']:,} runs of the uncertain inputs, no strategy is the most cost-effective."
-    return (f"Over {p['runs']:,} runs of the uncertain inputs, at {_reader_money(p['wtp'], cu)} per {ou}, "
+        return f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, no strategy is the most cost-effective."
+    return (f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, at {_reader_money(p['wtp'], cu)} per {ou}, "
             f"{p['choice']} is the most cost-effective in {reader.chance(p['p_cost_effective'], 'runs')}.")
 
 
