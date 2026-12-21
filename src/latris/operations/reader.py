@@ -20,7 +20,9 @@ words never say more than the number does.
 
 **The scales are data.** Each :class:`Scale` holds its bands in whole percent, its definition, its
 reference, and how a number on a boundary or outside every band is worded. Adding one is one entry
-in ``_SCALES``; the methods registry (``operations/foundations.py``) lists each from here.
+in ``_SCALES`` (and, when it brings words no other scale uses, those words in the trace API's ``Verdict``
+in ``operations/specs/toc.py``, which a test holds to this registry); the methods registry
+(``operations/foundations.py``) lists each from here.
 
 **A project words every probability on one scale.** Its choice is ``ProjectFoundation.probability_scale``
 (:data:`DEFAULT_SCALE` when nothing was chosen). A function given no scale uses the one in force:

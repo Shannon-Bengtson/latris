@@ -154,7 +154,10 @@ The rules, each a constant or a few lines in the module:
   the word nearer an even chance, and the outermost word is kept below 1% and
   above 99%), `ipcc` (overlapping bands; the narrowest a number falls in) and
   `counts` (no word: the count and the percentage). **Adding a scale is one
-  entry there**: the methods registry lists each scale from it
+  entry there**, and one more line when it brings words no other scale
+  uses: the trace API's list of the words a `verdict` can be (`Verdict` in
+  `operations/specs/toc.py`), which a test holds to the registry's words
+  (`test_the_api_names_exactly_the_scales_words`). The methods registry lists each scale from it
   (`probability-words-<id>` in `latris foundations`), and a report's Methods
   section cites the project's scale when it shows a result worded with it
   (a process trace), and no scale when the project's has no words. The band
