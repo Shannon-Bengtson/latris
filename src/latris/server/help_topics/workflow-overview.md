@@ -6,7 +6,7 @@ place: project
 
 ## Stages, steps and tracks
 
-Modelling in Latris moves through eight stages, left to right. Each stage has steps, and the same stage and step names are used everywhere: the stepper, the analysis forms, the report's results, the CLI's command index and these help topics. Beside the stages run the **tracks**: work that can happen at any point (AI assistance, evidence, data, review and challenge, checks, versions and history).
+Modelling in Latris moves through eight stages, left to right. Each stage has steps, and the same stage and step names are used everywhere: the stepper, the analysis forms, the report's results, the CLI's command index and these help topics. Beside the stages run the **tracks**: work that can happen at any point (AI assistance, references, data, review and challenge, checks, versions and history).
 
 ## Frame
 
@@ -53,7 +53,7 @@ The model handed to people who read it. Use the left-hand strip to switch betwee
 
 The model called by code. Declare its contract (the inputs a caller may set, the outputs it returns), try it on your own numbers, and copy the code that runs a pinned version (see "Using a Model Elsewhere").
 
-## Evidence and data
+## References and data
 
 Data and References are always available from the header: they are tracks, not stages. Import datasets and references whenever they are useful; they inform structure in Build and values in Formalise.
 
