@@ -100,8 +100,11 @@ built-in one is a function in `operations/step_checks.py` plus its name in `sche
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
 remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
-the hook only keeps the events, which the listener reads outside it, and it is never marked traceable
-(that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
+the hook keeps the events, which the listener reads outside it, and while a step runs it raises
+`StepStopped` on one the step may not make (a file opened to read, a connection, a process; DATA.md →
+"What a step read: observed, not guaranteed"), deciding with `_Listener.refusal`, which never raises and is tested on its own since
+nothing the hook calls is traced. The runner fails the step with the listener's `stopped` reason even when
+the step caught the error. The hook is never marked traceable (that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
 fingerprints stop matching. A step's own fingerprint (its data, settings, code and environment) is
 `operations/step_identity.py`: a run reuses a stored output only when it matches, so anything that would

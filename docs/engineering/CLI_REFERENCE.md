@@ -780,6 +780,14 @@ check stops it the same way: `succeeded` is false and `error` names the checks, 
 run, and its output is in no `outputs`; the record still describes the output, which is stored, so it can
 be looked at.
 
+A step reads only what it is handed: when, while its function runs, it opens a file to read, reaches
+the network (a name lookup too) or starts a process (a process pool too), the runner stops it on that call. Its record fails
+(exit 1) with an `error` saying what it did and what to do instead (for a file, to add it under
+`datasets:` and pass it in as an input), the steps after it don't run, and the steps before it keep
+theirs. Not stopped: the step's code and its imports, Python's own files, the system's shared data
+(time zones, certificates, locale), the files of its own inputs (a step's stored output, a dataset's file), writing, and reading back a
+file it made itself while it ran ([DATA.md](DATA.md) → "What a step read: observed, not guaranteed").
+
 While a step's function runs, the runner listens to Python's audit events and records under `observed`
 what it saw the step do beyond what it was handed: `seen`, each a `kind` (`file`, `process` or `network`)
 and `what` (a file's path, from the project's folder when inside it, and only its file name when it isn't,
