@@ -189,8 +189,10 @@ the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
 carries the other probability model types), and so do the fault tree's, the event tree's and the
 bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)).
-A frequency isn't a probability, so it is a count over a round number of years with no percentage and no
-word from a scale; a Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". Reports, interpretation and the
+A frequency is a count over a round number of years. Whether it should also get a percentage and a word
+from a scale is a question of method, since a frequency isn't a probability, and it is open in
+[#453](https://github.com/Shannon-Bengtson/latris/issues/453); until it is answered it gets neither. A
+Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". Reports, interpretation and the
 prompts still show the checker's form, and a project can't yet choose its
 scale. FOUNDATIONS.md → "Numbers worded for a
 reader" has the sources.
