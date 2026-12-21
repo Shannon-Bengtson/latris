@@ -2705,6 +2705,15 @@ def build_example(ex: WorkedExample) -> None:
             "fault, a single point of failure whose value an AI proposed and nobody has checked, carries the "
             "largest share: the first number to verify.")
     ex.run(["ft", "analyse"])
+    ex.note("Worded for someone who has to decide something, the same result gives the top event's chance as a "
+            "count with its percentage and a word, the likeliest ways it happens and each event's share of that "
+            "chance (`results show --reader`; the bow-tie's and the event tree's results read the same way, "
+            "their frequencies as counts over a round number of years).")
+    from latris.operations import analysis_results as _ar_ft
+
+    _ft_run = next(run for run, _hidden, _stale in _ar_ft.list_results(root=ft_root)
+                   if run.result_kind == "ft-analysis")
+    ex.run(["results", "show", _ft_run.id, "--reader"])
     ex.note("How sure is that probability? Give the uncertain values a range. Risk assessments usually state a "
             "lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault "
             "is known only to within a factor of ten.")

@@ -17,7 +17,7 @@ Only factors with a fault-tree type are in the tree, so a fault tree can share i
 - the **exact top-event probability**, from a binary decision diagram, so an event that feeds more than one gate isn't double-counted (the rare-event approximation and min-cut upper bound are shown beside it);
 - each event's **importance**: Fussell–Vesely (the share of the top-event probability that needs it), Birnbaum (how far the top-event probability moves between the event surely happening and surely not) and RAW (how many times likelier the top event is if it happens).
 
-Every probability keeps where it came from; the important ones nobody has verified are flagged, so you know which numbers to check first. The analysis is recorded for the report and goes out of date when the tree or a probability changes.
+Every probability keeps where it came from; the important ones nobody has verified are flagged, so you know which numbers to check first. The analysis is recorded for the report and goes out of date when the tree or a probability changes. `latris results show <run> --reader` words a recorded result, this one or a Monte Carlo's, for someone who has to decide something: the top event's chance as a count with its percentage and a word ("about 12 in 10,000 cases (0.12%, almost no chance)"), the likeliest ways it happens, and each event's share of that chance.
 
 ## Uncertainty analysis (Monte Carlo)
 

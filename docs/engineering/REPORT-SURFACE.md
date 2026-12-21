@@ -129,6 +129,9 @@ holds each form to it with property tests).
 | A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
 | A probability as a count, its percentage and the word together | `chance` | "about 27 in 100 cases (27%, unlikely)" |
 | A difference between probabilities in percentage points | `points` | "8.2 percentage points" |
+| How often something happens, as a count over a round number of years | `frequency` | "about 5 times in 100 years"; "2.5 times a year" |
+| The round number a probability is counted out of | `out_of` | 10,000 for 0.0012 |
+| A number someone set (a threshold), never rounded | `given` | "0.0025" |
 
 The rules, each a constant or a few lines in the module:
 
@@ -184,7 +187,10 @@ holds each reader's claim to three rules: no notation, no more digits than
 the module gives, and every number derivable from the payload. It also keeps
 the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
-carries the other probability model types). Reports, interpretation and the
+carries the other probability model types), and so do the fault tree's, the event tree's and the
+bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)).
+A frequency isn't a probability, so it is a count over a round number of years with no percentage and no
+word from a scale; a Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". Reports, interpretation and the
 prompts still show the checker's form, and a project can't yet choose its
 scale. FOUNDATIONS.md → "Numbers worded for a
 reader" has the sources.
