@@ -18,7 +18,8 @@ itself, so the file isn't read, the process isn't started and the connection isn
 keeps the first reason (``stopped``) for the runner, which fails the step with it even when the step caught
 the exception. Allowed: a file opened only to write, or one the step made itself and reads back; a folder;
 code being loaded; Python's own files and the system's shared data libraries read for themselves (time
-zones, certificates, locale); and the store objects of the step's own inputs, by their exact paths. Nothing
+zones, certificates, locale, and the few device and kernel files that say what the machine is: ``_PSEUDO``);
+and the files of the step's own inputs, by their exact paths, which aren't noted either. Nothing
 else is: there is no way to allow a read.
 
 The hook decides that and raises, and does nothing else: it keeps every event for the listener, which
@@ -56,9 +57,16 @@ _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 # Files that are code being loaded, wherever they are: the step's own file, a helper beside it, a package
 # installed for development outside Python's folders.
 _CODE_SUFFIXES = (*importlib.machinery.all_suffixes(), ".pth")
-# Not files in the sense meant: devices and the kernel's own views (a library asking how many processors
-# there are reads one).
-_PSEUDO = ("/dev", "/proc", "/sys")
+# Not files in the sense meant: the devices and the kernel's views of the machine that libraries read for
+# themselves (how many processors there are, how much memory, what the process may use). Named one by one,
+# not as the whole of /dev, /proc and /sys: those also hold what a step may not read, such as this process's
+# environment (``/proc/self/environ``), another process's files or a disk. Matched as the path was opened,
+# as well as resolved: ``/proc/self`` resolves to this process's number.
+_PSEUDO = ("/dev/null", "/dev/zero", "/dev/random", "/dev/urandom",
+           "/proc/cpuinfo", "/proc/meminfo", "/proc/stat", "/proc/loadavg", "/proc/sys",
+           "/proc/self/status", "/proc/self/stat", "/proc/self/statm", "/proc/self/cgroup",
+           "/proc/self/mountinfo",
+           "/sys/devices/system/cpu", "/sys/devices/system/node", "/sys/fs/cgroup", "/sys/kernel/mm")
 
 # The system's shared read-only data, which libraries read for themselves: time zones (``zoneinfo``'s own
 # path is added where it is read), the local zone, locale data, file types and certificates (``ssl``'s are
@@ -225,7 +233,7 @@ class _Listener:
         if absolute.lower().endswith(_CODE_SUFFIXES) or "__pycache__" in Path(absolute).parts:
             return None
         real = os.path.realpath(absolute)
-        if _under(absolute, self._own) or _under(real, self._own) or _under(real, _PSEUDO):
+        if _under(absolute, self._own) or _under(real, self._own) or _under(absolute, _PSEUDO) or _under(real, _PSEUDO):
             return None
         if _under(real, (self._root,)):
             return Path(os.path.relpath(real, self._root)).as_posix(), False
@@ -307,10 +315,11 @@ class _Listener:
                 "pass it in as an input.")
 
     def read(self, event: str, args: tuple[Any, ...]) -> None:
-        """Note what one event says."""
+        """Note what one event says. A file the step was handed (``allowed``) isn't noted: reading it, lazily,
+        is reading what it was given, not something beyond it."""
         if event == "open":
             path = _text(args[0]) if args else None
-            if path is not None:
+            if path is not None and os.path.normcase(os.path.realpath(os.path.abspath(path))) not in self._allowed:
                 shown = self._file(path)
                 if shown is not None:
                     mode, flags = (*args[1:3], None, None)[:2]

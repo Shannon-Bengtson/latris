@@ -338,6 +338,27 @@ def test_a_stopped_step_is_listed_once(root: Path) -> None:
     assert not run.succeeded and _seen(run) == [("file", "data/extra.csv", "read")]
 
 
+def test_a_file_opened_again_is_listed_once(tmp_path: Path) -> None:
+    """Observing alone (nothing stopped), the same read made three times is one entry."""
+    place = tmp_path / "extra.csv"
+    place.write_text("a\n1\n", encoding="utf-8")
+    with _observe.listening(tmp_path) as observed:
+        for _ in range(3):
+            open(place, encoding="utf-8").close()  # noqa: SIM115 - each open is the event under test
+    assert [(s.kind, s.what, s.mode) for s in observed().seen] == [("file", "extra.csv", "read")]
+
+
+def test_a_file_read_inside_a_child_process_is_not_seen(tmp_path: Path) -> None:
+    """DATA.md's measured table: "a file read inside a child process | no". Observed alone, so the child runs."""
+    place = tmp_path / "extra.csv"
+    place.write_text("a\n1\n", encoding="utf-8")
+    with _observe.listening(tmp_path) as observed:
+        subprocess.run([sys.executable, "-c", "import sys; open(sys.argv[1]).read()", str(place)], check=True)
+    seen = [(s.kind, s.what) for s in observed().seen]
+    assert any(kind == "process" for kind, _ in seen), seen
+    assert not [what for kind, what in seen if kind == "file" and what.endswith("extra.csv")], seen
+
+
 def test_the_steps_before_a_stopped_step_keep_their_records(root: Path) -> None:
     recipes.create_recipe("two", datasets={"rain": "rain"}, outputs=["second"], root=root, steps=[
         {"name": "first", "run": "steps/reach.py:only_inputs", "inputs": {"table": "rain"}},
@@ -378,6 +399,28 @@ def test_a_store_object_that_is_not_the_steps_own_input_is_stopped(root: Path) -
     outcome, _ = recipes.run("own-object", root=root)
     assert outcome.runs[0].stored_as == first.stored_as  # the same table, so the same object
     assert outcome.runs[-1].succeeded, outcome.runs[-1].error
+    # Reading what it was handed isn't a read beyond it: the record lists nothing.
+    assert outcome.runs[-1].observed is not None and outcome.runs[-1].observed.seen == []
+
+
+def test_a_dataset_the_step_is_handed_may_be_opened_and_no_other(root: Path, tmp_path: Path) -> None:
+    from latris.operations import datasets
+
+    paths = ProjectPaths(root)
+    other_csv = tmp_path / "snow.csv"
+    other_csv.write_text("station,depth\nA,1\n", encoding="utf-8")
+    datasets.upload_dataset(other_csv, name="snow", root=root)
+    own = str(recipes._dataset_file(paths, "rain"))
+    other = str(recipes._dataset_file(paths, "snow"))
+    # Handed `rain`, it opens `rain`'s own file (a table read lazily is read so): it runs, and nothing is noted.
+    run = _run(root, "opens_object", place=own)
+    assert run.succeeded, run.error
+    assert run.observed is not None and run.observed.seen == []
+    # Handed `rain`, it opens `snow`'s file, which the recipe doesn't hand it: stopped.
+    run = _run(root, "opens_object", place=other)
+    assert not run.succeeded
+    shown = Path(other).relative_to(root).as_posix()
+    assert run.error == f"Step `out` opened `{shown}`. {TELLS} and pass it in as an input."
 
 
 def test_the_steps_own_code_is_not_a_read(root: Path) -> None:
@@ -625,6 +668,20 @@ def test_systems_shared_data_is_not_stopped(tmp_path: Path) -> None:
     assert observed.stopped is None
 
 
+@pytest.mark.skipif(not Path("/proc/self/environ").exists(), reason="a Linux kernel view")
+def test_the_processs_own_kernel_files_are_stopped(tmp_path: Path) -> None:
+    """Only the few device and kernel files that say what the machine is are let through, not all of /proc:
+    this process's environment is data a step wasn't handed."""
+    for place in ("/proc/self/environ", "/proc/self/cmdline"):
+        with _stopping(tmp_path), pytest.raises(_observe.StepStopped) as stopped:
+            sys.audit("open", place, "r", os.O_RDONLY)
+        assert str(stopped.value).startswith("Step `s` opened `")
+    with _stopping(tmp_path) as observed:
+        for place in ("/proc/cpuinfo", "/proc/self/status", "/sys/fs/cgroup/cpu.max", "/dev/null"):
+            sys.audit("open", place, "r", os.O_RDONLY)
+    assert observed.stopped is None
+
+
 def test_only_the_steps_own_store_objects_may_be_opened(tmp_path: Path) -> None:
     store = tmp_path / ".graph-tooling" / "store" / "objects"
     store.mkdir(parents=True)
@@ -633,7 +690,7 @@ def test_only_the_steps_own_store_objects_may_be_opened(tmp_path: Path) -> None:
         place.write_bytes(b"x")
     with _stopping(tmp_path, allowed=(own,), store=store.parent) as observed:
         sys.audit("open", str(own), "rb", os.O_RDONLY)
-    assert observed.stopped is None
+    assert observed.stopped is None and observed().seen == []
     with _stopping(tmp_path, allowed=(own,), store=store.parent), pytest.raises(_observe.StepStopped) as stopped:
         sys.audit("open", str(other), "rb", os.O_RDONLY)
     assert "a stored table that isn't one of its own inputs" in str(stopped.value)

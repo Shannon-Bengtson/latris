@@ -699,13 +699,19 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
     return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
 
 
-def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
+def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
+    """Where a registered dataset's table is: its committed file (until #363 moves datasets into the store)."""
     from latris.operations import datasets as dataset_ops
-    from latris.operations._data_engine import load_dataframe
 
     dataset = dataset_ops.get_dataset(dataset_id, root=paths.root)
-    return as_table(load_dataframe(contained_path(paths.data_files_dir, paths.root / dataset.location)))
+    return contained_path(paths.data_files_dir, paths.root / dataset.location)
+
+
+def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
+    """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
+    from latris.operations._data_engine import load_dataframe
+
+    return as_table(load_dataframe(_dataset_file(paths, dataset_id)))
 
 
 def _finite(value: Any) -> float | None:
@@ -833,13 +839,18 @@ class _Stopped(Exception):
 
 
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
-    """The store objects a step may open while it runs: those of its own declared inputs, by their exact
-    paths (a table handed over lazily is read from its object as the step uses it)."""
+    """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
+    table handed over lazily is read from its file as the step uses it). An earlier step's output is its
+    store object; a dataset is its committed file (until #363 moves datasets into the store, when it is
+    the dataset's object). Nothing else of the store or the project is."""
     out: list[Path] = []
     for source in step.inputs.values():
         record = running.made.get(source)
-        if record is not None and record.stored_as is not None:
-            out.append(store.path(running.paths.root, record.stored_as))
+        if record is not None:
+            if record.stored_as is not None:
+                out.append(store.path(running.paths.root, record.stored_as))
+        elif source in running.recipe.datasets:
+            out.append(_dataset_file(running.paths, running.recipe.datasets[source]))
     return tuple(out)
 
 

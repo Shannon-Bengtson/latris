@@ -785,7 +785,7 @@ the network or starts a process (a process pool too), the runner stops it on tha
 (exit 1) with an `error` saying what it did and what to do instead (for a file, to add it under
 `datasets:` and pass it in as an input), the steps after it don't run, and the steps before it keep
 theirs. Not stopped: the step's code and its imports, Python's own files, the system's shared data
-(time zones, certificates, locale), the store objects of its own inputs, writing, and reading back a
+(time zones, certificates, locale), the files of its own inputs (a step's stored output, a dataset's file), writing, and reading back a
 file it made itself while it ran ([DATA.md](DATA.md) → "What a step read: observed, not guaranteed").
 
 While a step's function runs, the runner listens to Python's audit events and records under `observed`

@@ -5,7 +5,7 @@ issues. Built so far: the store, and for tables the recipe, the runner and the r
 (`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read, and a
 table step's view (`latris data view`: its output, and what it changed where its key matches rows), and
 each step's fingerprint over its four identities, with a stored result reused when it matches; a failed
-check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a read the runner sees is recorded, not yet refused. What it replaces is in "What this replaces". The order of work is
+check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed, connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read: observed, not guaranteed"). What it replaces is in "What this replaces". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -277,11 +277,15 @@ have loaded (so a library that starts a process as it loads doesn't count); a st
 function is to be held to the same rule. Allowed while it runs:
 
 - its code and the project files it imports;
-- what libraries read for themselves: the Python installation and its packages, and the system's
-  shared read-only data (time zones, certificates, locale, file types);
-- the store objects of the step's own declared inputs, by their exact paths, for a table handed over
-  lazily ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)); any other store object is
-  stopped like any other file;
+- what libraries read for themselves: the Python installation and its packages, the system's
+  shared read-only data (time zones, certificates, locale, file types), and the few device and kernel
+  files that say what the machine is (how many processors, how much memory, what the process may use;
+  `_PSEUDO` in `operations/_observe.py` names each). Not the rest of `/dev`, `/proc` and `/sys`: this
+  process's environment, say, is stopped like any other file;
+- the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
+  ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
+  object, a dataset its registered file. Reading them isn't noted in the record either. Any other store
+  object, or another dataset's file, is stopped like any other file;
 - writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
   files are a library's business. Opening a file that was there to read and change it is a read.
 
