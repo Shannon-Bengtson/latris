@@ -46,4 +46,8 @@ What a project refers to is the output of every step a recipe has run (each comm
 
 The remote is a place, never a credential. A URL with a user name, a password or a signed query is refused: keys stay in your environment, or in the configuration of the library that reaches that kind of place. A folder needs nothing extra. A URL needs `pip install "latris[remote]"`, plus the fsspec package for that kind of place.
 
+You don't have to pull everything. When `latris data run` runs a step, it fetches from the remote any stored table the step reads that isn't on your machine, just before the step runs. A step that is reused isn't fetched for that. Looking at a step (`latris data view`) fetches nothing: if its table isn't here, it says so, and `latris data pull` brings it.
+
+If your machine has little disk, set a limit for its store in the environment variable `LATRIS_STORE_LIMIT`, such as `20GB` (a number of bytes, or a number with `KB`, `MB`, `GB` or `TB`). It is a setting of your machine, never of the project. Past the limit, a run removes the objects used longest ago, but never one the step it is running reads, and never one the remote doesn't hold: an object you haven't pushed is never removed, and without a remote nothing is. So the store can stay over its limit until you push. `latris data store status` shows the limit beside what the store holds.
+
 Every object is checked against its fingerprint as it arrives. One that doesn't match is refused and named, and nothing of it is kept, so a damaged copy on the remote can't quietly become your data. If a transfer is cut off, run the command again: an object that didn't fully arrive is never counted as there, and is sent again whole. A second push or pull copies nothing.

@@ -276,11 +276,10 @@ def _stored(paths: ProjectPaths, stored_as: str) -> pd.DataFrame:
         return _from_store(paths.root, stored_as)
     except store.MissingObjectError:
         raise LookupError(f"the data store doesn't hold it ({stored_as}): it was stored on another "
-                          "machine, or removed") from None
+                          "machine, or removed to keep the store under its limit (`latris data pull` "
+                          "fetches what the project's remote holds)") from None
     except store.CorruptObjectError:
         raise ValueError(f"its bytes in the data store no longer match their fingerprint ({stored_as})") from None
-    except store.StoreError as exc:  # it isn't here, and the remote couldn't give it
-        raise ValueError(f"the data store doesn't hold it ({stored_as}), and it couldn't be fetched: {exc}") from None
 
 
 def _input_table(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], source: str,

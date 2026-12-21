@@ -12,9 +12,10 @@ the commit through a ``Committed``; nothing else has to change for ``push``, ``p
 status`` to cover it. Today one does: recipes' run records (``data/runs.jsonl``), each naming the object
 its step's output is stored as (``_step_outputs``). Datasets' registrations (#363) will add theirs.
 
-**An object is also fetched when it is read** (``ensure``): whatever reads a stored object asks for it
-here first, and one the local store lacks comes from the remote, checked as it arrives. So a machine
-with little disk needn't pull everything. **And the local store can be kept under a size**
+**An object is also fetched when a step reads it** (``ensure``): a run asks here for the objects each
+step reads, and one the local store lacks comes from the remote, checked as it arrives. So a machine
+with little disk needn't pull everything. Only a run calls it (``operations/recipes.py``): nothing
+reached through a route makes the server reach a remote (#403). **And the local store can be kept under a size**
 (``store_limit``, the ``LATRIS_STORE_LIMIT`` setting of the machine, never of the project): past it,
 ``make_room`` removes the objects used longest ago, and only ones the remote holds whole, so nothing is
 removed that couldn't be fetched again. An object that was never pushed is never removed.

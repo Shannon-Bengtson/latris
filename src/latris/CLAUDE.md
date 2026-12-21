@@ -39,7 +39,10 @@ All access to these concerns goes through exactly one file:
   `operations/data_remote.needed_objects`, read from the current commit: a new
   kind of file that refers to stored objects adds one function to `REFERRERS`
   there (it is handed a `Committed`, never the working files), and `data push`,
-  `data pull` and `data store status` then cover it
+  `data pull` and `data store status` then cover it. A run fetches the objects a
+  step reads when they aren't here (`data_remote.ensure`) and keeps the store
+  under `LATRIS_STORE_LIMIT` (`data_remote.make_room`, which removes only what
+  the remote holds whole); nothing a route reaches calls either (#403)
 
 ## Adding a new feature (end-to-end trace)
 

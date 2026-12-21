@@ -3028,6 +3028,26 @@ def build_example(ex: WorkedExample) -> None:
             "them from. A step that failed stored nothing and needs nothing.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "push"])
+    ex.note("A machine with little disk needn't hold every table. LATRIS_STORE_LIMIT, set on the machine and "
+            "never in the project, is the size its store is kept under: a run removes the objects used "
+            "longest ago, and only ones the remote holds whole, so nothing is removed that couldn't be fetched "
+            "again. Status shows the limit beside what the store holds.")
+    os.environ["LATRIS_STORE_LIMIT"] = "1KB"
+    try:
+        ex.run(["data", "store", "status"])
+        ex.note("Every step of this run is reused, so nothing is read; the run ends by making room.")
+        ex.run(["data", "run", "heart-by-age"])
+        ex.run(["data", "store", "status"])
+        ex.note("A step gets the objects it reads when it reads them. Here two steps are reused and the "
+                "third runs (and is stopped again, as above): the table it reads was removed, so the run "
+                "fetches it from the remote first, checked against its fingerprint as it arrives, and says "
+                "so. It is kept while the step reads it, though it alone is over this small limit.")
+        ex.run(["data", "run", "against-targets"], expect_fail=True)
+        ex.run(["data", "store", "status"])
+    finally:
+        del os.environ["LATRIS_STORE_LIMIT"]
+    ex.note("With no limit set nothing is ever removed, and pull brings back everything the commit refers to.")
+    ex.run(["data", "pull"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
             "as a sample. This step has no key, so nothing says which row of its input is which row of its "

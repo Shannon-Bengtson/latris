@@ -114,12 +114,14 @@ class RecipeError(ValueError):
 class RunOutcome:
     """What a run did: the record of each step it needed, in order (the last one failed when ``succeeded``
     is False), and the fingerprint of each output. ``reused`` names the steps whose stored output was
-    reused: their record is the earlier run's, and nothing was appended for them."""
+    reused: their record is the earlier run's, and nothing was appended for them. ``fetched`` names the
+    stored objects that weren't on this machine and came from the remote because a step read them."""
 
     recipe: Recipe
     runs: list[StepRun]
     outputs: dict[str, str]
     reused: list[str] = field(default_factory=list)
+    fetched: list[str] = field(default_factory=list)
 
     @property
     def succeeded(self) -> bool:
@@ -692,10 +694,12 @@ def _type_or_dtype(column: pd.Series) -> str:
 
 
 def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
-    """A stored table, its bytes checked against their fingerprint first: changed bytes are never used quietly."""
+    """A stored table, its bytes checked against their fingerprint first: changed bytes are never used quietly.
+
+    Nothing is fetched here: a view reads through this and has a route, and no route makes the server
+    reach a remote (#403). A run fetches what its steps read before it comes here (``_run_step``)."""
     import pandas as pd
 
-    data_remote.ensure(root, [stored_as])  # fetched from the remote when it isn't here
     store.verify(root, stored_as)
     return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
 
@@ -823,6 +827,7 @@ class _Running:
     fresh: bool = False
     earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
+    fetched: list[str] = field(default_factory=list)  # the objects that came from the remote, in order
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
 
@@ -887,7 +892,7 @@ def _run_step(
         # Every stored table the step reads is here before any is loaded: fetched from the remote when
         # it isn't. Then the store is brought under its limit, if it has one, keeping those tables.
         reads = _input_objects(running, step)
-        data_remote.ensure(running.paths.root, reads)
+        running.fetched.extend(data_remote.ensure(running.paths.root, reads))
         data_remote.make_room(running.paths.root, keep=reads)
         tables: dict[str, Any] = {}
         for argument, source in step.inputs.items():
@@ -999,7 +1004,8 @@ def run(
         paths=[paths.data_runs_jsonl],
     ) if ran else ""
     outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}
-    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused)), sha or None
+    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused),
+                      fetched=list(running.fetched)), sha or None
 
 
 def list_runs(*, recipe: str | None = None, root: Path | None = None) -> list[StepRun]:

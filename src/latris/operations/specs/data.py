@@ -325,13 +325,16 @@ class RecipeRun(_Shown):
     check, and its record says why. Each record has the result of each check its step lists (``checks``),
     what the runner saw the step read beyond what it was handed (``observed``), and the step's identity
     (``fingerprint``, over its ``inputs``, ``params``, ``code`` and ``environment``). ``reused`` names the
-    steps whose stored output was reused, the fingerprint matching: their record is the earlier run's."""
+    steps whose stored output was reused, the fingerprint matching: their record is the earlier run's.
+    ``fetched`` is the fingerprints of the stored tables that weren't on this machine and were fetched
+    from the project's remote because a step read them."""
 
     recipe: str
     succeeded: bool
     steps: list[StepRun]
     outputs: dict[str, str]
     reused: list[str]
+    fetched: list[str]
 
 
 @operation("data.recipe.list", cli="data recipe list", route=("GET", RECIPES), step=STEP, output=list[RecipeLine],
@@ -430,7 +433,8 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
 
     outcome, sha = recipes.run(inp.recipe, output=inp.output, fresh=inp.fresh, root=ctx.root)
     return Done(RecipeRun(recipe=outcome.recipe.name, succeeded=outcome.succeeded, steps=outcome.runs,
-                          outputs=outcome.outputs, reused=outcome.reused), sha)
+                          outputs=outcome.outputs, reused=outcome.reused,
+                          fetched=outcome.fetched), sha)
 
 
 # ── Seeing a step (docs/engineering/DATA.md → "Seeing each step") ──────────────────────────────────────

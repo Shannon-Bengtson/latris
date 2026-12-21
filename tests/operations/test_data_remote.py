@@ -912,11 +912,31 @@ def test_a_step_reads_an_object_this_machine_does_not_have_and_gets_it(chain: Pa
     there, _ = recipes.run("chain", root=clone)
     assert there.succeeded and there.reused == ["one", "two"]
     assert [run.step for run in there.runs] == ["one", "two", "three", "four"]
+    assert there.fetched == [two] and first.fetched == []
     assert store.has(clone, two)  # step three read it, so it was fetched, and checked on arrival
     store.verify(clone, two)
     assert not store.has(clone, one)  # nothing read it here, so it never came
     here, _ = recipes.run("chain", root=chain)  # the same steps where every object was at hand
     assert there.outputs == here.outputs
+
+
+def test_the_command_says_what_a_run_fetched(chain: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.operations import recipes
+
+    first, _ = recipes.run("chain", output="two", root=chain)
+    assert data_remote.push(root=chain).ok
+    clone = _clone(chain, tmp_path / "clone")
+    monkeypatch.chdir(clone)
+    ran_ = CliRunner().invoke(cli, ["--json", "data", "run", "chain", "--output", "three"])
+    assert ran_.exit_code == 0, ran_.output
+    result = json.loads(ran_.output)["result"]
+    assert result["fetched"] == [first.runs[-1].stored_as] and result["reused"] == ["one", "two"]
+    said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())  # step four reads three: here
+    assert "fetched" not in said
+    clone2 = _clone(chain, tmp_path / "clone2")
+    monkeypatch.chdir(clone2)
+    said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())
+    assert "fetched 1 object from the remote" in said
 
 
 def test_a_reused_step_whose_output_is_on_neither_side_runs_again(chain: Path, tmp_path: Path) -> None:
@@ -979,10 +999,25 @@ def test_under_a_small_limit_a_run_keeps_the_store_under_it_and_gives_the_same_r
     assert len(seen) == 5 and max(seen) <= limit  # before each step, and when the run ends
     assert store.status(clone).total_bytes <= limit and store.status(clone).objects < 4
 
-    gone = next(run.stored_as for run in first.runs if not store.has(clone, run.stored_as))
-    table = recipes._from_store(clone, gone)  # a view of a step whose table made way: it is fetched again
-    assert table.equals(recipes._from_store(chain, gone))
-    assert store.status(clone).total_bytes <= limit
+
+
+def test_a_view_fetches_nothing_and_says_how_to_get_the_table(
+    chain: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A view has a route, and no route makes the server reach a remote (#403): only a run fetches."""
+    from latris.operations import recipes, step_view
+
+    first, _ = recipes.run("chain", output="one", root=chain)
+    assert data_remote.push(root=chain).ok
+    clone = _clone(chain, tmp_path / "clone")
+    monkeypatch.setattr(data_remote, "ensure", lambda *a, **kw: pytest.fail("a view fetched an object"))
+    with pytest.raises(ValueError, match="data pull"):
+        step_view.view_step("chain", "one", root=clone)
+    assert not store.has(clone, first.runs[0].stored_as)
+    assert TestClient(create_app(project_root=clone)).get("/api/data/recipes/chain/steps/one/view").status_code == 422
+    monkeypatch.undo()
+    assert data_remote.pull(root=clone).ok
+    assert step_view.view_step("chain", "one", root=clone)
 
 
 def test_under_a_limit_a_table_nobody_pushed_is_never_removed(chain: Path, monkeypatch: pytest.MonkeyPatch) -> None:

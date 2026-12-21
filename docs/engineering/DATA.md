@@ -70,6 +70,26 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   (today the step run records, each naming its output's object; datasets' registrations next);
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
+- **Fetched when read, and kept under a size.** `pull` fetches everything a commit needs, which a
+  machine with little disk can't hold. So a run asks for the objects each step reads just before the
+  step runs (`operations/data_remote.ensure`): one the local store lacks comes from the remote, checked
+  against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
+  no remote set, or when the remote lacks it too, the read fails as before, naming the object. A step
+  whose fingerprint matches an earlier run is reused when its output is here unchanged or the remote
+  holds it; the output isn't fetched to be looked at, only when a step reads it. The size is the
+  machine's setting, the environment variable `LATRIS_STORE_LIMIT` (bytes, or a number with a unit such
+  as `20GB`), never the project's: a commit can't say how much disk a machine has. Past it, before each
+  step and when the run ends, the objects used longest ago are removed (`store.trim`; an object's
+  modification time is when it was last used), never one the step about to run reads, and never one the
+  remote doesn't hold whole (the same length under its name), whichever commit refers to it. So an
+  object that was never pushed is never removed, nothing is removed when no remote is set or it can't
+  be reached, and the store stays over its limit rather than lose bytes; `data store status` shows the
+  limit and the use. With no limit set nothing is ever removed. Only a run fetches or removes: a view
+  (`data view`) has a route, and nothing reached through the API makes the server reach a remote
+  ([#403](https://github.com/Shannon-Bengtson/latris/issues/403)), so a view of a table that isn't here
+  says so and names `data pull`. A folder remote says each of its own failures (a full disk, a locked
+  file, a folder that can't be made or read) as the remote's, naming it, as the URL remote does, and
+  the command line prints a store error in words.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A
   name ("as submitted") can be given to any of them.
