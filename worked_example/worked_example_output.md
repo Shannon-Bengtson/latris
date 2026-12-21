@@ -1037,6 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
+- Registering data: `latris data add <file.csv|.tsv> [--name N] [--location WHERE] [--reference KEY]` puts the file's bytes in the project's data store, outside git, and commits the dataset's registration (fingerprint, size, when retrieved, where from, the reference it is cited by, columns). The same name with changed bytes is a new version (a new fingerprint, the earlier kept in its history, a person's check cleared); nothing edits a dataset in place. Every analysis and test that reads data takes a recipe's output wherever it takes a dataset, as `<recipe>/<output>` (e.g. `--dataset weekly/filled`), and records the fingerprint of what it read, so its result reads as out of date once that changes. Bytes missing from the store stop the command, naming the dataset, its fingerprint and where it came from; changed bytes are refused.
 - Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
@@ -1138,7 +1139,7 @@ granularity level: each node a specific measurable variable a city air-quality
 team could track
 audience: a municipal air-quality and public-health team
 selected models: (none)
-schema version: 8
+schema version: 9
 created: 2026-01-05T08:20:00+00:00
 updated: 2026-01-05T08:20:00+00:00
 ```
@@ -1373,7 +1374,7 @@ granularity level: each node a specific measurable variable a city air-quality
 team could track
 audience: a municipal air-quality and public-health team
 selected models: cld, dag
-schema version: 8
+schema version: 9
 created: 2026-01-05T08:20:00+00:00
 updated: 2026-01-05T08:40:00+00:00
 ```
@@ -2052,7 +2053,7 @@ _The context opens the report — who it's for, the situation, and the person's 
 ### `latris --json project show`
 
 ```
-{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
+{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "schema_version": 9, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
 ```
 
 
@@ -3774,7 +3775,8 @@ _Calibrate to data: monitoring of the load (synthetic) suggests more is emitted 
 ### `latris data add /tmp/latris_demo_pm25.csv --name pm25-monitoring --description PM2.5 load measured twice a year (synthetic).`
 
 ```
-added dataset pm25-monitoring: 7 rows, 2 columns · commit 1e5d07efd3
+added dataset pm25-monitoring: 7 rows, 2 columns · sha256:3d4293cba72b… · commit
+1e5d07efd3
 ```
 
 ### `latris sd calibrate pm25-monitoring --time year --fit Emission Rate --log`
@@ -5319,7 +5321,9 @@ Vehicle Emissions    written by a person
 ### `latris data show monitoring`
 
 ```
-monitoring — 180 rows · data/files/monitoring.csv
+monitoring — 180 rows · from latris_demo_monitoring.csv
+sha256:e7e87cafc736d02dbe2f587344a67792c8141a3562853d7eae233066a2c1868e · 4924 
+bytes · retrieved 2026-01-05 10:20 UTC
 Synthetic monitoring records.
 ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┓
 ┃ Column               ┃ Type   ┃
@@ -7891,7 +7895,8 @@ _With data, estimate the impact itself. Here, monthly attendance from the school
 ### `latris data add /tmp/latris_demo_attendance.csv --name registers --description Monthly attendance (synthetic).`
 
 ```
-added dataset registers: 36 rows, 2 columns · commit 992f625317
+added dataset registers: 36 rows, 2 columns · sha256:0ea7f034486d… · commit 
+992f625317
 ```
 
 ### `latris toc impact School attendance --dataset registers --time month --at 2024-01-01 --column attendance_pct`
@@ -7926,7 +7931,8 @@ _When the outcome is a count, model it as one (Bernal, Cummins & Gasparrini 2017
 ### `latris data add /tmp/latris_demo_absences.csv --name absences --description Monthly unauthorised absences and pupils on roll (synthetic).`
 
 ```
-added dataset absences: 36 rows, 3 columns · commit b50bb859bc
+added dataset absences: 36 rows, 3 columns · sha256:140a84a69643… · commit 
+b50bb859bc
 ```
 
 ### `latris toc impact School attendance --dataset absences --time month --at 2024-01-01 --column absences --family quasi_poisson --offset on_roll --impact-model level --seasons 2 --period 12`
@@ -7964,7 +7970,8 @@ _With a comparison group the design is difference-in-differences. Two schools, o
 ### `latris data add /tmp/latris_demo_schools.csv --name schools --description Yearly attendance in two schools (synthetic).`
 
 ```
-added dataset schools: 12 rows, 3 columns · commit 71bff3a026
+added dataset schools: 12 rows, 3 columns · sha256:0ce86721c8a4… · commit 
+71bff3a026
 ```
 
 ### `latris toc impact School attendance --dataset schools --time year --at 2021 --group school --treated Northfield --column attendance_pct`
@@ -9868,16 +9875,21 @@ added edge edge_01KE78EWM54ZZA1W3KED7SFP6J (causal) · commit b1377d148d
 added edge edge_01KE78EWM6G7D4D5NA1799PJGQ (causal) · commit e3fc434088
 ```
 
-### `latris data add /tmp/latris_demo_survey.csv --name survey --description Synthetic health survey.`
+_Registering a dataset puts its bytes in the project's data store, outside git, named by their fingerprint; what is committed is its registration: the fingerprint, the size, when and from where it was retrieved, and its columns. Git never holds the data._
+
+### `latris data add /tmp/latris_demo_survey.csv --name survey --description Synthetic health survey. --location https://example.org/health-survey.csv`
 
 ```
-added dataset survey: 1000 rows, 4 columns · commit 6da5f90279
+added dataset survey: 1000 rows, 4 columns · sha256:fcc1c8ed851d… · commit 
+c5826a290b
 ```
 
 ### `latris data show survey`
 
 ```
-survey — 1000 rows · data/files/survey.csv
+survey — 1000 rows · from https://example.org/health-survey.csv
+sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1 · 19953 
+bytes · retrieved 2026-01-05 14:20 UTC
 Synthetic health survey.
 ┏━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Column         ┃ Type    ┃
@@ -9891,13 +9903,31 @@ Synthetic health survey.
 survey    written by a person
 ```
 
+_The same bytes again change nothing._
+
+### `latris data add /tmp/latris_demo_survey.csv --name survey`
+
+```
+unchanged: dataset survey already has these bytes (sha256:fcc1c8ed851d…)
+```
+
 ### `latris data add /tmp/latris_demo_survey.csv --name survey-copy`
 
 ```
-added dataset survey-copy: 1000 rows, 4 columns · commit d624484cbc
+added dataset survey-copy: 1000 rows, 4 columns · sha256:fcc1c8ed851d… · commit 
+d624484cbc
 ```
 
-_Registered twice by mistake: the copy is removed (the file stays in the project's history)._
+_Changed bytes under a name already registered are a new version of that dataset: a new fingerprint, with the earlier one kept in its history._
+
+### `latris data add /tmp/latris_demo_survey_cut.csv --name survey-copy`
+
+```
+new version of dataset survey-copy: 500 rows, 4 columns · sha256:58848d8bc449… ·
+commit 2651af2d83
+```
+
+_Registered by mistake: the copy is removed (its bytes stay in the store, where a recorded run may have read them)._
 
 ### `latris data remove survey-copy`
 
@@ -9908,25 +9938,25 @@ removed dataset survey-copy · commit 5008adba2e
 ### `latris data list`
 
 ```
-┏━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Name   ┃ Rows ┃ Columns ┃ File                  ┃
-┡━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━┩
-│ survey │ 1000 │ 4       │ data/files/survey.csv │
-└────────┴──────┴─────────┴───────────────────────┘
+┏━━━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Name   ┃ Rows ┃ Columns ┃ Fingerprint          ┃ From                        ┃
+┡━━━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ survey │ 1000 │ 4       │ sha256:fcc1c8ed851d… │ https://example.org/health… │
+└────────┴──────┴─────────┴──────────────────────┴─────────────────────────────┘
 ```
 
-_The data store is where data will live outside git: each object named by the fingerprint of its content, in a folder the project's .gitignore leaves out. Nothing puts objects in it yet; these say what it holds and re-hash every object against its name._
+_The data store: each object named by the fingerprint of its content, in a folder the project's .gitignore leaves out. These say what it holds and re-hash every object against its name._
 
 ### `latris data store status`
 
 ```
-.graph-tooling/store: 0 objects, 0 bytes
+.graph-tooling/store: 2 objects, 29.2 KB
 ```
 
 ### `latris data store verify`
 
 ```
-ok — 0 objects match their fingerprints
+ok — 2 objects match their fingerprints
 ```
 
 _A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here three steps over the survey: put each person in an age band, average each band, and set each person against their band (a branch and a join). This one is written through the library, all at once; further on, one is built by command, a step at a time._
@@ -9963,7 +9993,7 @@ heart-by-age — 3 steps
      check: rows-unchanged (against='table')
      check: no-new-missing (against='table', columns=['band_mean'])
      check: steps/survey.py:bands_are_decades
-outputs: means, relative · recipe_01KE78EWMBCZFME7EJTRSF2N68
+outputs: means, relative · recipe_01KE78EWMCAAN5WGY0FXDVNZ57
 ```
 
 _Before running, the wiring is held to the functions: every input and setting must name a parameter, and every parameter without a default must be given. Nothing is run to find out._
@@ -9992,9 +10022,9 @@ _Each record also holds what ran: the step's code (its file and every file of th
 
 ```
 reused banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · unchanged since run
-data-run_01KE78EWMG9328XZ1FAAQW02QF
+data-run_01KE78EWMHT0BMB262GPWZ166K
 reused means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · unchanged since run 
-data-run_01KE78EWMJ7CT8546JSCM8K9F5
+data-run_01KE78EWMKCPXGD1CAKDVKM9CF
 done heart-by-age: means stored
 ```
 
@@ -10022,7 +10052,7 @@ _The tables are now objects in the store, outside git; the records are committed
 ### `latris data store verify`
 
 ```
-ok — 3 objects match their fingerprints
+ok — 5 objects match their fingerprints
 ```
 
 _What did a step do? A view answers from the run's record and the stored tables, running nothing. It always shows the output: rows, each column's statistics over every row, and a few rows, labelled as a sample. This step has no key, so nothing says which row of its input is which row of its output: the two are side by side, and it isn't called a change._
@@ -10030,8 +10060,8 @@ _What did a step do? A view answers from the run's record and the stored tables,
 ### `latris data view heart-by-age banded --sample 3`
 
 ```
-banded of heart-by-age — run data-run_01KE78EWMP9NWGYT9KSB5X11MP, 
-2026-01-05T14:20:00.021000+00:00
+banded of heart-by-age — run data-run_01KE78EWMQ1JYJFT03SSXCP5VB, 
+2026-01-05T14:20:00.022000+00:00
 Step 'banded' has no key, so nothing says which row of the input is which row of
 the output: they are side by side, and this is not a view of what changed. Give 
 the step a key (the columns that identify a row) to see rows added, rows removed
@@ -10092,8 +10122,8 @@ done heart-rounded: rounded stored · commit f7c3744481
 ### `latris data view heart-rounded rounded`
 
 ```
-rounded of heart-rounded — run data-run_01KE78EWN7W93MJ6XVPW4HQCPZ, 
-2026-01-05T14:20:00.038000+00:00
+rounded of heart-rounded — run data-run_01KE78EWN871TK5EDEP72SQWMM, 
+2026-01-05T14:20:00.039000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 6 of 6 
@@ -10161,8 +10191,8 @@ _`means` has a key too, but its input has many people in each age band, so the k
 ### `latris data view heart-rounded means --sample 2`
 
 ```
-means of heart-rounded — run data-run_01KE78EWN5XET4YX8N2ERCC6FS, 
-2026-01-05T14:20:00.036000+00:00
+means of heart-rounded — run data-run_01KE78EWN6GCS9CHE90J60654B, 
+2026-01-05T14:20:00.037000+00:00
 Input and output are side by side, rows not matched: the key (age_band) doesn't 
 identify a row of the input: more than one row has age_band=50 (170 rows); 
 age_band=70 (155 rows); age_band=60 (173 rows); age_band=30 (174 rows); 
@@ -10208,8 +10238,8 @@ _--html writes the same view as one self-contained page, to open in a browser or
 ### `latris data view heart-rounded rounded --listed 2 --html /tmp/latris_demo_step.html`
 
 ```
-rounded of heart-rounded — run data-run_01KE78EWN7W93MJ6XVPW4HQCPZ, 
-2026-01-05T14:20:00.038000+00:00
+rounded of heart-rounded — run data-run_01KE78EWN871TK5EDEP72SQWMM, 
+2026-01-05T14:20:00.039000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 6 of 6 
@@ -10402,7 +10432,7 @@ finds its row after rows are added, removed or sorted before it. Choices made:
 
 ```
 heart-corrected — 0 steps
-outputs: none · recipe_01KE78EWN871TK5EDEP72SQWMM
+outputs: none · recipe_01KE78EWN982HMZ8K13FB1R27C
 commit 3dd8d5d021
 ```
 
@@ -10411,7 +10441,7 @@ commit 3dd8d5d021
 ```
 heart-corrected — 0 steps
   dataset survey: survey dataset_01KE78EWM7XVFCPHABZJE2J6EM
-outputs: none · recipe_01KE78EWN871TK5EDEP72SQWMM
+outputs: none · recipe_01KE78EWN982HMZ8K13FB1R27C
 commit ae9e348548
 ```
 
@@ -10470,7 +10500,7 @@ heart-corrected — 3 steps
      edits = [{'key': 20, 'column': 'band_mean', 'value': 55.0, 'rationale': 'An
 example of a hand correction: the paper forms for the twenties give 55.0.'}]
      key: age_band
-outputs: corrected · recipe_01KE78EWN871TK5EDEP72SQWMM
+outputs: corrected · recipe_01KE78EWN982HMZ8K13FB1R27C
 commit 2eaf4e7b70
 ```
 
@@ -10538,8 +10568,8 @@ done heart-corrected: corrected stored · commit 0c0354a87e
 ### `latris data view heart-corrected corrected`
 
 ```
-corrected of heart-corrected — run data-run_01KE78EWNJBRH4CQXC5G5RJA0H, 
-2026-01-05T14:20:00.049000+00:00
+corrected of heart-corrected — run data-run_01KE78EWNKKTHRKD8K4Q3FN833, 
+2026-01-05T14:20:00.050000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 1 of 6 
@@ -10642,6 +10672,33 @@ error: that adjustment set isn't valid for this DAG: it leaves a backdoor path
 from the treatment to the outcome open
 ```
 
+_An analysis reads a recipe's output wherever it reads a dataset, named <recipe>/<output>: here the survey with each person's age band beside them, from the newest successful run of heart-by-age._
+
+### `latris analyse estimate Exercise Heart health --dataset heart-by-age/relative --column Exercise=exercise_hours --no-record`
+
+```
+Effect of Exercise on Heart health (heart-by-age/relative, n=1000, adjusting for
+Age): +1.952 in Heart health per unit of Exercise (95% CI 1.832 to 2.071).
+
+Adjusted for: Age (smallest valid set of measured factors)
+Minimal valid sets in the DAG: {Age}
+┏━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃            ┃ Estimate ┃        95% CI ┃         p ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ Adjusted   │    1.952 │ 1.832 – 2.071 │ 1.09e-224 │
+│ Unadjusted │    5.633 │ 5.505 – 5.761 │         0 │
+└────────────┴──────────┴───────────────┴───────────┘
+linear regression, HC3 robust standard errors, n = 1000
+
+Causal only if: The DAG is right: no common cause of the treatment and the 
+outcome is missing from it. The model's form is right: the outcome depends 
+linearly (or, for a yes/no outcome, logistically) and additively on the 
+adjustment variables. Positivity: units with every combination of the adjustment
+variables could receive every treatment level. Rows with a missing value are 
+left out (complete-case analysis), which is unbiased only if they are missing 
+for reasons unrelated to the outcome.
+```
+
 _Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; --se model gives those, recorded beside the robust estimate._
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours --se model`
@@ -10698,7 +10755,11 @@ It contains no factor the treatment affects, and blocks every backdoor path:
 
 ## Data
 
-survey (data/files/survey.csv, 1000 rows). Columns:
+survey (from https://example.org/health-survey.csv, 1000 rows; read 
+`.graph-tooling/store/objects/fc/c1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf
+968c3a6ff8256d1`, 
+sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1). 
+Columns:
 
 - Age: `Age`
 - Exercise: `exercise_hours`
@@ -10726,7 +10787,7 @@ with --brief), or the dag_external_estimate analysis in a build spec. It is
 recorded as unverified until a person reviews it, and shown beside Latris's own 
 regression estimate.
 
-Model commit `2b0a540a84f9`, fingerprint `bed98d1d259fd1c1`.
+Model commit `2b0a540a84f9`, fingerprint `c051bd186512466b`.
 ```
 
 _With --json it is the brief for an agent; saved to a file, record-estimate reads it back._
@@ -10734,7 +10795,7 @@ _With --json it is the brief for an agent; saved to a file, record-estimate read
 ### `latris --json analyse brief Exercise Heart health --dataset survey --column Exercise=exercise_hours`
 
 ```
-{"result": {"brief_version": 1, "question": "How much does exercise improve heart health?", "estimand": {"treatment": "Exercise", "outcome": "Heart health", "treatment_id": "node_01KE78EWM2TH4GT4XTDFRG0RA6", "outcome_id": "node_01KE78EWM30C9714PAGJ9FTVJG", "contrast": "the average causal effect of Exercise on Heart health: the mean of Heart health had everyone received the treatment level compared, minus had everyone received the reference level (for a numeric treatment, per unit)"}, "adjustment": {"recommended": {"set": ["Age"], "why_valid": [{"path": "Exercise ← Age → Heart health", "blocked_by": "adjusting for Age"}], "how": "the smallest valid set survey measures"}, "alternatives": [], "minimal_sets_complete": true, "backdoor_paths": ["Exercise ← Age → Heart health"], "backdoor_paths_complete": true}, "leave_out": [], "data": {"dataset": "survey", "location": "data/files/survey.csv", "rows": 1000, "columns": {"Age": "Age", "Exercise": "exercise_hours", "Heart health": "Heart health"}, "unmeasured": []}, "links": [{"from": "Age", "to": "Exercise", "id": "edge_01KE78EWM49W1V4CAHM9972408", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Age", "to": "Heart health", "id": "edge_01KE78EWM54ZZA1W3KED7SFP6J", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Exercise", "to": "Heart health", "id": "edge_01KE78EWM6G7D4D5NA1799PJGQ", "checked": false, "origin": "human-direct", "sources": []}], "assumptions": ["The DAG is right: no common cause of the treatment and the outcome is missing from it, and no link in it points the wrong way.", "Positivity: units with every combination of the adjustment variables could receive every treatment level.", "Consistency: the treatment is well defined, so 'receiving it' means the same thing for every unit."], "model": {"commit": "2b0a540a84f9f58fb93f1e6d19e13575d2d36ac1", "fingerprint": "bed98d1d259fd1c1"}, "return": {"how": "Record the estimate back with `latris analyse record-estimate` (pass this brief with --brief), or the dag_external_estimate analysis in a build spec. It is recorded as unverified until a person reviews it, and shown beside Latris's own regression estimate.", "fields": ["estimate", "ci_low", "ci_high", "estimator", "software", "measure", "n", "code_ref"]}}}
+{"result": {"brief_version": 1, "question": "How much does exercise improve heart health?", "estimand": {"treatment": "Exercise", "outcome": "Heart health", "treatment_id": "node_01KE78EWM2TH4GT4XTDFRG0RA6", "outcome_id": "node_01KE78EWM30C9714PAGJ9FTVJG", "contrast": "the average causal effect of Exercise on Heart health: the mean of Heart health had everyone received the treatment level compared, minus had everyone received the reference level (for a numeric treatment, per unit)"}, "adjustment": {"recommended": {"set": ["Age"], "why_valid": [{"path": "Exercise ← Age → Heart health", "blocked_by": "adjusting for Age"}], "how": "the smallest valid set survey measures"}, "alternatives": [], "minimal_sets_complete": true, "backdoor_paths": ["Exercise ← Age → Heart health"], "backdoor_paths_complete": true}, "leave_out": [], "data": {"dataset": "survey", "location": "https://example.org/health-survey.csv", "fingerprint": "sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "path": ".graph-tooling/store/objects/fc/c1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "rows": 1000, "columns": {"Age": "Age", "Exercise": "exercise_hours", "Heart health": "Heart health"}, "unmeasured": []}, "links": [{"from": "Age", "to": "Exercise", "id": "edge_01KE78EWM49W1V4CAHM9972408", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Age", "to": "Heart health", "id": "edge_01KE78EWM54ZZA1W3KED7SFP6J", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Exercise", "to": "Heart health", "id": "edge_01KE78EWM6G7D4D5NA1799PJGQ", "checked": false, "origin": "human-direct", "sources": []}], "assumptions": ["The DAG is right: no common cause of the treatment and the outcome is missing from it, and no link in it points the wrong way.", "Positivity: units with every combination of the adjustment variables could receive every treatment level.", "Consistency: the treatment is well defined, so 'receiving it' means the same thing for every unit."], "model": {"commit": "2b0a540a84f9f58fb93f1e6d19e13575d2d36ac1", "fingerprint": "c051bd186512466b"}, "return": {"how": "Record the estimate back with `latris analyse record-estimate` (pass this brief with --brief), or the dag_external_estimate analysis in a build spec. It is recorded as unverified until a person reviews it, and shown beside Latris's own regression estimate.", "fields": ["estimate", "ci_low", "ci_high", "estimator", "software", "measure", "n", "code_ref"]}}}
 ```
 
 _The estimate made elsewhere comes back with its estimator, interval and software. It is recorded as external and unverified, beside Latris's own, and out of date once the DAG changes from the one the brief described._
@@ -10746,18 +10807,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWNNNNA1KN8HA7CXAV1A · commit
+recorded, not yet checked · run analysis-run_01KE78EWNP2YEHTHTRS2EZ1DYR · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWNNNNA1KN8HA7CXAV1A
+analysis-run_01KE78EWNP2YEHTHTRS2EZ1DYR
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWNNNNA1KN8HA7CXAV1A`
+### `latris mature review analysis-run_01KE78EWNP2YEHTHTRS2EZ1DYR`
 
 ```
-checked analysis-run_01KE78EWNNNNA1KN8HA7CXAV1A · commit efd992fcb1
+checked analysis-run_01KE78EWNP2YEHTHTRS2EZ1DYR · commit 9296b16fda
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -10781,7 +10842,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWNXMCYZCNMQ5WZPJ73A · 
+assumptions_limitations (dag) · interpret-section_01KE78EWNYXQ5T09K7A870P8YY · 
 state=claims_only
 
 Claims
@@ -10802,14 +10863,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWPBNV6TBPFAJ3XQQRKP) · commit 
+added variable Grip strength (node_01KE78EWPCT2V0F5NRTBFTFJMY) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWPCT2V0F5NRTBFTFJMY (causal) · commit fc12750662
+added edge edge_01KE78EWPDC4SYZ5QHF1EWBHYY (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -10827,7 +10888,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWPDC4SYZ5QHF1EWBHYY
+correlation at most 0.1 in size  test_01KE78EWPETZTN26SPNRTQS2RH
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -10835,7 +10896,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWPDC4SYZ5QHF1EWBHYY`
+test_01KE78EWPETZTN26SPNRTQS2RH`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -10854,7 +10915,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWPHQRKSKS9XYE5XEMEH
+partial rank correlation at most 0.1 in size  test_01KE78EWPJD5888SFEVKTRTJ12
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -10870,32 +10931,32 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWPKZB12TXJXTBG1ZC2Z
+health vanishes  test_01KE78EWPMHZYZFTBWM5GZ4NNS
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWPKZB12TXJXTBG1ZC2Z`
+test_01KE78EWPMHZYZFTBWM5GZ4NNS`
 ```
 
 ### `latris test run`
 
 ```
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWPDC4SYZ5QHF1EWBHYY
+correlation at most 0.1 in size  test_01KE78EWPETZTN26SPNRTQS2RH
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWPHQRKSKS9XYE5XEMEH
+test_01KE78EWPJD5888SFEVKTRTJ12
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWPKZB12TXJXTBG1ZC2Z
+Heart health vanishes  test_01KE78EWPMHZYZFTBWM5GZ4NNS
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -10908,19 +10969,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWPVR45P3C7SYZBGS16M) · commit 6732b4744a
+added variable Income (node_01KE78EWPWBS40Z321Z3NVW5W4) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWPWBS40Z321Z3NVW5W4 (causal) · commit b263d5e3a7
+added edge edge_01KE78EWPXR5EJGWB924XXCDZB (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWPXR5EJGWB924XXCDZB (causal) · commit 190f70fc86
+added edge edge_01KE78EWPY3VFQ94BV78GR76V2 (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`
@@ -13564,7 +13625,8 @@ _Survival extrapolation. The progression rates were typed in, but the trial behi
 ### `latris data add /tmp/latris_demo_trial.csv --name trial --description Time to falling sick in the drug's trial, one row per person (synthetic).`
 
 ```
-added dataset trial: 400 rows, 3 columns · commit 39a96983a8
+added dataset trial: 400 rows, 3 columns · sha256:588344074cac… · commit 
+39a96983a8
 ```
 
 ### `latris markov fit-survival trial --time years --event sick --group arm --reference standard --link Healthy -> Sick --strategy drug=New drug --ranges`
