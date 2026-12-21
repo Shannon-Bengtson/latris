@@ -10092,9 +10092,9 @@ _Each committed run record names the object its step's output is stored as, so t
 ```
 .graph-tooling/store: 3 objects, 35.3 KB
 the current commit refers to 3 objects; all are here
-  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
-  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
-  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
+  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
+  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
+  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
 ```
 
 ### `latris data push`
