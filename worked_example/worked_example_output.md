@@ -2012,8 +2012,10 @@ an assumption — `latris evidence add <link> polarity <key>`; `latris attr set
 that doesn't carry the claim
         · smith2021 on Workload per volunteer → Volunteer burnout: "hours per 
 volunteer predicted emotional exhaustion"
-      fix: check again with the sentence that says it, copied whole — `latris 
-evidence check <link> polarity <key> supports --quote "..." -r "..."`
+      fix: check again with the sentence that says it, copied whole, keeping the
+reading the check already records (supports, against or off-topic) — `latris 
+evidence check <link> polarity <key> supports|against|off-topic --quote "..." -r
+"..."`
    3. 9 of 10 report sections have no prose (readers see raw claims)
         · Key Findings
         · Sensitivity & Robustness
@@ -2082,8 +2084,10 @@ edit`; `latris ref remove`
 that doesn't carry the claim
         · smith2021 on Workload per volunteer → Volunteer burnout: "hours per 
 volunteer predicted emotional exhaustion"
-      fix: check again with the sentence that says it, copied whole — `latris 
-evidence check <link> polarity <key> supports --quote "..." -r "..."`
+      fix: check again with the sentence that says it, copied whole, keeping the
+reading the check already records (supports, against or off-topic) — `latris 
+evidence check <link> polarity <key> supports|against|off-topic --quote "..." -r
+"..."`
    5. 1 link is marked high confidence on news or web sources alone
         · Workload per volunteer → Volunteer burnout: smith2021, council2024
       fix: look for a study or report that backs each, or lower its confidence; 

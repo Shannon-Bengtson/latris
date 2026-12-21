@@ -252,8 +252,10 @@ def _short_quotes(project: _Project) -> list[GateItem]:
         "short_quotes", n,
         f"{n} check{'s rest' if n != 1 else ' rests'} on a quote of fewer than {MIN_QUOTE_WORDS} words, "
         "which may be a fragment that doesn't carry the claim",
-        fix="check again with the sentence that says it, copied whole",
-        command="`latris evidence check <link> polarity <key> supports --quote \"...\" -r \"...\"`",
+        fix="check again with the sentence that says it, copied whole, keeping the reading the check "
+        "already records (supports, against or off-topic)",
+        command="`latris evidence check <link> polarity <key> supports|against|off-topic --quote \"...\" "
+        "-r \"...\"`",
         area="sources",
         examples=[f"{e.bibkey} on {names.get(e.target_id or '', 'the model')}: \"{e.quote}\"" for e in short[:5]],
         target_ids=_unique(ids),

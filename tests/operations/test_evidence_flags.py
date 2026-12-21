@@ -124,11 +124,36 @@ def test_a_quote_of_fewer_than_eight_words_is_flagged(flagged: Path) -> None:
 
 def test_a_quote_of_eight_words_is_not_flagged(clean: Path) -> None:
     result = CliRunner().invoke(app, ["evidence", "check", "Workload -> Burnout", "polarity", "journal", "supports",
-                                      "--quote", "Longer rostered hours predicted emotional exhaustion among the volunteers",
+                                      "--quote", "Rostered hours predicted emotional exhaustion among the volunteers",
                                       "-r", "It says so."])
     assert result.exit_code == 0, result.output
     assert "short_quotes" not in _items(clean)
     assert "short quote" not in _report(clean)
+
+
+def test_the_quote_limit_is_counted_in_words() -> None:
+    from types import SimpleNamespace
+
+    from latris.operations.evidence_flags import MIN_QUOTE_WORDS, short_quote
+
+    eight = "rostered hours predicted emotional exhaustion among the volunteers"
+    assert len(eight.split()) == MIN_QUOTE_WORDS == 8
+    assert not short_quote(SimpleNamespace(quote=eight))  # exactly eight: not flagged
+    assert short_quote(SimpleNamespace(quote=eight.removesuffix(" volunteers")))  # seven: flagged
+    assert not short_quote(SimpleNamespace(quote=None))  # no quote: nothing to flag
+
+
+def test_the_fix_for_a_short_quote_keeps_the_checks_own_reading(flagged: Path) -> None:
+    # A short quote on a check that reads the source as off topic is flagged like any other, and the command
+    # offered doesn't turn it into a supporting one: it names every reading, and the fix says to keep it.
+    result = CliRunner().invoke(app, ["evidence", "check", "Workload -> Burnout", "polarity", "news", "off-topic",
+                                      "--quote", "hours predicted exhaustion", "-r", "It is about pay."])
+    assert result.exit_code == 0, result.output
+    item = _items(flagged)["short_quotes"]
+    assert item.count == 1 and item.bibkeys == ["news"]
+    assert "supports|against|off-topic" in item.command
+    assert "<key> supports --quote" not in item.command
+    assert "keeping the reading the check already records" in item.fix
 
 
 def test_the_flags_leave_the_gate_yellow(flagged: Path) -> None:
