@@ -434,3 +434,26 @@ def test_results_show_carries_both_forms(tmp_path: Path, git_identity: None, mon
     assert '"posteriors"' not in flat
     full = runner.invoke(cli, ["results", "show", run.run.id])
     assert '"posteriors"' in full.output
+
+
+@pytest.mark.xdist_group("examples")
+def test_a_skewed_run_keeps_the_mean_as_the_expected_value(decision_payloads: dict) -> None:
+    """#436's second review: on a skewed spread of runs (most at nothing, a rare large payoff) the mean lies
+    outside the 5th to 95th percentiles. The reader is still told the mean as the expected value, with the
+    interval said apart, never the median in its place."""
+    payload = json.loads(json.dumps(decision_payloads["dt-psa"][0]))
+    best = next(o for o in payload["outputs"] if o["output"] == payload["best"])
+    best.update(p5=0.0, p50=0.0, p95=50.0, mean=120.0)
+    summary, _ = reader_for("dt-psa", payload)
+    assert f"{payload['best']} has the best expected value (120" in summary, summary
+    assert "pulled outside where most runs fall by a few far from the rest; 90 in 100 runs fall between 0 and 50" \
+        in summary
+    assert_reads_for_a_reader("dt-psa", payload)
+
+
+def test_an_interval_alone_reads_as_in_a_spread() -> None:
+    assert reader.between(28.4, 55.1) == "95 in 100 runs fall between 28 and 55"
+    assert reader.spread(41.2, 28.4, 55.1).endswith("; " + reader.between(28.4, 55.1))
+    assert reader.between(0.0, 50.0, level=0.9, draws="draws") == "90 in 100 draws fall between 0 and 50"
+    with pytest.raises(ValueError, match="above the high end"):
+        reader.between(5, 1)

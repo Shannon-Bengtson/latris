@@ -125,6 +125,7 @@ holds each form to it with property tests).
 | A number at the precision its spread supports | `rounded` | "41 kt" |
 | A probability as a count, the group named, beside the percentage | `count` | "about 84 in 100 patients with both signs (84%)" |
 | A range in words | `spread` | "most likely about 41 kt; 95 in 100 runs fall between 28 and 55" |
+| A range alone, for a central value outside it (the mean of a skewed run) | `between` | "90 in 100 runs fall between 0 and 50" |
 | A change as an absolute, the relative figure only beside it | `change` | "from 2 in 100 to 4 in 100 (twice as likely)" |
 | A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
 | A probability as a count, its percentage and the word together | `chance` | "about 27 in 100 cases (27%, unlikely)" |

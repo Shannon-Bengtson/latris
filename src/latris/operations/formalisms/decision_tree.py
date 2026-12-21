@@ -188,11 +188,16 @@ def _reader_psa_summary(p: dict[str, Any]) -> str:
     best = next((o for o in p["outputs"] if o["output"] == p["best"]), None)
     if best is None:
         return f"Over {p['runs']:,} runs of the uncertain inputs, no option came out best."
-    central = best["mean"] if best["p5"] <= best["mean"] <= best["p95"] else best["p50"]
-    if best["p5"] < best["p95"]:
-        said = reader.spread(central, best["p5"], best["p95"], level=0.90, units=p["units"] or None, draws="runs")
+    mean, low, high = best["mean"], best["p5"], best["p95"]
+    if not low < high:
+        said = _reader_value(mean, p["units"])
+    elif low <= mean <= high:
+        said = reader.spread(mean, low, high, level=0.90, units=p["units"] or None, draws="runs")
     else:
-        said = _reader_value(central, p["units"])
+        # A skewed spread of runs (many at nothing, a rare large payoff): the expected value is still the
+        # mean, which the reader is told lies outside where most runs fall, never the median in its place.
+        said = (f"{_reader_value(mean, p['units'])}, pulled outside where most runs fall by a few far from the "
+                f"rest; {reader.between(low, high, level=0.90, draws='runs')}")
     return (f"Over {p['runs']:,} runs of the uncertain inputs, {p['best']} has the best expected value ({said}) "
             f"and comes out best in {reader.chance(best['p_best'], 'runs')}.")
 
