@@ -510,9 +510,10 @@ def step_add(inp: StepAddInput, ctx: OpContext) -> Done[StepShown]:
     """Add a step to a recipe, from a template (--template) or a function under data/steps/ (--run).
 
     Using a template copies its file into data/steps/ when it isn't there, so the project holds every line it
-    runs. The change is held to what `data recipe check` holds a recipe to and refused when it adds a problem
-    (an input or setting that names no parameter, a required one given nothing, a name that refers to
-    nothing). A step an AI agent adds is ai-proposed and unchecked. Runs nothing."""
+    runs. The change is held to what `data recipe check` holds a recipe to and refused while anything is
+    wrong (an input or setting that names no parameter, a required one given nothing, a name that refers to
+    nothing or to both a step and a dataset), bar naming no outputs yet. A step an AI agent adds is
+    ai-proposed and unchecked. Runs nothing."""
     from latris.operations import recipe_edit
 
     step, sha = recipe_edit.add_step(
@@ -543,7 +544,7 @@ class StepSetInput(StepInput):
            output=StepShown, examples=[{"recipe": EXAMPLE_RECIPE, "step": "capped", "settings": ["most=40"]}])
 def step_set(inp: StepSetInput, ctx: OpContext) -> Done[StepShown]:
     """Change a step's inputs, settings, key or rationale. Held to the recipe check like `data step add`.
-    A change an AI agent makes leaves the step ai-proposed and unchecked."""
+    A change clears a person's check of the step; one an AI agent makes also leaves it ai-proposed."""
     from latris.operations import recipe_edit, recipes
 
     step, sha = recipe_edit.set_step(

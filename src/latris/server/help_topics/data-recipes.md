@@ -47,9 +47,9 @@ latris data step add weekly shared --run steps/rain.py:share --input table=fille
 latris data recipe output weekly shared
 ```
 
-`--template` copies the template's file into `data/steps/`, so the project holds every line it runs and a later Latris can't change it underneath; edit the copy if it doesn't do quite what you need. `--run` wires in a function already there. `--input ARG=NAME` says what each data argument reads (a dataset's name in the recipe, or another step's), and `--set KEY=VALUE` gives a setting, read as YAML reads a value: `3` is a number, `[station, day]` a list.
+`--template` copies the template's file into `data/steps/`, so the project holds every line it runs and a later Latris can't change it underneath; edit the copy if it doesn't do quite what you need. `--run` wires in a function already there. `--input ARG=NAME` says what each data argument reads (a dataset's name in the recipe, or another step's), and `--set KEY=VALUE` gives a setting, read as YAML reads a value: `3` is a number, `[station, day]` a list, and a value holding `: ` goes in quotes.
 
-`latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, when it would add a problem. Each is committed. A step an AI agent adds or changes is marked AI-proposed and unchecked until a person checks it.
+`latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
 
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 

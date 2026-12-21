@@ -56,8 +56,9 @@ def test_templates_are_listed_with_their_version_and_signature() -> None:
 
 def test_settings_are_read_as_yaml_reads_a_value() -> None:
     assert recipe_edit.parse_settings(["periods=3", "by=[station, day]", "gaps=refuse", "flag=true", "x='3'",
-                                       "rate=0.5", "empty="]) == {
-        "periods": 3, "by": ["station", "day"], "gaps": "refuse", "flag": True, "x": "3", "rate": 0.5, "empty": ""}
+                                       "rate=0.5", "empty=", "null=null"]) == {
+        "periods": 3, "by": ["station", "day"], "gaps": "refuse", "flag": True, "x": "3", "rate": 0.5, "empty": None,
+        "null": None}
     assert recipe_edit.parse_settings(['edits=[{key: 2, column: hours, value: 50, rationale: "typo"}]']) == {
         "edits": [{"key": 2, "column": "hours", "value": 50, "rationale": "typo"}]}
     with pytest.raises(ValueError, match="isn't NAME=VALUE"):
@@ -149,7 +150,7 @@ def test_set_rename_output_and_remove(root: Path) -> None:
     recipe = recipes.get_recipe("weekly", root)
     assert [s.name for s in recipe.steps] == ["over40", "longer"]
     assert recipe.steps[1].inputs == {"table": "over40"}
-    with pytest.raises(ValueError, match="already has a step or dataset named 'roster'"):
+    with pytest.raises(ValueError, match="already has dataset 'roster'"):
         recipe_edit.rename_step("weekly", "over40", "roster", root=root)
 
     with pytest.raises(ValueError, match="is read by 'longer'"):
@@ -164,6 +165,33 @@ def test_set_rename_output_and_remove(root: Path) -> None:
     assert "Recipe weekly: no longer keep over40" in _last_commit(root)
 
 
+def test_a_step_and_a_dataset_never_share_a_name(root: Path) -> None:
+    """An input that names a step or a dataset must mean one thing, whichever came first, in any case."""
+    with pytest.raises(ValueError, match="already has dataset 'roster'"):
+        recipe_edit.add_step("weekly", "Roster", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    recipe_edit.add_step("weekly", "long", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    with pytest.raises(ValueError, match="already has step 'long'"):
+        recipe_edit.add_dataset("weekly", "roster", as_="LONG", root=root)
+    with pytest.raises(ValueError, match="already has step 'long'"):
+        recipe_edit.add_step("weekly", "long", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    assert recipe_edit.rename_step("weekly", "long", "Long", root=root)[0].name == "Long"  # its own name is free
+
+
+def test_a_change_is_refused_while_anything_is_wrong_with_the_recipe(root: Path) -> None:
+    """Every change is held to the whole check (bar "no outputs yet"), not only to what it adds."""
+    from latris.repo.yaml_io import dump_model
+
+    recipe_edit.add_step("weekly", "long", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    paths = ProjectPaths(root)
+    broken = recipes.get_recipe("weekly", root)
+    broken.steps[0].params["abve"] = 1  # written by hand
+    dump_model(broken, paths.data_recipe("weekly"))
+    with pytest.raises(recipes.RecipeError, match="abve"):
+        recipe_edit.set_output("weekly", "long", root=root)
+    recipe_edit.set_step("weekly", "long", unset=["abve"], root=root)  # the change that mends it goes through
+    recipe_edit.set_output("weekly", "long", root=root)
+
+
 def test_who_made_it(root: Path) -> None:
     by_person, _ = recipe_edit.add_step("weekly", "long", run="steps/mine.py:keep", inputs={"table": "roster"},
                                         root=root)
@@ -174,6 +202,31 @@ def test_who_made_it(root: Path) -> None:
     assert "Provenance: ai-proposed" in _last_commit(root)
     changed, _ = recipe_edit.set_step("weekly", "long", params={"above": 1}, ai=True, root=root)
     assert changed.origin == "ai-proposed" and changed.checked is None
+
+
+def test_an_agents_rename_leaves_each_step_it_changed_unchecked(root: Path) -> None:
+    from latris.repo.yaml_io import dump_model
+    from latris.schema.common import Check
+
+    recipe_edit.add_step("weekly", "long", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    recipe_edit.add_step("weekly", "longer", run="steps/mine.py:keep", inputs={"table": "long"}, root=root)
+    recipe_edit.add_step("weekly", "apart", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    paths = ProjectPaths(root)
+    recipe = recipes.get_recipe("weekly", root)
+    for step in recipe.steps:  # a person checked every step
+        step.checked = Check.model_validate({"author": {"name": "Ana"}})
+    dump_model(recipe, paths.data_recipe("weekly"))
+
+    recipe_edit.rename_step("weekly", "long", "over_zero", ai=True, root=root)
+    after = {s.name: s for s in recipes.get_recipe("weekly", root).steps}
+    for name in ("over_zero", "longer"):  # the renamed step, and the one whose input now names it
+        assert (after[name].origin, after[name].checked) == ("ai-proposed", None)
+    assert after["apart"].origin == "human-direct" and after["apart"].checked is not None
+    assert "Provenance: ai-proposed" in _last_commit(root)
+
+    recipe_edit.set_step("weekly", "apart", params={"above": 1}, root=root)  # a person's change
+    apart = recipes.get_recipe("weekly", root).steps[2]
+    assert apart.origin == "human-direct" and apart.checked is None  # their own change still needs a check
 
 
 # ── Where a step's code came from ──

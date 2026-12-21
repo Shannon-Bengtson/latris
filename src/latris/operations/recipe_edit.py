@@ -2,16 +2,18 @@
 
 Nobody has to write a recipe's YAML by hand: the command line, the chat and an app build one through these
 operations. Each reads the recipe, makes one change, holds the result to what ``data recipe check`` holds a
-recipe to (``recipes.problems_of``) and writes and commits it only when the change adds no problem. A recipe
-being built is allowed the problems it already had (a new one keeps nothing until an output is named), but a
-change can't add one: a step whose wiring doesn't fit its function, a name that refers to nothing.
+recipe to (``recipes.problems_of``) and writes and commits it only when the check finds nothing wrong: a step
+whose wiring doesn't fit its function, a name that refers to nothing or to both a step and a dataset. The one
+exception is a recipe that names no outputs yet, which is how every recipe starts.
 
 **Templates** are the starter steps Latris ships (``latris.step_templates``). Using one copies its file into
 ``data/steps/`` when it isn't there, so the project holds every line it runs. ``step_show`` says where a step's
 code came from by comparing its file with the template's text: unmodified, or edited, with the edit.
 
-**Who made it.** A step carries the provenance fields. One added or changed while an AI agent drives (``ai``
-here) is ``ai-proposed`` and unchecked; a person's keeps its origin. The commit is the person's either way
+**Who made it.** A step carries the provenance fields. Changing a step (its settings, inputs, key, rationale
+or name, or the name of a step it reads) clears a person's check of it, as changing anything does
+(PROVENANCE.md → "One ladder"). One added or changed while an AI agent drives (``ai`` here) is also
+``ai-proposed``; a person's keeps its origin. The commit is the person's either way
 (CLAUDE.md → "Working principles": no AI-authored commits), with ``Provenance: ai-proposed`` when an agent
 made the change.
 
@@ -144,12 +146,13 @@ def parse_pairs(pairs: Sequence[str], what: str) -> dict[str, str]:
 
 
 def parse_settings(pairs: Sequence[str]) -> dict[str, Any]:
-    """``["periods=3", "by=[station]", "gap=refuse"]`` as settings: each value read as YAML reads it, so
-    ``3`` is a number, ``[a, b]`` a list, ``true`` true and ``'3'`` the text 3."""
+    """``["periods=3", "by=[station]", "gap=refuse"]`` as settings: each value read as YAML reads a value in a
+    file, so ``3`` is a number, ``[a, b]`` a list, ``true`` true, ``'3'`` the text 3 and nothing at all
+    null; a value holding ``: `` is refused unless it is quoted."""
     out: dict[str, Any] = {}
     for name, value in parse_pairs(pairs, "setting").items():
         try:
-            out[name] = _plain(load_raw_text(value)) if value.strip() else ""
+            out[name] = _plain(load_raw_text(f"value: {value}")["value"])  # as a value in a YAML file reads
         except Exception as exc:  # the YAML reader's own errors: say which setting
             raise ValueError(f"setting {name!r}: {value!r} can't be read ({exc})") from exc
     return out
@@ -184,14 +187,13 @@ def _origin(ai: bool) -> dict[str, Any]:
 
 
 def _save(
-    paths: ProjectPaths, before: Recipe, after: Recipe, *, subject: str, body: str, ai: bool,
-    files: Sequence[Path] = (), new: bool = False,
+    paths: ProjectPaths, after: Recipe, *, subject: str, body: str, ai: bool, files: Sequence[Path] = (),
 ) -> str:
-    """Hold *after* to the recipe check, refusing a change that adds a problem, then write and commit it."""
-    had = set() if new else set(recipes.problems_of(before, paths))
-    added = [p for p in recipes.problems_of(after, paths) if p not in had and p.kind != "no_outputs"]
-    if added:
-        raise recipes.RecipeError(after.name, added)
+    """Hold *after* to the recipe check, refusing it when anything but "no outputs yet" is wrong, then write
+    and commit it."""
+    wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
+    if wrong:
+        raise recipes.RecipeError(after.name, wrong)
     target = paths.data_recipe(after.name)
     target.parent.mkdir(parents=True, exist_ok=True)
     dump_model(after, target)
@@ -212,6 +214,15 @@ def _step(recipe: Recipe, query: str) -> Step:
     raise NotFoundError(f"recipe {recipe.name!r} has no step {query!r} (steps: {names})")
 
 
+def _name_free(recipe: Recipe, name: str, *, what: str, but: str | None = None) -> None:
+    """Refuse *name* for a new or renamed step or dataset of *recipe* when a step (other than the one with ID
+    *but*) or a dataset already has it, in any case: an input that names it must mean one thing."""
+    taken = [f"step {s.name!r}" for s in recipe.steps if s.name.lower() == name.lower() and s.id != but]
+    taken += [f"dataset {d!r}" for d in recipe.datasets if d.lower() == name.lower()]
+    if taken:
+        raise ValueError(f"recipe {recipe.name!r} already has {taken[0]}: give the {what} another name")
+
+
 def _readers(recipe: Recipe, name: str) -> list[str]:
     """The steps of *recipe* that read the step or dataset called *name*."""
     return [s.name for s in recipe.steps if name in s.inputs.values()]
@@ -225,7 +236,7 @@ def new_recipe(name: str, *, ai: bool = False, root: Path | None = None) -> tupl
     if paths.data_recipe(name).exists() or taken:
         raise ValueError(f"a recipe named {name!r} already exists")
     recipe = Recipe(id=new_id("recipe"), name=name)
-    sha = _save(paths, recipe, recipe, subject=f"Add recipe: {name}", body=f"id: {recipe.id}", ai=ai, new=True)
+    sha = _save(paths, recipe, subject=f"Add recipe: {name}", body=f"id: {recipe.id}", ai=ai)
     return recipe, sha
 
 
@@ -239,13 +250,12 @@ def add_dataset(
     recipe = recipes.get_recipe(recipe_query, paths.root)
     found = dataset_ops.get_dataset(dataset, root=paths.root)
     local = valid_name(as_ if as_ is not None else found.name, "dataset name")
-    if local in recipe.datasets:
-        raise ValueError(f"recipe {recipe.name!r} already reads a dataset as {local!r}; give another name with --as")
+    _name_free(recipe, local, what="dataset (--as)")
     if found.id in recipe.datasets.values():
         raise ValueError(f"recipe {recipe.name!r} already reads {found.name!r}, as "
                          f"{next(k for k, v in recipe.datasets.items() if v == found.id)!r}")
     after = _with(recipe, datasets={**recipe.datasets, local: found.id})
-    sha = _save(paths, recipe, after, subject=f"Recipe {recipe.name}: read dataset {found.name}",
+    sha = _save(paths, after, subject=f"Recipe {recipe.name}: read dataset {found.name}",
                 body=f"as: {local}\ndataset: {found.id}", ai=ai)
     return after, sha
 
@@ -283,8 +293,7 @@ def add_step(
         raise ValueError("give the step's code: --template NAME (a template Latris ships) or --run FILE:FUNCTION "
                          "(a function under data/steps/), and not both")
     valid_name(name, "step")
-    if any(s.name.lower() == name.lower() for s in recipe.steps):
-        raise ValueError(f"recipe {recipe.name!r} already has a step named {name!r}")
+    _name_free(recipe, name, what="step")
     copied: list[Path] = []
     if template is not None:
         run, copied = _template_file(paths, get_template(template))
@@ -294,7 +303,7 @@ def add_step(
                 key=list(key), **{**_origin(ai), "rationale": rationale})
     after = _with(recipe, steps=[*(s.model_dump() for s in recipe.steps), step.model_dump()])
     try:
-        sha = _save(paths, recipe, after, subject=f"Recipe {recipe.name}: add step {name}",
+        sha = _save(paths, after, subject=f"Recipe {recipe.name}: add step {name}",
                     body=f"step: {step.id}\nrun: {run}" + (f"\ntemplate: {template}" if template else ""),
                     ai=ai, files=copied)
     except ValueError:
@@ -328,14 +337,15 @@ def set_step(
         changed["key"] = list(key)
     if rationale is not None:
         changed["rationale"] = rationale
+    changed["checked"] = None  # changing a thing clears a person's check of it (PROVENANCE.md → "One ladder")
     if ai:
-        changed.update(origin="ai-proposed", checked=None)
+        changed["origin"] = "ai-proposed"
     new_step = Step.model_validate(changed)
     after = _with(recipe, steps=[new_step.model_dump() if s.id == step.id else s.model_dump() for s in recipe.steps])
     what = [*(f"input {k}={v}" for k, v in (inputs or {}).items()), *(f"set {k}" for k in (params or {})),
             *(f"unset {k}" for k in unset), *(["key"] if key is not None else []),
             *(["rationale"] if rationale is not None else [])]
-    sha = _save(paths, recipe, after, subject=f"Recipe {recipe.name}: change step {step.name}",
+    sha = _save(paths, after, subject=f"Recipe {recipe.name}: change step {step.name}",
                 body=f"step: {step.id}\n" + "\n".join(what), ai=ai)
     return new_step, sha
 
@@ -350,8 +360,7 @@ def rename_step(
     valid_name(new_name, "step")
     if new_name == step.name:
         raise ValueError(f"step {step.name!r} already has that name")
-    if any(s.name.lower() == new_name.lower() and s.id != step.id for s in recipe.steps) or new_name in recipe.datasets:
-        raise ValueError(f"recipe {recipe.name!r} already has a step or dataset named {new_name!r}")
+    _name_free(recipe, new_name, what="step", but=step.id)
     old = step.name
 
     def renamed(s: Step) -> dict[str, Any]:
@@ -359,11 +368,15 @@ def rename_step(
         data["inputs"] = {a: new_name if src == old else src for a, src in s.inputs.items()}
         if s.id == step.id:
             data["name"] = new_name
+        if s.id == step.id or data["inputs"] != s.inputs:  # a step this changed: a person's check of it clears
+            data["checked"] = None
+            if ai:
+                data["origin"] = "ai-proposed"
         return data
 
     after = _with(recipe, steps=[renamed(s) for s in recipe.steps],
                   outputs=[new_name if o == old else o for o in recipe.outputs])
-    sha = _save(paths, recipe, after, subject=f"Recipe {recipe.name}: rename step {old} to {new_name}",
+    sha = _save(paths, after, subject=f"Recipe {recipe.name}: rename step {old} to {new_name}",
                 body=f"step: {step.id}", ai=ai)
     return _step(after, step.id), sha
 
@@ -380,7 +393,7 @@ def remove_step(recipe_query: str, step_query: str, *, ai: bool = False, root: P
                          "(data step set … --input) or remove them first")
     after = _with(recipe, steps=[s.model_dump() for s in recipe.steps if s.id != step.id],
                   outputs=[o for o in recipe.outputs if o != step.name])
-    sha = _save(paths, recipe, after, subject=f"Recipe {recipe.name}: remove step {step.name}",
+    sha = _save(paths, after, subject=f"Recipe {recipe.name}: remove step {step.name}",
                 body=f"step: {step.id}", ai=ai)
     return step, sha
 
@@ -401,7 +414,7 @@ def set_output(
             raise ValueError(f"step {step.name!r} is already an output of recipe {recipe.name!r}")
         outputs = [*recipe.outputs, step.name]
     after = _with(recipe, outputs=outputs)
-    sha = _save(paths, recipe, after, ai=ai, body=f"step: {step.id}",
+    sha = _save(paths, after, ai=ai, body=f"step: {step.id}",
                 subject=f"Recipe {recipe.name}: {'no longer keep' if remove else 'keep'} {step.name}")
     return after, sha
 

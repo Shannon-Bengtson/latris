@@ -759,11 +759,13 @@ latris data step show <recipe> <step>                # what it reads, who wrote 
 `--template` copies the template's file into `data/steps/` when no file of that name is there (one that
 is, edited or not, is used as it is), so the project holds every line it runs; `--run` names a function
 already there (`steps/clean.py:tidy`, or `clean.py:tidy`). `--set` reads each value as YAML reads one:
-`periods=3` is a number, `by=[station, day]` a list, `x='3'` the text 3. Every change is held to what
-`data recipe check` holds a recipe to before it is written, and refused, writing nothing, when it adds a
-problem (the problems the recipe already had, such as a new recipe's lack of outputs, don't refuse it).
-Each commits like any other change. A step an AI agent adds or changes is `ai-proposed` and unchecked, and
-its commit carries `Provenance: ai-proposed`. None runs a step: each has a route (`GET /api/data/templates`,
+`periods=3` is a number, `by=[station, day]` a list, `x='3'` the text 3, `x=` (nothing) null, and a value
+holding `: ` must be quoted. Every change is held to what `data recipe check` holds a recipe to before it
+is written, and refused, writing nothing, while the check finds anything wrong with the recipe as it would
+be (bar naming no outputs yet, which is how every recipe starts); a step and a dataset of one recipe never
+share a name, in any case. Each commits like any other change. Changing a step (or the name of a step it
+reads) clears a person's check of it; a step an AI agent adds or changes is also `ai-proposed`, and the
+commit carries `Provenance: ai-proposed`. None runs a step: each has a route (`GET /api/data/templates`,
 `GET /api/data/templates/{template}`, `POST /api/data/recipes`, `POST /api/data/recipes/{recipe}/datasets`,
 `POST /api/data/recipes/{recipe}/outputs/{step}`, `POST /api/data/recipes/{recipe}/steps`,
 `GET`, `PATCH` and `DELETE /api/data/recipes/{recipe}/steps/{step}`, and
