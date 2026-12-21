@@ -9961,7 +9961,7 @@ the current commit refers to 1 object; all are here
 ok — 2 objects match their fingerprints
 ```
 
-_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is nothing to copy; after the recipes below, there is._
+_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. So far the commit refers to the survey's bytes (its registration names them, the removed copy's no longer counts); after the recipes below, their outputs too._
 
 ### `latris data remote set ../clean-air-data`
 
@@ -10096,7 +10096,7 @@ _The tables are now objects in the store, outside git; the records are committed
 ok — 5 objects match their fingerprints
 ```
 
-_Each committed run record names the object its step's output is stored as, so the project now needs those objects: status lists them, and push copies them to the remote, where a clone pulls them from. A step that failed stored nothing and needs nothing._
+_Each committed run record names the object its step's output is stored as, so the project now needs those objects as well as the dataset's bytes: status lists them, and push copies them to the remote, where a clone pulls them from. A step that failed stored nothing and needs nothing._
 
 ### `latris data store status`
 
