@@ -166,8 +166,8 @@ TRACKS: tuple[Track, ...] = (
         description="AI proposals and chains, and checkpoints: where an AI building a model stops to ask the person.",
     ),
     Track(
-        id="evidence",
-        name="Evidence",
+        id="references",
+        name="References",
         description="Sources, citations, source checks, extracts and provenance records.",
     ),
     Track(id="data", name="Data", description="Datasets themselves: upload, cleaning and versions."),

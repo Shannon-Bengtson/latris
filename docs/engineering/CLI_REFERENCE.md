@@ -47,8 +47,8 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data chart`, `data list`, `data recipe check`, `data recipe list`, `data recipe show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
+| *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
+| *Data* (track) | `data add`, `data chart`, `data list`, `data pull`, `data push`, `data recipe check`, `data recipe list`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -718,8 +718,12 @@ The app's data workspace has the full set of cleaning and reshaping
 operations (`/api/datasets/*`).
 
 ```bash
-latris data store status    # the data store: how many objects, their total size
+latris data store status    # the data store: how many objects and their size; which objects the commit needs, which are missing here
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
+latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
+latris data remote show
+latris data push            # copy to the remote every object the current commit refers to that the remote lacks
+latris data pull            # copy from the remote every such object that is missing here
 ```
 
 The data store keeps bytes beside the project and outside git, each object named by its
@@ -730,6 +734,37 @@ output there; datasets will follow. `--json` prints what the routes answer: `GET
 sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
 `stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
 
+A project cloned elsewhere has its files and none of its data, so the store has a **remote**. `data
+remote set` names it in `data/remote.yaml`, which is committed: a folder (a path, read from the
+project's root when relative) or a URL a filesystem library reaches (`s3://bucket/project`). A folder
+needs nothing more; a URL needs the `remote` extra (`pip install "latris[remote]"`, which brings
+`fsspec`, and the fsspec package for that kind of place), and is refused without it, saying so. The
+file holds a place and never a credential: a URL with a user name, a password, a query or a fragment
+is refused, and keys come from the environment or the filesystem library's own configuration.
+
+`data push` and `data pull` copy the objects the current commit refers to: `push` the ones
+the remote lacks, `pull` the ones missing here. What is needed is read from the commit, never from the
+working files, so an edit that isn't committed sends no data anywhere. Each object is checked against its fingerprint as it
+arrives, written under a temporary name first, and given its name only when it is whole and matches. Nothing
+under an object's name on a remote is ever removed or written in place, since another copy of the project
+may have just put it there. On a URL remote whose move fails where it can't be put right, part of an object can be left under its
+name: `push` compares lengths, so it isn't counted as there and the next `push` moves the whole object
+onto it, and `pull` refuses it. A `push` from a copy of the project that doesn't hold an object has no
+length to compare, so it reads what the remote holds under that name and counts it as there only when
+it is the object; otherwise the object is `missing`. Both answer `ok`, `remote`,
+`needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
+`already_there` (how many the destination held), `missing` (the ones the side they were to come from
+doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
+anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
+(the fingerprints of the objects the commit refers to; in a push's or a pull's answer `needed` is how
+many) and `missing` (the ones of those that aren't here), and prints each needed object as here or
+missing. `data remote show` is also
+`GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
+the machine it runs on reach a place the caller names, and whether a server should do that for whoever
+calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). What the commit refers
+to is, today, the object each committed step run record in `data/runs.jsonl` names as its output (a run
+that failed names none); datasets' registrations will add theirs when datasets move into the store.
+
 ### Recipes
 
 ```bash
@@ -738,7 +773,6 @@ latris data recipe show <recipe>     # its steps in running order, with what eac
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
-latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 ```
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
@@ -780,6 +814,14 @@ who ran it and how long it took. A step that raises stops the run
 check stops it the same way: `succeeded` is false and `error` names the checks, the steps after it don't
 run, and its output is in no `outputs`; the record still describes the output, which is stored, so it can
 be looked at.
+
+A step reads only what it is handed: when, while its function runs, it opens a file to read, reaches
+the network (a name lookup too) or starts a process (a process pool too), the runner stops it on that call. Its record fails
+(exit 1) with an `error` saying what it did and what to do instead (for a file, to add it under
+`datasets:` and pass it in as an input), the steps after it don't run, and the steps before it keep
+theirs. Not stopped: the step's code and its imports, Python's own files, the system's shared data
+(time zones, certificates, locale), the files of its own inputs (a step's stored output, a dataset's file), writing, and reading back a
+file it made itself while it ran ([DATA.md](DATA.md) → "What a step read: observed, not guaranteed").
 
 While a step's function runs, the runner listens to Python's audit events and records under `observed`
 what it saw the step do beyond what it was handed: `seen`, each a `kind` (`file`, `process` or `network`)
@@ -835,40 +877,9 @@ the error. In a cell, a missing value is `null`, a date its ISO text, and an inf
 `inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
 fetched.
 
-`data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
-"Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
-suggested from the columns' types (`suggested`): one number gives a `histogram`, one column of anything
-else a `bar`, a time and one or more numbers a `line` (the time along the bottom, whichever order they are
-named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number or
-an ordered category rather than a time, the categories along the bottom in their order; a bar of a number's
-values), and columns no kind is suggested for are refused, saying which kinds fit what. Complex numbers are
-not numbers here (a chart would keep only their real part). A figure Plotly can't build is refused with
-Plotly's reason. What each kind boils the table down to:
-
-- **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
-  missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.
-- **bar**: each value's rows over every row, the 30 largest (`categories`) and the rest as one "other"
-  (`other`, and `folded` says how many categories). A category is named by its value's text, with
-  its kind beside it when two values share a text (the number 1 and the text "1"). Exact.
-- **line**: every point of each number in the order of the first column, up to 2,000 a series; beyond
-  that it is thinned, keeping the lowest and highest point of each of 1,000 equal stretches, so a peak or
-  a dip survives (`how` is `thinned`).
-- **scatter**: every row with both numbers up to 5,000; beyond that a random sample of 5,000 with a fixed
-  seed, so the same rows each time (`how` is `sampled`).
-
-`--input` draws the step's input beside its output, both on the same bins, categories and axes, the input
-in grey; the step must read one table, the one the run read. `chart.figure` is a Plotly figure as
-Plotly's JSON text (a string Plotly's `from_json` or a browser's `JSON.parse` reads), built from the numbers alone (`chart.series`, the input's first): axes titled with the
-column names, a note on the chart saying whether it is exact, thinned or sampled (`note`, also in the
-JSON), and no colours of its own beyond the input's grey, so an app gives it its look. The command line
-prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pip install
-"latris[data]"`), which brings Plotly.
-
-`list`, `show`, `check`, `view` and `chart` have routes (`GET /api/data/recipes`,
-`/api/data/recipes/{recipe}`, `/api/data/recipes/{recipe}/check`,
-`/api/data/recipes/{recipe}/steps/{step}/view`, which takes `sample` and `listed`, and
-`/api/data/recipes/{recipe}/steps/{step}/chart`, which takes `columns`, `kind` and `input`) and `--json`
-prints what they answer. `data run` has a command and
+`list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
+`/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
+`sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
 no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
 datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
 recipe by command comes next; until then it is a file written by hand or by an agent.

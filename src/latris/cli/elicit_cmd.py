@@ -16,7 +16,7 @@ app = typer.Typer(help="Expert elicitation sessions.", no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = {
-    "*": "evidence",
+    "*": "references",
     "finalise": "formalise.values",
 }
 console = Console()
