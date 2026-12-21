@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *Evidence* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remove`, `data run`, `data show`, `data step add`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data list`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -775,6 +775,33 @@ as a diff from the template's text, `other-version` when the file is of another 
 than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
 version 1, unmodified"); line endings don't count as an edit. A hand edit is a step too: `set_cells`,
 `add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
+
+Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each step": a draft step):
+
+```bash
+latris data step try <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+latris data step try <recipe> <step> --replace <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--key COLUMN…] [--template <template>|--run <file>:<function>]
+latris data step keep <draft>        # add it to the recipe as it was tried, and commit it
+latris data step discard <draft>     # remove it (and a template's file copied in for it, when nothing else uses it)
+latris data step drafts [--recipe <recipe>]   # the drafts on this machine
+```
+
+`data step try` takes the options of `data step add` for a new step, or `--replace <step>` for a new version
+of one of the recipe's steps (its name stays; the settings, inputs, key, rationale or code given replace
+those named, the rest stay as they are). It holds the recipe with the draft in it to the recipe check, runs
+the step on its inputs without changing the recipe, and answers with its `view` (what `data view` shows of a
+step: its output, and what it changed) and its draft's `checks`; `--sample` and `--listed` are `data view`'s.
+The steps it reads are `reused` when an earlier run's stored output still matches their fingerprint, and
+`ran` for it otherwise. Nothing of a try is recorded in `data/runs.jsonl` or committed, and no report shows a
+draft: it is a file in `.graph-tooling/drafts/`, a folder that ignores itself, on this machine only. It exits
+1 when the step raised or a check failed. `data step keep` adds the draft as it was tried, held to the recipe
+check and committed with any template file copied in for it; it is refused for a draft that failed. A draft
+is discarded when what it was tried against changes (the recipe, the code of the step or of any step it
+reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
+the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
+`ai-proposed`, and stays so whoever keeps it. `try` and `keep` have no route, as `data run` has none (they
+run or commit a project's own code); `GET /api/data/drafts` lists drafts (`?recipe=`) and
+`DELETE /api/data/drafts/{draft}` discards one.
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,

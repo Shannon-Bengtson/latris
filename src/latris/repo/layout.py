@@ -360,6 +360,16 @@ class ProjectPaths:
         """The record of every step's run, appended to and never edited (``operations/recipes.py``)."""
         return self.data_dir / "runs.jsonl"
 
+    @property
+    def data_drafts_dir(self) -> Path:
+        """Draft steps (``operations/recipe_drafts.py``): a step tried before it joins its recipe. Local to this
+        machine and never committed: the folder ignores itself."""
+        return self.state_dir / "drafts"
+
+    def data_draft(self, draft_id: str) -> Path:
+        """A draft step's file, named for its ID."""
+        return self.data_drafts_dir / f"{safe_filename_stem(draft_id)}.yaml"
+
     # Analysis
     @property
     def tests_dir(self) -> Path:

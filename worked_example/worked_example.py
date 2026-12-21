@@ -3058,6 +3058,23 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "recipe", "check", "heart-corrected"])
     ex.run(["data", "run", "heart-corrected"])
     ex.run(["data", "view", "heart-corrected", "corrected"])
+    ex.note("A step can be tried before it joins the recipe: a draft runs on its inputs, without changing the "
+            "recipe, and answers with what it made and changed and whether its checks held. Nothing of a try is "
+            "recorded or committed, and no report shows it. Here, bands five years wide instead of ten, tried "
+            "and thrown away.")
+    _out = ex.run(["data", "step", "try", "heart-corrected", "banded", "--replace", "banded", "--set", "width=5",
+                   "--sample", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "drafts"])
+    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("And a new step, rounding each band's corrected mean: tried, looked at, and kept as it was tried. A "
+            "draft is thrown away if the recipe, a step's code or the data changes before it is kept, so what is "
+            "kept is what was seen.")
+    _out = ex.run(["data", "step", "try", "heart-corrected", "rounded", "--run", "steps/rounding.py:whole",
+                   "--input", "table=corrected", "--set", "column=band_mean", "--key", "age_band",
+                   "--sample", "3", "--listed", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

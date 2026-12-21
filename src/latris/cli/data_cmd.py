@@ -212,7 +212,8 @@ command(app, "data.run", human=_ran)
 template_app = typer.Typer(help="Step templates: starter steps Latris ships, copied into a project when used.",
                            no_args_is_help=True)
 app.add_typer(template_app, name="template")
-step_app = typer.Typer(help="A recipe's steps: add, change, rename, remove or show one.", no_args_is_help=True)
+step_app = typer.Typer(help="A recipe's steps: add, change, rename, remove or show one; try one as a draft first.",
+                        no_args_is_help=True)
 app.add_typer(step_app, name="step")
 
 
@@ -382,3 +383,60 @@ def _view(v: Any) -> None:
 
 
 command(app, "data.view", human=_view)
+
+
+# ---------- draft steps ----------
+
+
+def _draft_line(d: Any) -> str:
+    what = f"a new version of {escape(d.step.name)}" if d.replaces else f"new step {escape(d.step.name)}"
+    state = (f"[green]ran[/green]: {d.rows} rows" if d.succeeded else f"[red]failed[/red]: {escape(d.error or '')}")
+    return f"draft [bold]{d.id}[/bold] — {what} in {escape(d.recipe)} · {state} · {escape(d.origin)}"
+
+
+def _draft_checks(d: Any) -> None:
+    for c in d.checks:
+        mark = "[green]held[/green]" if c.passed else "[red]failed[/red]"
+        console.print(f"  check {escape(c.check)}: {mark}" + "".join(f"\n     {escape(p)}" for p in c.problems))
+    if d.observed:
+        console.print("  [yellow]observed[/yellow] beyond what it was handed: "
+                      + escape("; ".join(_seen(x) for x in d.observed)))
+
+
+def _tried(t: Any, sha: str | None) -> None:
+    d = t.draft
+    console.print(_draft_line(d))
+    console.print(f"  {_step_line(d.step)}")
+    if t.reused or t.ran:
+        console.print("  [dim]what it reads: "
+                      + escape("; ".join([*(f"{s} reused" for s in t.reused), *(f"{s} run for it" for s in t.ran)]))
+                      + "[/dim]")
+    _draft_checks(d)
+    if t.view is not None:
+        console.print()
+        _view(t.view)
+    console.print()
+    console.print("Nothing is recorded or committed. Keep it: "
+                  f"[bold]latris data step keep {d.id}[/bold] · or discard it: latris data step discard {d.id}")
+
+
+def _kept(s: Any, sha: str | None) -> None:
+    console.print(f"[green]kept[/green] {_step_line(s)}" + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+
+
+def _discarded(d: Any, sha: str | None) -> None:
+    console.print(f"[green]discarded[/green] draft {d.id} ({escape(d.step.name)} in {escape(d.recipe)})")
+
+
+def _drafts(items: list[Any]) -> None:
+    if not items:
+        console.print("[dim](no draft steps)[/dim]")
+        return
+    for d in items:
+        console.print(_draft_line(d))
+
+
+command(step_app, "data.step.try", human=_tried)
+command(step_app, "data.step.keep", human=_kept)
+command(step_app, "data.step.discard", human=_discarded)
+command(step_app, "data.step.drafts", human=_drafts)

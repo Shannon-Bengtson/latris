@@ -53,6 +53,20 @@ latris data recipe output weekly shared
 
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 
+### Trying a step first
+
+To see what a step does before it joins the recipe, try it as a draft:
+
+```bash
+latris data step try weekly filled --template fill_value --input table=rain --set column=rain --set value=0
+latris data step try weekly filled --replace filled --set value=-1   # a new version of a step already there
+latris data step keep draft_01J…        # add it to the recipe as it was tried
+latris data step discard draft_01J…     # or throw it away
+latris data step drafts                 # the drafts waiting
+```
+
+`data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
+
 A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
 
 ## Checking a recipe
