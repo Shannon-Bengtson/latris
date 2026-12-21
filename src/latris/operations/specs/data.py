@@ -743,8 +743,8 @@ def step_keep(inp: DraftInput, ctx: OpContext) -> Done[StepShown]:
 @operation("data.step.discard", cli="data step discard", route=("DELETE", f"{DRAFTS}/{{draft}}"), step=STEP,
            mutates=True, output=DraftShown, examples=[{"draft": EXAMPLE_DRAFT}])
 def step_discard(inp: DraftInput, ctx: OpContext) -> Done[DraftShown]:
-    """Discard a draft step, and the template file copied in for it when nothing else uses it. Commits
-    nothing: a draft was never committed."""
+    """Discard a draft step, and the template file copied in for it unless it was edited or something else
+    uses it. Commits nothing: a draft was never committed."""
     from latris.operations import recipe_drafts
 
     return Done(_draft_shown(recipe_drafts.discard_step(inp.draft, root=ctx.root), ctx), None)

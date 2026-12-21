@@ -274,3 +274,20 @@ def test_a_draft_whose_recipe_is_gone_is_discarded_and_shown(root: Path) -> None
     done = step_discard(DraftInput(draft=tried.draft.id), OpContext(root=root))
     assert done.result.id == tried.draft.id and done.result.step.name == "capped"
     assert not ProjectPaths(root).data_draft(tried.draft.id).exists()
+
+
+@pytest.mark.parametrize("how", ["discard", "sweep"])
+def test_an_edited_template_copy_survives_its_draft(root: Path, how: str) -> None:
+    """Review of #365, round 2: a copy someone edited is their code, whether the draft is discarded or swept
+    away for being stale (the edit itself makes it stale)."""
+    copy = ProjectPaths(root).data_steps_dir / "sort_rows.py"
+    tried = recipe_drafts.try_step("weekly", "ordered", template="sort_rows", inputs={"table": "roster"},
+                                   params={"by": ["hours"]}, root=root)
+    edited = copy.read_text(encoding="utf-8") + "\n# my change\n"
+    copy.write_text(edited, encoding="utf-8")
+    if how == "discard":
+        recipe_drafts.discard_step(tried.draft.id, root=root)
+    else:
+        recipe_drafts.try_step("weekly", "other", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
+    assert not ProjectPaths(root).data_draft(tried.draft.id).exists()
+    assert copy.read_text(encoding="utf-8") == edited

@@ -96,14 +96,26 @@ def find_draft(paths: ProjectPaths, query: str) -> DraftStep:
 
 
 def _remove(paths: ProjectPaths, draft: DraftStep) -> None:
-    """Remove *draft* and any file copied in for it that nothing else uses: no recipe's step and no other
-    draft runs it."""
+    """Remove *draft* and any file copied in for it that nothing else uses (no recipe's step and no other
+    draft runs it) and that is still the template's text: a copy someone has edited is their code, and stays."""
     paths.data_draft(draft.id).unlink(missing_ok=True)
     used = {step.file for recipe in recipes.list_recipes(paths.root) for step in recipe.steps}
     used |= {d.step.file for d in _all(paths) if d.id != draft.id}
     for file in draft.copied:
-        if file not in used:
+        if file not in used and _unedited_copy(paths, file):
             (paths.data_dir / file).unlink(missing_ok=True)
+
+
+def _unedited_copy(paths: ProjectPaths, file: str) -> bool:
+    """Whether ``data/<file>`` is a template's file exactly as Latris ships it (line endings aside)."""
+    path = paths.data_dir / file
+    if not path.is_file() or path.stem not in recipe_edit.template_names():
+        return False
+    try:
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return text == recipe_edit.get_template(path.stem).text
 
 
 # ── What a draft was tried against ─────────────────────────────────────────────────────────────────────

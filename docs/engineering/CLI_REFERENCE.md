@@ -782,7 +782,7 @@ Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each st
 latris data step try <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
 latris data step try <recipe> <step> --replace <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--key COLUMN…] [--template <template>|--run <file>:<function>]
 latris data step keep <draft>        # add it to the recipe as it was tried, and commit it
-latris data step discard <draft>     # remove it (and a template's file copied in for it, when nothing else uses it)
+latris data step discard <draft>     # remove it (and a template's file copied in for it, unless edited or used elsewhere)
 latris data step drafts [--recipe <recipe>]   # the drafts on this machine
 ```
 
