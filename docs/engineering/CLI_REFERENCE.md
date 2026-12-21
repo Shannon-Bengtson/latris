@@ -773,6 +773,7 @@ latris data recipe show <recipe>     # its steps in running order, with what eac
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
+latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 ```
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
@@ -877,9 +878,40 @@ the error. In a cell, a missing value is `null`, a date its ISO text, and an inf
 `inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
 fetched.
 
-`list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
-`/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
-`sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
+`data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
+"Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
+suggested from the columns' types (`suggested`): one number gives a `histogram`, one column of anything
+else a `bar`, a time and one or more numbers a `line` (the time along the bottom, whichever order they are
+named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number or
+an ordered category rather than a time, the categories along the bottom in their order; a bar of a number's
+values), and columns no kind is suggested for are refused, saying which kinds fit what. Complex numbers are
+not numbers here (a chart would keep only their real part). A figure Plotly can't build is refused with
+Plotly's reason. What each kind boils the table down to:
+
+- **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
+  missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.
+- **bar**: each value's rows over every row, the 30 largest (`categories`) and the rest as one "other"
+  (`other`, and `folded` says how many categories). A category is named by its value's text, with
+  its kind beside it when two values share a text (the number 1 and the text "1"). Exact.
+- **line**: every point of each number in the order of the first column, up to 2,000 a series; beyond
+  that it is thinned, keeping the lowest and highest point of each of 1,000 equal stretches, so a peak or
+  a dip survives (`how` is `thinned`).
+- **scatter**: every row with both numbers up to 5,000; beyond that a random sample of 5,000 with a fixed
+  seed, so the same rows each time (`how` is `sampled`).
+
+`--input` draws the step's input beside its output, both on the same bins, categories and axes, the input
+in grey; the step must read one table, the one the run read. `chart.figure` is a Plotly figure as
+Plotly's JSON text (a string Plotly's `from_json` or a browser's `JSON.parse` reads), built from the numbers alone (`chart.series`, the input's first): axes titled with the
+column names, a note on the chart saying whether it is exact, thinned or sampled (`note`, also in the
+JSON), and no colours of its own beyond the input's grey, so an app gives it its look. The command line
+prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pip install
+"latris[data]"`), which brings Plotly.
+
+`list`, `show`, `check`, `view` and `chart` have routes (`GET /api/data/recipes`,
+`/api/data/recipes/{recipe}`, `/api/data/recipes/{recipe}/check`,
+`/api/data/recipes/{recipe}/steps/{step}/view`, which takes `sample` and `listed`, and
+`/api/data/recipes/{recipe}/steps/{step}/chart`, which takes `columns`, `kind` and `input`) and `--json`
+prints what they answer. `data run` has a command and
 no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
 datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
 recipe by command comes next; until then it is a file written by hand or by an agent.
