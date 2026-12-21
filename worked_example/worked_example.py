@@ -2986,6 +2986,28 @@ def build_example(ex: WorkedExample) -> None:
          "params": {"column": "Heart health"}},
     ])
     ex.run(["data", "run", "under-forties"], expect_fail=True)
+    ex.note("A step reads only what it is handed: its data comes in at the top of the recipe, under datasets:, "
+            "and reaches it as an input. Here a step reaches for a file of targets itself. While a step's "
+            "function runs, Latris stops it if it opens a file to read, connects to the network or starts a "
+            "process, and says what to do instead; there is no way to allow it.")
+    _targets = Path(_tempfile.gettempdir()) / "latris_demo_targets.csv"
+    _targets.write_text("age_band,target\n20,70\n", encoding="utf-8")
+    (_steps_dir / "targets.py").write_text(
+        '"""A step that reaches for data it wasn\'t handed."""\n\n'
+        "import pandas as pd\n\n\n"
+        "def against_targets(table, *, targets):\n"
+        '    """Each band\'s mean set against a target read from a file: not how a step gets its data."""\n'
+        '    return table.merge(pd.read_csv(targets), on="age_band", how="left")\n',
+        encoding="utf-8", newline="")
+    _recipes.create_recipe("against-targets", datasets={"survey": "survey"}, outputs=["targeted"], root=est_root,
+                           steps=[
+        {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}},
+        {"name": "means", "run": "steps/survey.py:band_means", "inputs": {"table": "banded"},
+         "params": {"column": "Heart health"}},
+        {"name": "targeted", "run": "steps/targets.py:against_targets", "inputs": {"table": "means"},
+         "params": {"targets": str(_targets)}},
+    ])
+    ex.run(["data", "run", "against-targets"], expect_fail=True)
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "

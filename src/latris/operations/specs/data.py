@@ -304,10 +304,14 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     a list of problems. The record has each check's result. A check that fails marks the output as failed:
     the run stops there and exits non-zero, and the steps after it don't run.
 
-    While a step's function runs, Latris notes the files it opens, the processes it starts and the network
-    connections it makes beyond what it was handed, and the record lists them as observed. That is what was
-    seen, not everything: reads through compiled libraries (Parquet through pyarrow, HDF5) and inside child
-    processes aren't seen."""
+    A step reads only what it is handed. While its function runs, a step that opens a file to read, connects
+    to the network or starts a process (a process pool too) is stopped there: its run fails saying what it
+    did and what to do instead (add the file under datasets: and pass it in as an input), and the run stops.
+
+    Latris also notes the files it opens, the processes it starts and the network connections it makes
+    beyond what it was handed, and the record lists them as observed. That is what was seen, not
+    everything: reads through compiled libraries (Parquet through pyarrow, HDF5) and inside child processes
+    aren't seen, so they aren't stopped."""
     from latris.operations import recipes
 
     outcome, sha = recipes.run(inp.recipe, output=inp.output, fresh=inp.fresh, root=ctx.root)

@@ -245,7 +245,9 @@ Python's audit hook sees some reads and not others. Measured:
 | How a step reads | Seen |
 |---|---|
 | `open()`, `pandas.read_csv`, `numpy.loadtxt`; starting a subprocess; a network connection | yes |
+| a `multiprocessing` pool started by forking or through a fork server (Linux's defaults), or on Windows | yes |
 | `pandas.read_parquet` (pyarrow); NetCDF through `h5netcdf` and `h5py`; a file read inside a child process | no |
+| a `multiprocessing` pool started with `spawn` on Linux or macOS (macOS's default) | no |
 
 (Not measured yet: dask's distributed workers, Zarr, shapefiles through `pyogrio`.) So a record
 states one of two things, and which:
@@ -264,21 +266,37 @@ The design makes the declared route the easy one: a step is handed loaded data a
 open a file. It is also the only one. **A step reads only what it is handed:** data comes in at the top
 of a recipe, under `datasets:`, and reaches a step as an argument (a large table lazily, so only the
 part a step uses is read). When the runner sees a step open a file for reading, connect to the network
-or start a process, it stops the run there and says what to add at the top. The runner listens only
-while the step's function runs, after its module and the imports at its top have loaded (so a library
-that starts a process as it loads doesn't count); a step's own chart function is held to the same
-rule. Allowed: the store objects of the step's own declared inputs, by their exact paths, read lazily;
-its code and imports; and what libraries read for themselves (the Python installation, its packages,
-the system's shared data). The rule catches what the runner sees, which is not every read (the table
-above). An isolated run adds a wall around the whole run: nothing from outside the recipe's data is
-there to read. Tracked in
-[#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
-[#396](https://github.com/Shannon-Bengtson/latris/issues/396).
+or start a process, it stops the step on that call, so the file isn't read, the connection isn't made
+and the process doesn't start. The step's record fails with what it did and what to do instead (for
+a file: add it under `datasets:` at the top of the recipe and pass it in as an input), the steps after
+it don't run, and the steps before it keep their records. A step that catches the error is stopped all
+the same. There is no way to allow a read.
+
+The runner listens only while the step's function runs, after its module and the imports at its top
+have loaded (so a library that starts a process as it loads doesn't count); a step's own chart
+function is to be held to the same rule. Allowed while it runs:
+
+- its code and the project files it imports;
+- what libraries read for themselves: the Python installation and its packages, and the system's
+  shared read-only data (time zones, certificates, locale, file types);
+- the store objects of the step's own declared inputs, by their exact paths, for a table handed over
+  lazily ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)); any other store object is
+  stopped like any other file;
+- writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
+  files are a library's business. Opening a file that was there to read and change it is a read.
+
+Opening a folder reads no data and isn't stopped; looking a name up isn't a connection (the connection
+that follows is). The rule catches what the runner sees, which is not every read (the table above): on a
+machine where the run isn't isolated, a read through a compiled library or inside a process started
+in a way the runner doesn't see gets past it. An isolated run adds a wall around the whole run: nothing
+from outside the recipe's data is there to read. The rule's arrival raised the runner's rules
+(`step_identity.RULES`), so a result stored before it is run again once.
 
 ### The record
 
 One per step, per run: the four identities; the output's fingerprint, type, shape and statistics; the
-checks; what the runner observed and whether the run was isolated; who ran it, where, when, for how
+checks; what the runner observed and whether the run was isolated; why it failed, when it did (a step the
+read rule stopped says what it did and what to do instead); who ran it, where, when, for how
 long. The record doesn't depend on Latris's runner having written it: another writer (an import from
 a notebook or a pipeline) writes the same record, saying what it could and couldn't establish. It
 follows OpenLineage where that fits.

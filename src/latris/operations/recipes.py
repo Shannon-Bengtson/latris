@@ -19,9 +19,11 @@ ones by name (``operations/step_checks.py``) or a function under ``data/steps/``
 returns a list of problems. Each run records every check's result. A check that fails marks the output as
 failed: the run stops there, the record says which checks and why, and nothing reads the output.
 
-**Observed reads.** While a step's function runs the runner listens to Python's audit events
-(``operations/_observe.py``) and records what it saw the step open, start or connect to beyond what it was
-handed. Evidence, not a guarantee: DATA.md → "What a step read: observed, not guaranteed" says what isn't seen.
+**Observed reads, and the read rule.** While a step's function runs the runner listens to Python's audit
+events (``operations/_observe.py``) and records what it saw the step open, start or connect to beyond what it
+was handed; a step that opens a file to read, connects or starts a process is stopped there, and its run
+fails saying what to do instead (#395). Evidence, not a guarantee: DATA.md → "What a step read: observed, not
+guaranteed" says what isn't seen, and so isn't stopped.
 
 **What ran, and reuse.** Before a step runs, the runner works out its fingerprint: its data, settings,
 code and environment (``operations/step_identity.py``; DATA.md → "What ran: four identities"). When an
@@ -850,8 +852,8 @@ def _run_step(
 
     The runner listens for what the step reads only while its function runs: not while its module and its
     inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
-    connects or starts a process is stopped there (DATA.md → "What a step read"): its record's error says what
-    it did and what to do instead, and the run stops."""
+    connects or starts a process is stopped there (DATA.md → "What a step read: observed, not guaranteed"):
+    its record's error says what it did and what to do instead, and the run stops."""
     started_at, started = now_utc(), _clock()
     record: dict[str, Any] = {"inputs": {}}
     known = identity or _code_and_environment(running, step)
@@ -865,7 +867,7 @@ def _run_step(
         # Taken before the step has the tables: it may change them.
         facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
         with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
-                                store=running.paths.store_dir) as observed:
+                                store=running.paths.root / store.location()) as observed:
             try:
                 returned = _call(function, step, tables)
             except Exception:

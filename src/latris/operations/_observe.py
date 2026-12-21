@@ -12,17 +12,19 @@ step is observed, and it does nothing unless a listener is set: ``listening`` se
 ``with`` and clears it on the way out, whatever happened inside. One listener at a time: a run is one
 writer of one project (``operations/write_lock``), and steps run one after another.
 
-**While a step runs, what it may not do is stopped** (DATA.md → "What a step read"; #395): ``listening``
-given the step's name makes the hook raise ``StepStopped`` on the event itself, so the file isn't read, the
-process isn't started and the connection isn't made, and the listener keeps the first reason (``stopped``)
-for the runner, which fails the step with it even when the step caught the exception. Allowed: a file opened
-only to write, or one the step made itself and reads back; code being loaded; Python's own files and the
-system's shared data libraries read for themselves (time zones, certificates, locale); and the store
-objects of the step's own inputs, by their exact paths. Nothing else is: there is no way to allow a read.
+**While a step runs, what it may not do is stopped** (DATA.md → "What a step read: observed, not
+guaranteed"; #395): ``listening`` given the step's name makes the hook raise ``StepStopped`` on the event
+itself, so the file isn't read, the process isn't started and the connection isn't made, and the listener
+keeps the first reason (``stopped``) for the runner, which fails the step with it even when the step caught
+the exception. Allowed: a file opened only to write, or one the step made itself and reads back; a folder;
+code being loaded; Python's own files and the system's shared data libraries read for themselves (time
+zones, certificates, locale); and the store objects of the step's own inputs, by their exact paths. Nothing
+else is: there is no way to allow a read.
 
-The hook decides that and raises, and does nothing else: it keeps every other event for the listener,
-which reads them outside it, when the observation is asked for, and drops an event that can't be read. A
-decision that can't be made (an event with arguments it can't read) lets the call go ahead. Python doesn't trace a hook, so this also keeps the listener's own lines
+The hook decides that and raises, and does nothing else: it keeps every event for the listener, which
+notes them outside it, when the observation is asked for, and drops an event that can't be read. A decision
+that can't be made (an event with arguments it can't read) lets the call go ahead. Python doesn't trace a
+hook, nor what it calls, so ``_Listener.refusal`` is tested on its own too; the listener's other lines stay
 visible to a coverage run. The hook mustn't be marked traceable (``__cantrace__``): coverage on Python 3.14
 raises audit events while holding its own lock, and tracing the hook then waits on that lock for ever.
 """
