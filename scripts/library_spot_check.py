@@ -6,12 +6,12 @@ compared it with its source, in ``checked``: ``no``, ``ai`` or ``person``. The l
 that its engines reproduce published results, so a value a person has read in the source makes that
 stronger. Two a week gets there.
 
-``open`` (run by ``.github/workflows/health.yml`` after the report; what runs it each week, now that a
-scheduled agent runs the weekly report, waits on latris#442) opens one issue labelled ``decision``
-naming two values: published ones (``basis: published``) that no person has checked, from the model types
-with the fewest person-checked values first, and never one an open spot-check already names. The person
-answers in a comment, in plain words; what a builder then does with the answer is in
-docs/engineering/REPLICATIONS.md → "Spot-checks by a person".
+``open`` (run each week by the scheduled agent that runs the health report, right after it, and by
+``.github/workflows/health.yml`` after the report when that is started by hand; latris#442) opens one
+issue labelled ``decision`` naming two values: published ones (``basis: published``) that no person
+has checked, from the model types with the fewest person-checked values first, and never one an open
+spot-check already names. The person answers in a comment, in plain words; what a builder then does
+with the answer is in docs/engineering/REPLICATIONS.md → "Spot-checks by a person".
 
     python scripts/library_spot_check.py open --repo OWNER/REPO   # the week's issue (--dry-run prints it)
     python scripts/library_spot_check.py table                     # rewrite REPLICATIONS.md's table

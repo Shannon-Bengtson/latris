@@ -382,15 +382,16 @@ Three scheduled runs look at what a push doesn't:
   is reported only: no limit and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
   building the library), and `--skip-library` leaves it out of the health report.
 
-  The workflow, when started, then opens the week's **spot-check** (`scripts/library_spot_check.py open`;
-  what runs it each week now that an agent runs the report waits on
-  [#442](https://github.com/Shannon-Bengtson/latris/issues/442)): one issue
+  Right after the report, the weekly agent opens the week's **spot-check**
+  (`python scripts/library_spot_check.py open --repo Shannon-Bengtson/latris`), and the workflow, when
+  started, does the same after its report
+  ([#442](https://github.com/Shannon-Bengtson/latris/issues/442)): one issue
   labelled `decision` asking a person to compare two of the library's published values with their sources,
   chosen from the model types with the fewest person-checked values and never one an open spot-check
   names. The person answers in a comment; a builder records the answer (REPLICATIONS.md → "Spot-checks by
-  a person"). It opens none within six days of the last one however often the workflow runs (six, not seven, so a
-  weekly run that starts a little early still opens the week's), and a failure to open it fails
-  the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
+  a person"). It opens none within six days of the last one however often it is run (six, not seven, so a
+  weekly run that starts a little early still opens the week's, and the agent and the workflow both
+  running it open one), and in the workflow a failure to open it fails the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't

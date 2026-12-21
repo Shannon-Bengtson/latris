@@ -344,7 +344,10 @@ evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.
 The weekly health report is run by a scheduled agent in its own session
 (`scripts/health_report.py`, re-running a failed section alone with
-`--only`), which reads it and opens issues for what needs doing; the
+`--only`), which reads it and opens issues for what needs doing, and right
+after the report opens the week's spot-check of the library's values
+(`scripts/library_spot_check.py open`; REPLICATIONS.md → "Spot-checks by a
+person"); the
 `health.yml` workflow is the fallback, started by hand, and writes the report
 to the open issue labelled `health-report` (TESTING.md → "Weekly").
 
