@@ -354,7 +354,8 @@ is the test, for all four repos; the others point here and add their own.
 
 **A minor choice: make it, and say so.** A choice is minor when one later
 pull request could change it and nobody outside the repository would have to
-change anything of theirs: an internal name or where code lives; the wording
+change anything of theirs: an internal name or where code lives; a new
+public name that [NAMING.md](./docs/engineering/NAMING.md) settles; the wording
 or placement of something on a screen, in a report or in help; how something
 is tested; which of the options the issue itself offers; leaving a part for
 later. Take the cautious option. List each one in the hand-over (or the pull
@@ -368,9 +369,12 @@ significant when a release would commit people to it, or it would be hard to
 take back. Any of these is:
 
 - the format of a stored file, or the schema (people's projects are written
-  in it);
-- the name or meaning of a command, an option, a route, a response field or
-  the public Python API;
+  in it); naming a key the task has settled is stored follows NAMING.md;
+- the meaning of a command, an option, a route, a response field or the
+  public Python API; renaming or removing one people already have; and a
+  new name [NAMING.md](./docs/engineering/NAMING.md) doesn't settle. A new
+  name it does settle is minor: list it, with the names it follows
+  (founder's decision, 2026-12-21);
 - what a number means: a method, a formula, or a default that changes a
   result people already get;
 - a new dependency, or a raised floor on one;

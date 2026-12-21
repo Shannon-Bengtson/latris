@@ -114,7 +114,9 @@ building on it:
 
 - **Minor** (one later pull request could change it, and nobody outside the repo would have to
   change anything): make it, the cautious way, and list it in the hand-over under
-  `## Choices I made`.
+  `## Choices I made`. A new command, option, route, field or stored key the issue doesn't name is
+  minor when `docs/engineering/NAMING.md` settles it: name it by that page and the siblings, and
+  list it with the names it follows and the other name it could have been.
 - **Significant** (a release would commit people to it, or it is hard to take back; the section
   lists them; in doubt, it is): don't make it. Open an issue labelled `decision`: the question as
   the title, the options and what follows from each, the one you recommend and why, what you did
