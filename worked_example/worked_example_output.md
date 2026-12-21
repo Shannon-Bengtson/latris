@@ -9921,12 +9921,52 @@ _The data store is where data will live outside git: each object named by the fi
 
 ```
 .graph-tooling/store: 0 objects, 0 bytes
+the current commit refers to no stored objects
 ```
 
 ### `latris data store verify`
 
 ```
 ok — 0 objects match their fingerprints
+```
+
+_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is nothing to copy; after the recipes below, there is._
+
+### `latris data remote set ../clean-air-data`
+
+```
+remote ../clean-air-data (folder) · commit af210873b2
+```
+
+### `latris data remote show`
+
+```
+../clean-air-data (folder)
+```
+
+### `latris data push`
+
+```
+pushed 0 objects · 0 already on the remote · the commit refers to 0 · remote 
+../clean-air-data
+```
+
+### `latris data pull`
+
+```
+pulled 0 objects · 0 already here · the commit refers to 0 · remote 
+../clean-air-data
+```
+
+_The remote is a place, never a credential: a URL that carries a key is refused, and what was typed isn't repeated._
+
+### `latris data remote set s3://access-key:secret-key@clean-air/data`
+
+```
+error: a remote is a place, never a credential: give a URL of the form 
+scheme://place (such as s3://bucket/project) without a user name, password, 
+query or fragment, and keep keys in the environment or the filesystem library's 
+own configuration
 ```
 
 _A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here three steps over the survey: put each person in an age band, average each band, and set each person against their band (a branch and a join). Writing a recipe by command comes later; this one is written through the library._
@@ -10043,6 +10083,25 @@ _The tables are now objects in the store, outside git; the records are committed
 
 ```
 ok — 3 objects match their fingerprints
+```
+
+_Each committed run record names the object its step's output is stored as, so the project now needs those objects: status lists them, and push copies them to the remote, where a clone pulls them from. A step that failed stored nothing and needs nothing._
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 3 objects, 35.3 KB
+the current commit refers to 3 objects; all are here
+  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
+  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
+  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
+```
+
+### `latris data push`
+
+```
+pushed 3 objects · 0 already on the remote · the commit refers to 3 · remote 
+../clean-air-data
 ```
 
 _What did a step do? A view answers from the run's record and the stored tables, running nothing. It always shows the output: rows, each column's statistics over every row, and a few rows, labelled as a sample. This step has no key, so nothing says which row of its input is which row of its output: the two are side by side, and it isn't called a change._

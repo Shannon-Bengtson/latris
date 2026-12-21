@@ -408,7 +408,7 @@ Tight single-source-of-truth helps correctness stay tractable:
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
 | `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
-| `repo/store.py` | The data store's folder, `.graph-tooling/store/`: every read and write of its objects ([DATA.md](DATA.md) → "No data in git"; `tests/repo/test_store.py` holds it) |
+| `repo/store.py` | The data store's folder, `.graph-tooling/store/`: every read and write of its objects ([DATA.md](DATA.md) → "No data in git"; `tests/repo/test_store.py` holds it). A remote's place is read and written by `repo/store_remote.py`, which comes to `store.py` for the local side (`chunks` out, `receive` in, checked on arrival) |
 
 If you're touching one of these, pause and think — changes ripple.
 

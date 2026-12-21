@@ -62,6 +62,7 @@ _ACCEPTS_ANY_TEXT = {
     "ai call draft",  # the phenomenon to draft a model around
     "version milestone",  # the milestone's name
     "version alternative",  # the alternative's name
+    "data remote set",  # a folder's path: any name is one (it isn't opened until a push or a pull)
 }
 
 
