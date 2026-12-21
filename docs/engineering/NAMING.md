@@ -45,7 +45,7 @@ until a release, nobody outside these repositories depends on it.
 - **Use the word Latris already uses.** The schema's names are the
   vocabulary: `rationale` for why, `statement` for what an entry says,
   `target_id` with `attribute` for what it is about, `origin`, `source_id`,
-  `author`, `checked` (PROVENANCE.md → "One vocabulary"). Never another word
+  `author`, `checked` (PROVENANCE.md → "Words", and its "Guards"). Never another word
   for one of them: `reason`, `why`, `because` and `--about` are refused by
   `tests/cli/test_entry_verbs.py` and `tests/server/test_one_vocabulary.py`.
 - **The same thing has the same name everywhere**: the option that sets it,
