@@ -68,7 +68,7 @@ class StoreStatus(BaseModel):
     """The project's local store: how many objects it holds and their total size, the size it is kept
     under on this machine (``limit_bytes``; ``None`` when no limit is set), which objects the current commit
     refers to (``needed``, their fingerprints), and which of those aren't here (``missing``; `data pull`
-    fetches them all, and a step or a view fetches the ones it reads)."""
+    fetches them all, and `data run` the ones its steps read or reuse; a view fetches nothing)."""
 
     location: str  # the store's folder, from the project's root
     objects: int
@@ -327,7 +327,7 @@ class RecipeRun(_Shown):
     (``fingerprint``, over its ``inputs``, ``params``, ``code`` and ``environment``). ``reused`` names the
     steps whose stored output was reused, the fingerprint matching: their record is the earlier run's.
     ``fetched`` is the fingerprints of the stored tables that weren't on this machine and were fetched
-    from the project's remote because a step read them."""
+    from the project's remote, because a step read them or was reused."""
 
     recipe: str
     succeeded: bool

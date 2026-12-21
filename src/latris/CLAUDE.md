@@ -42,7 +42,7 @@ All access to these concerns goes through exactly one file:
   `data pull` and `data store status` then cover it. A run fetches the objects a
   step reads when they aren't here (`data_remote.ensure`) and keeps the store
   under `LATRIS_STORE_LIMIT` (`data_remote.make_room`, which removes only what
-  the remote holds whole); nothing a route reaches calls either (#403)
+  the remote holds, read and hashed there first); nothing a route reaches calls either (#403)
 
 ## Adding a new feature (end-to-end trace)
 

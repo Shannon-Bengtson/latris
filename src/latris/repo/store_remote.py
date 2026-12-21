@@ -138,7 +138,12 @@ class _FolderRemote:
         try:
             sent = hashlib.sha256()
             size = 0
-            out = os.fdopen(fd, "wb")
+            try:
+                out = os.fdopen(fd, "wb")
+            except OSError as exc:
+                with contextlib.suppress(OSError):
+                    os.close(fd)
+                raise self._failed("write to", exc) from exc
             try:
                 for chunk in chunks:  # what the source raises is the source's, and passes through
                     sent.update(chunk)
@@ -152,9 +157,14 @@ class _FolderRemote:
                     os.fsync(out.fileno())
                 except OSError as exc:
                     raise self._failed("write to", exc) from exc
-            finally:
-                with contextlib.suppress(OSError):  # flushed already, or failing already
+            except BaseException:  # failing already: what closing says is not what went wrong
+                with contextlib.suppress(OSError):
                     out.close()
+                raise
+            try:
+                out.close()  # a filesystem may report a write it put off only here
+            except OSError as exc:
+                raise self._failed("write to", exc) from exc
             landed = hashlib.sha256()
             for chunk in self._read(tmp):
                 landed.update(chunk)

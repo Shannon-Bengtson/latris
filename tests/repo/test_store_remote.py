@@ -464,6 +464,22 @@ def _break_writing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(store_remote.os, "fdopen", lambda fd, mode: _FailingFile(real(fd, mode), "write"))
 
 
+def _break_opening(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(store_remote.os, "fdopen", _raise(FULL))
+
+
+def _break_closing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The file closes, and then says a write it had put off failed, as a network folder can."""
+    real = os.fdopen
+
+    class _Closing(_FailingFile):
+        def close(self) -> None:
+            self._real.close()
+            raise FULL
+
+    monkeypatch.setattr(store_remote.os, "fdopen", lambda fd, mode: _Closing(real(fd, mode), ""))
+
+
 def _break_flushing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(store_remote.os, "fsync", _raise(FULL))
 
@@ -493,8 +509,8 @@ def _break_the_temporary_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
 
 
 @pytest.mark.parametrize("break_", [
-    _break_the_temporary_folder, _break_writing, _break_flushing, _break_reading_back,
-    _break_making_the_objects_folder, _break_the_move,
+    _break_the_temporary_folder, _break_opening, _break_writing, _break_flushing, _break_closing,
+    _break_reading_back, _break_making_the_objects_folder, _break_the_move,
 ])
 def test_every_failure_of_a_folder_remote_during_a_write_is_the_remotes_and_nothing_is_left(
     break_, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -575,4 +591,25 @@ def test_an_interruption_and_the_senders_own_error_pass_through_a_folder_remote_
 
     with pytest.raises(KeyboardInterrupt):
         remote.write(_sha(data), interrupted())
+    assert _files(tmp_path / "remote") == []
+
+
+def test_what_closing_says_never_hides_the_senders_error_or_an_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = store_remote.open_remote("remote", tmp_path)
+    data = b"w" * 300
+    _break_closing(monkeypatch, tmp_path)
+    senders = OSError(5, "the local disk failed")
+
+    def cut(with_: BaseException) -> Iterator[bytes]:
+        yield data[:100]
+        raise with_
+
+    with pytest.raises(OSError) as passed:
+        remote.write(_sha(data), cut(senders))
+    assert passed.value is senders
+    with pytest.raises(KeyboardInterrupt):
+        remote.write(_sha(data), cut(KeyboardInterrupt()))
+    monkeypatch.undo()
     assert _files(tmp_path / "remote") == []

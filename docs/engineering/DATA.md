@@ -74,16 +74,20 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   machine with little disk can't hold. So a run asks for the objects each step reads just before the
   step runs (`operations/data_remote.ensure`): one the local store lacks comes from the remote, checked
   against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
-  no remote set, or when the remote lacks it too, the read fails as before, naming the object. A step
-  whose fingerprint matches an earlier run is reused when its output is here unchanged or the remote
-  holds it; the output isn't fetched to be looked at, only when a step reads it. The size is the
+  no remote set, or when the remote lacks it too, the read fails as before, naming the object. Reuse
+  means what it did: a step whose fingerprint matches an earlier run is reused when its output is in
+  the store with its bytes unchanged, and an output that isn't here is fetched for that; when the
+  remote can't give it whole and unchanged, the step runs again. The run's answer lists what it
+  fetched. The size is the
   machine's setting, the environment variable `LATRIS_STORE_LIMIT` (bytes, or a number with a unit such
   as `20GB`), never the project's: a commit can't say how much disk a machine has. Past it, before each
   step and when the run ends, the objects used longest ago are removed (`store.trim`; an object's
   modification time is when it was last used), never one the step about to run reads, and never one the
-  remote doesn't hold whole (the same length under its name), whichever commit refers to it. So an
-  object that was never pushed is never removed, nothing is removed when no remote is set or it can't
-  be reached, and the store stays over its limit rather than lose bytes; `data store status` shows the
+  remote doesn't hold, whichever commit refers to it: before an object is removed here, what the remote
+  holds under its name is read and hashed, since the right length proves nothing, and the object goes
+  only when that is it. So an object that was never pushed is never removed, nor one whose copy on the
+  remote is a part or has changed; nothing is removed when no remote is set or it can't be reached; and
+  the store stays over its limit rather than lose bytes; `data store status` shows the
   limit and the use. With no limit set nothing is ever removed. Only a run fetches or removes: a view
   (`data view`) has a route, and nothing reached through the API makes the server reach a remote
   ([#403](https://github.com/Shannon-Bengtson/latris/issues/403)), so a view of a table that isn't here

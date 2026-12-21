@@ -243,7 +243,7 @@ def _ran(r: Any, sha: str | None) -> None:
             console.print(f"     [dim]{escape(s.observed.note)}[/dim]")
     if r.fetched:
         console.print(f"[cyan]fetched[/cyan] {len(r.fetched)} object{'' if len(r.fetched) == 1 else 's'} from the "
-                      "remote, for the steps that read them")
+                      "remote")
     if r.succeeded:
         console.print(f"[green]done[/green] {escape(r.recipe)}: {escape(', '.join(r.outputs))} stored"
                       + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))

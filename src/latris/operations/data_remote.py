@@ -17,8 +17,8 @@ step reads, and one the local store lacks comes from the remote, checked as it a
 with little disk needn't pull everything. Only a run calls it (``operations/recipes.py``): nothing
 reached through a route makes the server reach a remote (#403). **And the local store can be kept under a size**
 (``store_limit``, the ``LATRIS_STORE_LIMIT`` setting of the machine, never of the project): past it,
-``make_room`` removes the objects used longest ago, and only ones the remote holds whole, so nothing is
-removed that couldn't be fetched again. An object that was never pushed is never removed.
+``make_room`` removes the objects used longest ago, and only ones the remote holds (read and hashed
+there first), so nothing is removed that couldn't be fetched again. An object that was never pushed is never removed.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import os
 import re
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Literal
 
@@ -268,7 +269,7 @@ def store_limit() -> int | None:
             f"{STORE_LIMIT_ENV} is {raw!r}, which isn't a size: give a number of bytes, or a number with "
             "a unit, such as 500MB or 20GB (KB, MB, GB, TB; or KiB, MiB, GiB, TiB)"
         )
-    return int(float(match.group(1)) * unit)
+    return int(Fraction(match.group(1)) * unit)  # exact: a number of bytes is never rounded through a float
 
 
 def _remote_or_none(root: Path) -> store_remote.Remote | None:
@@ -308,23 +309,15 @@ def ensure(root: Path, fingerprints: Collection[str]) -> list[str]:
     return fetched
 
 
-def on_the_remote(root: Path, fingerprint: str) -> bool:
-    """Whether the project's remote holds the object, so that a read can fetch it. ``False`` when no remote
-    is set or it can't be reached now."""
-    try:
-        remote = _remote_or_none(root)
-        return remote is not None and remote.has(fingerprint)
-    except store_remote.RemoteError:
-        return False
-
-
 def make_room(root: Path, *, keep: Collection[str] = ()) -> list[str]:
     """Bring the local store under its limit (``store_limit``); return the objects removed.
 
     The objects used longest ago go first. Never one in *keep* (what the step running reads), and never
-    one the remote doesn't hold whole: an object that hasn't been pushed, or any object when no remote is
-    set or it can't be reached now, stays, so the store may remain over its limit. With no limit set
-    nothing is removed."""
+    one the remote doesn't hold: before an object is removed here, what the remote holds under its name
+    is read and hashed, and it goes only when that is the object. So one that hasn't been pushed, one
+    whose copy on the remote is a part or has changed, and any object when no remote is set or it can't
+    be reached now, stays, and the store may remain over its limit. With no limit set nothing is
+    removed."""
     limit = store_limit()
     if limit is None or store.status(root).total_bytes <= limit:
         return []
@@ -336,9 +329,11 @@ def make_room(root: Path, *, keep: Collection[str] = ()) -> list[str]:
         return []
 
     def held_whole(fingerprint: str, size: int) -> bool:
+        # The length is asked first because it is cheap; it proves nothing. What the remote holds under
+        # the name is then read and hashed, and the copy here goes only when that is the object.
         try:
-            return remote.has(fingerprint, size)
-        except store_remote.RemoteError:
+            return remote.has(fingerprint, size) and _is_the_object(remote, fingerprint)
+        except store.StoreError:
             return False
 
     return store.trim(root, limit, keep=frozenset(keep), removable=held_whole)

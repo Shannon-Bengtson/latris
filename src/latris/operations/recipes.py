@@ -115,7 +115,8 @@ class RunOutcome:
     """What a run did: the record of each step it needed, in order (the last one failed when ``succeeded``
     is False), and the fingerprint of each output. ``reused`` names the steps whose stored output was
     reused: their record is the earlier run's, and nothing was appended for them. ``fetched`` names the
-    stored objects that weren't on this machine and came from the remote because a step read them."""
+    stored objects that weren't on this machine and came from the remote, for a step that read one or
+    was reused."""
 
     recipe: Recipe
     runs: list[StepRun]
@@ -797,21 +798,21 @@ def _fingerprint_of(running: _Running, source: str) -> str:
 
 def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None:
     """The newest earlier run of *step* with this *fingerprint* whose output may be reused: it succeeded,
-    and its stored table is in the store with its bytes unchanged."""
+    and its stored table is in the store with its bytes unchanged (fetched from the remote first, when
+    it isn't here and the remote holds it)."""
     if running.fresh:
         return None
     earlier = running.earlier.get((step.id, step.name, fingerprint))
     if earlier is None or earlier.stored_as is None or earlier.output is None:
         return None
     root = running.paths.root
-    if not store.has(root, earlier.stored_as) and data_remote.on_the_remote(root, earlier.stored_as):
-        # Not fetched to be looked at: a step that reads it fetches it then, checked as it arrives
-        # (operations/data_remote.py), so a machine with little disk holds only what it reads.
-        return earlier
     try:
+        # An output that isn't here is fetched from the remote, checked as it arrives: reuse still means
+        # the output is in the store with its bytes unchanged.
+        running.fetched.extend(data_remote.ensure(root, [earlier.stored_as]))
         store.verify(root, earlier.stored_as)
     except (OSError, store.StoreError):
-        return None  # gone (here and on the remote) or changed: run the step again
+        return None  # gone (here and on the remote), changed, or the remote can't give it: run the step again
     return earlier
 
 

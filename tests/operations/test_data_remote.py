@@ -540,7 +540,6 @@ def test_an_object_the_remote_lacks_too_is_missing_by_name(clone: Path) -> None:
     with pytest.raises(store.MissingObjectError) as missing:
         data_remote.ensure(clone, [wanted])
     assert missing.value.fingerprint == wanted
-    assert not data_remote.on_the_remote(clone, wanted) and data_remote.on_the_remote(clone, _sha(OBJECTS[0]))
 
 
 def test_a_remote_that_cannot_be_used_is_said_as_the_remotes_failure(clone: Path) -> None:
@@ -549,12 +548,14 @@ def test_a_remote_that_cannot_be_used_is_said_as_the_remotes_failure(clone: Path
     ProjectPaths(clone).data_remote_yaml.write_text("location: [not, a, place]\n", encoding="utf-8")
     with pytest.raises(store_remote.RemoteError, match="data remote set"):
         data_remote.ensure(clone, [_sha(OBJECTS[0])])
-    assert not data_remote.on_the_remote(clone, _sha(OBJECTS[0]))
 
 
 @pytest.mark.parametrize(("written", "size"), [
     ("1234", 1234), ("500MB", 500_000_000), ("20 GB", 20_000_000_000), ("1.5tb", 1_500_000_000_000),
     ("2KiB", 2048), ("3MiB", 3 * 1024**2), ("1GiB", 1024**3), ("1TiB", 1024**4), ("7kb", 7000), ("0", 0),
+    ("0.5KB", 500), ("1.9", 1),  # part of a byte is no byte
+    ("9007199254740993", 9007199254740993), ("0.1TB", 100_000_000_000),  # exact: never through a float
+    ("9" * 400, int("9" * 400)), ("1" + "0" * 400 + ".5GB", (10**400 * 2 + 1) * 500_000_000),
 ])
 def test_the_limit_is_a_number_of_bytes_or_a_number_with_a_unit(
     written: str, size: int, monkeypatch: pytest.MonkeyPatch
@@ -601,6 +602,34 @@ def test_an_object_that_was_never_pushed_is_never_removed(project: Path, monkeyp
     assert sorted(removed) == sorted(_sha(data) for data in OBJECTS[:2])
     assert store.has(project, unpushed) and store.has(project, _sha(OBJECTS[2]))  # neither was ever pushed
     assert store.path(project, unpushed).read_bytes() == b"made since the push" * 10
+
+
+def test_an_object_whose_copy_on_the_remote_has_changed_is_never_removed(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same length under its name proves nothing: the remote's copy is read and hashed before the one
+    here goes, so a damaged remote can't cost the only good bytes."""
+    assert data_remote.push(root=project).ok
+    small, big, empty = (_sha(data) for data in OBJECTS)
+    target = _remote_object(project, big)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    target.write_bytes(OBJECTS[1][:-1] + b"!")  # as long as the object, and not the object
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "0")
+    assert sorted(data_remote.make_room(project)) == sorted([small, empty])
+    assert store.path(project, big).read_bytes() == OBJECTS[1]
+    store.verify(project, big)
+
+
+def test_an_object_the_remote_cannot_be_read_for_is_never_removed(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.repo import store_remote
+
+    assert data_remote.push(root=project).ok
+    before = _objects(project)
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "0")
+    monkeypatch.setattr(store_remote, "_blocks", lambda path: (_ for _ in ()).throw(OSError(5, "Input/output error")))
+    assert data_remote.make_room(project) == [] and _objects(project) == before
 
 
 def test_a_part_of_an_object_on_the_remote_does_not_let_the_object_go(
@@ -912,10 +941,11 @@ def test_a_step_reads_an_object_this_machine_does_not_have_and_gets_it(chain: Pa
     there, _ = recipes.run("chain", root=clone)
     assert there.succeeded and there.reused == ["one", "two"]
     assert [run.step for run in there.runs] == ["one", "two", "three", "four"]
-    assert there.fetched == [two] and first.fetched == []
-    assert store.has(clone, two)  # step three read it, so it was fetched, and checked on arrival
+    # A reused step's output is in the store, unchanged, as reuse has always meant: each was fetched and
+    # checked on arrival, and step three then read the second.
+    assert there.fetched == [one, two] and first.fetched == []
+    store.verify(clone, one)
     store.verify(clone, two)
-    assert not store.has(clone, one)  # nothing read it here, so it never came
     here, _ = recipes.run("chain", root=chain)  # the same steps where every object was at hand
     assert there.outputs == here.outputs
 
@@ -930,13 +960,13 @@ def test_the_command_says_what_a_run_fetched(chain: Path, tmp_path: Path, monkey
     ran_ = CliRunner().invoke(cli, ["--json", "data", "run", "chain", "--output", "three"])
     assert ran_.exit_code == 0, ran_.output
     result = json.loads(ran_.output)["result"]
-    assert result["fetched"] == [first.runs[-1].stored_as] and result["reused"] == ["one", "two"]
-    said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())  # step four reads three: here
+    assert result["fetched"] == [run.stored_as for run in first.runs] and result["reused"] == ["one", "two"]
+    said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())  # everything is here now
     assert "fetched" not in said
     clone2 = _clone(chain, tmp_path / "clone2")
     monkeypatch.chdir(clone2)
     said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())
-    assert "fetched 1 object from the remote" in said
+    assert "fetched 2 objects from the remote" in said
 
 
 def test_a_reused_step_whose_output_is_on_neither_side_runs_again(chain: Path, tmp_path: Path) -> None:
@@ -949,7 +979,7 @@ def test_a_reused_step_whose_output_is_on_neither_side_runs_again(chain: Path, t
     assert there.outputs["two"] == first.outputs["two"]
 
 
-def test_an_object_changed_on_the_remote_fails_the_step_that_reads_it_and_is_not_used(
+def test_an_output_changed_on_the_remote_is_not_reused_and_its_step_runs_again(
     chain: Path, tmp_path: Path
 ) -> None:
     from latris.operations import recipes
@@ -962,11 +992,28 @@ def test_an_object_changed_on_the_remote_fails_the_step_that_reads_it_and_is_not
     target.write_bytes(target.read_bytes()[:-1] + b"!")  # the same length, other bytes
     clone = _clone(chain, tmp_path / "clone")
     there, _ = recipes.run("chain", root=clone)
-    assert not there.succeeded and there.runs[-1].step == "three"
-    assert "CorruptObjectError" in there.runs[-1].error and two in there.runs[-1].error
-    assert not store.has(clone, two)
-    again, _ = recipes.run("chain", fresh=True, root=clone)  # and running it afresh mends it
-    assert again.succeeded and again.outputs["two"] == first.outputs["two"]
+    # What the remote holds isn't the output, so it is refused on arrival and the step isn't reused: it
+    # runs again, here, and the run's results are the ones a sound remote would have given.
+    assert there.succeeded and there.reused == ["one"]
+    assert there.fetched == [first.runs[0].stored_as]
+    assert there.outputs["two"] == first.outputs["two"]
+    store.verify(clone, two)
+
+
+def test_a_part_of_a_final_output_on_the_remote_is_never_reported_as_reused(chain: Path, tmp_path: Path) -> None:
+    from latris.operations import recipes
+
+    first, _ = recipes.run("chain", root=chain)
+    four = first.runs[-1].stored_as
+    assert data_remote.push(root=chain).ok
+    target = _remote_object(chain, four)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    target.write_bytes(target.read_bytes()[:50])  # part of the last output, which no step reads
+    clone = _clone(chain, tmp_path / "clone")
+    there, _ = recipes.run("chain", root=clone)
+    assert there.succeeded and there.reused == ["one", "two", "three"]  # the fourth ran: its output is here
+    assert there.outputs == first.outputs
+    store.verify(clone, four)
 
 
 def test_under_a_small_limit_a_run_keeps_the_store_under_it_and_gives_the_same_results(
@@ -998,6 +1045,13 @@ def test_under_a_small_limit_a_run_keeps_the_store_under_it_and_gives_the_same_r
     assert [run.stored_as for run in there.runs] == [run.stored_as for run in first.runs]
     assert len(seen) == 5 and max(seen) <= limit  # before each step, and when the run ends
     assert store.status(clone).total_bytes <= limit and store.status(clone).objects < 4
+
+    seen.clear()
+    reusing = _clone(chain, tmp_path / "reusing")  # and where every step is reused, each output fetched for it
+    again, _ = recipes.run("chain", root=reusing)
+    assert again.succeeded and again.reused == ["one", "two", "three", "four"]
+    assert again.fetched == [run.stored_as for run in first.runs] and again.outputs == first.outputs
+    assert seen and max(seen) <= limit and store.status(reusing).total_bytes <= limit
 
 
 

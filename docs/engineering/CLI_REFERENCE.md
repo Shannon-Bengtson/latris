@@ -763,13 +763,15 @@ many) and `missing` (the ones of those that aren't here), and prints each needed
 missing.
 
 A machine needn't hold every object. `data run` fetches from the remote each stored table a step reads
-that isn't here, just before the step runs, checked as it arrives, and its answer lists them as
-`fetched` (their fingerprints); a step that would be reused isn't fetched for that. The environment variable `LATRIS_STORE_LIMIT` keeps the local store under a size: a
+that isn't here, just before the step runs, and the output of a step it reuses, each checked as it
+arrives; its answer lists them as `fetched` (their fingerprints). A step whose output the remote can't
+give whole and unchanged isn't reused: it runs again. The environment variable `LATRIS_STORE_LIMIT` keeps the local store under a size: a
 number of bytes, or a number with a unit (`500MB`, `20GB`, `1.5TB` in thousands; `KiB`, `MiB`, `GiB`,
 `TiB` in 1024s); anything else is refused. It is this machine's setting and is never written into the
 project. Past it, a run removes the objects used longest ago, before each step and when it ends, but
-never one the step reads and never one the remote doesn't hold whole: an object that was never pushed
-stays, and so does everything when no remote is set, so the store can stay over its limit.
+never one the step reads and never one the remote doesn't hold: the remote's copy is read and hashed
+before the one here goes. An object that was never pushed stays, and so does everything when no remote
+is set, so the store can stay over its limit.
 `data store status` shows it as `limit_bytes` (`null` when no limit is set) beside `total_bytes`, and
 says when the store is over it. `data view` fetches nothing: for a table that isn't here it says so,
 and `data pull` brings it. `data remote show` is also

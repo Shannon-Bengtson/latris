@@ -3030,18 +3030,18 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "push"])
     ex.note("A machine with little disk needn't hold every table. LATRIS_STORE_LIMIT, set on the machine and "
             "never in the project, is the size its store is kept under: a run removes the objects used "
-            "longest ago, and only ones the remote holds whole, so nothing is removed that couldn't be fetched "
-            "again. Status shows the limit beside what the store holds.")
+            "longest ago, and only ones the remote holds (it reads and checks the remote's copy first), so "
+            "nothing is removed that couldn't be fetched again. Status shows the limit beside what the store holds.")
     os.environ["LATRIS_STORE_LIMIT"] = "1KB"
     try:
         ex.run(["data", "store", "status"])
-        ex.note("Every step of this run is reused, so nothing is read; the run ends by making room.")
+        ex.note("Every step of this run is reused and its tables are here; the run ends by making room.")
         ex.run(["data", "run", "heart-by-age"])
         ex.run(["data", "store", "status"])
-        ex.note("A step gets the objects it reads when it reads them. Here two steps are reused and the "
-                "third runs (and is stopped again, as above): the table it reads was removed, so the run "
-                "fetches it from the remote first, checked against its fingerprint as it arrives, and says "
-                "so. It is kept while the step reads it, though it alone is over this small limit.")
+        ex.note("A run gets the tables it needs when it needs them. Here two steps are reused and the "
+                "third runs (and is stopped again, as above). Their tables were removed, so the run fetches "
+                "each from the remote, checked against its fingerprint as it arrives, and says so. A table "
+                "is kept while a step reads it, though it alone is over this small limit.")
         ex.run(["data", "run", "against-targets"], expect_fail=True)
         ex.run(["data", "store", "status"])
     finally:
