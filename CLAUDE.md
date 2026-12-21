@@ -219,6 +219,17 @@ reopened when its time comes.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`agent:found`**: an agent filed it while doing other work.
+- **`hard`**: a task for the strong builders. The scheduled builders come in
+  two tiers: strong ones on the most capable model and standard ones on the
+  next, each told its tier in its scheduled task's prompt. Put `hard` on a
+  task when it is approved if it needs the stronger model: a schema change,
+  security or a sandbox, a delicate change across repos. `issue_gate.py
+  candidates --tier strong` offers `hard` tasks first, then the rest;
+  `--tier standard` leaves them out, except a `priority` one nobody strong
+  has taken after `issue_gate.HARD_WAIT`, so the critical path doesn't stall
+  when the strong builders can't run. Adding it later doesn't undo an
+  approval made with `/ready` or a session's `approve`, which record the
+  task's text.
 - The private app repo adds `agent-blocked` (an agent's command was refused
   and it couldn't fix the cause) and its areas `ops`, `security` and
   `telemetry`.

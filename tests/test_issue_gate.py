@@ -420,3 +420,56 @@ def test_a_task_that_is_not_fit_is_not_opened(monkeypatch, capsys):
     assert sent == []  # nothing was opened, whatever was wrong
     assert issue_gate.propose("o/latris", "A task", TASK + "\n## Waits on\n\n#12.\n", ["bug"], check=True) == 0
     assert sent == []  # --check opens nothing either
+
+
+# --- The two tiers of builders: `hard` tasks go to the strong ones ---------------------------------
+
+def test_a_strong_builder_takes_hard_tasks_first_and_the_rest_keep_their_order():
+    issues = [{"number": 9, "labels": []}, {"number": 3, "labels": [{"name": "hard"}]},
+              {"number": 20, "labels": [{"name": "priority"}]},
+              {"number": 30, "labels": [{"name": "priority"}, {"name": "hard"}]}]
+    assert [i["number"] for i in issue_gate.best_first(issues, "strong")] == [30, 3, 20, 9]
+    assert [i["number"] for i in issue_gate.best_first(issues, "standard")] == [20, 30, 3, 9]
+    assert [i["number"] for i in issue_gate.best_first(issues)] == [20, 30, 3, 9]
+
+
+def test_a_standard_builder_leaves_hard_tasks_unless_one_on_the_critical_path_has_waited():
+    now = issue_gate._when("2026-12-21T12:00:00Z")
+    hard = {"number": 3, "labels": [{"name": "hard"}]}
+    urgent = {"number": 4, "labels": [{"name": "hard"}, {"name": "priority"}]}
+    long_ago, just_now = now - issue_gate.HARD_WAIT, now - issue_gate.HARD_WAIT / 2
+    assert "strong builder" in issue_gate.tier_skip(hard, "standard", long_ago, now)  # never, without priority
+    assert "strong builder" in issue_gate.tier_skip(urgent, "standard", just_now, now)  # not yet
+    assert issue_gate.tier_skip(urgent, "standard", long_ago, now) == ""  # the fallback: nobody strong took it
+    assert issue_gate.tier_skip(hard, "strong", just_now, now) == ""
+    assert issue_gate.tier_skip(hard, None, just_now, now) == ""  # no tier: everything, as before
+    assert issue_gate.tier_skip({"number": 5, "labels": []}, "standard", just_now, now) == ""
+
+
+def test_a_task_is_free_from_its_approval_its_label_or_the_last_thing_it_waited_on():
+    timeline = [labelled(OWNER, "2026-12-11T09:00:00Z"), labelled(OWNER, "2026-12-12T09:00:00Z", name="hard")]
+    assert issue_gate.free_since(timeline, []) == issue_gate._when("2026-12-12T09:00:00Z")
+    assert issue_gate.free_since(timeline, ["2026-12-15T09:00:00Z", "2026-12-13T09:00:00Z"]) == \
+        issue_gate._when("2026-12-15T09:00:00Z")
+    rides = issue_gate.free_since(timeline, ["2026-12-15T09:00:00Z", None])  # on a piece not yet merged
+    assert rides > issue_gate._when("2026-12-20T00:00:00Z")
+
+
+def test_candidates_by_tier(monkeypatch):
+    repo = "Shannon-Bengtson/latris"
+    stamp = f"<!-- approved-text {issue_gate.text_print(TASK)} -->"
+    note = issue_gate.READY_MARK + "\nApproved by the founder's `/ready`.\n" + stamp
+    timeline = [commented(issue_gate.BOT, "2026-12-11T09:00:00Z", note), labelled(issue_gate.BOT, "2026-12-11T09:00:02Z")]
+    plain = {"number": 7, "title": "Plain", "labels": [{"name": "agent-ready"}], "body": TASK}
+    hard = {"number": 8, "title": "Hard", "labels": [{"name": "agent-ready"}, {"name": "hard"}], "body": TASK}
+    monkeypatch.setattr(issue_gate, "_owner", lambda _repo: OWNER)
+    monkeypatch.setattr(issue_gate, "_pages", lambda _path: [])
+    monkeypatch.setattr(issue_gate, "_open_ready", lambda _repo: [dict(plain), dict(hard)])
+    monkeypatch.setattr(issue_gate, "_timeline", lambda _repo, _n: timeline)
+    monkeypatch.setattr(issue_gate, "_last_edited", lambda _repo, _n: None)
+    take, _ = issue_gate.candidates(repo, "strong")
+    assert [i["number"] for i in take] == [8, 7]
+    take, skip = issue_gate.candidates(repo, "standard")
+    assert [i["number"] for i in take] == [7] and skip[0][0]["number"] == 8 and "`hard`" in skip[0][1]
+    take, _ = issue_gate.candidates(repo)
+    assert [i["number"] for i in take] == [7, 8]

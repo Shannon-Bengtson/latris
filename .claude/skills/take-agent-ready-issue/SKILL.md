@@ -71,8 +71,11 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
 
 1. If `nightly_batch.py pieces` says as many pieces are open as the limit its last line names,
    stop: they are waiting for the founder.
-2. List what you may take: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris`.
-   It offers only issues the founder approved, written as tasks and not taken by an open pull
+2. List what you may take: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris
+   --tier <your tier>`, the tier (`strong` or `standard`) your scheduled task's prompt gives you;
+   leave `--tier` out when it gives none. A strong builder is offered `hard` tasks first; a
+   standard one isn't offered them, except a `priority` one no strong builder has taken in time
+   (CLAUDE.md → "Other labels"). It offers only issues the founder approved, written as tasks and not taken by an open pull
    request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
    each other `agent-ready` issue. One whose `## Waits on` names an issue still open is held until
    that work is merged, or until its piece is handed over and has passed its second review: then
