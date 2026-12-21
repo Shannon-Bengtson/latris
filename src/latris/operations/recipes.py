@@ -698,12 +698,10 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
 
 
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
-    from latris.operations import datasets as dataset_ops
-    from latris.operations._data_engine import load_dataframe
+    """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``)."""
+    from latris.operations import data_access
 
-    dataset = dataset_ops.get_dataset(dataset_id, root=paths.root)
-    return as_table(load_dataframe(contained_path(paths.data_files_dir, paths.root / dataset.location)))
+    return as_table(data_access.load(dataset_id, paths).table)
 
 
 def _finite(value: Any) -> float | None:

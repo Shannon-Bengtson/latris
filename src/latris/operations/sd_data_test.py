@@ -24,14 +24,12 @@ COVERAGE_RUNS, COVERAGE_SEED = 200, 1234  # the Monte Carlo a coverage test read
 
 
 def _series(paths: ProjectPaths, data: DataSetup, target_id: str) -> tuple[Any, Any, dict[str, Any]]:
-    from latris.operations import datasets as data_ops
+    from latris.operations import data_access
     from latris.operations import sd as sd_ops
-    from latris.operations._data_engine import load_dataframe
 
     substrate = load_model(Substrate, paths.conceptual_yaml)
     model = sd_ops.compile_project(root=paths.root)
-    ds = data_ops.get_dataset(data.dataset_id, root=paths.root)
-    df = load_dataframe(paths.root / ds.location)
+    df = data_access.load(data.dataset_id, paths).table
     [series] = sd_calibration._observed(df, model, substrate, data.time, {target_id: data.column})
     return model, substrate, series
 
@@ -48,10 +46,9 @@ def _groups(paths: ProjectPaths, data: DataSetup, times: list[float]) -> list[st
     """The group each observed row is in, for a grouped split: the group column's value at its time."""
     if data.split.design != "grouped":
         return None
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
 
-    df = load_dataframe(paths.root / data_ops.get_dataset(data.dataset_id, root=paths.root).location)
+    df = data_access.load(data.dataset_id, paths).table
     column = data.split.group
     if column not in df.columns:
         raise ValueError(f"the dataset has no column {column!r} to group rows by")
@@ -82,15 +79,14 @@ def _intervals(paths: ProjectPaths, model: Any, target_id: str, times: Any) -> l
 def check(paths: ProjectPaths, data: DataSetup, target_id: str) -> None:
     """Refuse a split whose fit can't be made: something that isn't a constant or a stock's starting value,
     a value a person elicited or checked, or a column the dataset doesn't have."""
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
 
     if not data.split.fit:
         return
     model, substrate, _ = _series(paths, data, target_id)
     sd_calibration._parameters(paths, model, substrate, list(data.split.fit))
     if data.also:
-        df = load_dataframe(paths.root / data_ops.get_dataset(data.dataset_id, root=paths.root).location)
+        df = data_access.load(data.dataset_id, paths).table
         sd_calibration._observed(df, model, substrate, data.time, dict(data.also))
 
 

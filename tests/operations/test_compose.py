@@ -51,7 +51,7 @@ class TestSuggestNodesFromData:
         assert result == []
 
     def test_returns_columns_as_suggestions(self, project: Path, sample_csv: Path):
-        ds_ops.upload_dataset(sample_csv, name="Water Data", root=project)
+        ds_ops.add_dataset(sample_csv, name="Water Data", root=project)
         suggestions = compose_ops.suggest_nodes_from_data(root=project)
 
         labels = [s["label"] for s in suggestions]
@@ -61,7 +61,7 @@ class TestSuggestNodesFromData:
         assert "sediment_load" in labels
 
     def test_suggestion_structure(self, project: Path, sample_csv: Path):
-        ds_ops.upload_dataset(sample_csv, name="Water Data", root=project)
+        ds_ops.add_dataset(sample_csv, name="Water Data", root=project)
         suggestions = compose_ops.suggest_nodes_from_data(root=project)
 
         s = next(s for s in suggestions if s["label"] == "rainfall")
@@ -72,7 +72,7 @@ class TestSuggestNodesFromData:
         assert s["stats"]["dtype"] == "float64"
 
     def test_excludes_existing_entities(self, project: Path, sample_csv: Path):
-        ds_ops.upload_dataset(sample_csv, name="Water Data", root=project)
+        ds_ops.add_dataset(sample_csv, name="Water Data", root=project)
 
         # Add 'rainfall' as an existing entity.
         from latris.operations.nodes import add_node
@@ -91,7 +91,7 @@ class TestSuggestNodesFromData:
             encoding="utf-8",
             newline="",
         )
-        dataset, _sha = ds_ops.upload_dataset(csv_path, name="Indexed", root=project)
+        dataset, _sha = ds_ops.add_dataset(csv_path, name="Indexed", root=project)
         # Mark the idx column as an index.
         ds_ops.update_column_metadata(dataset.id, "idx", role="index", root=project)
 
@@ -208,7 +208,7 @@ class TestApplyComposeSelections:
         from latris.repo.project import require_project
         from latris.schema import Evidence
 
-        ds, _ = ds_ops.upload_dataset(sample_csv, name="Weather", root=project)
+        ds, _ = ds_ops.add_dataset(sample_csv, name="Weather", root=project)
         compose_ops.apply_compose_selections(
             nodes=[
                 {
@@ -237,7 +237,7 @@ class TestApplyComposeSelections:
         from latris.repo.project import require_project
         from latris.schema import Evidence
 
-        ds, _ = ds_ops.upload_dataset(sample_csv, name="Weather", root=project)
+        ds, _ = ds_ops.add_dataset(sample_csv, name="Weather", root=project)
         compose_ops.apply_compose_selections(
             nodes=[
                 {"label": "A", "kind": "variable"},
@@ -419,7 +419,7 @@ class TestSuggestEdgesDescription:
             {"a": [1, 2, 3, 4, 5, 6, 7, 8], "b": [2, 4, 6, 8, 10, 12, 14, 16]}
         ).to_csv(csv_path, index=False)
 
-        ds_ops.upload_dataset(csv_path, name="Corr", root=project)
+        ds_ops.add_dataset(csv_path, name="Corr", root=project)
         suggestions = compose_ops.suggest_edges_from_correlations(
             node_labels=["a", "b"], threshold=0.9, root=project
         )
@@ -458,7 +458,7 @@ class TestSuggestEdgesFromCorrelations:
         assert result == []
 
     def test_finds_correlated_pairs(self, project: Path, correlated_csv: Path):
-        ds_ops.upload_dataset(correlated_csv, name="Correlated", root=project)
+        ds_ops.add_dataset(correlated_csv, name="Correlated", root=project)
         suggestions = compose_ops.suggest_edges_from_correlations(
             node_labels=["rainfall", "water_quality", "noise"],
             threshold=0.9,
@@ -475,7 +475,7 @@ class TestSuggestEdgesFromCorrelations:
         assert labels == {"rainfall", "water_quality"}
 
     def test_threshold_filters_weak_correlations(self, project: Path, correlated_csv: Path):
-        ds_ops.upload_dataset(correlated_csv, name="Correlated", root=project)
+        ds_ops.add_dataset(correlated_csv, name="Correlated", root=project)
         # With threshold=0.999, only perfect correlations survive.
         suggestions = compose_ops.suggest_edges_from_correlations(
             node_labels=["rainfall", "water_quality", "noise"],
@@ -487,7 +487,7 @@ class TestSuggestEdgesFromCorrelations:
             assert abs(s["coefficient"]) >= 0.999
 
     def test_ignores_non_matching_labels(self, project: Path, correlated_csv: Path):
-        ds_ops.upload_dataset(correlated_csv, name="Correlated", root=project)
+        ds_ops.add_dataset(correlated_csv, name="Correlated", root=project)
         suggestions = compose_ops.suggest_edges_from_correlations(
             node_labels=["unknown_a", "unknown_b"],
             root=project,

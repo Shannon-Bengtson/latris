@@ -18,7 +18,7 @@ from latris.operations import analysis_results, maturity, provenance, targets
 from latris.operations import provenance_view as pv
 from latris.operations._resolve import ResolveError
 from latris.operations.analysis_runs import iter_runs, record_run
-from latris.operations.datasets import apply_operation, get_dataset, update_column_metadata, upload_dataset
+from latris.operations.datasets import apply_operation, get_dataset, update_column_metadata, add_dataset
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
 from latris.operations.references import add_reference, get_reference, update_reference
@@ -34,7 +34,7 @@ def project(tmp_path: Path, git_identity):
     source, _ = add_reference("smith2023", "Workload and burnout", authors=["Smith, J", "Lee, K"], year=2023, root=root)
     csv = tmp_path / "survey.csv"
     csv.write_text("hours,burnout\n40,2\n55,4\n70,\n", encoding="utf-8")
-    dataset, _ = upload_dataset(csv, name="Staff survey", description="Staff survey, 2023.", root=root)
+    dataset, _ = add_dataset(csv, name="Staff survey", description="Staff survey, 2023.", root=root)
     run, _ = record_run(purpose="other", algorithm="hand count", library_version="1", root=root)
     return root, source, dataset, run
 

@@ -15,7 +15,7 @@ from latris.cli.app import app
 from latris.operations import edges as edge_ops
 from latris.operations import model_tests, test_kinds
 from latris.operations import nodes as node_ops
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.operations.test_kinds import independence as kind
@@ -54,7 +54,7 @@ def built(tmp_path_factory) -> Path:
             edge_ops.add_edge(a, b, kind="causal", root=root)
         csv = root.parent / "survey.csv"
         _data().to_csv(csv, index=False)
-        upload_dataset(csv, name="survey", root=root)
+        add_dataset(csv, name="survey", root=root)
     return root
 
 

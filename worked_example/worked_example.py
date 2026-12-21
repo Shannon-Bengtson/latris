@@ -1646,7 +1646,7 @@ def build_example(ex: WorkedExample) -> None:
     import csv as _csv
     import tempfile as _tempfile
 
-    from latris.operations.datasets import upload_dataset as _upload_dataset
+    from latris.operations.datasets import add_dataset as _add_dataset
 
     _tp, _gi, _ve = ["lax", "strict"], ["low", "high"], ["low", "high"]
     _aqi, _rh = ["good", "moderate", "poor"], ["good", "poor"]
@@ -1664,7 +1664,7 @@ def build_example(ex: WorkedExample) -> None:
         _w.writerow(["Transport Policy", "Green Infrastructure", "Vehicle Emissions",
                      "Air Quality Index", "Respiratory Health"])
         _w.writerows(_rows)
-    _upload_dataset(_csv_path, name="monitoring", description="Synthetic monitoring records.",
+    _add_dataset(_csv_path, name="monitoring", description="Synthetic monitoring records.",
                     root=ex.root)
     ex.note(
         "A monitoring dataset whose columns match the node labels is registered "
@@ -2906,15 +2906,27 @@ def build_example(ex: WorkedExample) -> None:
     _survey = Path(_tempfile.gettempdir()) / "latris_demo_survey.csv"
     _pd.DataFrame({"Age": _age.round(1), "exercise_hours": _ex.round(2), "Heart health": _heart.round(1),
                    "Grip strength": _grip.round(1)}).to_csv(_survey, index=False)
-    ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey."])
+    ex.note("Registering a dataset puts its bytes in the project's data store, outside git, named by their "
+            "fingerprint; what is committed is its registration: the fingerprint, the size, when and from where "
+            "it was retrieved, and its columns. Git never holds the data.")
+    ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey.",
+            "--location", "https://example.org/health-survey.csv"])
     ex.run(["data", "show", "survey"])
+    ex.note("The same bytes again change nothing.")
+    ex.run(["data", "add", str(_survey), "--name", "survey"])
     ex.run(["data", "add", str(_survey), "--name", "survey-copy"])
-    ex.note("Registered twice by mistake: the copy is removed (the file stays in the project's history).")
+    ex.note("Changed bytes under a name already registered are a new version of that dataset: a new "
+            "fingerprint, with the earlier one kept in its history.")
+    _survey_cut = Path(_tempfile.gettempdir()) / "latris_demo_survey_cut.csv"
+    _survey_cut.write_text("\n".join(_survey.read_text(encoding="utf-8").splitlines()[:501]) + "\n",
+                           encoding="utf-8", newline="")
+    ex.run(["data", "add", str(_survey_cut), "--name", "survey-copy"])
+    ex.note("Registered by mistake: the copy is removed (its bytes stay in the store, where a recorded run may "
+            "have read them).")
     ex.run(["data", "remove", "survey-copy"])
     ex.run(["data", "list"])
-    ex.note("The data store is where data will live outside git: each object named by the fingerprint of its "
-            "content, in a folder the project's .gitignore leaves out. Nothing puts objects in it yet; these "
-            "say what it holds and re-hash every object against its name.")
+    ex.note("The data store: each object named by the fingerprint of its content, in a folder the project's "
+            ".gitignore leaves out. These say what it holds and re-hash every object against its name.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "store", "verify"])
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
@@ -3067,6 +3079,10 @@ def build_example(ex: WorkedExample) -> None:
             "estimated.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours", "--no-adjust", "--no-record"], expect_fail=True)
+    ex.note("An analysis reads a recipe's output wherever it reads a dataset, named <recipe>/<output>: here the "
+            "survey with each person's age band beside them, from the newest successful run of heart-by-age.")
+    ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "heart-by-age/relative",
+            "--column", "Exercise=exercise_hours", "--no-record"])
     ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "
             "--se model gives those, recorded beside the robust estimate.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",

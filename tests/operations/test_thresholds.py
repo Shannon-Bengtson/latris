@@ -285,11 +285,11 @@ def test_a_spec_carries_thresholds_both_ways(root: Path, tmp_path: Path) -> None
 def test_evidence_from_a_dataset_about_a_threshold_stays_out_of_its_sources(root: Path, tmp_path: Path) -> None:
     """A spec's ``sources`` are sources in the library. Evidence that cites a dataset has no citation key
     and is left out of them, as it is for a factor or a link; the export still succeeds."""
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
 
     csv = tmp_path / "survey.csv"
     csv.write_text("year,stock\n2019,41\n2020,36\n", encoding="utf-8")
-    upload_dataset(csv, name="Survey", description="Stock survey.", root=root)
+    add_dataset(csv, name="Survey", description="Stock survey.", root=root)
     made = _add(root)
     evidence.add_evidence(made.id, "value", "council2020", root=root)
     evidence.add_data_evidence(made.id, "Survey", attribute="value", column_names=["stock"], statistic="minimum",

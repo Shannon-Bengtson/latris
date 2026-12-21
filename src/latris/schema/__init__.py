@@ -49,9 +49,7 @@ from latris.schema.completeness import (
     MissingVariableDisposition,
     MissingVariableSeverity,
 )
-from latris.schema.data_actions import DataAction, DataActionKind, DataActionLog
-from latris.schema.data_versions import DatasetVersion, DatasetVersionLibrary
-from latris.schema.datasets import ColumnSpec, Dataset, DatasetLibrary
+from latris.schema.datasets import ColumnSpec, Dataset, DatasetBytes, DatasetLibrary
 from latris.schema.elicitation import (
     ElicitationIndexEntry,
     ElicitationLog,
@@ -175,13 +173,9 @@ __all__ = [
     "ReportSelection",
     "ColumnSpec",
     "CompletenessReport",
-    "DataAction",
-    "DataActionKind",
-    "DataActionLog",
     "Dataset",
+    "DatasetBytes",
     "DatasetLibrary",
-    "DatasetVersion",
-    "DatasetVersionLibrary",
     "ElicitationIndexEntry",
     "ElicitationLog",
     "ElicitationProtocol",

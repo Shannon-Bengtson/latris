@@ -151,7 +151,7 @@ def _dag(root: Path) -> None:
     import numpy as np
 
     from latris.operations import edges, estimation_brief, findings, nodes
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
     from latris.operations.specs.analyse import EXAMPLE_EXTERNAL
     from latris.operations.specs.finding import EXAMPLE_FINDING
 
@@ -166,7 +166,7 @@ def _dag(root: Path) -> None:
     csv = root.parent / "survey.csv"
     csv.write_text("Age,exercise_hours,Heart health\n"
                    + "".join(f"{a:.1f},{e:.2f},{h:.1f}\n" for a, e, h in zip(age, exercise, heart, strict=True)), encoding="utf-8")
-    upload_dataset(csv, name="survey", root=root)
+    add_dataset(csv, name="survey", root=root)
     with mock.patch("latris.operations.analysis_results.new_id", lambda _kind: EXAMPLE_EXTERNAL):
         estimation_brief.record_external("Exercise", "Heart health", 1.98, estimator="IPW", root=root)
     with mock.patch("latris.operations.findings.new_id", lambda _kind: EXAMPLE_FINDING):
@@ -187,7 +187,7 @@ def _provenance(root: Path) -> None:
     references.add_reference("lee2019", "Rosters", authors=["Lee, K"], year=2019, root=root)
     csv = root.parent / "roster.csv"
     csv.write_text("hours,exhaustion\n40,2\n55,4\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
 
     made: set[str] = set()
     real = provenance.new_id
@@ -390,7 +390,7 @@ def _toc(root: Path) -> None:
     """toc: an activity leading to an impact, a prior and two tests on the link, and attendance data."""
     from latris.operations import edges, nodes, toc
     from latris.operations import process_tracing as pt
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
 
     for label, level in (("Mentoring", "activity"), ("Attendance", "impact")):
         nodes.add_node(label, kind="variable", root=root)
@@ -401,13 +401,13 @@ def _toc(root: Path) -> None:
     csv = root.parent / "attendance.csv"
     values = [80, 81, 80, 82, 81, 86, 87, 88, 88, 90, 91, 90]
     csv.write_text("month,Attendance\n" + "".join(f"{i + 1},{v}\n" for i, v in enumerate(values)), encoding="utf-8")
-    upload_dataset(csv, name="attendance", root=root)
+    add_dataset(csv, name="attendance", root=root)
 
 
 def _markov(root: Path) -> None:
     """markov: Well → Ill → Dead with values, a hazard, a start, and follow-up data to fit survival to."""
     from latris.operations import edges, markov, nodes
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
 
     for label in ("Well", "Ill", "Dead"):
         nodes.add_node(label, kind="state", root=root)
@@ -421,7 +421,7 @@ def _markov(root: Path) -> None:
     csv = root.parent / "followup.csv"
     rows = [(0.5, 1), (1.2, 1), (2.0, 0), (2.5, 1), (3.1, 1), (4.0, 0), (4.4, 1), (5.0, 0), (6.2, 1), (7.0, 0)]
     csv.write_text("years,ill\n" + "".join(f"{t},{e}\n" for t, e in rows), encoding="utf-8")
-    upload_dataset(csv, name="followup", root=root)
+    add_dataset(csv, name="followup", root=root)
 
 
 def _eq(root: Path) -> None:
@@ -500,12 +500,12 @@ def _bn(root: Path) -> None:
     bn.set_cpt("Rain", [], [0.2, 0.8], root=root)
     bn.set_cpt("Wet", ["Rain"], [0.9, 0.1, 0.1, 0.9], root=root)
     bn_scenarios.set_scenario("Wet week", observe=["Rain=yes"], root=root)
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
 
     csv = root.parent / "weather.csv"
     rows = [("yes", "yes", "no")] * 6 + [("yes", "no", "yes")] + [("no", "no", "no")] * 10 + [("no", "yes", "no")] * 2
     csv.write_text("Rain,Wet,Flood\n" + "".join(f"{r},{w},{f}\n" for r, w, f in rows), encoding="utf-8")
-    upload_dataset(csv, name="weather", root=root)
+    add_dataset(csv, name="weather", root=root)
 
 
 def _sd(root: Path) -> None:
@@ -526,7 +526,7 @@ def _sd(root: Path) -> None:
     sd.set_constant("Drain rate", 0.1, "1/year", root=root)
     sd.set_equation("Drain", "water * drain_rate", "liter/year", root=root)
     sd.set_settings(time_units="year", final_time=10, dt=0.5, root=root)
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
     from latris.operations.ranges import set_range
     from latris.operations.sd_scenarios import set_scenario
 
@@ -534,7 +534,7 @@ def _sd(root: Path) -> None:
     set_range("sd", "Drain rate", "uniform", {"min": 0.05, "max": 0.15}, root=root)
     csv = root.parent / "levels.csv"
     csv.write_text("year,Water\n" + "".join(f"{t},{100 * 0.88 ** t:.3f}\n" for t in range(0, 10, 2)), encoding="utf-8")
-    upload_dataset(csv, name="levels", root=root)
+    add_dataset(csv, name="levels", root=root)
 
 
 CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) for i in range(len(op.example_inputs()))]

@@ -33,10 +33,9 @@ def _state(cell: str | None) -> str:
 
 def _curve(paths: ProjectPaths, data: DataSetup) -> tuple[Any, Any]:
     """The Kaplan–Meier estimate from the dataset's rows: (event times, share without the event)."""
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
 
-    df = load_dataframe(paths.root / data_ops.get_dataset(data.dataset_id, root=paths.root).location)
+    df = data_access.load(data.dataset_id, paths).table
     for column, value in data.where.items():
         if column not in df.columns:
             raise ValueError(f"the dataset has no column {column!r}")

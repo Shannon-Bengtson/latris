@@ -232,8 +232,16 @@ def _fingerprint_inputs(run: AnalysisRun) -> dict[str, Any]:
 
 
 def is_stale(run: AnalysisRun, paths: ProjectPaths) -> bool:
+    """Out of date: the model has changed since the run, or an input it read is no longer what it read (a
+    dataset registered with new bytes, a recipe output run again with a different result, either removed)."""
     if not run.model_fingerprint:
         return True
+    if run.input_fingerprints:
+        from latris.operations import data_access
+
+        if any(data_access.current_fingerprint(ref, paths) != fingerprint
+               for ref, fingerprint in run.input_fingerprints.items()):
+            return True
     inputs = _fingerprint_inputs(run)
     model_type = inputs.get("model_type") or KIND_MODEL_TYPE.get(run.result_kind, run.target_view or "")
     current = fingerprint(
@@ -285,6 +293,7 @@ def record_result(
     fitted: dict[str, list[str]] | None = None,
     seed: int | None = None,
     input_dataset_ids: list[str] | None = None,
+    input_fingerprints: dict[str, str] | None = None,
     metrics: dict | None = None,
     affected_target_ids: list[str] | None = None,
     duration_seconds: float | None = None,
@@ -301,11 +310,17 @@ def record_result(
     fingerprint of an earlier state of the model instead of the current one: a result computed elsewhere from
     that state (an external estimate answering a brief) is then out of date if the model has changed since.
     ``imported`` says the result was computed elsewhere, and ``checked`` carries a person's check of it.
-    Returns (commit_sha, run).
+    ``input_fingerprints`` says what each input was when it was read; a payload whose ``dataset`` is what the
+    loader described (``data_access.Loaded.described``) gives it, so the result goes out of date when that
+    input changes (:func:`is_stale`). Returns (commit_sha, run).
     """
     if _COMPUTING.get():
         raise Computed(kind, key, payload)
     paths = require_project(root)
+    read = payload.get("dataset")
+    if isinstance(read, dict) and read.get("fingerprint") and read.get("id"):  # what the loader said it read
+        input_dataset_ids = input_dataset_ids or [str(read["id"])]
+        input_fingerprints = {str(read["id"]): str(read["fingerprint"]), **(input_fingerprints or {})}
     run_id = new_id("analysis-run")
     paths.analysis_outputs_dir.mkdir(parents=True, exist_ok=True)
     artifact = paths.analysis_outputs_dir / f"{run_id}.json"
@@ -329,6 +344,7 @@ def record_result(
         hyperparameters={**(hyperparameters or {}), "fingerprint_inputs": inputs},
         seed=seed,
         input_dataset_ids=input_dataset_ids,
+        input_fingerprints=input_fingerprints,
         target_view=model_type,
         output_summary=summary,
         output_artifacts=[rel],

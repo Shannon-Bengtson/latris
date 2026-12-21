@@ -1,8 +1,8 @@
 """Datasets, the data store, recipes and running one (``latris data …``, ``/api/datasets``, ``/api/data``).
 
 Registering one is ``latris data add <file>`` on the command line and an upload in the app
-(``server/routes/datasets.py``): a file on the caller's machine is not an input a route can take. The data
-workspace's cleaning and reshaping routes are there too.
+(``server/routes/datasets.py``): a file on the caller's machine is not an input a route can take. A page of a
+dataset's rows and a column's statistics are there too, read from the store.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def show(inp: DatasetInput, ctx: OpContext) -> Dataset:
 @operation("data.remove", cli="data remove", route=("DELETE", f"{BASE}/{{dataset}}"), step=STEP, mutates=True,
            output=Dataset, examples=[{"dataset": "roster"}])
 def remove(inp: DatasetInput, ctx: OpContext) -> Done[Dataset]:
-    """Remove a dataset, its action log and its versions, and the evidence that cites it or is about it."""
+    """Remove a dataset's registration, and the evidence that cites it or is about it. Its bytes stay in the store."""
     from latris.operations import datasets
 
     ds, sha = datasets.remove_dataset(inp.dataset, root=ctx.root)

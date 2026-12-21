@@ -70,7 +70,7 @@ def _new_project(name: str, root: Path) -> None:
     init_project(root, statement=example.question, name=name)
     update_selected_models(list(example.model_types), root=root)
     for dataset, file in example.datasets.items():
-        datasets.upload_dataset(EXAMPLES_DIR / file, name=dataset, root=root)
+        datasets.add_dataset(EXAMPLES_DIR / file, name=dataset, root=root)
 
 
 def _blocks(root: Path) -> dict[str, Counter]:

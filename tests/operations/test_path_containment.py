@@ -114,7 +114,7 @@ def test_fetch_with_legacy_unsafe_bibkey_stays_inside_extracts_dir(project: Path
 
 
 def test_upload_traversal_name_stays_in_data_files(project: Path, sample_csv: Path, tmp_path: Path) -> None:
-    dataset, _ = ds_ops.upload_dataset(sample_csv, name="../../../escaped", root=project)
+    dataset, _ = ds_ops.add_dataset(sample_csv, name="../../../escaped", root=project)
     paths = ProjectPaths(project)
     stored = project / dataset.location
     assert stored.exists()
@@ -125,11 +125,11 @@ def test_upload_traversal_name_stays_in_data_files(project: Path, sample_csv: Pa
 
 def test_upload_rejects_blank_name(project: Path, sample_csv: Path) -> None:
     with pytest.raises(ValueError):
-        ds_ops.upload_dataset(sample_csv, name="   ", root=project)
+        ds_ops.add_dataset(sample_csv, name="   ", root=project)
 
 
 def test_crafted_location_is_refused(project: Path, sample_csv: Path) -> None:
-    dataset, _ = ds_ops.upload_dataset(sample_csv, name="good", root=project)
+    dataset, _ = ds_ops.add_dataset(sample_csv, name="good", root=project)
     paths = ProjectPaths(project)
     library = load_model(DatasetLibrary, paths.data_datasets_yaml)
     library.entries[0].location = ".git/hooks/pre-commit"

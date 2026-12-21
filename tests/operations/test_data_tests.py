@@ -269,7 +269,7 @@ def test_a_grouped_split_holds_out_each_group_in_turn(members: Path) -> None:
     df["season"] = ["early" if m < 6 else "late" for m in df["month"]]
     out = members / "by_season.csv"
     df.to_csv(out, index=False)
-    datasets.upload_dataset(out, name="by season", root=members)
+    datasets.add_dataset(out, name="by season", root=members)
     test = _add(members, data={"dataset": "by season", "split": "grouped", "group": "season",
                                "fit": ["Referral rate"], "scale": "log"})
     assert "each season held out in turn" in test.statement
@@ -335,7 +335,7 @@ def asia(tmp_path: Path, git_identity, monkeypatch) -> Path:
     cases["ward"] = ["north", "south", "east"] * 100
     file = tmp_path / "cases.csv"
     cases.to_csv(file, index=False)
-    datasets.upload_dataset(file, name="cases", root=root)
+    datasets.add_dataset(file, name="cases", root=root)
     return root
 
 

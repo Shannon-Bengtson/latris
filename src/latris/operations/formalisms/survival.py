@@ -77,8 +77,8 @@ def _definition(p: dict[str, Any]):
 
 
 def _fingerprint(paths) -> list[Path]:
-    files = sorted(paths.data_files_dir.glob("*")) if paths.data_files_dir.exists() else []
-    return [paths.data_datasets_yaml, *files]
+    # The registration holds each dataset's fingerprint: new bytes change it (per input: is_stale).
+    return [paths.data_datasets_yaml]
 
 
 # How a chat assistant runs each analysis (latris-app generates the tool from the manifest).

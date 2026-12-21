@@ -105,7 +105,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="What did each step do?")
     csv = base / "readings.csv"
     _readings().to_csv(csv, index=False)
-    datasets.upload_dataset(csv, name="readings", root=root)
+    datasets.add_dataset(csv, name="readings", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "readings.py").write_text(STEPS, encoding="utf-8")

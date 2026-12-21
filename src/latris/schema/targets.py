@@ -109,8 +109,6 @@ NOT_TARGETS: dict[IDKind, str] = {
     "import": _ORIGIN,
     "test-run": "one run of a test: the test is the target, and its runs are its history",
     "view": _PLUMBING,
-    "data-action": _PLUMBING,
-    "data-version": _PLUMBING,
     "recipe": "a file that wires steps together: its steps are what is reviewed and decided about",
     "data-run": "one run of a step: a fact of that run, kept on its record",
     "interpret-section": "written interpretation: what it claims is a finding, and the finding is the target",

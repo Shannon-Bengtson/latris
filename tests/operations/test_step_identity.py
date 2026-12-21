@@ -50,7 +50,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="How wet is each station?")
     csv = base / "rain.csv"
     csv.write_text(RAIN, encoding="utf-8")
-    datasets.upload_dataset(csv, name="rain", root=root)
+    datasets.add_dataset(csv, name="rain", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "rain.py").write_text(RAIN_STEPS, encoding="utf-8")

@@ -7,7 +7,7 @@ from pydantic import Field
 from latris.schema._base import SchemaModel
 from latris.schema.thresholds import DecisionThreshold
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 class ProjectFoundation(SchemaModel):

@@ -57,7 +57,7 @@ def _project(base: Path) -> Path:
     init_project(root, statement="Who is overworked?")
     csv = base / "roster.csv"
     csv.write_text("team,hours\nred,40\nred,55\nblue,60\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "roster.py").write_text(CODE, encoding="utf-8")

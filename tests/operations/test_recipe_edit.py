@@ -23,7 +23,7 @@ def root(tmp_path: Path, git_identity) -> Path:
     init_project(root, statement="Who works longest?")
     csv = tmp_path / "roster.csv"
     csv.write_text("id,team,hours\n1,red,40\n2,red,55\n3,blue,60\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "mine.py").write_text("def keep(table, *, above=0):\n    return table[table['hours'] > above]\n",

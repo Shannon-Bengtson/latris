@@ -276,7 +276,8 @@ def adjustment_sets(inp: EffectInput, ctx: OpContext) -> AdjustmentSets:
 class EstimateInput(EffectInput):
     treatment: str = Arg(help="The factor whose effect you want (the treatment / exposure).")
     outcome: str = Arg(help="The factor it affects.")
-    dataset: str = Opt(..., "--dataset", "-d", help="A registered dataset (`latris data` / the app).")
+    dataset: str = Opt(..., "--dataset", "-d", help="A registered dataset (`latris data` / the app), or a "
+                                                    "recipe's output (<recipe>/<output>).")
     adjust: list[str] = Opt([], "--adjust", help="Adjust for exactly these (checked against the DAG); repeatable. "
                                                  "Default: the smallest valid measured set.")
     columns: Pairs = Opt({}, "--column", help="'Factor=column' where the names differ; repeatable.")
@@ -381,7 +382,8 @@ def estimate(inp: EstimateInput, ctx: OpContext) -> Done[dict[str, Any]]:
 class BriefInput(EffectInput):
     treatment: str = Arg(help="The factor whose effect is to be estimated.")
     outcome: str = Arg(help="The factor it affects.")
-    dataset: str | None = Opt(None, "--dataset", "-d", help="A registered dataset: the brief then recommends a set "
+    dataset: str | None = Opt(None, "--dataset", "-d", help="A registered dataset (or a recipe's output, "
+                                                            "<recipe>/<output>): the brief then recommends a set "
                                                             "it measures and maps factors to columns.")
     columns: Pairs = Opt({}, "--column", help="'Factor=column' where the names differ; repeatable.")
     adjust: list[str] = Opt([], "--adjust", help="Adjust for exactly these (checked against the DAG); repeatable. "

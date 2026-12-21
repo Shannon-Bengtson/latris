@@ -14,7 +14,7 @@ from latris.operations import estimation as est
 from latris.operations import estimation_brief as eb
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 
 
@@ -40,7 +40,7 @@ def _build_project(base: Path):
         edge_ops.add_edge(a, b, kind="causal", root=root)
     csv = base / "survey.csv"
     _data().to_csv(csv, index=False)
-    upload_dataset(csv, name="survey", root=root)
+    add_dataset(csv, name="survey", root=root)
     return root
 
 

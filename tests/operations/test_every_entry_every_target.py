@@ -27,7 +27,7 @@ from latris.operations import evidence, model_tests, provenance, sd_scenarios, t
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.checks import integrity
-from latris.operations.datasets import remove_dataset, upload_dataset
+from latris.operations.datasets import remove_dataset, add_dataset
 from latris.operations.edges import add_edge, remove_edge
 from latris.operations.findings import record_new_finding
 from latris.operations.init import init_project
@@ -85,7 +85,7 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
     add_reference("cited2020", "A source to cite", authors=["Okafor, M"], year=2020, root=root)
     csv = base / "survey.csv"
     csv.write_text("hours,burnout\n40,2\n55,4\n", encoding="utf-8")
-    dataset, _ = upload_dataset(csv, name="Survey", description="Staff survey, 2023.", root=root)
+    dataset, _ = add_dataset(csv, name="Survey", description="Staff survey, 2023.", root=root)
     run, _ = record_run(purpose="other", algorithm="hand count", library_version="1", root=root)
     scenario = SDScenario(id=new_id("scenario"), name="Night shifts", overrides=[
         SDOverride(target_id=workload.id, attribute="constant", value=60, units="hours")])
