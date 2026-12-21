@@ -25,7 +25,7 @@ console = Console()
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 # Each command's spec carries its own step; this says the same for a reader of this module.
 PLACE = {
-    "*": "evidence",
+    "*": "references",
     # A claim to check against an outcome that has not arrived yet, and the outcome when it does.
     **{f"prediction_{verb}": "test.outcomes" for verb in ("add", "list", "resolve")},
     **{f"signoff_{verb}": "review" for verb in ("add", "list", "show", "close", "remove")},

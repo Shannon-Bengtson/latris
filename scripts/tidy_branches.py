@@ -43,12 +43,14 @@ said again, so a second run the same week (a dry run too) doesn't lose the commi
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
@@ -236,15 +238,43 @@ def read(repo: Repo, issue_state) -> tuple[list[Branch], list[str]]:  # noqa: AN
 
 
 def delete(repo: Repo, branch: Branch) -> str:
-    """Delete the branch if it is still where it was read. Returns "" or why it wasn't deleted."""
-    ref = f"/git/refs/heads/{quote(branch.name, safe='/')}"
+    """Delete the branch only if it is still at the commit it was read at. Returns "" or why it wasn't deleted.
+
+    The REST API's DELETE of a ref takes no condition, so a push landing between reading the branch and
+    deleting it would go with it. A git push of the deletion with ``--force-with-lease=<ref>:<sha>`` sends
+    the sha the branch must still be at, and GitHub refuses the whole update when it has moved: what was
+    added later stays. It pushes from a new, empty repository, so it needs no checkout, and the token goes
+    to git in its environment, never on its command line."""
+    ref = f"refs/heads/{branch.name}"
     try:
-        if repo.api(ref)["object"]["sha"] != branch.sha:
-            return "it moved while this ran"
-        release_report._gh("api", "-X", "DELETE", f"repos/{repo.full}{ref}", token=repo.token)
-    except (subprocess.CalledProcessError, KeyError, TypeError) as err:
+        token = repo.token or release_report._gh("auth", "token").strip()
+    except (subprocess.CalledProcessError, OSError) as err:
         return f"the delete was refused ({_status(err)})"
-    return ""
+    with tempfile.TemporaryDirectory() as empty:
+        subprocess.run(["git", "init", "-q", empty], check=True, capture_output=True)
+        pushed = subprocess.run(["git", "-C", empty, "push", "--porcelain", f"--force-with-lease={ref}:{branch.sha}",
+                                 push_url(repo), f":{ref}"],
+                                capture_output=True, text=True, encoding="utf-8", env=_git_env(token))
+    if pushed.returncode == 0:
+        return ""
+    if "stale info" in pushed.stdout + pushed.stderr or "fetch first" in pushed.stdout + pushed.stderr:
+        return "it moved while this ran"
+    return "the delete was refused (git push failed)"
+
+
+def push_url(repo: Repo) -> str:
+    """Where a deletion is pushed (tests point it at a repository on disk)."""
+    return f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo.full}.git"
+
+
+def _git_env(token: str) -> dict[str, str]:
+    """git's environment for one push: the token as an Authorization header set through ``GIT_CONFIG_*``
+    (clearing any header a checkout configured first), no prompt, and none of the person's own config."""
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": "",
+            "GIT_CONFIG_KEY_1": "http.extraHeader", "GIT_CONFIG_VALUE_1": f"Authorization: Basic {basic}"}
 
 
 def _status(err: Exception) -> str:

@@ -17,7 +17,7 @@ from latris.operations.spec import Done, OpContext, Opt, operation
 from latris.schema.build_spec import BuildSpec
 
 # What a spec can carry out (operations/places.py, composite_places).
-CARRIES = ("frame.question", "frame.model_type", "build.structure", "formalise", "analyse", "evidence")
+CARRIES = ("frame.question", "frame.model_type", "build.structure", "formalise", "analyse", "references")
 
 
 @dataclass

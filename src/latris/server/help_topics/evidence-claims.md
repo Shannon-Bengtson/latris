@@ -1,7 +1,7 @@
 ---
 title: Evidence and Claims
 summary: How references and datasets support specific model attributes.
-place: evidence
+place: references
 ---
 
 ## Evidence is claim-level

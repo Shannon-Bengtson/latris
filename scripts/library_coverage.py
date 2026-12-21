@@ -21,6 +21,9 @@ none does (the top-level keys of the recorded result), and the section names the
 checked only in part: a library model checks them, and their result holds figures no check reads.
 Coverage is of statements: the share of a module's statements the library runs.
 
+The section ends with who compared each expected value with its source (``checked``: a person, an AI,
+nobody), per model type; ``scripts/library_spot_check.py`` asks a person about two of them a week.
+
 Reported only: nothing here is a limit or a ratchet. ``scripts/health_report.py`` calls ``section``;
 by hand: ``python scripts/library_coverage.py`` (add ``--no-run`` for the map alone, which is quick).
 """
@@ -429,6 +432,37 @@ def overall(modules: list[ModuleCoverage]) -> float | None:
     return None if not statements else 100 * (statements - sum(m.missing for m in modules)) / statements
 
 
+# ── Who checked the expected values ───────────────────────────────────────────
+
+WHO = ("person", "ai", "no")  # ``schema/replication.ReplicationChecked``; a test holds this to it
+
+
+def checked_counts(models: Iterable[Any]) -> dict[str, dict[str, int]]:
+    """Model type → how many of its library models' expected values are ``checked`` by each of ``WHO``."""
+    counts: dict[str, dict[str, int]] = {}
+    for model in models:
+        row = counts.setdefault(model.model_type, dict.fromkeys(WHO, 0))
+        for check in model.checks:
+            row[check.checked] = row.get(check.checked, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def write_checked(rep: Any, counts: Mapping[str, Mapping[str, int]]) -> tuple[int, int]:
+    """The table of who compared each expected value with its source; returns (by a person, all)."""
+    total = {who: sum(row.get(who, 0) for row in counts.values()) for who in WHO}
+    every = sum(total.values())
+    rep.add("", f"**{total['person']} of {every} expected values have been compared with their source by a "
+            "person**; an AI read the source for the others marked `ai`, and nobody has for those marked `no`. "
+            "Each week's spot-check issue asks a person about two of the published ones "
+            "(`scripts/library_spot_check.py`).", "")  # fmt: skip
+    rep.table(
+        ["Model type", "Expected values", "`person`", "`ai`", "`no`"],
+        [*([model_type, sum(row.values()), *(row.get(who, 0) for who in WHO)] for model_type, row in counts.items()),
+         ["**All**", every, *(total[who] for who in WHO)]],
+    )  # fmt: skip
+    return total["person"], every
+
+
 # ── The section ───────────────────────────────────────────────────────────────
 
 
@@ -514,13 +548,16 @@ def section(rep: Any, *, root: Path, run: bool = True) -> None:
             write_coverage(rep, modules)
         elif run:
             rep.add("", "_No coverage was measured for the library this time._")
+    from latris.operations.replications import list_replications
+
+    by_person, values = write_checked(rep, checked_counts(list_replications()))
     never = f"{len(found.never_checked)} of {len(found.rows)} capabilities never checked"
     in_part = len(part_sentences(found))
     if in_part:
         never += f", {in_part} checked only in part"
     own_cover = overall([m for m in modules if m.formalism])
-    rep.note("Library coverage", never + (f"; the library alone covers {_pct(own_cover)} of the formalism modules"
-                                          if modules else ""))  # fmt: skip
+    covers = f"; the library alone covers {_pct(own_cover)} of the formalism modules" if modules else ""
+    rep.note("Library coverage", f"{never}{covers}; {by_person} of {values} expected values checked by a person")
 
 
 def main() -> int:

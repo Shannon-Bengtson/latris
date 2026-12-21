@@ -28,7 +28,7 @@ class SessionRecordInput(BaseModel):
         return value
 
 
-@operation("session.record", cli="session record", route=("POST", "/api/provenance/sessions"), step="evidence",
+@operation("session.record", cli="session record", route=("POST", "/api/provenance/sessions"), step="references",
            mutates=True, output=Session, examples=[{"held_at": "2026-01-05", "attendees": ["Ana", "Ben"]}])
 def record(inp: SessionRecordInput, ctx: OpContext) -> Done[Session]:
     """Record a working or workshop session."""

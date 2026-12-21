@@ -161,7 +161,7 @@ what to do.
 | `tests/operations/test_every_entry_every_target.py` | Every entry on every target: for each kind of entry and each kind of target, the entry is added by the name a person types, resolves, is in the thing's block and the register, is beside the thing in the report, shows in the diff naming it, and is kept or removed with it. The kinds the report has no place for are listed with why; the list only shrinks. |
 | `tests/operations/test_one_ladder.py` | One ladder: no stored model keeps a rung or an approval flag (the exceptions are listed with what they say instead); only a person checks; only `operations/maturity.py` works out a rung; a person's citation check is the check, and any other change of verdict clears it. |
 | `tests/schema/test_one_block.py` | One block and one name: a stored schema model that declares `origin`, `source_id`, `checked` or `rationale` inherits `Provenanced` (the exceptions are listed there with their reasons; the list only shrinks), and the names the block replaced (`authored_by`, `reason`, `informants`, `maturity`, …) stay out of the schema. |
-| `tests/test_operation_parity.py` | One description per operation (#155): every operation in `operations/specs/` has a command, a route, a place and an example (an operation with a command and no route is in `NO_ROUTE` with why: `data run`, which runs a project's own code; its CLI JSON is still held to its declared `output`), and its CLI `--json` and its route give the same JSON for each example, run on two copies of one fixture project; that JSON, read into the operation's declared `output` (its route's response model) and written back, is unchanged, so the API description says what the route sends. Every CLI command is an operation or is in `NOT_OPERATIONS` with why (it reads this machine, holds a key, or talks to the shared copy with credentials); `cli/` and `server/` import nothing private from `operations/` (`PRIVATE_IMPORTS_LEFT` is empty); and no OpenAPI schema keeps a module-path name. |
+| `tests/test_operation_parity.py` | One description per operation (#155): every operation in `operations/specs/` has a command, a route, a place and an example (an operation with a command and no route is in `NO_ROUTE` with why: `data run`, which runs a project's own code, and `data remote set`, `data push` and `data pull`, which make the machine reach a place the caller names; their CLI JSON is still held to their declared `output`), and its CLI `--json` and its route give the same JSON for each example, run on two copies of one fixture project; that JSON, read into the operation's declared `output` (its route's response model) and written back, is unchanged, so the API description says what the route sends. Every CLI command is an operation or is in `NOT_OPERATIONS` with why (it reads this machine, holds a key, or talks to the shared copy with credentials); `cli/` and `server/` import nothing private from `operations/` (`PRIVATE_IMPORTS_LEFT` is empty); and no OpenAPI schema keeps a module-path name. |
 | `tests/schema/test_no_shims.py` | No shims (#154): no comment or docstring in `schema/` says a field or a reader is there for older records ("written before", "legacy", "back-compat", …). Older projects are refused on load, so the schema reads one shape; a deliberate exception is listed with why, and the list is empty. |
 | `tests/test_help_covers_model_types.py` | Every stable model type in the registry has a help topic of its own (category `model-types`, the type named in its title) and an entry in the overview topic's list of current types; no topic stands for two types, and the overview lists nothing that isn't one. |
 | `tests/test_public_content_check.py` | The public-content scanner (`scripts/check_public_content.py`, run on every pull request by `public-content.yml` against a private list) finds a listed term in added lines, file names and commit messages, and never prints the term. |
@@ -377,9 +377,21 @@ These runs look at what a push doesn't:
   reads, such as a decision tree's value of information. The
   *library's own coverage* runs `latris replicate check` under coverage and gives the share of statements
   the library alone runs for every module of `operations/formalisms/`, least covered first, and for the
-  fifteen least covered of the `operations` modules those import. It is reported only: no limit
-  and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
+  fifteen least covered of the `operations` modules those import. It ends with who has compared the
+  library's expected values with their sources, per model type (`checked`: a person, an AI, nobody). It
+  is reported only: no limit and no ratchet. `python scripts/library_coverage.py` runs it alone (`--no-run` for the map without
   building the library), and `--skip-library` leaves it out of the health report.
+
+  Right after the report, the weekly agent opens the week's **spot-check**
+  (`python scripts/library_spot_check.py open --repo Shannon-Bengtson/latris`), and the workflow, when
+  started, does the same after its report
+  ([#442](https://github.com/Shannon-Bengtson/latris/issues/442)): one issue
+  labelled `decision` asking a person to compare two of the library's published values with their sources,
+  chosen from the model types with the fewest person-checked values and never one an open spot-check
+  names. The person answers in a comment; a builder records the answer (REPLICATIONS.md → "Spot-checks by
+  a person"). It opens none within six days of the last one however often it is run (six, not seven, so a
+  weekly run that starts a little early still opens the week's, and the agent and the workflow both
+  running it open one), and in the workflow a failure to open it fails the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
 - **Branch tidy-up** (`.github/workflows/branches.yml`, started by hand: no schedule): tidies the
   branches of the four repositories (`scripts/tidy_branches.py`, tested in
   `tests/test_tidy_branches.py`), latris with the run's own token and the three others with
@@ -392,7 +404,9 @@ These runs look at what a push doesn't:
   carrying `Piece-branch: <the branch>` also carries `Piece-head: <sha>`, the head the nightly
   batch squashed, and the branch is at it (any commit added since moves it off, whatever its date;
   a piece that went in without that trailer is kept); or its newest pull request was merged or closed more than a week ago and
-  the branch is still at the commit that pull request ended on. It **never deletes** the default
+  the branch is still at the commit that pull request ended on. Each delete is a git push of the deletion
+  with a lease on the commit the run read (`--force-with-lease`), so GitHub refuses it when someone pushed
+  to the branch meanwhile, and the branch stays. It **never deletes** the default
   branch, a protected branch, a branch with an open pull request, a piece's branch whose issue is
   open or can't be read, or anything committed to in the last fortnight. Whatever no rule covers
   is kept, and **listed** for a person once it is older than thirty days. The run's summary page

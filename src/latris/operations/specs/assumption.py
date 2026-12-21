@@ -7,7 +7,7 @@ from latris.operations.specs._entries import add_entry_op, entry_verbs
 
 BASE = "/api/provenance/assumptions"
 
-add_entry_op("assumption", BASE, "evidence", statement_help="The assumption being made.",
+add_entry_op("assumption", BASE, "references", statement_help="The assumption being made.",
              rationale_help="Why this assumption holds.", doc="Log a modelling assumption.",
              examples=[{"statement": "Hours are logged.", "target": "Workload", "rationale": "The rota says so."}])
-entry_verbs("assumption", BASE, "evidence")
+entry_verbs("assumption", BASE, "references")

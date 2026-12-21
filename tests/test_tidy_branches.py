@@ -262,6 +262,17 @@ class FakeGitHub:
 def github(monkeypatch) -> FakeGitHub:
     fake = FakeGitHub()
     monkeypatch.setattr(tidy.release_report, "_gh", fake)
+
+    def delete(repo: tidy.Repo, branch: tidy.Branch) -> str:
+        """The deletion as GitHub answers a push with a lease: refused when the branch is elsewhere now.
+        ``delete`` itself is tested against a real repository below."""
+        fake.calls.append(("push", "--delete", repo.full, branch.name))
+        if fake.sha(branch.name) != branch.sha:
+            return "it moved while this ran"
+        fake.deleted.append(f"{repo.full}:{branch.name}")
+        return ""
+
+    monkeypatch.setattr(tidy, "delete", delete)
     return fake
 
 
@@ -302,7 +313,7 @@ def test_a_run_keeps_a_piece_whose_squash_names_no_head(github):
 
 def test_a_dry_run_decides_the_same_and_deletes_nothing(github):
     outcome, decided = tidy.run(_repos(), NOW, dry_run=True)
-    assert github.deleted == [] and not any("DELETE" in call for call in github.calls)
+    assert github.deleted == [] and not any("push" in call for call in github.calls)
     assert len(outcome.deleted) == 4
     lines = tidy.every_decision(decided, outcome.private).splitlines()
     assert len(lines) == 10 and sum(line.startswith("delete") for line in lines) == 4
@@ -318,6 +329,60 @@ def test_a_branch_that_moved_while_the_run_read_it_is_left(github, monkeypatch):
     outcome, _ = tidy.run([tidy.Repo("o/latris")], NOW, dry_run=False)
     assert github.deleted == [] and outcome.deleted == []
     assert any("it moved while this ran" in item for item in outcome.unread)
+
+
+def _remote(tmp_path: Path, monkeypatch) -> tuple[Path, callable]:
+    """A repository on disk standing in for GitHub, with ``work`` at one commit; and a way to commit there."""
+    import subprocess
+
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@example.org", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+    monkeypatch.setattr(tidy.os, "environ", {**tidy.os.environ, **env})
+    remote = tmp_path / "remote.git"
+    git = lambda *argv: subprocess.run(["git", *argv], check=True, capture_output=True, text=True,  # noqa: E731
+                                       encoding="utf-8", env={**tidy.os.environ}).stdout.strip()
+    git("init", "-q", "--bare", str(remote))
+
+    def commit(message: str) -> str:
+        tree = git("-C", str(remote), "hash-object", "-t", "tree", "-w", tidy.os.devnull)
+        parent = ["-p", "refs/heads/work"] if git("-C", str(remote), "for-each-ref", "refs/heads/work") else []
+        sha = git("-C", str(remote), "commit-tree", tree, *parent, "-m", message)
+        git("-C", str(remote), "update-ref", "refs/heads/work", sha)
+        return sha
+
+    monkeypatch.setattr(tidy, "push_url", lambda repo: remote.as_uri())
+    return remote, commit, git
+
+
+def test_a_branch_is_deleted_only_while_it_is_at_the_commit_read(tmp_path, monkeypatch):
+    remote, commit, git = _remote(tmp_path, monkeypatch)
+    read = commit("the piece")
+    assert tidy.delete(tidy.Repo("o/latris", token="t"), branch("work", sha=read)) == ""  # noqa: S106
+    assert git("-C", str(remote), "for-each-ref", "refs/heads/work") == ""
+
+
+def test_a_push_between_reading_and_deleting_keeps_the_branch(tmp_path, monkeypatch):
+    """The second review of #391: the delete is conditional on the branch still being where it was read, so
+    a commit pushed after the run read it is never deleted with it."""
+    remote, commit, git = _remote(tmp_path, monkeypatch)
+    read = commit("the piece")
+    later = commit("pushed while the run was reading")
+    assert tidy.delete(tidy.Repo("o/latris", token="t"), branch("work", sha=read)) == "it moved while this ran"  # noqa: S106
+    assert git("-C", str(remote), "rev-parse", "refs/heads/work") == later
+
+
+def test_a_refused_push_says_so_and_names_nothing(tmp_path, monkeypatch):
+    _, commit, _ = _remote(tmp_path, monkeypatch)
+    read = commit("the piece")
+    monkeypatch.setattr(tidy, "push_url", lambda repo: (tmp_path / "nowhere.git").as_uri())
+    assert tidy.delete(tidy.Repo("o/latris", token="t"), branch("work", sha=read)) == (  # noqa: S106
+        "the delete was refused (git push failed)")
+
+
+def test_the_token_reaches_git_in_its_environment_not_its_command_line():
+    env = tidy._git_env("tok-123")
+    assert env["GIT_CONFIG_VALUE_0"] == ""  # a checkout's own header is cleared first
+    assert env["GIT_CONFIG_VALUE_1"].startswith("Authorization: Basic ") and "tok-123" not in env["GIT_CONFIG_VALUE_1"]
 
 
 def test_a_repository_that_cant_be_read_is_left_alone_and_said(github):
@@ -398,16 +463,14 @@ def test_a_dry_run_after_a_real_run_keeps_what_was_deleted(github):
 def test_a_run_that_stops_part_way_has_already_said_what_it_deleted(github, tmp_path, monkeypatch):
     """Each delete is written down before the next thing can go wrong (an error, the job's time limit)."""
     out = tmp_path / "branches.md"
-    real = github.__call__
-    state = {"deleted": 0}
+    real = tidy.delete
 
-    def breaks_after_two(*argv, **more):  # noqa: ANN002, ANN003, ANN202
-        if state["deleted"] == 2 and "DELETE" not in argv:
+    def breaks_after_two(repo, branch):  # noqa: ANN001, ANN202
+        if len(github.deleted) == 2:
             raise RuntimeError("the runner went away")
-        state["deleted"] += "DELETE" in argv
-        return real(*argv, **more)
+        return real(repo, branch)
 
-    monkeypatch.setattr(tidy.release_report, "_gh", breaks_after_two)
+    monkeypatch.setattr(tidy, "delete", breaks_after_two)
     monkeypatch.setattr(sys, "argv", ["tidy_branches.py", "--repo", "o/latris", "--out", str(out)])
     with pytest.raises(RuntimeError):
         tidy.main(NOW)
