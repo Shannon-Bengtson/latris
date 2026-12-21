@@ -73,8 +73,12 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
 
 1. If `nightly_batch.py pieces` says as many pieces are open as the limit its last line names,
    stop: they are waiting for the founder.
-2. List what you may take: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris`.
-   It offers only issues the founder approved, written as tasks and not taken by an open pull
+2. List what you may take: `python scripts/issue_gate.py candidates --repo Shannon-Bengtson/latris
+   --tier <your tier>`, the tier (`strong` or `standard`) your scheduled task's prompt gives you.
+   A scheduled builder whose prompt names no tier goes by its copy number: copies 4 and 5 are
+   `strong`, copies 1 to 3 `standard`. Leave `--tier` out when you aren't one of the five copies. A strong builder is offered `hard` tasks first; a
+   standard one isn't offered them, except a `priority` one no strong builder has taken in time
+   (CLAUDE.md → "Other labels"). It offers only issues the founder approved, written as tasks and not taken by an open pull
    request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
    each other `agent-ready` issue. One whose `## Waits on` names an issue still open is held until
    that work is merged, or until its piece is handed over and has passed its second review: then
@@ -112,7 +116,9 @@ building on it:
 
 - **Minor** (one later pull request could change it, and nobody outside the repo would have to
   change anything): make it, the cautious way, and list it in the hand-over under
-  `## Choices I made`.
+  `## Choices I made`. A new command, option, route, field or stored key the issue doesn't name is
+  minor when `docs/engineering/NAMING.md` settles it: name it by that page and the siblings, and
+  list it with the names it follows and the other name it could have been.
 - **Significant** (a release would commit people to it, or it is hard to take back; the section
   lists them; in doubt, it is): don't make it. Open an issue labelled `decision`: the question as
   the title, the options and what follows from each, the one you recommend and why, what you did
@@ -263,7 +269,7 @@ Then:
 
 - Besides a `decision` issue for a significant choice (above), file an issue only for a bug you
   reproduced or a follow-up this work needs: written from the template and opened with
-  `python scripts/issue_gate.py propose … --label bug --label agent:found` (or `enhancement`),
+  `python scripts/issue_gate.py propose … --label bug --label standard --label agent:found` (or `enhancement`, or `hard`),
   which opens it `proposed` or refuses and says what is missing; never with a bare API call. First
   search open and recently closed issues (add to a match instead), at most three in
   a run. Never label anything `agent-ready`. Everything else you noticed goes under `## Noticed`.
