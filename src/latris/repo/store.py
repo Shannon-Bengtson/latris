@@ -250,7 +250,8 @@ def trim(
     The least recently used go first. One in *keep* is never removed, nor one *removable* (handed the
     fingerprint and the object's size) doesn't answer for: the caller says which objects can be had
     again, and is asked only about those that would go. A file that isn't an object is left where it
-    is. The store may stay over the limit when what is left can't go."""
+    is, and so is an object the system won't remove. The store may stay over the limit when what is left
+    can't go."""
     held: list[tuple[int, str, Path, int]] = []
     total = 0
     for name, file in _entries(root):
@@ -270,7 +271,10 @@ def trim(
             break
         if name in keep or not removable(name, size):
             continue
-        _remove(file)
+        try:
+            _remove(file)
+        except OSError:  # held open, or not ours to remove: it stays, and the next one is tried
+            continue
         total -= size
         removed.append(name)
     return removed

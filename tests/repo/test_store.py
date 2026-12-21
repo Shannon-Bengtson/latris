@@ -326,3 +326,17 @@ def test_trim_leaves_a_file_that_is_not_an_object_and_counts_its_size(project: P
 def test_using_an_object_the_store_lacks_names_it(project: Path) -> None:
     with pytest.raises(store.MissingObjectError, match="sha256:"):
         store.use(project, _sha(b"never stored"))
+
+
+def test_trim_passes_over_an_object_the_system_will_not_remove(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    a, b, c = _three(project)
+    real = store._remove
+
+    def held_open(path: Path) -> None:
+        if path == store.path(project, a):
+            raise PermissionError(13, "the file is in use")
+        real(path)
+
+    monkeypatch.setattr(store, "_remove", held_open)
+    assert store.trim(project, 100, removable=lambda fp, size: True) == [b, c]
+    assert store.has(project, a)
