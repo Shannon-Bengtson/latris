@@ -506,8 +506,8 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
         "description": "AI proposals and chains, and checkpoints: where an AI building a model stops to ask the person."
       },
       {
-        "id": "evidence",
-        "name": "Evidence",
+        "id": "references",
+        "name": "References",
         "description": "Sources, citations, source checks, extracts and provenance records."
       },
       {
@@ -1037,7 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -10027,12 +10027,52 @@ _The data store is where data will live outside git: each object named by the fi
 
 ```
 .graph-tooling/store: 0 objects, 0 bytes
+the current commit refers to no stored objects
 ```
 
 ### `latris data store verify`
 
 ```
 ok — 0 objects match their fingerprints
+```
+
+_With data outside git, a project cloned elsewhere has its files and none of its data, so the store has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones missing here. Each object is checked against its fingerprint as it arrives, and one that fails is refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is nothing to copy; after the recipes below, there is._
+
+### `latris data remote set ../clean-air-data`
+
+```
+remote ../clean-air-data (folder) · commit af210873b2
+```
+
+### `latris data remote show`
+
+```
+../clean-air-data (folder)
+```
+
+### `latris data push`
+
+```
+pushed 0 objects · 0 already on the remote · the commit refers to 0 · remote 
+../clean-air-data
+```
+
+### `latris data pull`
+
+```
+pulled 0 objects · 0 already here · the commit refers to 0 · remote 
+../clean-air-data
+```
+
+_The remote is a place, never a credential: a URL that carries a key is refused, and what was typed isn't repeated._
+
+### `latris data remote set s3://access-key:secret-key@clean-air/data`
+
+```
+error: a remote is a place, never a credential: give a URL of the form 
+scheme://place (such as s3://bucket/project) without a user name, password, 
+query or fragment, and keep keys in the environment or the filesystem library's 
+own configuration
 ```
 
 _A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here three steps over the survey: put each person in an age band, average each band, and set each person against their band (a branch and a join). Writing a recipe by command comes later; this one is written through the library._
@@ -10123,12 +10163,51 @@ stopped under-forties: the steps before it keep their records, and the steps
 after it didn't run · commit 4e80d739c2
 ```
 
+_A step reads only what it is handed: its data comes in at the top of the recipe, under datasets:, and reaches it as an input. Here a step reaches for a file of targets itself. While a step's function runs, Latris stops it if it opens a file to read, connects to the network or starts a process, and says what to do instead; there is no way to allow it._
+
+### `latris data run against-targets`
+
+```
+ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s
+ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s
+failed targeted: Step `targeted` opened `latris_demo_targets.csv`. A step reads 
+only what it is handed: add it under `datasets:` at the top of the recipe and 
+pass it in as an input.
+     observed beyond what it was handed: file latris_demo_targets.csv (read, 
+outside the project)
+     This lists what the runner saw the step open, start or connect to while its
+function ran, beyond its own code and Python's own files. It is what was seen, 
+not everything the step read: reads made through compiled libraries (Parquet 
+through pyarrow, HDF5) and inside child processes aren't seen.
+stopped against-targets: the steps before it keep their records, and the steps 
+after it didn't run · commit c8df3c2d42
+```
+
 _The tables are now objects in the store, outside git; the records are committed._
 
 ### `latris data store verify`
 
 ```
 ok — 3 objects match their fingerprints
+```
+
+_Each committed run record names the object its step's output is stored as, so the project now needs those objects: status lists them, and push copies them to the remote, where a clone pulls them from. A step that failed stored nothing and needs nothing._
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 3 objects, 35.3 KB
+the current commit refers to 3 objects; all are here
+  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
+  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
+  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
+```
+
+### `latris data push`
+
+```
+pushed 3 objects · 0 already on the remote · the commit refers to 3 · remote 
+../clean-air-data
 ```
 
 _What did a step do? A view answers from the run's record and the stored tables, running nothing. It always shows the output: rows, each column's statistics over every row, and a few rows, labelled as a sample. This step has no key, so nothing says which row of its input is which row of its output: the two are side by side, and it isn't called a change._
@@ -10198,8 +10277,8 @@ done heart-rounded: rounded stored · commit f7c3744481
 ### `latris data view heart-rounded rounded`
 
 ```
-rounded of heart-rounded — run data-run_01KE78EWN7W93MJ6XVPW4HQCPZ, 
-2026-01-05T14:20:00.038000+00:00
+rounded of heart-rounded — run data-run_01KE78EWNHMT0Z8RPS6H3XS36K, 
+2026-01-05T14:20:00.048000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 6 of 6 
@@ -10267,8 +10346,8 @@ _`means` has a key too, but its input has many people in each age band, so the k
 ### `latris data view heart-rounded means --sample 2`
 
 ```
-means of heart-rounded — run data-run_01KE78EWN5XET4YX8N2ERCC6FS, 
-2026-01-05T14:20:00.036000+00:00
+means of heart-rounded — run data-run_01KE78EWNFF7Q1Z22X70271JDW, 
+2026-01-05T14:20:00.046000+00:00
 Input and output are side by side, rows not matched: the key (age_band) doesn't 
 identify a row of the input: more than one row has age_band=50 (170 rows); 
 age_band=70 (155 rows); age_band=60 (173 rows); age_band=30 (174 rows); 
@@ -10314,8 +10393,8 @@ _--html writes the same view as one self-contained page, to open in a browser or
 ### `latris data view heart-rounded rounded --listed 2 --html /tmp/latris_demo_step.html`
 
 ```
-rounded of heart-rounded — run data-run_01KE78EWN7W93MJ6XVPW4HQCPZ, 
-2026-01-05T14:20:00.038000+00:00
+rounded of heart-rounded — run data-run_01KE78EWNHMT0Z8RPS6H3XS36K, 
+2026-01-05T14:20:00.048000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 6 of 6 
@@ -10524,18 +10603,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWNAXXCERR9EQWXHBYDC · commit
+recorded, not yet checked · run analysis-run_01KE78EWNM19T4WSA7JV446C40 · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWNAXXCERR9EQWXHBYDC
+analysis-run_01KE78EWNM19T4WSA7JV446C40
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWNAXXCERR9EQWXHBYDC`
+### `latris mature review analysis-run_01KE78EWNM19T4WSA7JV446C40`
 
 ```
-checked analysis-run_01KE78EWNAXXCERR9EQWXHBYDC · commit e1f29d281c
+checked analysis-run_01KE78EWNM19T4WSA7JV446C40 · commit e85aa1e8fc
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -10559,7 +10638,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWNJBRH4CQXC5G5RJA0H · 
+assumptions_limitations (dag) · interpret-section_01KE78EWNW8DNS5M24V9993BDG · 
 state=claims_only
 
 Claims
@@ -10580,14 +10659,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWP00NATMCB85P9W564S) · commit 
+added variable Grip strength (node_01KE78EWPAP8755RW8HSPPF83N) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWP1Y51VY45Y78MPMEK5 (causal) · commit fc12750662
+added edge edge_01KE78EWPBNV6TBPFAJ3XQQRKP (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -10605,7 +10684,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWP256869K3JPNEP3R9M
+correlation at most 0.1 in size  test_01KE78EWPCT2V0F5NRTBFTFJMY
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -10613,7 +10692,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWP256869K3JPNEP3R9M`
+test_01KE78EWPCT2V0F5NRTBFTFJMY`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -10632,7 +10711,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWP64CYNFN5BX3KXGGEP
+partial rank correlation at most 0.1 in size  test_01KE78EWPG161QSQTGZBVFV2W3
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -10648,32 +10727,32 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWP8JCNXZ1MSSWZND2A8
+health vanishes  test_01KE78EWPJD5888SFEVKTRTJ12
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWP8JCNXZ1MSSWZND2A8`
+test_01KE78EWPJD5888SFEVKTRTJ12`
 ```
 
 ### `latris test run`
 
 ```
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWP256869K3JPNEP3R9M
+correlation at most 0.1 in size  test_01KE78EWPCT2V0F5NRTBFTFJMY
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWP64CYNFN5BX3KXGGEP
+test_01KE78EWPG161QSQTGZBVFV2W3
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWP8JCNXZ1MSSWZND2A8
+Heart health vanishes  test_01KE78EWPJD5888SFEVKTRTJ12
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -10686,19 +10765,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWPG161QSQTGZBVFV2W3) · commit 6732b4744a
+added variable Income (node_01KE78EWPT63KHKD3ZJ1V0535Z) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWPHQRKSKS9XYE5XEMEH (causal) · commit b263d5e3a7
+added edge edge_01KE78EWPVR45P3C7SYZBGS16M (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWPJD5888SFEVKTRTJ12 (causal) · commit 190f70fc86
+added edge edge_01KE78EWPWBS40Z321Z3NVW5W4 (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`

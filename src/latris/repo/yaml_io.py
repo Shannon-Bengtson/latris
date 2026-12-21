@@ -350,3 +350,11 @@ def iter_jsonl(cls: type[T], path: Path):
             if not raw:
                 continue
             yield cls.model_validate_json(raw)
+
+
+def iter_jsonl_text(cls: type[T], text: str):
+    """Iterate validated records from the text of a JSONL file (one read from a commit, say)."""
+    for raw in text.splitlines():
+        raw = raw.strip()
+        if raw:
+            yield cls.model_validate_json(raw)

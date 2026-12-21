@@ -23,7 +23,7 @@ from latris.server.routes._envelope import Response
 router = APIRouter(prefix="/api/annotations", tags=["annotations"])
 
 # Where each route sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = "evidence"
+PLACE = "references"
 
 
 AnnotationKind = Literal["evidence", "challenge", "assumption", "decision", "question", "signoff"]

@@ -222,7 +222,7 @@ src/latris/
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
-│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read
+│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read, and the rule that stops a step reading what it was not handed
 │   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
@@ -408,7 +408,7 @@ Tight single-source-of-truth helps correctness stay tractable:
 | `operations/commit.py` | All commit creation + identity enforcement |
 | `schema/ids.py` | All ID generation |
 | `operations/provenance.py` | Every provenance entry: constructing one and writing its file (`tests/operations/test_one_writer.py`), and the verbs every kind shares |
-| `repo/store.py` | The data store's folder, `.graph-tooling/store/`: every read and write of its objects ([DATA.md](DATA.md) → "No data in git"; `tests/repo/test_store.py` holds it) |
+| `repo/store.py` | The data store's folder, `.graph-tooling/store/`: every read and write of its objects ([DATA.md](DATA.md) → "No data in git"; `tests/repo/test_store.py` holds it). A remote's place is read and written by `repo/store_remote.py`, which comes to `store.py` for the local side (`chunks` out, `receive` in, checked on arrival) |
 
 If you're touching one of these, pause and think — changes ripple.
 

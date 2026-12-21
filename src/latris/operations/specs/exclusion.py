@@ -7,8 +7,8 @@ from latris.operations.specs._entries import add_entry_op, entry_verbs
 
 BASE = "/api/provenance/exclusions"
 
-add_entry_op("exclusion", BASE, "evidence", statement_help="What is being excluded.",
+add_entry_op("exclusion", BASE, "references", statement_help="What is being excluded.",
              rationale_help="Why it's excluded.", rationale_required=True,
              doc="Log a scope boundary, negative claim, or validity limit.",
              examples=[{"statement": "Paid staff.", "rationale": "Outside the question."}])
-entry_verbs("exclusion", BASE, "evidence")
+entry_verbs("exclusion", BASE, "references")
