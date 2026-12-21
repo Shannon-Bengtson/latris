@@ -53,6 +53,13 @@ def all_of_it_lazily(table: Dataset):
     return table.to_table().to_pandas()
 
 
+def opens_the_stored_copy(table, *, place):
+    """Handed the readings whole, opens a stored object it was told of, as a step reaching past its input."""
+    with open(place, "rb") as handle:
+        handle.read(4)
+    return table
+
+
 def opens_its_scan(table: ds.Dataset, *, other=""):
     """Opens the file its scan reads, as Python sees it (pyarrow's own reads raise no event), then, when
     given one, another file of the store."""
@@ -453,11 +460,16 @@ def test_stored_tables_keep_the_row_groups_they_had() -> None:
     import io
 
     assert recipes.ROW_GROUP_ROWS == 1024 * 1024
-    table = _readings()
+    # More rows than one group holds, so the boundary is where it is compared (#396's second review).
+    table = pd.DataFrame({"n": np.arange(recipes.ROW_GROUP_ROWS + 5, dtype="int32")})
     before, now = io.BytesIO(), io.BytesIO()
     table.to_parquet(before, engine="pyarrow", index=False)
     table.to_parquet(now, engine="pyarrow", index=False, row_group_size=recipes.ROW_GROUP_ROWS)
     assert before.getvalue() == now.getvalue()
+    import pyarrow.parquet as pq
+
+    groups = [pq.ParquetFile(io.BytesIO(b.getvalue())).metadata.num_row_groups for b in (before, now)]
+    assert groups == [2, 2]
 
 
 # How a lazy input meets the step's checks (#362) and what the runner observes while the step runs.
@@ -556,3 +568,23 @@ def test_a_dataset_handed_lazily_may_open_its_own_copy_in_the_store_and_nothing_
     [theirs] = outcome.runs
     assert not theirs.succeeded
     assert theirs.error.startswith("Step `theirs` opened a stored table that isn't one of its own inputs.")
+
+
+def test_a_step_handed_a_dataset_whole_may_not_open_the_copy_an_earlier_lazy_step_was_scanned_from(
+        root: Path) -> None:
+    """#396's second review: the store copy is the lazy step's input, not the run's. A later step handed the
+    same dataset as a table is stopped if it opens that copy."""
+    lazy = {"name": "first", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
+            "params": {"year": 2001}}
+    _recipe(root, "before", [lazy], ["first"])
+    first = _run(root, "before")["first"]
+    objects = root / ".graph-tooling" / "store" / "objects"
+    [copy] = [p for p in objects.rglob("*") if p.is_file() and p != store.path(root, first.stored_as)]
+    _recipe(root, "after", [lazy, {"name": "eager", "run": "steps/river.py:opens_the_stored_copy",
+                                   "inputs": {"table": "readings"}, "params": {"place": str(copy)}}],
+            ["first", "eager"])
+    outcome, _ = recipes.run("after", root=root, fresh=True)  # fresh: the lazy step runs, and scans the copy
+    first, eager = outcome.runs
+    assert first.succeeded, first.error
+    assert not eager.succeeded
+    assert eager.error.startswith("Step `eager` opened a stored table that isn't one of its own inputs.")

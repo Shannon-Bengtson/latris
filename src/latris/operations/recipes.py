@@ -929,21 +929,22 @@ class _Stopped(Exception):
     """The step did what a step may not (``_observe.StepStopped``): its record's error is the reason alone."""
 
 
-def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
+def _own_objects(running: _Running, step: Step, lazy: frozenset[str] | set[str] = frozenset()) -> tuple[Path, ...]:
     """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
     table handed over lazily is read from its file as the step uses it). An earlier step's output is its
     store object; a dataset is its committed file (until #363 moves datasets into the store, when it is
-    the dataset's object), and, when handed lazily, the copy of it the run put in the store for the scan.
+    the dataset's object), and, for an input *this* step is handed lazily (``lazy``, its argument names),
+    the copy of it the run put in the store for the scan.
     Called once the inputs are handed over. Nothing else of the store or the project is."""
     out: list[Path] = []
-    for source in step.inputs.values():
+    for argument, source in step.inputs.items():
         record = running.made.get(source)
         if record is not None:
             if record.stored_as is not None:
                 out.append(store.path(running.paths.root, record.stored_as))
         elif source in running.recipe.datasets:
             out.append(_dataset_file(running.paths, running.recipe.datasets[source]))
-            if source in running.stored:  # handed lazily: the scan reads the copy put in the store for it
+            if argument in lazy and source in running.stored:  # handed lazily here: its scan reads that copy
                 out.append(store.path(running.paths.root, running.stored[source]))
     return tuple(out)
 
@@ -974,7 +975,7 @@ def _run_step(
         # Taken before the step has the tables: it may change them. A table handed lazily is counted from its
         # stored object, in batches, and only when a check compares the output with it.
         facts = _facts(step, tables, lazy)
-        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
+        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step, lazy),
                                 store=running.paths.root / store.location()) as observed:
             try:
                 returned = _call(function, step, tables)
