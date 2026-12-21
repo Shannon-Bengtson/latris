@@ -15,7 +15,7 @@ from latris.cli._spec import command
 app = typer.Typer(help="Manage the research-base reference library.", no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
-PLACE = "evidence"
+PLACE = "references"
 console = Console()
 
 

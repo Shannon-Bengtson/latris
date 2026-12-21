@@ -1,6 +1,6 @@
 """Exceptions shared by operations, mapped to HTTP statuses in one place (``server/app.py``).
 
-- ``ValueError`` — the request is refused as asked (400).
+- ``ValueError`` — the request is refused as asked (422).
 - :class:`NotFoundError` — the thing named doesn't exist (404). Also a
   ``ValueError`` so callers that catch that keep working.
 - :class:`ResolveError` — a name or ID that matches nothing, or more than one thing (404).

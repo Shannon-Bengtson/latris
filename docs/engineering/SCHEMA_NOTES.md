@@ -387,6 +387,7 @@ or leaves out one it can.
 | Model settings | `SDSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options), `FCMSettings` (stored; a run's options over them) | `views/parameters/sd-settings.yaml`, `views/parameters/fcm-settings.yaml`; BN per run only (Markov's: below) |
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` |
+| The data store's remote (a place, never a credential; see DATA.md → "No data in git") | `DataRemote` | `data/remote.yaml` |
 | Committed dataset files | *(arbitrary content)* | `data/files/<name>` |
 | Dataset action log | `DataActionLog` | `data/actions/{dataset_id}.yaml` |
 | Dataset versions | `DatasetVersionLibrary` | `data/versions.yaml` |

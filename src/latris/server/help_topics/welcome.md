@@ -29,4 +29,4 @@ Use the process stepper across the top of the app:
 6. **Communicate**: reports, diagrams, review packs, stories and explorers for readers.
 7. **Use**: a contract for code that runs the model.
 
-Evidence (Data and References) is always available alongside the stepper: it is a track beside every stage, not a stage (see "The Workflow").
+Data and References are always available alongside the stepper: they are tracks beside every stage, not stages (see "The Workflow").
