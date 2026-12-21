@@ -10,7 +10,7 @@ from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.schema.references import Reference, SourceSnapshotKind
 
 BASE = "/api/references"
-STEP = "evidence"
+STEP = "references"
 AUTHOR_FLAGS = ("--author", "-a")
 
 

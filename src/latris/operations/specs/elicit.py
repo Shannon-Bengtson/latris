@@ -12,7 +12,7 @@ from pydantic import BaseModel, field_validator
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.schema import ElicitationIndexEntry, ElicitationSession
 
-STEP = "evidence"
+STEP = "references"
 EXAMPLE_SESSION = "elicitation_01000000000000000000000001"  # the parity fixture's session (an open one)
 Protocol = Literal["delphi", "shelf", "idea", "cooke", "ahp", "direct", "workshop", "other"]
 SESSION_HELP = "Session ID (or an ID prefix)."
