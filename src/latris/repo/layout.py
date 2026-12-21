@@ -325,6 +325,11 @@ class ProjectPaths:
         return self.data_dir / "datasets.yaml"
 
     @property
+    def data_remote_yaml(self) -> Path:
+        """Where the data store's remote is named (a place, never a credential): committed."""
+        return self.data_dir / "remote.yaml"
+
+    @property
     def data_files_dir(self) -> Path:
         return self.data_dir / "files"
 

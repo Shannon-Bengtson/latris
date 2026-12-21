@@ -65,7 +65,7 @@ def test_every_help_topic_has_a_place() -> None:
         ("finding add", "interpret.findings"),
         ("export dot", "communicate.diagram"),
         ("predict", "use.prediction"),
-        ("evidence check", "evidence"),
+        ("evidence check", "references"),
         ("signoff add", "review"),
         ("version milestone", "versions"),
         ("checkpoint record", "ai"),
@@ -118,8 +118,8 @@ def test_resolution_from_a_module_declaration() -> None:
         assert place_of(check) == "checks"
         with pytest.raises(ValueError, match="not a workflow place"):
             place_of(odd)
-        mod.PLACE = "evidence"
-        assert place_of(odd) == "evidence"
+        mod.PLACE = "references"
+        assert place_of(odd) == "references"
         del mod.PLACE
         with pytest.raises(ValueError, match="declares no workflow place"):
             place_of(odd)
@@ -157,6 +157,25 @@ def test_capabilities_list_commands_with_their_place() -> None:
     commands = {c["command"]: c["place"] for c in build_capability_manifest()["commands"]}
     assert commands["analyse uncertainty"] == "analyse.uncertainty"
     assert commands == dict(cli_places())
+    assert commands["ref add"] == "references"
+    assert "evidence" not in commands.values()
+
+
+def test_capabilities_name_the_references_track() -> None:
+    from latris.operations.capabilities import build_capability_manifest
+
+    tracks = {t["id"]: t["name"] for t in build_capability_manifest()["workflow"]["tracks"]}
+    assert tracks["references"] == "References"
+    assert "evidence" not in tracks
+
+
+def test_no_route_is_placed_in_the_old_evidence_track(tmp_path: Path) -> None:
+    from latris.server import app as app_module
+
+    paths = app_module.create_app(project_root=tmp_path).openapi()["paths"]
+    places = {op.get("x-latris-place") for ops in paths.values() for op in ops.values()}
+    assert "references" in places
+    assert "evidence" not in places
 
 
 def test_openapi_carries_each_routes_place(tmp_path: Path) -> None:

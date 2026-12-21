@@ -11,7 +11,7 @@ from latris.schema import Evidence
 from latris.schema.common import ProvenanceOrigin
 
 BASE = "/api/evidence"
-STEP = "evidence"
+STEP = "references"
 TARGET_HELP = "Factor (label or ID) or link (\"From -> To\" or edge ID). Omit for the model."
 
 # What a reader calls each verdict → the stored value. The stored values are accepted too.

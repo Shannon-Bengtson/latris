@@ -265,18 +265,22 @@ def test_a_failed_check_exits_non_zero_and_says_why(root: Path, monkeypatch: pyt
     assert result["steps"][0]["output"] and result["steps"][0]["succeeded"] is False
 
 
-def test_data_run_prints_what_a_step_was_seen_to_read(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_data_run_prints_why_a_step_was_stopped_and_what_it_was_seen_to_read(
+        root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _checked(root, at_most=5, function="keep_and_peek")
     monkeypatch.chdir(root)
     ran = runner.invoke(cli, ["data", "run", "watched"])
-    assert ran.exit_code == 0, ran.output
+    assert ran.exit_code == 1, ran.output  # a run that stopped, as one whose check failed
     flat = " ".join(ran.output.split())
+    assert ("failed long: Step `long` opened `data/steps/imported.txt`. A step reads only what it is handed: add it "
+            "under `datasets:` at the top of the recipe and pass it in as an input.") in flat
     assert "observed beyond what it was handed: file data/steps/imported.txt (read)" in flat
     assert "not everything the step read" in flat
+    assert "stopped watched" in flat
     steps = json.loads(runner.invoke(cli, ["--json", "data", "run", "watched"]).output)["result"]["steps"]
+    assert [s["step"] for s in steps] == ["long"] and not steps[0]["succeeded"]
     assert steps[0]["observed"]["seen"] == [
         {"kind": "file", "what": "data/steps/imported.txt", "mode": "read", "outside": False}]
-    assert steps[1]["observed"]["seen"] == []
 
 
 def test_data_run_says_a_file_was_outside_the_project() -> None:
