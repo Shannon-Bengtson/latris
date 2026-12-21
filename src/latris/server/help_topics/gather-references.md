@@ -1,7 +1,7 @@
 ---
 title: References Workspace
 summary: Import, search, review, and reuse citations as project evidence.
-place: evidence
+place: references
 ---
 
 ## What References mode is for

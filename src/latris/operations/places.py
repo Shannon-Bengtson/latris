@@ -2,7 +2,7 @@
 
 Each command module (``cli/*_cmd.py``) and route module (``server/routes/*.py``) declares ``PLACE``:
 
-- a string, when every command or route in it has the same place (``PLACE = "evidence"``);
+- a string, when every command or route in it has the same place (``PLACE = "references"``);
 - or a dict from function name to place, with ``"*"`` for the module's default
   (``PLACE = {"*": "formalise.values", "check": "checks"}``).
 
@@ -10,7 +10,7 @@ A route built by a shared factory (one function serving several model types) car
 its OpenAPI extras as ``x-latris-place``; that wins over the module's declaration.
 
 A place is a step (``"analyse.uncertainty"``), a stage as a whole (``"analyse"``, for something that serves
-every step of it), a track (``"evidence"``), or ``"composite"``. Placement follows the rules in
+every step of it), a track (``"references"``), or ``"composite"``. Placement follows the rules in
 ``docs/engineering/WORKFLOW_STRUCTURE.md``; ``tests/test_places.py`` fails for a command or route with no
 place, or one not in the registry.
 """

@@ -37,8 +37,9 @@ from latris.schema.recipes import CodeIdentity, Environment, Step
 
 # The version of the runner's rules: what a fingerprint covers and how it is computed, and anything else
 # that would make a stored result differ from what the runner makes now. Raise it when they change; every
-# result stored before is then run again once.
-RULES = 1
+# result stored before is then run again once. 2: a step that opens a file it wasn't handed, connects or
+# starts a process is stopped (#395), so a result stored before may be one the runner now refuses.
+RULES = 2
 
 
 def canonical(value: Any) -> str:
