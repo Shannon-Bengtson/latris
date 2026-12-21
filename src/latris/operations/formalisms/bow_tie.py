@@ -186,15 +186,34 @@ def _reader_lines(p: dict[str, Any], effective: int) -> list[str]:
 
 
 def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
-    from latris.operations import bow_tie, reader
-
     if p["problems"]:
         return
-    top, f = p["top"], bow_tie.flags(p)
+    out["answer_to_question"].append(_reader_summary(p))
+    _reader_flags(p, out)
+    if not p["quantified"]:
+        if p["missing"]:
+            named = [_risk_mc.input_words(m) for m in p["missing"][:5]]
+            out["open_questions"].append(
+                f"What is {_risk_mc.and_words(named)}"
+                + (" and the rest still missing" if len(p["missing"]) > 5 else "")
+                + f"? Without {'it' if len(named) == 1 else 'them'}, how often {p['top']} happens can't be worked "
+                "out.")
+        return
+    _reader_frequencies(p, out)
+    _reader_barriers(p, out)
+    out["assumptions_limitations"].append(
+        "The barriers are taken to fail independently of one another: a cause they share would make every figure "
+        "here higher.")
+
+
+def _reader_flags(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """The thin lines, shared barriers, uncontrolled escalation and barriers not in place, in words."""
+    from latris.operations import bow_tie
+
+    f = bow_tie.flags(p)
     f = {**f, "unprotected": _reader_lines(p, 0), "single_barrier": _reader_lines(p, 1),
          "uncontrolled_escalation": [f"{e['factor']}, which weakens {e['degrades']}" for e in p["escalation"]
                                      if not e["controls"]]}
-    out["answer_to_question"].append(_reader_summary(p))
     if f["unprotected"]:
         out["answer_to_question"].append(
             f"Nothing effective stands in the way on {_risk_mc.and_words(f['unprotected'])}.")
@@ -214,15 +233,13 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             f"Nothing controls what weakens a barrier here: {_risk_mc.and_words(f['uncontrolled_escalation'])}.")
     if f["not_in_place"]:
         out["implications"].append(f"Not fully in place yet: {_risk_mc.and_words(f['not_in_place'])}.")
-    if not p["quantified"]:
-        if p["missing"]:
-            named = [_risk_mc.input_words(m) for m in p["missing"][:5]]
-            out["open_questions"].append(
-                f"What is {_risk_mc.and_words(named)}"
-                + (" and the rest still missing" if len(p["missing"]) > 5 else "")
-                + f"? Without {'it' if len(named) == 1 else 'them'}, how often {top} happens can't be worked out.")
-        return
-    fr = p["frequency"]
+
+
+def _reader_frequencies(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """Each target against its result, how much rests on the prevention barriers, the largest threat."""
+    from latris.operations import reader
+
+    top, fr = p["top"], p["frequency"]
     for t in fr.get("targets") or []:
         said = (f"{t['consequence']} is expected {reader.frequency(t['frequency'])}, against a target of "
                 f"{reader.frequency(t['target'])}: ")
@@ -243,6 +260,13 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         name, c = ranked[0]
         out["sensitivity"].append(f"{name} accounts for {reader.percent(c['top'] / fr['top'])} of how often {top} "
                                   "happens, more than any other threat.")
+
+
+def _reader_barriers(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """The barriers that buy most (RAW), and those of them nobody has checked."""
+    from latris.operations import reader
+
+    top = p["top"]
     ranked_barriers = [b for b in p["barriers"] if b["raw"] is not None and b["raw"] > 1][:3]
     for b in ranked_barriers:
         what = top if b["side"] == "prevention" else f"the consequences of {top}"
@@ -258,9 +282,6 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             f"How well {'is' if one else 'are'} the failure {'probability' if one else 'probabilities'} of "
             f"{_risk_mc.and_words(weak)} known? Nobody has checked {'it' if one else 'them'}, and "
             f"{'it is' if one else 'they are'} what the result leans on most.")
-    out["assumptions_limitations"].append(
-        "The barriers are taken to fail independently of one another: a cause they share would make every figure "
-        "here higher.")
 
 
 def _render_lopa(p: dict[str, Any], fr: dict[str, Any]) -> list[str]:

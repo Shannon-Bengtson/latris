@@ -8390,6 +8390,47 @@ min-cut upper bound 0.0012
 recorded · commit 296935ad4d
 ```
 
+_Worded for someone who has to decide something, the same result gives the top event's chance as a count with its percentage and a word, the likeliest ways it happens and each event's share of that chance (`results show --reader`; the bow-tie's and the event tree's results read the same way, their frequencies as counts over a round number of years)._
+
+### `latris results show analysis-run_01KE76QYTS5P74QKHVGP4WSQHX --reader`
+
+```
+ft-analysis · analysis-run_01KE76QYTS5P74QKHVGP4WSQHX
+Loss of cooling happens in about 12 in 10,000 cases (0.12%, almost no chance).
+
+Answer to question
+- Loss of cooling happens in about 12 in 10,000 cases (0.12%, almost no chance).
+- One way it happens, Control fault alone: 5 in 10,000 cases (0.05%, almost no 
+chance).
+- One way it happens, Pump A mechanical failure and Pump B mechanical failure 
+all together: 4 in 10,000 cases (0.04%, almost no chance).
+- One way it happens, Supply 1 fails and Supply 2 fails all together: 1 in 
+10,000 cases (0.01%, almost no chance).
+- Any one of these alone brings about Loss of cooling: Control fault.
+
+Implications
+- A second, independent safeguard against Control fault would close a whole way 
+Loss of cooling comes about.
+- Preventing Control fault would take away 42% of the chance of Loss of cooling.
+
+Sensitivity
+- Control fault is part of the ways that make up 42% of the chance of Loss of 
+cooling: its probability hasn't been checked.
+- Pump B mechanical failure is part of the ways that make up 33% of the chance 
+of Loss of cooling: its probability hasn't been checked.
+- Pump A mechanical failure is part of the ways that make up 33% of the chance 
+of Loss of cooling.
+
+Open questions
+- How well are the probabilities of Control fault and Pump B mechanical failure 
+known? Nobody has checked them, and they matter most to the chance of Loss of 
+cooling.
+
+Assumptions limitations
+- The chance of Loss of cooling assumes its basic events happen independently of
+one another: a cause they share would make it higher.
+```
+
 _How sure is that probability? Give the uncertain values a range. Risk assessments usually state a lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault is known only to within a factor of ten._
 
 ### `latris range set --type fault_tree Control fault --median 0.0005 --error-factor 10 --rationale AI-proposed point value; no data yet`
