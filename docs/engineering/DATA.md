@@ -412,7 +412,9 @@ from any table (`chart_table`), so the same charts can serve a model's results l
   "other"); a time and numbers, a line (thinned beyond 2,000 points a series by keeping each stretch's
   lowest and highest point, so peaks and dips survive); two numbers, a scatter (every row up to 5,000,
   otherwise a sample that is the same each time). Another kind can be asked for where it fits: a line
-  against a number, or against an ordered category in its order.
+  against a number, or against an ordered category in its order. Beside its input, a line's two sides must
+  draw against the same kind of column, and two ordered categories must agree on their order: one axis is
+  merged from both, or the chart is refused.
 - **Exact, thinned and sampled are kept apart** here too: histogram and bar counts are over every row,
   and the figure carries a note saying which it is. The numbers travel beside the figure, so the command
   line and the chat read the same ones.

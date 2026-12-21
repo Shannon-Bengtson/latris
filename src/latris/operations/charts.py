@@ -331,6 +331,9 @@ def line(output: pd.DataFrame, x: str, columns: list[str], *, input: pd.DataFram
         if not (_is_time(table[x]) or _is_number(table[x]) or _is_ordered(table[x])):
             raise ValueError(f"a line needs a time, a number or an ordered category to draw against; column {x!r} "
                              f"of the {side} is {_type_word(table[x])}")
+    if len({_type_word(table[x]) for _, table in tables}) > 1:
+        raise ValueError(f"the input and the output can't share an axis: column {x!r} is "
+                         + " and ".join(f"{_type_word(table[x])} in the {side}" for side, table in tables))
     series = []
     thinned = False
     for side, table in tables:
@@ -368,13 +371,36 @@ def line(output: pd.DataFrame, x: str, columns: list[str], *, input: pd.DataFram
 
 
 def _category_order(tables: Sequence[tuple[str, pd.DataFrame]], x: str) -> list[str] | None:
-    """The order of an ordered category *x* over every table, as the figure's axis shows it; None otherwise."""
+    """The order of an ordered category *x* over every table, as the figure's axis shows it; None otherwise.
+
+    Each table's categories keep their own order, and a category one table lacks takes its place from the
+    other (input ``low, high`` and output ``low, medium, high`` give ``low, medium, high``). Two tables that
+    put the same categories in opposite orders can't share an axis, so that is refused."""
     if not all(_is_ordered(t[x]) for _, t in tables):
         return None
-    order: list[str] = []
-    for _, table in tables:
-        order += [text for c in _cells(table[x].cat.categories.to_series()) if (text := str(c)) not in order]
-    return order
+    orders = [(side, [str(c) for c in _cells(t[x].cat.categories.to_series())]) for side, t in tables]
+    seen: list[str] = []
+    after: dict[str, set[str]] = {}
+    for _, order in orders:
+        for i, text in enumerate(order):
+            if text not in seen:
+                seen.append(text)
+            after.setdefault(text, set()).update(order[i + 1:])
+    merged: list[str] = []
+    left = list(seen)
+    while left:
+        # The first category, in order of first appearance, that no remaining category must come before.
+        nxt = next((c for c in left if not any(c in after[o] for o in left if o != c)), None)
+        if nxt is None:
+            (a, first), (b, second) = orders[0], orders[1]
+            clash = next((u, v) for i, u in enumerate(first) for v in first[i + 1:]
+                         if v in second and u in second and second.index(v) < second.index(u))
+            raise ValueError(f"column {x!r} orders its categories differently in the {a} ({clash[0]!r} before "
+                             f"{clash[1]!r}) and the {b} ({clash[1]!r} before {clash[0]!r}), so they can't share "
+                             "an axis")
+        merged.append(nxt)
+        left.remove(nxt)
+    return merged
 
 
 def _thin(values: np.ndarray) -> np.ndarray:
@@ -456,7 +482,9 @@ def chart_table(table: pd.DataFrame, columns: list[str], *, kind: ChartKind | No
                 input: pd.DataFrame | None = None, where: str = "the table",  # noqa: A002
                 ) -> tuple[Chart, ChartKind | None]:
     """A chart of *columns* of any *table* (and *input* beside it), of *kind* or the suggested one; and the
-    suggested kind. ``ValueError`` in words when no kind fits, or the one asked for doesn't."""
+    suggested kind. ``ValueError`` in words when no kind fits, or the one asked for doesn't, or plotly isn't
+    installed."""
+    _require_plotly()
     suggested = suggest(table, columns, where=where)
     chosen = kind or suggested
     if chosen is None:
@@ -525,7 +553,7 @@ def _require_plotly() -> None:
     import importlib.util
 
     if importlib.util.find_spec("plotly") is None:
-        raise ImportError("a chart needs plotly: pip install 'latris[data]'")
+        raise ValueError("a chart needs plotly, which isn't installed here: pip install 'latris[data]'")
 
 
 # ── The figure ──────────────────────────────────────────────────────────────────────────────────────────

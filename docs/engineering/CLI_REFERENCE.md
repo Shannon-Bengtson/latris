@@ -885,8 +885,12 @@ else a `bar`, a time and one or more numbers a `line` (the time along the bottom
 named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number or
 an ordered category rather than a time, the categories along the bottom in their order; a bar of a number's
 values), and columns no kind is suggested for are refused, saying which kinds fit what. Complex numbers are
-not numbers here (a chart would keep only their real part). A figure Plotly can't build is refused with
-Plotly's reason. What each kind boils the table down to:
+not numbers here (a chart would keep only their real part). With `--input`, a line's input and output must
+draw against the same kind of column (a time, a number or an ordered category), or it is refused; two
+ordered categories share one axis, each keeping its order and a category only one side has taking its place
+from the other, and two that order the same categories differently are refused. A figure Plotly can't build
+is refused with Plotly's reason, and a chart where Plotly isn't installed says how to install it (exit 2,
+or 422 from the route). What each kind boils the table down to:
 
 - **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
   missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.

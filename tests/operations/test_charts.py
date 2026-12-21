@@ -410,6 +410,58 @@ def test_a_line_against_an_ordered_category_keeps_its_order_and_every_category()
     _figure_reads_back(chart)
 
 
+@pytest.mark.parametrize("input_first", [True, False])
+def test_a_line_merges_two_ordered_categories_that_agree(input_first: bool) -> None:
+    short = pd.Categorical(["low", "high"], categories=["low", "high"], ordered=True)
+    full = pd.Categorical(["low", "medium", "high"], categories=["low", "medium", "high"], ordered=True)
+    small, large = pd.DataFrame({"band": short, "level": [1.0, 3.0]}), pd.DataFrame({"band": full,
+                                                                                     "level": [1.0, 2.0, 3.0]})
+    output, before = (large, small) if input_first else (small, large)
+    chart, _ = charts.chart_table(output, ["band", "level"], kind="line", input=before)
+    assert _figure(chart)["layout"]["xaxis"]["categoryarray"] == ["low", "medium", "high"]
+
+
+def test_a_line_refuses_two_ordered_categories_that_disagree() -> None:
+    up = pd.Categorical(["low", "high"], categories=["low", "high"], ordered=True)
+    down = pd.Categorical(["low", "high"], categories=["high", "low"], ordered=True)
+    with pytest.raises(ValueError, match="orders its categories differently in the input .'high' before 'low'. "
+                                         "and the output .'low' before 'high'."):
+        charts.chart_table(pd.DataFrame({"band": up, "level": [1.0, 2.0]}), ["band", "level"], kind="line",
+                           input=pd.DataFrame({"band": down, "level": [1.0, 2.0]}))
+
+
+def test_a_line_refuses_an_input_whose_axis_is_another_kind_of_column() -> None:
+    numbers = pd.DataFrame({"x": [1, 2], "level": [1.0, 2.0]})
+    times = pd.DataFrame({"x": pd.to_datetime(["2024-01-01", "2024-01-02"]), "level": [1.0, 2.0]})
+    with pytest.raises(ValueError, match="column 'x' is a time in the input and a number in the output"):
+        charts.chart_table(numbers, ["x", "level"], kind="line", input=times)
+    with pytest.raises(ValueError, match="column 'x' is a number in the input and a time in the output"):
+        charts.chart_table(times, ["x", "level"], kind="line", input=numbers)
+
+
+def test_a_chart_without_plotly_says_how_to_install_it(root: Path, monkeypatch) -> None:
+    import importlib.util
+
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app as cli
+    from latris.server.app import create_app
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "plotly" else real(name, *a))
+    with pytest.raises(ValueError, match=r"a chart needs plotly, which isn't installed here: pip install"):
+        charts.chart_table(_table(), ["number"])
+    monkeypatch.chdir(root)
+    printed = CliRunner().invoke(cli, ["data", "chart", "river", "doubled", "level"])
+    flat = " ".join(printed.output.split())
+    assert printed.exit_code == 2 and "error: a chart needs plotly, which isn't installed here: pip install 'latris[data]'" in flat
+    assert "Traceback" not in flat
+    r = TestClient(create_app(project_root=root)).get("/api/data/recipes/river/steps/doubled/chart",
+                                                      params={"columns": ["level"]})
+    assert r.status_code == 422 and "pip install 'latris[data]'" in r.json()["detail"]
+
+
 def test_a_line_against_an_unordered_category_is_refused() -> None:
     with pytest.raises(ValueError, match="a line needs a time, a number or an ordered category to draw against; "
                                          "column 'category' of the output is a category"):
