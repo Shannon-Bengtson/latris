@@ -219,11 +219,16 @@ reopened when its time comes.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`agent:found`**: an agent filed it while doing other work.
-- **`hard`**: a task for the strong builders. The scheduled builders come in
-  two tiers: strong ones on the most capable model and standard ones on the
-  next, each told its tier in its scheduled task's prompt. Put `hard` on a
-  task when it is approved if it needs the stronger model: a schema change,
-  security or a sandbox, a delicate change across repos. `issue_gate.py
+- **Builder tier**, exactly one on every task: `hard` or `standard`. The
+  scheduled builders come in two tiers: strong ones on the most capable
+  model and standard ones on the next, each told its tier in its scheduled
+  task's prompt. `hard` is for a task that needs the stronger model: a
+  schema change, security or a sandbox, a delicate change across repos;
+  everything else is `standard`. Whoever writes a task suggests its tier,
+  and a session with the founder asks them, or settles it and says so,
+  before approving: `propose` and `approve` refuse a task without one, and
+  `missing` names it; `/ready` labels a task without one `standard` and says
+  so (added 2026-12-21, at the founder's request). `issue_gate.py
   candidates --tier strong` offers `hard` tasks first, then the rest;
   `--tier standard` leaves them out, except a `priority` one nobody strong
   has taken after `issue_gate.HARD_WAIT`, so the critical path doesn't stall
@@ -280,9 +285,9 @@ line and `/ready`'s reply say what can start now and what waits its turn.
 call.** An agent or a session writes it from the one template (`python
 scripts/issue_gate.py template > task.md`, filled in) and opens it with
 `python scripts/issue_gate.py propose --repo OWNER/REPO --title "…"
---body-file task.md --label enhancement`. That opens the issue as `proposed`
-only when every heading has something real under it, it has one kind, and
-every issue under `## Waits on` can be read; otherwise it opens nothing and
+--body-file task.md --label enhancement --label standard`. That opens the
+issue as `proposed` only when every heading has something real under it, it
+has one kind and one builder tier, and every issue under `## Waits on` can be read; otherwise it opens nothing and
 says what to fix (`--check` says so without opening anything). A person
 uses the Task form, which asks for the same headings. After editing a
 task's text, run `issue_gate.py missing` on it.

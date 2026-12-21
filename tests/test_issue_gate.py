@@ -5,6 +5,7 @@ how a label's history is read, what a task must say, what an open pull request h
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -355,7 +356,7 @@ def test_approving_an_edited_task_again_applies_the_label_again(monkeypatch, cap
     timeline = [commented(OWNER, "2026-12-11T09:00:00Z", first, app="claude"),
                 labelled(OWNER, "2026-12-11T09:00:01Z", app="claude")]
     issue = {"number": 5, "state": "open", "body": edited,
-             "labels": [{"name": "agent-ready"}, {"name": "enhancement"}]}
+             "labels": [{"name": "agent-ready"}, {"name": "enhancement"}, {"name": "standard"}]}
     assert "approving again" in issue_gate.judge(issue, timeline, OWNER, set())
     clock = iter(f"2026-12-11T12:00:0{n}Z" for n in range(9))
 
@@ -399,11 +400,11 @@ def test_the_template_is_not_a_task_until_it_is_filled_in():
         filled = filled.replace(hint, f"Something real about {name.lower()}.")
     assert issue_gate.missing(filled, []) == []
     ok = lambda _repo, _n: True  # noqa: E731
-    left = issue_gate.unfit("A task", filled, ["enhancement"], "o/latris", ok)
+    left = issue_gate.unfit("A task", filled, ["enhancement", "standard"], "o/latris", ok)
     assert len(left) == 1 and "Waits on" in left[0]  # the hint under Waits on: name issues or delete it
     done = filled.replace(issue_gate.WAITS_HINT, "#12.")
-    assert issue_gate.unfit("A task", done, ["enhancement"], "o/latris", ok) == []
-    assert issue_gate.unfit("A task", filled.split("## Waits on")[0], ["bug"], "o/latris", ok) == []
+    assert issue_gate.unfit("A task", done, ["enhancement", "hard"], "o/latris", ok) == []
+    assert issue_gate.unfit("A task", filled.split("## Waits on")[0], ["bug", "standard"], "o/latris", ok) == []
 
 
 def test_a_task_that_is_not_fit_is_not_opened(monkeypatch, capsys):
@@ -411,18 +412,63 @@ def test_a_task_that_is_not_fit_is_not_opened(monkeypatch, capsys):
     monkeypatch.setattr(issue_gate.release_report, "_gh", lambda *a, **k: sent.append((a, k)) or "{}")
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, n: {"number": n} if n == 12 else {})
     short = TASK.replace("## Out of scope\nThe GUI.\n", "")
-    assert issue_gate.propose("o/latris", "A task", short, ["enhancement"], check=False) == 1
+    assert issue_gate.propose("o/latris", "A task", short, ["enhancement", "standard"], check=False) == 1
     assert "`## Out of scope`" in capsys.readouterr().err
-    assert issue_gate.propose("o/latris", "A task", TASK, [], check=False) == 1  # no kind
-    assert issue_gate.propose("o/latris", "A task", TASK, ["bug", "agent-ready"], check=False) == 1
-    assert issue_gate.propose("o/latris", "A task", TASK + "\n## Waits on\n\n#99.\n", ["bug"], check=False) == 1
-    assert issue_gate.propose("o/latris", " ", TASK, ["bug"], check=False) == 1
+    assert issue_gate.propose("o/latris", "A task", TASK, ["standard"], check=False) == 1  # no kind
+    assert issue_gate.propose("o/latris", "A task", TASK, ["bug"], check=False) == 1  # no tier
+    assert "builder tier" in capsys.readouterr().err
+    assert issue_gate.propose("o/latris", "A task", TASK, ["bug", "hard", "standard"], check=False) == 1
+    assert issue_gate.propose("o/latris", "A task", TASK, ["bug", "standard", "agent-ready"], check=False) == 1
+    waits = TASK + "\n## Waits on\n\n#99.\n"
+    assert issue_gate.propose("o/latris", "A task", waits, ["bug", "standard"], check=False) == 1
+    assert issue_gate.propose("o/latris", " ", TASK, ["bug", "standard"], check=False) == 1
     assert sent == []  # nothing was opened, whatever was wrong
-    assert issue_gate.propose("o/latris", "A task", TASK + "\n## Waits on\n\n#12.\n", ["bug"], check=True) == 0
+    done = TASK + "\n## Waits on\n\n#12.\n"
+    assert issue_gate.propose("o/latris", "A task", done, ["bug", "hard"], check=True) == 0
     assert sent == []  # --check opens nothing either
 
 
 # --- The two tiers of builders: `hard` tasks go to the strong ones ---------------------------------
+
+def test_every_task_carries_one_builder_tier_and_a_workflows_issue_needs_none():
+    assert issue_gate.no_tier(["enhancement", "hard"]) == ""
+    assert issue_gate.no_tier(["enhancement", "standard"]) == ""
+    assert "builder tier" in issue_gate.no_tier(["enhancement"])
+    assert "builder tier" in issue_gate.no_tier(["hard", "standard"])
+    assert issue_gate.no_tier(["ci-red", "bug", "agent-ready"]) == ""
+
+
+def test_a_session_does_not_approve_a_task_without_a_tier(monkeypatch, capsys):
+    issue = {"number": 5, "state": "open", "body": TASK, "labels": [{"name": "proposed"}, {"name": "bug"}]}
+    sent = []
+    monkeypatch.setattr(issue_gate.release_report, "_gh", lambda *a, **k: sent.append(a) or "{}")
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: issue)
+    monkeypatch.setattr(issue_gate, "queue_line", lambda _repo: "")
+    assert issue_gate.approve("o/r", [5], "yes") == 1
+    assert "builder tier" in capsys.readouterr().out
+    assert sent == []  # no comment, no label
+    issue["labels"].append({"name": "hard"})
+    assert issue_gate.approve("o/r", [5], "yes") == 0
+    assert "#5: agent-ready." in capsys.readouterr().out
+
+
+def test_the_founders_ready_on_a_task_without_a_tier_labels_it_standard(monkeypatch):
+    task = {"number": 7, "state": "open", "body": TASK, "labels": [{"name": "proposed"}, {"name": "bug"}]}
+    command = {"user": {"login": OWNER}, "author_association": "OWNER", "body": "/ready"}
+    sent = []
+
+    def gh(*args, stdin=None, **_kwargs):
+        sent.append((args, stdin))
+        return json.dumps(command) if args[-1].endswith("/comments/1") else "{}"
+
+    monkeypatch.setattr(issue_gate.release_report, "_gh", gh)
+    monkeypatch.setattr(issue_gate, "_owner", lambda _repo: OWNER)
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: task)
+    monkeypatch.setattr(issue_gate, "queue_line", lambda _repo: "")
+    assert issue_gate.ready("o/r", 7, 1) == 0
+    assert any("labels[]=standard" in args for args, _ in sent)
+    assert any("labelled `standard`" in (stdin or "") for _, stdin in sent)
+
 
 def test_a_strong_builder_takes_hard_tasks_first_and_the_rest_keep_their_order():
     issues = [{"number": 9, "labels": []}, {"number": 3, "labels": [{"name": "hard"}]},

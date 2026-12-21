@@ -37,10 +37,11 @@ the order of work. ``approve`` and ``relay`` are run only in a session with the 
 there; a scheduled agent never runs either. Standard library and ``gh`` (``GH_TOKEN``).
 
 The builders come in two tiers (CLAUDE.md → "Other labels", ``hard``). A task that needs the stronger
-builders is labelled ``hard`` when it is approved. ``candidates --tier strong`` offers ``hard`` tasks
-first and then the rest; ``--tier standard`` leaves ``hard`` tasks out, except a ``priority`` one that
-has been free to start for ``HARD_WAIT`` with no strong builder taking it, so the critical path never
-stalls when the strong builders can't run. With no ``--tier``, every task is offered as before.
+builders is labelled ``hard``, any other ``standard``: every task carries one of the two, and ``propose``
+and ``approve`` refuse a task without (``/ready`` labels it ``standard``). ``candidates --tier strong``
+offers ``hard`` tasks first and then the rest; ``--tier standard`` leaves ``hard`` tasks out, except a
+``priority`` one that has been free to start for ``HARD_WAIT`` with no strong builder taking it, so the
+critical path never stalls when the strong builders can't run. With no ``--tier``, every task is offered as before.
 """
 
 from __future__ import annotations
@@ -95,6 +96,8 @@ CLAIM_MARK = "<!-- agent-claim "
 CLAIM_FRESH = dt.timedelta(days=2)  # a claim whose branch can't be seen here holds this long
 # A task for the stronger builders; the standard ones take it only as a fallback (``candidates``).
 HARD = "hard"
+STANDARD = "standard"  # a task any builder takes; every task carries this or ``hard``
+TIER_LABELS = (HARD, STANDARD)
 TIERS = ("strong", "standard")
 HARD_WAIT = dt.timedelta(hours=12)  # a free `priority` + `hard` task waits this long for a strong builder
 
@@ -124,6 +127,14 @@ def missing(body: str | None, labels: list[str] | set[str]) -> list[str]:
     return [name for name in SECTIONS if not found.get(name.lower())]
 
 
+def no_tier(labels: list[str] | set[str]) -> str:
+    """Why a task's builder tier isn't settled, or "": every task carries exactly one of ``hard`` and
+    ``standard``. A workflow's own issue needs none (a builder reads it as ``standard``)."""
+    if set(labels) & set(EXEMPT) or len(set(labels) & set(TIER_LABELS)) == 1:
+        return ""
+    return f"it needs exactly one builder tier: --label {HARD} or --label {STANDARD}"
+
+
 def template() -> str:
     """A task's headings with what goes under each: the one text a task is written from."""
     parts = [f"## {name}\n\n{HINTS[name]}" for name in SECTIONS]
@@ -143,6 +154,8 @@ def unfit(title: str, body: str, labels: list[str], repo: str, exists) -> list[s
         problems.append("`## Waits on` still holds the template's hint: name the issues, or delete the heading")
     if len(set(labels) & set(KINDS)) != 1:
         problems.append("it needs exactly one kind: --label " + ", ".join(KINDS))
+    if no_tier(labels):
+        problems.append(no_tier(labels))
     if READY in labels:
         problems.append(f"`{READY}` is the founder's to give: a task is opened `{PROPOSED}`")
     for where, number in waits_on(body, repo):
@@ -622,6 +635,9 @@ def approve(repo: str, numbers: list[int], words: str) -> int:
         elif gaps:
             print(f"#{number}: not approved; it lacks " + ", ".join(f"## {g}" for g in gaps) + ".")
             failed += 1
+        elif no_tier(labels):
+            print(f"#{number}: not approved; {no_tier(labels)} (ask the founder, or suggest one and say so).")
+            failed += 1
         else:
             quoted = " ".join(words.split())
             stamp = f"<!-- approved-text {text_print(issue.get('body'))} -->"
@@ -665,7 +681,12 @@ def ready(repo: str, number: int, comment_id: int) -> int:
             _comment(repo, target, f"{READY_MARK}\nApproved by the founder's `/ready` on #{number}.\n"
                                    f"<!-- approved-text {text_print(other.get('body'))} -->")
             _relabel(repo, target, labels)
-            done.append(f"#{target}" + _held_note(other, repo))
+            tier = ""
+            if no_tier(labels) and not set(labels) & set(TIER_LABELS):
+                release_report._gh("api", "-X", "POST", f"repos/{repo}/issues/{target}/labels",
+                                   "-f", f"labels[]={STANDARD}")
+                tier = f" (no tier: labelled `{STANDARD}`; change it to `{HARD}` for the strong builders)"
+            done.append(f"#{target}" + tier + _held_note(other, repo))
     lines = [f"Approved: {', '.join(done)}." if done else "Nothing approved."]
     lines += [f"- {line}" for line in refused]
     lines += [f"- {ref}: another repository; approve it with `/ready` there or in a session." for ref in elsewhere]
@@ -764,8 +785,11 @@ def main() -> int:
         return propose(args.repo, args.title, text, args.label, args.check)
     if args.what == "missing":
         issue = _issue(args.repo, args.issue)
-        gaps = missing(issue.get("body"), [label["name"] for label in issue.get("labels", [])])
-        print("Nothing missing." if not gaps else "Missing: " + ", ".join(f"## {g}" for g in gaps))
+        names = [label["name"] for label in issue.get("labels", [])]
+        gaps = [f"## {g}" for g in missing(issue.get("body"), names)]
+        if no_tier(names):
+            gaps.append(f"a builder tier (`{HARD}` or `{STANDARD}`)")
+        print("Nothing missing." if not gaps else "Missing: " + ", ".join(gaps))
         return 1 if gaps else 0
     if args.what == "approve":
         return approve(args.repo, args.issue, args.words)
