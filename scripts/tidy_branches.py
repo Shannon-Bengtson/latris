@@ -13,8 +13,8 @@ A branch is **deleted** only when its work is provably on the default branch or 
   at exactly the commit the default branch took: the newest commit there carrying ``Piece-branch: <the
   branch>`` also carries ``Piece-head: <sha>``, the head the nightly batch squashed (in full: a prefix
   proves nothing), and the branch is at it. Any commit added since moves the branch off it, whatever its
-  date says (whoever commits sets that, so dates prove nothing). A piece that went in without that trailer (before the batch wrote it, or with
-  several pieces in one commit) is kept;
+  date says (whoever commits sets that, so dates prove nothing). A piece that went in without that
+  trailer (before the batch wrote it, or with several pieces in one commit) is kept;
 - its newest pull request was merged or closed more than ``CLOSED_DAYS`` days ago, and the branch is
   still at the commit that pull request ended on.
 
@@ -22,8 +22,8 @@ It is **never deleted** when it is the default branch, is protected, has an open
 piece's branch whose issue is open (or can't be read), or was committed to, or pushed to, in the last
 ``FRESH_DAYS`` days. When it was pushed to (created or restored too) is GitHub's record of the repository's
 activity, not a commit's date; a branch whose record can't be read is kept. Anything no rule covers is
-kept, and **listed** once it is older than ``OLD_DAYS`` days. Each deleted branch is written with the commit it was at, so it can be restored
-(``git push origin <sha>:refs/heads/<name>``).
+kept, and **listed** once it is older than ``OLD_DAYS`` days. Each deleted branch is written with the
+commit it was at, so it can be restored (``git push origin <sha>:refs/heads/<name>``).
 
 The summary is public (the run's summary page and log, in a public repository), so a **private** repository's
 branches are written without their commit subjects, and by name only when the name is one a machine
