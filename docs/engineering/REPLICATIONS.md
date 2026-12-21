@@ -384,7 +384,8 @@ and where in the source to look (a source whose manifest records neither a link 
 the most part, is asked about all the same, and the issue says none is recorded). A run within six days of the last spot-check opens nothing (six, not
 seven, so a weekly run that starts a little early still opens the week's), and so does a run with
 nothing left to ask. An unanswered spot-check can simply be closed: its values are offered again later.
-`--dry-run` prints the issue and opens nothing. The values `exact` and `closed_form` are never asked
+`--dry-run` prints the issue and opens nothing. An issue an agent opens ends with the agent's line, since
+agents post from the owner's account (AGENTS.md → "Sign what you post"); the workflow's own doesn't. The values `exact` and `closed_form` are never asked
 about: there is no printed number to compare.
 
 **The answer.** The person replies in a comment, in plain words: "matches", or what the source says.
@@ -407,7 +408,8 @@ answered decision is work"), built as a piece like any other:
      recomputation and `checked: person` together, and takes the note out.
 3. An answer that is neither (the person couldn't open the source, or isn't sure) changes nothing in the
    manifest: say so on the issue.
-4. Run `python scripts/library_spot_check.py table` to rewrite the table below, and
+4. Run `python scripts/library_spot_check.py table` to rewrite the table below (it refuses, and writes
+   nothing, when the table's two markers aren't each there once, the start first), and
    `pytest tests/test_library_spot_check.py tests/operations/test_replications.py`.
 5. Close the spot-check with a comment saying where the change is.
 
