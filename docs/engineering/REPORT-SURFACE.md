@@ -201,10 +201,12 @@ holds each reader's claim to three rules: no notation, no more digits than
 the module gives, and every number derivable from the payload. It also keeps
 the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
-carries the other probability model types). Reports, interpretation and the
-prompts still show the checker's form, and a project can't yet choose its
-scale. FOUNDATIONS.md → "Numbers worded for a
-reader" has the sources.
+carries the other probability model types). The report's Results section,
+the interpretation's claims and the prompts that draft from those claims
+still show the checker's form, not the reader's; where they word a
+probability (a process trace's posterior), the word is on the project's
+scale ("One scale per project", above). FOUNDATIONS.md → "Numbers worded
+for a reader" has the sources.
 
 ## The aggregate report
 
