@@ -28,8 +28,8 @@ _PANDAS_MISSING_MSG = (
 FORMATS: dict[str, DatasetFormat] = {".csv": "csv", ".tsv": "tsv", ".tab": "tsv"}  # a file's suffix → format
 
 
-def _require_pandas() -> None:
-    """Raise ImportError if pandas is not installed."""
+def require_pandas() -> None:
+    """Raise ImportError, saying how to install it, if pandas is not installed."""
     if pd is None:
         raise ImportError(_PANDAS_MISSING_MSG)
 
@@ -44,7 +44,7 @@ def format_of(name: str) -> DatasetFormat:
 
 def read_table(file_path: Path, fmt: DatasetFormat) -> pd.DataFrame:
     """Read bytes in *fmt* (``csv`` or ``tsv``) into a DataFrame; pandas infers each column's type."""
-    _require_pandas()
+    require_pandas()
     return pd.read_csv(file_path, sep="\t" if fmt == "tsv" else ",", keep_default_na=True)
 
 
@@ -82,7 +82,7 @@ def _map_dtype(pd_dtype: str) -> str:
 
 def infer_column_specs(df: pd.DataFrame) -> list[ColumnSpec]:
     """Derive a ColumnSpec list from a DataFrame's columns and dtypes."""
-    _require_pandas()
+    require_pandas()
     return [ColumnSpec(name=str(col), dtype=_map_dtype(str(df[col].dtype))) for col in df.columns]
 
 
@@ -93,7 +93,7 @@ def infer_column_specs(df: pd.DataFrame) -> list[ColumnSpec]:
 
 def compute_column_stats(df: pd.DataFrame, column: str) -> dict[str, Any]:
     """Compute summary statistics for a single column."""
-    _require_pandas()
+    require_pandas()
     if column not in df.columns:
         raise ValueError(f"Column {column!r} not found. Available: {list(df.columns)}")
 
@@ -148,7 +148,7 @@ def compute_correlations(
     Returns a list of ``{col_a, col_b, coefficient, p_value, method}`` dicts,
     sorted by descending absolute coefficient.
     """
-    _require_pandas()
+    require_pandas()
     from scipy import stats as sp_stats
 
     numeric = df.select_dtypes(include="number")
@@ -201,7 +201,7 @@ def dataframe_to_page(
     limit: int = 100,
 ) -> dict[str, Any]:
     """Slice a DataFrame for JSON-safe transmission to the GUI."""
-    _require_pandas()
+    require_pandas()
     total = len(df)
     page = df.iloc[offset : offset + limit]
 

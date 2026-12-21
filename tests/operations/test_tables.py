@@ -161,7 +161,7 @@ class TestPage:
 def test_missing_pandas_is_explained(monkeypatch):
     monkeypatch.setattr(engine, "pd", None)
     with pytest.raises(ImportError, match="pip install 'latris\\[data\\]'"):
-        engine._require_pandas()
+        engine.require_pandas()
 
 
 def test_stats_summarise_finite_values_and_count_infinite():

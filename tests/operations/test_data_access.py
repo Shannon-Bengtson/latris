@@ -126,3 +126,14 @@ def test_a_result_goes_out_of_date_when_the_dataset_it_read_changes(root: Path, 
     changed.write_text(RAIN + "c,1,0.5\n", encoding="utf-8")
     ds_ops.add_dataset(changed, name="rain", root=root)
     assert is_stale(run, paths)
+
+
+@pytest.mark.parametrize("query", ["rain", "wet/filled"])
+def test_without_pandas_the_loader_says_how_to_install_it(root: Path, query: str,
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.operations import _tables
+
+    recipes.run("wet", root=root)
+    monkeypatch.setattr(_tables, "pd", None)
+    with pytest.raises(ImportError, match=r"pip install 'latris\[data\]'"):
+        data_access.load(query, root)

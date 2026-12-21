@@ -116,5 +116,4 @@ def test_fingerprint_is_the_dataset_register(project):
     """The registration holds each dataset's fingerprint, so new bytes change what an estimate was made from;
     no data file is fingerprinted (there are none in the project: the bytes are in the store)."""
     paths = ProjectPaths(project)
-    assert formalisms.fingerprint_files("dag", paths)[:1] == [paths.data_datasets_yaml]
-    assert not any(f.suffix == ".csv" for f in formalisms.fingerprint_files("dag", paths))
+    assert formalisms.fingerprint_files("dag", paths) == [paths.data_datasets_yaml]

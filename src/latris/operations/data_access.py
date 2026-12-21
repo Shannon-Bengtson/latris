@@ -198,10 +198,11 @@ def _checked(paths: ProjectPaths, fingerprint: str, what: str, came_from: str) -
 
 
 def load_source(source: Source, root: Path | ProjectPaths | None = None) -> Loaded:
-    """Read what *source* holds."""
-    import pandas as pd
+    """Read what *source* holds. Without pandas (``latris[data]``), says how to install it."""
+    from latris.operations._tables import read_table, require_pandas
 
-    from latris.operations._tables import read_table
+    require_pandas()
+    import pandas as pd
 
     paths = _paths(root)
     if source.dataset is not None:
