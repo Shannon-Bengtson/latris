@@ -77,6 +77,22 @@ def connects(table, *, port):
     return table
 
 
+def opens_beside_a_folder(table):
+    import os
+    folder = os.open(HERE.parent, os.O_RDONLY)
+    try:
+        os.close(os.open("extra.csv", os.O_RDONLY, dir_fd=folder))
+    finally:
+        os.close(folder)
+    return table
+
+
+def looks_up(table):
+    import socket
+    socket.getaddrinfo("localhost", 80)
+    return table
+
+
 def writes_file(table):
     (HERE.parent / "side.txt").write_text("left behind", encoding="utf-8")
     return table
@@ -296,7 +312,7 @@ def test_a_started_process_is_stopped_before_it_reads(root: Path) -> None:
     run = _run(root, "child_reads")
     assert not run.succeeded
     assert run.error.startswith(f"Step `out` started a process (`{Path(sys.executable).name}`)")
-    assert "where heavy work runs is the runner's choice, not the step's" in run.error
+    assert "Where heavy work runs is the runner's choice, not the step's" in run.error
     seen = _seen(run)
     assert any(Path(what).name == Path(sys.executable).name for kind, what, _ in seen if kind == "process"), seen
     assert not [what for kind, what, _ in seen if kind == "file" and what.endswith("extra.csv")]
@@ -732,11 +748,60 @@ def test_what_a_step_may_do_is_not_stopped(tmp_path: Path, monkeypatch: pytest.M
         sys.audit("open", os.__file__, "r", os.O_RDONLY)  # Python's own
         sys.audit("open", 7, "r", 0)  # a file descriptor
         sys.audit("open", str(tmp_path), None, os.O_RDONLY)  # a folder
-        sys.audit("socket.getaddrinfo", "example.org", 443, 0, 0, 0)  # a look-up connects to nothing
         sys.audit("open")  # an event that can't be read lets the call go ahead
         sys.audit("socket.connect")
         sys.audit("import", "json", None, None, None, None)
     assert observed.stopped is None
+
+
+@pytest.mark.parametrize(("event", "args", "name"), [
+    ("socket.getaddrinfo", ("example.org", 443, 0, 0, 0), "example.org:443"),
+    ("socket.gethostbyname", ("example.org",), "example.org"),
+    ("socket.gethostbyaddr", ("192.0.2.1",), "192.0.2.1"),
+])
+def test_looking_a_name_up_is_reaching_for_the_network(tmp_path: Path, event: str, args: tuple, name: str) -> None:
+    """A look-up asks the network, and hands the step what it answered: stopped like a connection."""
+    with _stopping(tmp_path) as observed, pytest.raises(_observe.StepStopped):
+        sys.audit(event, *args)
+    assert observed.stopped == (f"Step `s` looked up `{name}` on the network. A step reads only what it is handed: "
+                                "fetch the data before the run, add it under `datasets:` at the top of the recipe and "
+                                "pass it in as an input.")
+
+
+def test_a_relative_name_that_is_not_a_file_where_the_step_runs_is_stopped(tmp_path: Path,
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """The open event names a file as it was asked for, not the folder a relative name was opened in
+    (``dir_fd``): a name that isn't a file where the step runs is stopped, since what it read can't be told.
+    Opened to write, or there to be read where the step runs, it is judged as any other."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "here.csv").write_text("a\n1\n", encoding="utf-8")
+    with _stopping(tmp_path) as observed:
+        sys.audit("open", "made.csv", None, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)  # writing is not stopped
+        with pytest.raises(_observe.StepStopped):
+            sys.audit("open", "here.csv", "r", None)  # there, and read: stopped as a read of `here.csv`
+        assert observed.stopped is not None and observed.stopped.startswith("Step `s` opened `here.csv`.")
+        observed.stopped = None
+        with pytest.raises(_observe.StepStopped):
+            sys.audit("open", "elsewhere.csv", None, os.O_RDONLY)
+    assert observed.stopped is not None
+    assert observed.stopped.startswith("Step `s` opened `elsewhere.csv`, a name that isn't a file in the folder it "
+                                       "runs in")
+
+
+@pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="this system's os.open takes no folder")
+def test_a_file_opened_in_a_folder_the_step_opened_is_stopped(root: Path) -> None:
+    run = _run(root, "opens_beside_a_folder")
+    assert not run.succeeded
+    assert run.error is not None
+    assert run.error.startswith("Step `out` opened `extra.csv`, a name that isn't a file in the folder it runs in"), \
+        run.error
+
+
+def test_a_step_that_looks_a_name_up_is_stopped(root: Path) -> None:
+    run = _run(root, "looks_up")
+    assert not run.succeeded
+    assert run.error is not None and run.error.startswith("Step `out` looked up `localhost:80` on the network."), \
+        run.error
 
 
 def test_a_file_appended_to_and_read_back_is_still_a_read(tmp_path: Path) -> None:

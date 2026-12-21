@@ -89,10 +89,11 @@ _PROCESS_EVENTS = {"subprocess.Popen": 0, "os.system": 0, "os.exec": 0, "os.posi
                    "os.startfile": 0, "_winapi.CreateProcess": 1}
 _FORK_EVENTS = ("os.fork", "os.forkpty")
 # Each that reaches for the network, and where its address is.
-_NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None}
-# Those of them that make a connection, which a step is stopped for. Looking a name up makes none: the
-# connection that follows is what stops it.
-_CONNECTING = frozenset({"socket.connect", "socket.sendto"})
+# None: the host and port are its first two arguments. A step is stopped for every one of them: looking a
+# name up asks the network too, and hands the step what it answered.
+_NETWORK_EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.getaddrinfo": None, "socket.gethostbyname": 0,
+                   "socket.gethostbyaddr": 0}
+_LOOKUPS = frozenset({"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"})
 # Where multiprocessing's own sockets are (a pool started through a fork server connects to one).
 _POOL_SOCKET = "pymp-"
 
@@ -335,10 +336,17 @@ class _Listener:
             index = _PROCESS_EVENTS[event]
             program = (_program(args[index]) if len(args) > index else None) or (_program(args[0]) if args else None)
             return (f"{step} started a process (`{Path(program).name if program else 'a process'}`), and what a "
-                    "process reads can't be seen. Do the work in the step itself; where heavy work runs is the "
-                    "runner's choice, not the step's. Data it fetched goes under `datasets:` at the top of the "
-                    "recipe, passed in as an input.")
-        if event in _CONNECTING:
+                    "process reads can't be seen. Where heavy work runs is the runner's choice, not the step's: do "
+                    "the work in the step itself (dask's default threads are fine), without starting processes or "
+                    "a cluster. Data it fetched goes under `datasets:` at the top of the recipe, passed in as an "
+                    "input.")
+        if event in _LOOKUPS:
+            if not args:
+                return None  # an event that doesn't say what: let it go ahead, as any unreadable one
+            name = _address(args[:2] if _NETWORK_EVENTS[event] is None else args[0])
+            return (f"{step} looked up `{name or 'a name'}` on the network. {handed}: fetch the data before the "
+                    "run, add it under `datasets:` at the top of the recipe and pass it in as an input.")
+        if event in _NETWORK_EVENTS:
             if len(args) < 2:
                 return None  # an event that doesn't say where: let it go ahead, as any unreadable one
             address = _address(args[1])
@@ -369,6 +377,13 @@ class _Listener:
         if os.path.isdir(real):
             return None  # a folder (removing one opens it; so does a nameless temporary file): no data in it
         exists = os.path.exists(real)
+        if reads and not empties and not exists and not loading and not os.path.isabs(path):
+            # The event names the file as it was asked for, not the folder a relative name was opened in
+            # (``os.open(name, dir_fd=…)``): a name that isn't a file in the folder the step runs in can't be
+            # told apart from a file read in a folder it opened, so it is stopped.
+            return (f"{step} opened `{path}`, a name that isn't a file in the folder it runs in (a file in a "
+                    f"folder it opened, say), so what it read can't be told. {handed}: add it under `datasets:` "
+                    "at the top of the recipe and pass it in as an input.")
         if empties or (creates and not exists):
             self._made.setdefault(key, _state(real) if exists else None)
         if not reads or empties or not exists:

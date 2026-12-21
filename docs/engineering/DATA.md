@@ -274,7 +274,8 @@ the same. There is no way to allow a read.
 
 The runner listens only while the step's function runs, after its module and the imports at its top
 have loaded (so a library that starts a process as it loads doesn't count); a step's own chart
-function is to be held to the same rule. Allowed while it runs:
+function is to be held to the same rule when it is built
+([#401](https://github.com/Shannon-Bengtson/latris/issues/401)). Allowed while it runs:
 
 - its code and the project files it imports: what the import system loads (told by who opened the
   file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
@@ -294,8 +295,10 @@ function is to be held to the same rule. Allowed while it runs:
   files are a library's business. An open to empty a file that failed made nothing: reading the file
   after is a read. Opening a file that was there to read and change it is a read.
 
-Opening a folder reads no data and isn't stopped; looking a name up isn't a connection (the connection
-that follows is). The rule catches what the runner sees, which is not every read (the table above): on a
+Opening a folder reads no data and isn't stopped. Looking a name up on the network is stopped like a
+connection: it asks the network, and the step gets the answer. A file opened by a relative name is
+judged where the step runs; a relative name that isn't a file there is stopped, since it may name a
+file in a folder the step opened (`os.open(name, dir_fd=…)`), and the event doesn't say which folder. The rule catches what the runner sees, which is not every read (the table above): on a
 machine where the run isn't isolated, a read through a compiled library or inside a process started
 in a way the runner doesn't see gets past it. An isolated run adds a wall around the whole run: nothing
 from outside the recipe's data is there to read. The rule's arrival raised the runner's rules
