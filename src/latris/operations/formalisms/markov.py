@@ -475,7 +475,7 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     rc, ro = s["discount_rate"], s["outcome_discount_rate"]
     if rc or ro:
         def rate(x: float) -> str:
-            return f"{float(f'{x * 100:.3g}'):g}%"
+            return f"{reader.rounded(x * 100)}%"
         out["assumptions_limitations"].append(
             f"Costs and outcomes are discounted by {rate(rc)} a year." if ro is None or ro == rc else
             f"Costs are discounted by {rate(rc)} a year and outcomes by {rate(ro)}.")

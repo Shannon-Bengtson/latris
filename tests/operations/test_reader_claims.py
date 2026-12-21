@@ -108,10 +108,12 @@ def _without_names(text: str, payload: dict[str, Any]) -> str:
 def _derivable(shown: str, payload: dict[str, Any]) -> bool:
     n = float(shown.replace(",", ""))
     places = len(shown.split(".")[1]) if "." in shown else 0
-    # A whole number's trailing zeros aren't figures it was rounded to ("20,000" is 20,489 at two figures),
-    # so it may be off by half its last figure; one with a decimal point, by half its last place.
+    # A whole number of more than two figures may have been rounded to two ("20,000" is 20,489 so rounded):
+    # its trailing zeros past the first two figures aren't figures, so it may be off by half the last one
+    # that is. "20" or "140" is held to half a unit, and a number with a decimal point to half its last place.
     digits = shown.replace(",", "")
     zeros = 0 if "." in digits or set(digits) <= {"0"} else len(digits) - len(digits.rstrip("0"))
+    zeros = min(zeros, max(0, len(digits.lstrip("-")) - reader.FIGURES))
     tolerance = 0.5 * 10 ** (zeros - places) * (1 + 1e-9)
     if n in {float(d) for d in reader.DENOMINATORS} | {95.0, 90.0, 1.0, 99.0}:
         return True
