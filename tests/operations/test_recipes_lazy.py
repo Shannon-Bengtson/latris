@@ -6,6 +6,8 @@ in the store, so only the columns and row groups it uses are read; what the run 
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +50,15 @@ def one_year_lazily_quoted(table: "ds.Dataset", *, year):
 
 
 def all_of_it_lazily(table: Dataset):
+    return table.to_table().to_pandas()
+
+
+def opens_its_scan(table: ds.Dataset, *, other=""):
+    """Opens the file its scan reads, as Python sees it (pyarrow's own reads raise no event), then, when
+    given one, another file of the store."""
+    for place in [*table.files, *([other] if other else [])]:
+        with open(place, "rb") as handle:
+            handle.read(4)
     return table.to_table().to_pandas()
 
 
@@ -176,30 +187,37 @@ _PROCESS_IO = Path("/proc/self/io")
 counts_reads = pytest.mark.skipif(not _PROCESS_IO.is_file(), reason="needs the system's count of bytes this process read")
 
 
-def _bytes_read() -> int:
-    """The bytes this process has read from files so far, as the system counts them (Linux)."""
-    for line in _PROCESS_IO.read_text(encoding="ascii").splitlines():
+def _bytes_read(counter: int) -> int:
+    """The bytes this process has read from files so far, as the system counts them (Linux), read again from
+    *counter*, the count's file opened before the run: a step is stopped for opening a file while it runs
+    (#395), and this is read while it runs. Reading an open file raises no event."""
+    text = os.pread(counter, 4096, 0).decode("ascii")
+    for line in text.splitlines():
         if line.startswith("rchar:"):
             return int(line.split()[1])
     raise AssertionError("the system gave no count of bytes read")
 
 
 @pytest.fixture
-def read_by(monkeypatch) -> dict[str, int]:
+def read_by(monkeypatch) -> Iterator[dict[str, int]]:
     """By step name, the bytes the process read while that step's function ran: what the step itself read,
     and none of the runner's own reading before it (loading the dataset, re-hashing the stored object)."""
     read: dict[str, int] = {}
     real = recipes._call
+    counter = os.open(_PROCESS_IO, os.O_RDONLY)
 
     def call(function, step, tables):
-        before = _bytes_read()
+        before = _bytes_read(counter)
         try:
             return real(function, step, tables)
         finally:
-            read[step.name] = _bytes_read() - before
+            read[step.name] = _bytes_read(counter) - before
 
     monkeypatch.setattr(recipes, "_call", call)
-    return read
+    try:
+        yield read
+    finally:
+        os.close(counter)
 
 
 @pytest.fixture
@@ -519,3 +537,22 @@ def test_the_runner_does_not_see_a_lazy_step_reading_what_it_was_handed(root: Pa
     assert lazily["year"].observed == eagerly["year"].observed
     assert all(store.path(root, lazily["kept"].stored_as).name not in seen.what
                for seen in lazily["year"].observed.seen)
+
+
+def test_a_dataset_handed_lazily_may_open_its_own_copy_in_the_store_and_nothing_else(root: Path) -> None:
+    """#395's rule meets this piece: a dataset handed lazily is scanned from a copy the run put in the store,
+    and that copy is one of the step's own inputs; any other store object is still stopped."""
+    _recipe(root, "own", [
+        {"name": "mine", "run": "steps/river.py:opens_its_scan", "inputs": {"table": "readings"}},
+        {"name": "year", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
+         "params": {"year": 2001}},
+    ], ["mine", "year"])
+    runs = _run(root, "own")
+    assert runs["mine"].succeeded, runs["mine"].error
+    other = store.path(root, runs["year"].stored_as)  # a store object that isn't the next step's input
+    _recipe(root, "other", [{"name": "theirs", "run": "steps/river.py:opens_its_scan",
+                             "inputs": {"table": "readings"}, "params": {"other": str(other)}}], ["theirs"])
+    outcome, _ = recipes.run("other", root=root)
+    [theirs] = outcome.runs
+    assert not theirs.succeeded
+    assert theirs.error.startswith("Step `theirs` opened a stored table that isn't one of its own inputs.")
