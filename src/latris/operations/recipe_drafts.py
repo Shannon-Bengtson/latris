@@ -170,14 +170,15 @@ def _draft_step(
     paths: ProjectPaths, recipe: Recipe, name: str, *, replace: str | None, template: str | None,
     run: str | None, inputs: Mapping[str, str], params: Mapping[str, Any], key: Sequence[str] | None,
     rationale: str | None, ai: bool,
-) -> tuple[Step, list[Path]]:
-    """The step a try runs, and any file copied in for it (a template's, when it isn't there)."""
+) -> Step:
+    """The step a try runs. Nothing is written: a template's file is copied in only once the step is
+    whole (``try_step``), so a refusal here leaves nothing behind."""
     valid_name(name, "step")
     if template is not None and run is not None:
         raise ValueError("give the step's code once: --template NAME or --run FILE:FUNCTION, not both")
-    copied: list[Path] = []
     if template is not None:
-        new_run, copied = recipe_edit._template_file(paths, recipe_edit.get_template(template))
+        found = recipe_edit.get_template(template)
+        new_run: str | None = f"steps/{found.name}.py:{found.function}"
     elif run is not None:
         new_run = recipe_edit._run_of(paths, run)
     else:
@@ -190,7 +191,7 @@ def _draft_step(
         recipe_edit._name_free(recipe, name, what="step")
         step = Step(id=new_id("step"), name=name, run=new_run, inputs=dict(inputs), params=dict(params),
                     key=list(key or []), **{**recipe_edit._origin(ai), "rationale": rationale or ""})
-        return step, copied
+        return step
     base = recipe_edit._step(recipe, replace)
     if name != base.name:
         raise ValueError(f"a new version of step {base.name!r} keeps its name: try it as {base.name!r}, and "
@@ -204,7 +205,7 @@ def _draft_step(
         data["rationale"] = rationale
     if ai:
         data["origin"] = "ai-proposed"
-    return Step.model_validate(data), copied
+    return Step.model_validate(data)
 
 
 def try_step(
@@ -226,10 +227,13 @@ def try_step(
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     _sweep(paths)
-    step, copied = _draft_step(paths, recipe, name, replace=replace, template=template, run=run,
-                               inputs=inputs or {}, params=params or {}, key=key, rationale=rationale, ai=ai)
+    step = _draft_step(paths, recipe, name, replace=replace, template=template, run=run,
+                       inputs=inputs or {}, params=params or {}, key=key, rationale=rationale, ai=ai)
     replaces = None if replace is None else step.id
+    copied: list[Path] = []
     try:
+        if template is not None:
+            copied = recipe_edit._template_file(paths, recipe_edit.get_template(template))[1]
         tried = _try(paths, recipe, step, replaces, copied, sample=sample, listed=listed)
     except BaseException:
         for file in copied:  # nothing is kept of a try that couldn't run
@@ -313,9 +317,18 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
                             subject=f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)",
                             body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
                                  f"output: {draft.run.output}",
-                            files=[paths.data_dir / f for f in draft.copied])
+                            files=_template_files(paths, draft))
     paths.data_draft(draft.id).unlink(missing_ok=True)
     return draft, draft.step, sha
+
+
+def _template_files(paths: ProjectPaths, draft: DraftStep) -> list[Path]:
+    """The template files a kept draft's step runs, committed with it: those copied in for this draft, and
+    the step's own file when it is a template's, though another draft copied it in (it may be uncommitted)."""
+    files = {paths.data_dir / f for f in draft.copied}
+    if recipe_edit.code_origin(paths, draft.step).template is not None:
+        files.add(paths.data_dir / draft.step.file)
+    return sorted(f for f in files if f.is_file())
 
 
 def discard_step(query: str, root: Path | None = None) -> DraftStep:

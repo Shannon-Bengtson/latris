@@ -664,11 +664,15 @@ class DraftTried(_Shown):
 def _draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
     """A draft as the answer gives it: its step shown as it would stand in its recipe."""
     from latris.operations import recipe_drafts, recipes
+    from latris.schema.recipes import Recipe
 
-    recipe = recipes.get_recipe(draft.recipe_id, ctx.root)
+    try:
+        recipe = recipe_drafts.with_draft(recipes.get_recipe(draft.recipe_id, ctx.root), draft.step, draft.replaces)
+    except LookupError:  # its recipe is gone (a discarded draft's may be): the step alone
+        recipe = Recipe(id=draft.recipe_id, name=draft.recipe, steps=[draft.step])
     run = draft.run
     return DraftShown(id=draft.id, recipe=draft.recipe, replaces=draft.replaces, origin=draft.step.origin,
-                      step=_step_shown(recipe_drafts.with_draft(recipe, draft.step, draft.replaces), draft.step),
+                      step=_step_shown(recipe, draft.step),
                       tried_at=draft.tried_at, succeeded=run.succeeded, error=run.error, output=run.output,
                       rows=run.rows, checks=run.checks,
                       observed=run.observed.seen if run.observed is not None else [])

@@ -233,3 +233,44 @@ def test_drafts_are_never_committed_nor_reported(root: Path) -> None:
     assert ".graph-tooling/drafts" not in git.run_git(["diff", "--cached", "--name-only"], cwd=root).stdout
     report = markdown.render(require_project(root), ai=False)
     assert tried.draft.id not in report and tried.draft.run.id not in report
+
+
+def test_a_kept_draft_commits_the_template_file_another_draft_copied(root: Path) -> None:
+    """Review of #365, finding 1: draft A copies a template's file, draft B uses the copy; keeping B commits it."""
+    first = recipe_drafts.try_step("weekly", "ordered", template="sort_rows", inputs={"table": "roster"},
+                                   params={"by": ["hours"]}, root=root)
+    second = recipe_drafts.try_step("weekly", "by_team", template="sort_rows", inputs={"table": "roster"},
+                                    params={"by": ["team"]}, root=root)
+    assert first.draft.copied == ["steps/sort_rows.py"] and second.draft.copied == []
+    recipe_drafts.keep_step(second.draft.id, root=root)
+    files = git.run_git(["show", "--name-only", "--format="], cwd=root).stdout.split()
+    assert "data/steps/sort_rows.py" in files and _status(root) == ""
+    recipe_drafts.discard_step(first.draft.id, root=root)  # the kept step runs it: it stays
+    assert (ProjectPaths(root).data_steps_dir / "sort_rows.py").is_file()
+
+
+@pytest.mark.parametrize(("name", "replace", "match"), [
+    ("long", None, "already has step 'long'"),  # a name the recipe has
+    ("x", "nothing", "has no step 'nothing'"),  # a step to replace that isn't there
+    ("other", "long", "keeps its name"),  # a new version under another name
+])
+def test_a_try_refused_before_it_runs_leaves_no_copied_file(root: Path, name: str, replace: str | None,
+                                                            match: str) -> None:
+    """Review of #365, finding 3: every refusal, not only the recipe check's, leaves the template's file out."""
+    with pytest.raises((ValueError, NotFoundError), match=match):
+        recipe_drafts.try_step("weekly", name, template="sort_rows", replace=replace, inputs={"table": "roster"},
+                               params={"by": ["hours"]}, root=root)
+    assert not (ProjectPaths(root).data_steps_dir / "sort_rows.py").exists()
+
+
+def test_a_draft_whose_recipe_is_gone_is_discarded_and_shown(root: Path) -> None:
+    """Review of #365, finding 4: discarding a draft whose recipe file was removed answers with the draft."""
+    from latris.operations.spec import OpContext
+    from latris.operations.specs.data import DraftInput, step_discard
+
+    tried = recipe_drafts.try_step("weekly", "capped", run="steps/mine.py:capped", inputs={"table": "long"},
+                                   params={"most": 50}, root=root)
+    ProjectPaths(root).data_recipe("weekly").unlink()
+    done = step_discard(DraftInput(draft=tried.draft.id), OpContext(root=root))
+    assert done.result.id == tried.draft.id and done.result.step.name == "capped"
+    assert not ProjectPaths(root).data_draft(tried.draft.id).exists()
