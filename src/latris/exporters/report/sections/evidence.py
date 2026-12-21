@@ -95,12 +95,14 @@ def _citation_lines(rep: ReportContext, link, own: str) -> list[str]:
 
 
 def _flags(link, on_web: dict[str, list[str]]) -> list[str]:
-    """The source flags (operations/evidence_flags.py) on the citation they concern."""
+    """The source flags (operations/evidence_flags.py) on the citation they concern. The high-confidence flag
+    marks only the citations it counts: one read as off topic or as contradicting the link isn't among the
+    sources the confidence rests on, so it carries no mark."""
     from latris.operations import evidence_flags
 
     return [
         *(["the link's high confidence rests on news or web sources alone"]
-          if link.target_id in on_web and not link.is_against else []),
+          if link.target_id in on_web and evidence_flags.backs(link) else []),
         *([f"short quote (under {evidence_flags.MIN_QUOTE_WORDS} words)"] if evidence_flags.short_quote(link) else []),
     ]
 

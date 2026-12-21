@@ -42,7 +42,7 @@ A citation also records who added it, and whether an AI agent wrote it for them.
 
 Finding a quote word for word in its source is the only automatic check of what a source says. Before the model is shared, the gate into Communicate (`latris gate communicate`) also flags three things that check misses. Each points you at something to look at; none refuses anything, and whether a source really backs its link stays a person's reading.
 
-- **A high confidence on news or web sources alone.** A link marked `high` confidence whose sources are all newspaper or magazine articles, blog posts or web pages (a source's `--type`). A source with no type counts neither way. A news quote is one person's view: find a study or report that backs the link, or lower its confidence.
+- **A high confidence on news or web sources alone.** A link marked `high` confidence whose sources are all newspaper or magazine articles, blog posts or web pages (a source's `--type`). A source with no type counts neither way, and nor does one cited against the link or checked as off topic or as contradicting it: the report puts this flag only beside the citations it counts. A news quote is one person's view: find a study or report that backs the link, or lower its confidence.
 - **A source with no year, or no author.** A reader can't tell how old it is or whose it is. Record both with `latris ref edit`.
 - **A quote shorter than eight words.** A fragment may not carry the claim on its own. Check again with the whole sentence that says it.
 

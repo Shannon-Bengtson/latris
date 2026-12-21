@@ -35,16 +35,22 @@ NOT_BACKING: frozenset[str] = frozenset({"orthogonal", "contradicts"})
 MIN_QUOTE_WORDS = 8
 
 
+def backs(citation: Evidence) -> bool:
+    """Whether *citation* is offered as backing its target: cited for it, and not read as off topic or as
+    contradicting it (``NOT_BACKING``). The one test of which citations the high-confidence flag is about:
+    the flag counts these, and the report marks these."""
+    return not citation.is_against and citation.support_verdict not in NOT_BACKING
+
+
 def high_confidence_on_web(citations: list[Evidence], confidence: Mapping[str, str],
                            references: Mapping[str, Reference],
                            links: set[str]) -> dict[str, list[str]]:
     """The links of *links* whose confidence is ``high`` and whose sources are all news or web pages, each with
-    its sources' keys. A link's sources are the ones offered as backing it: cited for it, and not read as off
-    topic or as contradicting it (``NOT_BACKING``). A source with no type, or not in the library, counts
-    neither way, so a link whose sources are all untyped isn't flagged."""
+    its sources' keys. A link's sources are the ones offered as backing it (``backs``). A source with no type,
+    or not in the library, counts neither way, so a link whose sources are all untyped isn't flagged."""
     cited: dict[str, list[str]] = {}
     for e in citations:
-        if e.target_id in links and not e.is_against and e.support_verdict not in NOT_BACKING:
+        if e.target_id in links and backs(e):
             cited.setdefault(e.target_id, [])
             if e.bibkey not in cited[e.target_id]:
                 cited[e.target_id].append(e.bibkey)

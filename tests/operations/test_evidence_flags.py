@@ -167,3 +167,27 @@ def test_a_source_read_as_off_topic_or_contradicting_counts_neither_way(tmp_path
         assert result.exit_code == 0, result.output
         item = _items(root)["high_confidence_on_web"]
         assert item.bibkeys == ["news"]
+
+
+@pytest.mark.parametrize("verdict", ["off-topic", "against"])
+def test_the_report_marks_only_the_citations_the_flag_counts(verdict: str, tmp_path: Path, git_identity,
+                                                              monkeypatch) -> None:
+    # Workload -> Burnout: high, on a newspaper, once the journal article is read as off topic or as
+    # contradicting it. The link is flagged for the newspaper; the journal article isn't one of the sources
+    # the confidence rests on, so the report puts the mark beside the newspaper's citation alone.
+    root = _project(tmp_path / "vol", {"news": {**DATED, "type": "article-newspaper"},
+                                       "journal": {**DATED, "type": "article-journal"}},
+                    "news, journal", "medium", "journal")
+    monkeypatch.chdir(root)
+    result = CliRunner().invoke(app, ["evidence", "check", "Workload -> Burnout", "polarity", "journal", verdict,
+                                      "-r", "It is about something else."])
+    assert result.exit_code == 0, result.output
+    assert _items(root)["high_confidence_on_web"].bibkeys == ["news"]
+    mark = "the link's high confidence rests on news or web sources alone"
+    marked = [line for line in _report(root).splitlines() if mark in line]
+    assert len(marked) == 1, marked
+    sections = _report(root).split("### ")
+    by_source = {s.splitlines()[0]: s for s in sections[1:]}
+    news = next(s for h, s in by_source.items() if "news" in h.lower())
+    journal = next(s for h, s in by_source.items() if "journal" in h.lower())
+    assert mark in news and mark not in journal
