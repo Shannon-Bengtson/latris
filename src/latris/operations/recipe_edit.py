@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from latris.operations import recipes
+from latris.operations._template_settings import Setting, read_settings
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
@@ -49,19 +50,9 @@ TEMPLATES_PACKAGE = "latris.step_templates"
 
 
 @dataclass(frozen=True)
-class Setting:
-    """One setting of a template: its name, its default written as Python writes it (None: required), and
-    whether it must be given."""
-
-    name: str
-    default: str | None
-    required: bool
-
-
-@dataclass(frozen=True)
 class Template:
-    """A template Latris ships: its name, version, function, data inputs, settings and docstring, and the
-    text of its file."""
+    """A template Latris ships: its name, version, function, data inputs, settings (each described as
+    ``operations/_template_settings.py`` reads it from the file) and docstring, and the text of its file."""
 
     name: str
     version: int
@@ -96,13 +87,13 @@ def _template(name: str) -> Template:
     signature = inspect.signature(function)
     inputs = [p.name for p in signature.parameters.values()
               if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
-    settings = [
-        Setting(p.name, None if p.default is p.empty else repr(p.default), p.default is p.empty)
-        for p in signature.parameters.values() if p.kind == p.KEYWORD_ONLY
-    ]
-    text = Path(module.__file__).read_text(encoding="utf-8")
+    defaults = {p.name: p.default for p in signature.parameters.values()
+                if p.kind == p.KEYWORD_ONLY and p.default is not p.empty}
+    text = _lf(Path(module.__file__).read_text(encoding="utf-8"))
+    doc = inspect.getdoc(function) or ""
+    settings = read_settings(module.TEMPLATE, text, function.__name__, doc, defaults)
     return Template(name=module.TEMPLATE, version=module.VERSION, function=function.__name__, inputs=inputs,
-                    settings=settings, doc=inspect.getdoc(function) or "", text=_lf(text))
+                    settings=settings, doc=doc, text=text)
 
 
 def template_names() -> list[str]:

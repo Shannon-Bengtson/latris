@@ -36,7 +36,7 @@ def build(tmp_path: Path) -> Path:
     init_project(root, statement="Who works longest?")
     csv = tmp_path / "roster.csv"
     csv.write_text("id,team,hours\n1,red,40\n2,red,55\n3,blue,60\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "mine.py").write_text(MINE, encoding="utf-8")
@@ -52,6 +52,13 @@ def build(tmp_path: Path) -> Path:
                          params={"most": 58}, key=["id"], root=root)
     recipe_edit.set_output("weekly", "capped", root=root)
     return root
+
+
+def tables_stored(root: Path) -> int:
+    """How many objects the store holds beyond the registered datasets' own bytes: the tables runs stored."""
+    from latris.operations import datasets
+
+    return store.status(root).objects - len({d.fingerprint for d in datasets.list_datasets(root=root)})
 
 
 @pytest.fixture
@@ -211,7 +218,7 @@ def _refused(runner: FakeRunner, root: Path, match: str) -> None:
     assert match in done.error, done.error
     # Nothing of it is stored: no record, no commit, no object.
     assert recipes.list_runs(root=root) == [] and git.head_sha(root) == head and _status(root) == ""
-    assert store.status(root).objects == 0
+    assert tables_stored(root) == 0
 
 
 def test_an_output_whose_bytes_do_not_match_their_fingerprint_is_refused(root: Path, runner: FakeRunner) -> None:
@@ -273,7 +280,7 @@ def test_an_undeclared_output_is_dropped(root: Path, runner: FakeRunner) -> None
     assert done.state == "finished"
     long, capped = done.steps
     assert runner.asked_for == [capped.stored_as]  # the other was never read
-    assert store.status(root).objects == 1 and long.stored_as is None
+    assert tables_stored(root) == 1 and long.stored_as is None
 
 
 def test_who_asked_and_the_commit_are_the_requests_whatever_the_records_say(root: Path, runner: FakeRunner) -> None:
@@ -407,7 +414,7 @@ def test_a_try_whose_recipe_changed_while_it_ran_is_refused(root: Path, runner: 
     done = _finished(runner, root, run.run_id)
     assert done.state == "failed" and "changed while it ran" in (done.error or "")
     assert recipe_drafts.list_drafts(root=root) == []
-    assert store.status(root).objects == 0
+    assert tables_stored(root) == 0
 
 
 def test_a_try_whose_upstream_step_fails_says_which(root: Path, runner: FakeRunner) -> None:
@@ -417,4 +424,4 @@ def test_a_try_whose_upstream_step_fails_says_which(root: Path, runner: FakeRunn
     done = _finished(runner, root, run.run_id)
     assert done.state == "failed" and (done.error or "").startswith("step 'boom', which the draft reads, failed")
     assert recipe_drafts.list_drafts(root=root) == []
-    assert store.status(root).objects == 0  # not even the table of the step before it
+    assert tables_stored(root) == 0  # not even the table of the step before it

@@ -2,4 +2,4 @@
 # of the past week's pull-request runs: scripts/health_report.py --ci-suite-time reads those runs'
 # times from the API and fails the report when the median is over. The number only goes down. When
 # the suite gets faster, lower it; when the report says the suite is over, speed the tests up.
-20
+12

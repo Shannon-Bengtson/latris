@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data chart`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -186,6 +186,13 @@ decision about it is accepted: `latris gate interpret` lists it (`unsourced_thre
 and the report says no source or reasoning is recorded for it. The report states each threshold at its
 top, under "What the decision turns on". When the factor a threshold is about is removed, the threshold
 is kept and `latris check integrity` lists it.
+
+Results are read against the thresholds (SCHEMA_NOTES.md → "Decision thresholds"): a base-case run
+(`latris sd simulate`, `latris ft analyse`, …) says, in its summary and its claims, which side of each
+threshold the model's value falls and by how much; `latris analyse uncertainty` with no `--threshold` gives
+the share of the runs that meet each recorded threshold on one of its outputs, marked as the recorded one;
+and the client report follows its answer with one sentence per threshold. A statement made before a
+threshold was changed or recorded is said to be out of date, not restated.
 
 **The scale of probability words** a project's reports use is one of its fields: `latris project set
 probability_scale <id>` (or `project update --probability-scale <id>`; the routes `PUT /api/project/field` and
@@ -657,7 +664,7 @@ latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|rand
     # tree or Markov model, a PSA (dt-psa, markov-psa). --option passes any other option of it
     # (`GET /api/analyses` lists them), JSON where it parses. --threshold (<, >, <=, >=; system dynamics, an
     # equation model, a fault tree, bow-tie or event tree, a decision tree's option, a Markov strategy's cost
-    # or outcome, or a Bayesian network's target state's probability: "Flood < 0.3") gives the share of the runs in which that output meets it, with its Monte Carlo standard error; system dynamics takes a variable, at T or at the end
+    # or outcome, or a Bayesian network's target state's probability: "Flood < 0.3") gives the share of the runs in which that output meets it, with its Monte Carlo standard error; with no --threshold, each recorded decision threshold (`threshold add`) on one of the outputs is asked and marked as the recorded one; system dynamics takes a variable, at T or at the end
 latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N] [--seed S] [--output R]
     [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
     [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]
@@ -717,14 +724,31 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv> [--name NAME] [--description TEXT]   # copied into data/files, committed
-latris data list
-latris data show <name>                                                # columns and types
-latris data remove <name>                                              # with its action log and versions
+latris data add <file.csv|.tsv> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+                                         # the bytes to the data store, the registration committed
+latris data list                         # name, rows, columns, fingerprint, where from
+latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
+latris data remove <name>                # the registration and the evidence about it; the bytes stay in the store
 ```
 
-The app's data workspace has the full set of cleaning and reshaping
-operations (`/api/datasets/*`).
+`data add` puts the file's bytes in the data store (outside git) and commits the dataset's registration
+(`data/datasets.yaml`): the bytes' `fingerprint`, `size` and `retrieved_at`, where they came from
+(`location`: `--location` as given, or else the file's path in the project, or its name when it is outside),
+the reference it is cited by (`--reference`, stored as `reference_id`), its `kind` (`table`) and `format`
+(`csv` or `tsv`), and its columns. A name already registered with changed bytes is a new version: a new
+fingerprint, the earlier bytes kept in `history`, and a person's check cleared. The same bytes again change
+nothing (no commit; `--json` gives `commit_sha: null`). The app uploads a file instead
+(`POST /api/datasets/upload`, which records the uploaded file's name as `location`); a page of rows
+(`GET /api/datasets/{dataset}/preview`), a column's statistics (`GET /api/datasets/{dataset}/stats/{column}`)
+and a column's role and description (`PATCH /api/datasets/{dataset}/columns/{column}`) are read from the
+store. Nothing changes a dataset's bytes: data is prepared by a recipe (below).
+
+Every command and route that reads data (`analyse estimate` and `brief`, `bn learn`, `sd calibrate`,
+`markov fit-survival`, `toc impact`, `test add` with `--dataset`, the preview and statistics) reads it through one
+loader, and takes a recipe's output wherever it takes a dataset: `<recipe>/<output>`, read from the newest
+successful run of that step. A result records the fingerprint of each input it read and reads as out of
+date once one differs. Bytes that aren't in the store stop the command, naming the dataset, its
+fingerprint and where it came from; bytes that don't match their fingerprint are refused.
 
 ```bash
 latris data store status    # the data store: how many objects and their size; which objects the commit needs, which are missing here
@@ -737,8 +761,8 @@ latris data pull            # copy from the remote every such object that is mis
 
 The data store keeps bytes beside the project and outside git, each object named by its
 fingerprint (`sha256:` and the hash of its content), in `.graph-tooling/store/`, which the project's
-`.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). A recipe's run puts each step's
-output there; datasets will follow. `--json` prints what the routes answer: `GET /api/data/store` and
+`.gitignore` leaves out ([DATA.md](DATA.md) → "No data in git"). Each dataset's bytes are there, and
+a recipe's run puts each step's output there. `--json` prints what the routes answer: `GET /api/data/store` and
 `GET /api/data/store/verify`. `verify` answers as `check integrity` does: `ok` (every object
 sound), `checked` (how many) and `problems`, each with its `fingerprint`, a `kind` (`hash_mismatch`, or
 `stray_file` for a file whose place isn't a fingerprint, its path standing in) and a `message`.
@@ -750,6 +774,17 @@ needs nothing more; a URL needs the `remote` extra (`pip install "latris[remote]
 `fsspec`, and the fsspec package for that kind of place), and is refused without it, saying so. The
 file holds a place and never a credential: a URL with a user name, a password, a query or a fragment
 is refused, and keys come from the environment or the filesystem library's own configuration.
+
+**A shared project's data needs no key.** When a project is shared through the collaboration service
+(`latris sync share`, `latris sync clone`) and its remote is the place the service keeps its objects at
+(a URL that ends with the project's id), `data push` and `data pull` ask the service for a short-lived
+credential as the person signed in with `latris sync login`, use it, and ask again when it is about to
+lapse. There is nothing to configure and nothing is written: not to the project, not to disk, not into
+the environment. Not signed in, or signed in too long ago, the command fails and says to run `latris
+sync login`; signed in as someone who isn't a member of the project, it says to ask the project's
+owner. A remote the collaboration service doesn't run (any other folder or URL) keeps using the
+environment, signed in or not. The `remote` extra and the fsspec package for the place's kind of
+storage are needed as for any URL; a missing one is named in the error.
 
 `data push` and `data pull` copy the objects the current commit refers to: `push` the ones
 the remote lacks, `pull` the ones missing here. What is needed is read from the commit, never from the
@@ -771,8 +806,9 @@ missing. `data remote show` is also
 `GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
 the machine it runs on reach a place the caller names, and whether a server should do that for whoever
 calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). What the commit refers
-to is, today, the object each committed step run record in `data/runs.jsonl` names as its output (a run
-that failed names none); datasets' registrations will add theirs when datasets move into the store.
+to is the object each committed step run record in `data/runs.jsonl` names as its output (a run that
+failed names none), and the bytes each dataset registered in `data/datasets.yaml` names, with the earlier
+bytes in its history.
 
 ### Recipes
 
@@ -782,13 +818,14 @@ latris data recipe show <recipe>     # its steps in running order, with what eac
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
+latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
 
 ```bash
 latris data template list            # the starter steps Latris ships: name, version, what each does
-latris data template show <template> # its docstring, data inputs, settings and version
+latris data template show <template> # its docstring, data inputs, settings (type, default, choices, help) and version
 latris data recipe new <name>        # an empty recipe: no datasets, steps or outputs
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
 latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
@@ -799,6 +836,15 @@ latris data step remove <recipe> <step>              # refused, naming them, whi
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
 latris data step show <recipe> <step>                # what it reads, who wrote it, and where its code came from
 ```
+
+With `--json` (and from their routes, `GET /api/data/templates` and `/api/data/templates/{template}`) both
+describe a template precisely enough to draw a form for it, with no code per template: its `summary`, its
+`inputs` (the tables it reads) and its `settings`, each with `name`, `type`, `required`, `default` (left out
+when the setting is required), `choices` (for a `choice`, left out otherwise) and a line of `help`. `type` is
+one of `column` (a column of the table the step reads), `columns` (one or several), `integer`, `number`,
+`text`, `boolean`, `choice` (one of `choices`) and `value` (anything YAML can write, such as a list or a
+mapping, which `help` describes; given as `--set KEY=VALUE` reads one). All of it is read from the
+template's own signature and docstring, so it can't drift from what the template takes.
 
 `--template` copies the template's file into `data/steps/` when no file of that name is there (one that
 is, edited or not, is used as it is), so the project holds every line it runs; `--run` names a function
@@ -843,9 +889,28 @@ check and committed with any template file copied in for it; it is refused for a
 is discarded when what it was tried against changes (the recipe, the code of the step or of any step it
 reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
 the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
-`ai-proposed`, and stays so whoever keeps it. `try` and `keep` have no route, as `data run` has none (they
+`ai-proposed`, and stays so whoever keeps it. A draft `data step propose` wrote (below) has no run until it is
+tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route, as `data run` has none (they
 run or commit a project's own code); `GET /api/data/drafts` lists drafts (`?recipe=`) and
 `DELETE /api/data/drafts/{draft}` discards one.
+
+Having the AI write a step from a description ([AI_LAYER.md](AI_LAYER.md) → "Writing a data step"):
+
+```bash
+latris data step propose <recipe> <name> --description TEXT [--input ARG=NAME…] [--model MODEL]
+```
+
+`data step propose` asks the project's AI model to write the step: the use of a template Latris ships, with
+its settings, when one does the job, or else a function under `data/steps/` (`<name>.py`, never over a file
+that is there). `--input` fixes what some of its data arguments read; the model chooses the rest. The answer is
+held to the recipe check and kept as a draft that nothing has run (`draft.tried` is false): its step is
+`ai-proposed` and its `source_id` is the AI call, in `ai/interactions.jsonl` (the answer's `interaction_id`,
+with the `model` and its `rationale`; `code` says where the step's code came from). Read the code, then try
+it with `data step try` (the run it gives is in the message); `data step keep` refuses a draft nobody has
+tried, and `data step discard` removes it with the file the model wrote, unless it was edited since. An
+answer that can't be used (no template and no code, code that isn't Python or lacks the function, wiring the
+recipe check refuses) leaves no draft and no file, exits 2 with the reason, and the call is recorded as
+rejected. It runs no project code, so it has a route: `POST /api/data/drafts`.
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,
@@ -892,7 +957,7 @@ the network (a name lookup too) or starts a process (a process pool too), the ru
 (exit 1) with an `error` saying what it did and what to do instead (for a file, to add it under
 `datasets:` and pass it in as an input), the steps after it don't run, and the steps before it keep
 theirs. Not stopped: the step's code and its imports, Python's own files, the system's shared data
-(time zones, certificates, locale), the files of its own inputs (a step's stored output, a dataset's file), writing, and reading back a
+(time zones, certificates, locale), the files of its own inputs (a step's stored output, a dataset's bytes in the store), writing, and reading back a
 file it made itself while it ran ([DATA.md](DATA.md) → "What a step read: observed, not guaranteed").
 
 While a step's function runs, the runner listens to Python's audit events and records under `observed`
@@ -949,13 +1014,48 @@ the error. In a cell, a missing value is `null`, a date its ISO text, and an inf
 `inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
 fetched.
 
-`list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
-`/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
-`sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
+`data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
+"Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
+suggested from the columns' types (`suggested`): one number gives a `histogram`, one column of anything
+else a `bar`, a time and one or more numbers a `line` (the time along the bottom, whichever order they are
+named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number or
+an ordered category rather than a time, the categories along the bottom in their order; a bar of a number's
+values), and columns no kind is suggested for are refused, saying which kinds fit what. Complex numbers are
+not numbers here (a chart would keep only their real part). With `--input`, a line's input and output must
+draw against the same kind of column (a time, a number or an ordered category), or it is refused; two
+ordered categories share one axis, each keeping its order and a category only one side has taking its place
+from the other, and two that order the same categories differently are refused. A figure Plotly can't build
+is refused with Plotly's reason, and a chart where Plotly isn't installed says how to install it (exit 2,
+or 422 from the route). What each kind boils the table down to:
+
+- **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
+  missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.
+- **bar**: each value's rows over every row, the 30 largest (`categories`) and the rest as one "other"
+  (`other`, and `folded` says how many categories). A category is named by its value's text, with
+  its kind beside it when two values share a text (the number 1 and the text "1"). Exact.
+- **line**: every point of each number in the order of the first column, up to 2,000 a series; beyond
+  that it is thinned, keeping the lowest and highest point of each of 1,000 equal stretches, so a peak or
+  a dip survives (`how` is `thinned`).
+- **scatter**: every row with both numbers up to 5,000; beyond that a random sample of 5,000 with a fixed
+  seed, so the same rows each time (`how` is `sampled`).
+
+`--input` draws the step's input beside its output, both on the same bins, categories and axes, the input
+in grey; the step must read one table, the one the run read. `chart.figure` is a Plotly figure as
+Plotly's JSON text (a string Plotly's `from_json` or a browser's `JSON.parse` reads), built from the numbers alone (`chart.series`, the input's first): axes titled with the
+column names, a note on the chart saying whether it is exact, thinned or sampled (`note`, also in the
+JSON), and no colours of its own beyond the input's grey, so an app gives it its look. The command line
+prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pip install
+"latris[data]"`), which brings Plotly.
+
+`list`, `show`, `check`, `view` and `chart` have routes (`GET /api/data/recipes`,
+`/api/data/recipes/{recipe}`, `/api/data/recipes/{recipe}/check`,
+`/api/data/recipes/{recipe}/steps/{step}/view`, which takes `sample` and `listed`, and
+`/api/data/recipes/{recipe}/steps/{step}/chart`, which takes `columns`, `kind` and `input`) and `--json`
+prints what they answer. `data run` has a command and
 no route: no route of Latris's own runs a project's step code, and a server has one only when its host
-supplies a runner ([DATA.md](DATA.md) → "Where it runs"). Until
-datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
-recipe by command comes next; until then it is a file written by hand or by an agent.
+supplies a runner ([DATA.md](DATA.md) → "Where it runs"). A recipe
+reads a registered dataset's bytes from the store, through the same loader as every analysis. A recipe is
+written by hand, or built by command (above).
 
 ## FCM (Fuzzy Cognitive Maps)
 

@@ -34,7 +34,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
-from latris.operations import _actor, recipe_drafts, recipe_edit, recipes, step_identity
+from latris.operations import _actor, data_access, recipe_drafts, recipe_edit, recipes, step_identity
+from latris.operations import datasets as dataset_ops
 from latris.operations._table_identity import as_table, column_type, table_fingerprint
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -119,14 +120,6 @@ def _ask(what: str, call: Callable[[], Any], model: type[T] | None = None) -> T:
 # ── Making a request ───────────────────────────────────────────────────────────────────────────────────
 
 
-def _file_fingerprint(file: Path) -> str:
-    digest = hashlib.sha256()
-    with open(file, "rb") as fh:
-        while chunk := fh.read(_BLOCK):
-            digest.update(chunk)
-    return fingerprint_from_hex(digest.hexdigest())
-
-
 def _request(
     paths: ProjectPaths, recipe: Recipe, outputs: Sequence[str], *, draft: Step | None = None,
     replaces: str | None = None,
@@ -156,11 +149,12 @@ def _request(
     for step in steps:
         for source in step.inputs.values():
             if source in after.datasets and source not in inputs:
-                file = recipes._dataset_file(paths, after.datasets[source])
-                fingerprint = _file_fingerprint(file)
-                inputs[source] = RunInput(dataset_id=after.datasets[source], fingerprint=fingerprint,
-                                          format=file.suffix.lstrip(".").lower() or "csv")
-                files[fingerprint] = file
+                dataset = dataset_ops.get_dataset(after.datasets[source], root=paths.root)
+                # The dataset's object in the store, its bytes checked against their fingerprint first.
+                file = data_access.dataset_bytes(dataset, paths)
+                inputs[source] = RunInput(dataset_id=dataset.id, fingerprint=dataset.fingerprint,
+                                          format=dataset.format)
+                files[dataset.fingerprint] = file
     request = RunRequest(recipe=recipe, draft=draft, replaces=replaces, code=code, uncommitted=uncommitted,
                          inputs=inputs, outputs=list(outputs), recipe_commit=commit,
                          author=_actor.author(paths.root))

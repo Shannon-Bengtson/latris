@@ -115,6 +115,43 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["assumptions_limitations"].append(NOT_SETTLED)
 
 
+def _reader_line(p: dict[str, Any]) -> str:
+    """Which factors the map's routes run through, and which reaches furthest, in words: no measure named."""
+    through = [r["label"] for r in p["by_factor"][:3] if r["betweenness"] > 0]
+    far = max(p["by_factor"], key=lambda r: r["reach"], default=None)
+    parts = []
+    if through:
+        parts.append(_in_words(p).rstrip("."))
+    if far and far["reach"]:
+        parts.append(f"{far['label']} leads, through chains of links, to the most other factors ({far['reach']} "
+                     f"of the {p['factors']})")
+    if not parts:
+        return f"None of the {p['factors']} factors leads on to another through more than one link."
+    return "; ".join(parts) + "."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.formalisms._risk_mc import and_words
+
+    out["key_findings"].append(_reader_line(p))
+    reached = max(p["by_factor"], key=lambda r: r["reached_by"], default=None)
+    if reached and reached["reached_by"]:
+        out["key_findings"].append(f"{reached['label']} is where the most other factors end up acting, directly or "
+                                   f"through others ({reached['reached_by']} of them).")
+    best = max(p["by_factor"], key=lambda r: (r["outcomes_reached"], r["reach"]), default=None)
+    if p["outcomes"] and best and best["outcomes_reached"]:
+        out["key_findings"].append(f"{best['label']} leads to the most outcomes ({best['outcomes_reached']} of "
+                                   f"the {len(p['outcomes'])}).")
+    loose = [r["label"] for r in p["by_factor"] if not r["in_degree"] and not r["out_degree"]]
+    if loose:
+        out["key_findings"].append(f"{and_words(loose[:5])} {'is' if len(loose) == 1 else 'are'} linked to "
+                                   "nothing else in the map.")
+    if p["parts"] > 1:
+        out["assumptions_limitations"].append(
+            f"The map falls into {p['parts']} parts with no link between them, so a factor's place in one says "
+            "nothing about the others.")
+
+
 def _kind(model_type: str) -> ResultKind:
     from latris.operations import network_measures as nm
     from latris.schema.model_types import get_model_type
@@ -134,7 +171,8 @@ def _kind(model_type: str) -> ResultKind:
     return ResultKind(step="analyse.structural", tool=ChatTool(f"network_{model_type}",
                                                                _TOOL.format(what=what.lower())),
                       kind=kind, title=f"{what}: network measures", render=_render, analysis=analysis, run=run,
-                      definition=definition, claims=_claims, in_words=_in_words)
+                      definition=definition, claims=_claims, in_words=_in_words,
+                      reader_summary=_reader_line, reader_claims=_reader_claims)
 
 
 def _register() -> None:

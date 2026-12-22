@@ -35,8 +35,6 @@ IDKind = Literal[
     "finding",
     "version",
     "milestone",
-    "data-action",
-    "data-version",
     "reference",
     "interpret-section",
     "review-session",

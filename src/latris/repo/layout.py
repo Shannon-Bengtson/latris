@@ -329,22 +329,6 @@ class ProjectPaths:
         """Where the data store's remote is named (a place, never a credential): committed."""
         return self.data_dir / "remote.yaml"
 
-    @property
-    def data_files_dir(self) -> Path:
-        return self.data_dir / "files"
-
-    @property
-    def data_versions_yaml(self) -> Path:
-        return self.data_dir / "versions.yaml"
-
-    @property
-    def data_actions_dir(self) -> Path:
-        return self.data_dir / "actions"
-
-    def data_action_log(self, dataset_id: str) -> Path:
-        """Per-dataset action log file."""
-        return self.data_actions_dir / f"{dataset_id}.yaml"
-
     # Recipes (docs/engineering/DATA.md → "The recipe"): one file per recipe, the step code beside them,
     # and the record of every step's run.
     @property
@@ -480,8 +464,6 @@ ALL_DIRS_TO_CREATE = (
     "reports_exports_dir",
     "communicate_dir",
     "data_dir",
-    "data_files_dir",
-    "data_actions_dir",
     "analysis_dir",
     "analysis_outputs_dir",
 )

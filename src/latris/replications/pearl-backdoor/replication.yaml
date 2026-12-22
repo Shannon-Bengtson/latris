@@ -8,6 +8,7 @@ summary: >-
   sufficient sets.
 source:
   citation: "Pearl, J. (2009). Causality: Models, Reasoning, and Inference (2nd ed.). Cambridge University Press. ISBN 978-0-521-89560-6."
+  doi: 10.1017/CBO9780511803161
 checks:
 - id: x3-x4-sufficient
   claim: "{X3, X4} meets the back-door criterion"

@@ -8,6 +8,7 @@ summary: >-
   97.3% when the prior is 0.9; Latris's likelihood evidence must give both.
 source:
   citation: "Korb, K. B. & Nicholson, A. E. (2011). Bayesian Artificial Intelligence (2nd ed.), §2.5.1 and §3.4.1. Chapman & Hall/CRC."
+  doi: 10.1201/b10391
 checks:
 - id: virtual-evidence
   claim: "P(earthquake) after a 4:1 report, prior 0.02"

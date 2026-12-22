@@ -20,7 +20,6 @@ from pathlib import Path
 from latris.operations import bn as bn_ops
 from latris.operations.analysis_runs import record_run
 from latris.operations.commit import auto_commit
-from latris.repo.layout import contained_path
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
@@ -43,7 +42,8 @@ class NodeLearnDiff:
 
 @dataclass
 class LearnProposal:
-    dataset_id: str
+    dataset_id: str  # the dataset's ID, or a recipe output's reference
+    dataset_fingerprint: str  # what was read
     estimator: str
     prior: str
     ess: int
@@ -105,10 +105,10 @@ def learn_cpts(
         {resolve_target(n, substrate) for n in nodes} if nodes else set(bn_nodes)
     )
 
-    from latris.operations.datasets import get_dataset
+    from latris.operations import data_access
 
-    ds = get_dataset(dataset, root=paths.root)
-    df, rows_used, rows_dropped = _load_mapped_dataframe(paths, substrate, ds, bn_nodes, ss_map)
+    loaded = data_access.load(dataset, paths)
+    df, rows_used, rows_dropped = _load_mapped_dataframe(substrate, loaded.table, bn_nodes, ss_map)
 
     # Fit the whole network; pick out the nodes we're writing.
     model = DiscreteBayesianNetwork()
@@ -124,7 +124,8 @@ def learn_cpts(
     existing = bn_ops.effective_cpts(root=paths.root)
 
     proposal = LearnProposal(
-        dataset_id=ds.id,
+        dataset_id=loaded.ref,
+        dataset_fingerprint=loaded.fingerprint,
         estimator=estimator,
         prior=prior if estimator == "bayesian" else "",
         ess=equivalent_sample_size,
@@ -174,6 +175,7 @@ def apply_learned(proposal: LearnProposal, *, root: Path | None = None) -> tuple
         library_version=proposal.library_version,
         hyperparameters={"estimator": proposal.estimator, "prior": proposal.prior, "ess": proposal.ess},
         input_dataset_ids=[proposal.dataset_id],
+        input_fingerprints={proposal.dataset_id: proposal.dataset_fingerprint},
         output_summary=f"Learned CPTs for {len(affected)} node(s) from {proposal.dataset_id}",
         metrics=metrics,
         affected_target_ids=affected,
@@ -207,11 +209,8 @@ def apply_learned(proposal: LearnProposal, *, root: Path | None = None) -> tuple
 # ── internals ────────────────────────────────────────────────────────
 
 
-def _load_mapped_dataframe(paths, substrate, ds, bn_nodes, ss_map):
-    """Load the dataset, map columns→node ids by convention, validate states."""
-    from latris.operations._data_engine import load_dataframe
-
-    df = load_dataframe(contained_path(paths.data_files_dir, paths.root / ds.location))
+def _load_mapped_dataframe(substrate, df, bn_nodes, ss_map):
+    """Map a dataset's columns→node ids by convention, validate states."""
 
     labels = {e.id: e.label for e in substrate.entities}
     col_lower = {c.lower(): c for c in df.columns}

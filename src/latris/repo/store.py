@@ -13,7 +13,8 @@ Changed bytes are never served quietly: ``verify`` re-hashes an object, and a fa
 never returns its bytes. The store's folder is in the project's ``.gitignore`` (``latris init`` writes the
 line; the first write here adds it to a project that lacks it), so nothing in it reaches a commit.
 
-A recipe's run keeps each step's output here (``operations/recipes.py``); datasets will (#363).
+A recipe's run keeps each step's output here (``operations/recipes.py``), and a dataset's bytes are here
+(``operations/datasets.py``; read through ``operations/data_access.py``). Remotes are #361.
 
 Objects travel to and from a remote through ``repo/store_remote.py``, which reads and writes the remote's
 folder and comes here for this one's: ``chunks`` streams an object out, and ``receive`` takes one in only
@@ -34,7 +35,7 @@ from typing import BinaryIO
 
 from latris.repo.layout import STORE_GITIGNORE_LINE, ProjectPaths
 from latris.repo.yaml_io import atomic_replace
-from latris.schema.fingerprint import fingerprint_from_hex, fingerprint_hex, validate_fingerprint
+from latris.schema.fingerprint import fingerprint_from_hex, fingerprint_hex, is_fingerprint
 
 _BLOCK = 1024 * 1024  # bytes read at a time while hashing or copying
 _HEX = frozenset("0123456789abcdef")
@@ -272,9 +273,7 @@ def verify_all(root: Path) -> Verification:
     problems: list[Problem] = []
     for name, file in _entries(root):
         checked += 1
-        try:
-            validate_fingerprint(name)
-        except ValueError:
+        if not is_fingerprint(name):
             problems.append(Problem(name, "stray_file", "its place in the store isn't a fingerprint"))
             continue
         if _hash_file(file) != fingerprint_hex(name):

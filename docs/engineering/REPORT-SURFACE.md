@@ -208,10 +208,20 @@ the module gives, and every number derivable from the payload. It also keeps
 the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
 carries the other probability model types), and so do the fault tree's, the event tree's and the
-bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)).
-A frequency is a count over a round number of years. Whether it should also get a percentage and a word
-from a scale is a question of method, since a frequency isn't a probability, and it is open in
-[#453](https://github.com/Shannon-Bengtson/latris/issues/453); until it is answered it gets neither. A
+bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)),
+and every other model type's kinds and the shared analyses (tornado, global sensitivity, network
+measures, influence, survival) ([#408](https://github.com/Shannon-Bengtson/latris/issues/408)). Results
+that aren't probabilities follow the same rules: a value is `rounded` to what its spread supports, with
+its units; a range is a `spread` in words; what drives a result (a tornado's widest bar, a global
+sensitivity's largest share, a Monte Carlo's strongest driver) is named in words, its statistic left in
+the technical form; a network measure or an influence class is said by factor name, the measure unnamed.
+Their tests (`tests/operations/test_reader_claims_*.py`) hold each claim, on a library model where one
+records or can run the kind, to the checks in `tests/operations/reader_form_checks.py`: the three rules,
+and no statistics term a reader isn't expected to know (rank correlation, Sobol, betweenness,
+percentile, elasticity and the like).
+A frequency is a count over a round number of years, with no percentage and no word from a scale: a
+frequency isn't a probability, and turning it into one takes an assumption the analysis didn't make
+(decided in [#453](https://github.com/Shannon-Bengtson/latris/issues/453), 2026-12-22: not for now). A
 Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". The report's Results section,
 the interpretation's claims and the prompts that draft from those claims
 still show the checker's form, not the reader's; where they word a

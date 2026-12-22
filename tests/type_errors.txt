@@ -13,7 +13,6 @@ src/latris/exporters/_format.py 1
 src/latris/exporters/narrative.py 4
 src/latris/operations/_bn_canonical.py 2
 src/latris/operations/_bn_engine.py 2
-src/latris/operations/_safe_expr.py 1
 src/latris/operations/_sd_eval.py 1
 src/latris/operations/_sd_fast.py 5
 src/latris/operations/ach.py 2
@@ -38,5 +37,4 @@ src/latris/operations/views.py 1
 src/latris/repo/yaml_io.py 1
 src/latris/schema/build_spec.py 1
 src/latris/server/app.py 2
-src/latris/server/routes/datasets.py 1
 src/latris/server/routes/export.py 1

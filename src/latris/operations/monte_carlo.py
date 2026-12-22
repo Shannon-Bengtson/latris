@@ -198,13 +198,31 @@ def _pick_output(outputs: dict[str, Any], name: str) -> str:
     return match[0]
 
 
-def threshold_rows(outputs: dict[str, list[float]], texts: list[str],
+def threshold_rows(outputs: dict[str, list[float]], texts: list[Any],
                    units: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """The share of the draws in which an output meets each threshold ("Output < value [units]"), with its
-    standard error. ``units``: each output's own units, which a threshold's value is converted to."""
+    standard error. ``units``: each output's own units, which a threshold's value is converted to.
+
+    A recorded decision threshold (a dict, ``threshold_results.recorded``) is answered when its factor is
+    one of the outputs, by name, and left out quietly otherwise; its row carries it (``recorded``)."""
     rows = []
-    for text in texts:
+    for item in texts:
+        text = item["text"] if isinstance(item, dict) else item
         said = parse_threshold(text)
+        if isinstance(item, dict):
+            names = [n for n in outputs if n.casefold() == item["label"].casefold()]
+            if said["at"] is not None or len(names) != 1:
+                continue
+            try:
+                own = (units or {}).get(names[0]) or ""
+                value = in_own_units(said["value"], said["units"], own, names[0])
+            except ValueError:
+                continue
+            met, share, se = share_meeting(outputs[names[0]], said["op"], value)
+            rows.append({"asked": text, "output": names[0], "op": said["op"], "value": value, "units": own,
+                         "met": met, "runs": len(outputs[names[0]]), "share": share, "se": se,
+                         "recorded": item["recorded"]})
+            continue
         if said["at"] is not None:
             raise ValueError(f"{text!r}: this model has no time axis, so a threshold has no 'at'")
         name = _pick_output(outputs, said["name"])
@@ -219,7 +237,9 @@ def threshold_rows(outputs: dict[str, list[float]], texts: list[str],
 def describe_threshold(row: dict[str, Any]) -> str:
     """'Annual cost < 1200 USD: 83% of runs (1660 of 2000; ±0.8 points)'."""
     units = f" {row['units']}" if row["units"] else ""
-    return (f"{row['output']} {row['op']} {row['value']:g}{units}: {row['share']:.0%} of runs "
+    from latris.operations.threshold_results import recorded_note
+
+    return (f"{row['output']} {row['op']} {row['value']:g}{units}{recorded_note(row)}: {row['share']:.0%} of runs "
             f"({row['met']} of {row['runs']}; ±{row['se'] * 100:.1f} points)")
 
 
@@ -229,7 +249,9 @@ def threshold_table(rows: list[dict[str, Any]]) -> list[str]:
 
     if not rows:
         return []
-    body = [[f"{r['output']} {r['op']} {r['value']:g}{' ' + r['units'] if r['units'] else ''}",
+    from latris.operations.threshold_results import recorded_note
+
+    body = [[f"{r['output']} {r['op']} {r['value']:g}{' ' + r['units'] if r['units'] else ''}{recorded_note(r)}",
              f"{r['met']} of {r['runs']}", f"**{r['share']:.0%}** ± {r['se'] * 100:.1f} points"] for r in rows]
     return ["The share of the runs that meet each threshold (± its Monte Carlo standard error):", "",
             *md.table(["Threshold", "Runs that meet it", "Share"], body)]

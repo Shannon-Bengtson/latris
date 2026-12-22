@@ -1057,6 +1057,7 @@ def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", ta
     adds the share of the runs that meet each.
     """
     from latris.operations import monte_carlo as mc
+    from latris.operations.threshold_results import default_thresholds
 
     mc.check_runs(runs, MAX_RUNS)
     paths = require_project(root)
@@ -1073,7 +1074,7 @@ def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", ta
                output=m.labels[_pick(m, target, m.outputs, "output")] if target else None, skip=(EquationError,),
                no_ranges="no input or parameter has an uncertainty range yet; give some a distribution first "
                          "(e.g. `latris range set <factor> triangular --min 0.02 --mode 0.03 --max 0.05`)",
-               driver_extra=extra, thresholds=thresholds, units=units)
+               driver_extra=extra, thresholds=default_thresholds(thresholds, paths), units=units)
     p["outputs"] = [{**o, "units": units[o["output"]]} for o in p["outputs"]]
     return {"model_type": MODEL_TYPE, "quantity": prob.units, **p}
 

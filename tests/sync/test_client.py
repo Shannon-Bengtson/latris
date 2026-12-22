@@ -138,3 +138,20 @@ def test_injected_client_is_not_closed() -> None:
     hc = httpx.Client(base_url="https://sync.test", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
     SyncClient("https://sync.test", client=hc).close()
     assert not hc.is_closed
+
+
+def test_data_credential_posts_as_the_signed_in_person_and_a_refusal_keeps_its_status() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert (request.method, request.url.path) == ("POST", "/api/projects/proj_1/data-credential")
+        assert request.headers["authorization"] == "Bearer sess"
+        return httpx.Response(200, json={"remote": "memory://c/proj_1", "account": "a", "sas_token": "sig",
+                                         "expires_at": "2026-01-01T00:00:00+00:00"})
+
+    assert _client(handler, "sess").data_credential("proj_1")["remote"] == "memory://c/proj_1"
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"detail": "you aren't a member of this project"})
+
+    with pytest.raises(SyncClientError, match="aren't a member") as refused:
+        _client(refuse, "sess").data_credential("proj_1")
+    assert refused.value.status_code == 403

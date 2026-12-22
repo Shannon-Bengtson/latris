@@ -5,14 +5,24 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "trim"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
-def trim(table: pd.DataFrame, *, columns: list[str] | None = None) -> pd.DataFrame:
+def trim(
+    table: pd.DataFrame,
+    *,
+    columns: list[_Column] | None = None,
+) -> pd.DataFrame:
     """Remove spaces, tabs and line breaks from the start and end of each text value in ``columns``.
 
     Choices made: only text values change; a number, a date or a missing value is left as it is (it
     is never turned into text). Spaces inside a value are kept.
+
+    Settings:
+
+    - ``columns`` (required): the columns to trim, as a list.
     """
     if columns is None:
         raise ValueError("Give columns: a list of column names.")

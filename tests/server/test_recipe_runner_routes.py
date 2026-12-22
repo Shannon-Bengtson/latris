@@ -13,7 +13,7 @@ from latris.operations import recipe_drafts, recipes
 from latris.repo import git, store
 from latris.server import app as app_module
 from latris.server.recipe_runner import register_runner
-from tests.operations.test_recipe_runner import build
+from tests.operations.test_recipe_runner import build, tables_stored
 from tests.testing.fake_runner import FakeRunner
 
 pytest.importorskip("pandas")
@@ -135,7 +135,7 @@ def test_an_output_whose_fingerprint_does_not_match_its_bytes_is_refused(
     done = answer.json()
     assert done["state"] == "failed" and done["result"] is None
     assert "refused" in done["error"] and "bytes don't match their fingerprint" in done["error"]
-    assert recipes.list_runs(root=root) == [] and store.status(root).objects == 0 and git.head_sha(root) == head
+    assert recipes.list_runs(root=root) == [] and tables_stored(root) == 0 and git.head_sha(root) == head
 
 
 def test_an_undeclared_output_is_dropped(client: TestClient, root: Path, runner: FakeRunner) -> None:
@@ -148,7 +148,7 @@ def test_an_undeclared_output_is_dropped(client: TestClient, root: Path, runner:
     assert done["state"] == "finished"
     long, capped = done["result"]["steps"]
     assert long["stored_as"] is None and capped["stored_as"] is not None
-    assert store.status(root).objects == 1 and runner.asked_for == [capped["stored_as"]]
+    assert tables_stored(root) == 1 and runner.asked_for == [capped["stored_as"]]
 
 
 def test_a_runner_that_fails_gives_the_route_an_error_not_a_crash(

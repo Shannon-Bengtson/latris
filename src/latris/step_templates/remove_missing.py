@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import typing
+
 import pandas as pd
 
 TEMPLATE = "remove_missing"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
-def remove_missing(table: pd.DataFrame, *, columns: list[str] | None = None, how: str = "any") -> pd.DataFrame:
+def remove_missing(
+    table: pd.DataFrame,
+    *,
+    columns: list[_Column] | None = None,
+    how: typing.Literal["any", "all"] = "any",
+) -> pd.DataFrame:
     """Remove the rows that have missing values, keeping the others in their order.
 
     ``columns`` limits which columns are looked at (all of them when not given). ``how="any"`` (the
@@ -16,6 +25,11 @@ def remove_missing(table: pd.DataFrame, *, columns: list[str] | None = None, how
     every one. Choices made: a missing value is an empty cell or NaN (pandas' ``isna``); an empty
     text value "" is a value, not missing. The rows kept stay in their order, with their
     index.
+
+    Settings:
+
+    - ``columns``: the columns to look at; all of them when not given.
+    - ``how``: remove a row missing a value in ``any`` of those columns, or only one missing ``all`` of them.
     """
     if how not in ("any", "all"):
         raise ValueError(f"how must be 'any' or 'all', not {how!r}.")

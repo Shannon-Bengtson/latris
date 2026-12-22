@@ -29,7 +29,7 @@ from latris.schema.recipes import DraftStep, Recipe, Step, StepRun
 
 # What a runner may call a run: safe as a file name on every platform, and never a path.
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
-# How a dataset's file is written: its file name's ending, which says how to read it.
+# How a dataset's bytes are read (a file name's ending, as `csv`): a request's input is written under it.
 _FORMAT = re.compile(r"[a-z0-9]{1,16}")
 
 # Where a run stands. ``finished`` means the runner ran it to its end: a step of it may still have failed,
@@ -62,8 +62,8 @@ def valid_code_path(value: str) -> str:
 
 class RunInput(_Base):
     """One dataset a run reads: the registered dataset it is (``dataset_id``), the ``fingerprint`` of its
-    file's bytes, by which the runner is given them, and the file's ``format`` (``csv``, ``tsv``), which says
-    how they are read."""
+    bytes (the object holding them in the project's store), by which the runner is given them, and their
+    ``format`` (``csv``, ``tsv``), which says how they are read."""
 
     dataset_id: str
     fingerprint: Fingerprint

@@ -343,7 +343,7 @@ These runs look at what a push doesn't:
   the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
-  test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
+  test oracle says "for tests" in its docstring and is left out), duplication (jscpd; the Python measure leaves out `src/latris/step_templates/` and says so: each template is copied into a project and imports nothing of Latris, so it repeats the others on purpose (DATA.md → "Templates"), and counted they would hide real duplication elsewhere), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
   of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
   name a closed issue (`--docs`; it needs the network, so it isn't in the suite), and the **flaky test
   suspects** of the past seven days of CI (`--ci-workflow ci.yml`): it reads every branch's runs of

@@ -5,11 +5,16 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "replace_values"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def replace_values(
-    table: pd.DataFrame, *, column: str | None = None, replacements: dict[object, object] | None = None
+    table: pd.DataFrame,
+    *,
+    column: _Column | None = None,
+    replacements: dict[object, object] | None = None,
 ) -> pd.DataFrame:
     """In ``column``, replace each value that equals a key of ``replacements`` with that key's value.
 
@@ -23,6 +28,11 @@ def replace_values(
       into "b" and "b" into "c", never "a" into "c".
     - A key that matches no value is allowed and changes nothing. A missing value matches no key
       (filling missing values is ``fill_missing``).
+
+    Settings:
+
+    - ``column`` (required): the column whose values to replace.
+    - ``replacements`` (required): a mapping of each value to replace to its replacement.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

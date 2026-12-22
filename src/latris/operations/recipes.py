@@ -31,7 +31,7 @@ earlier successful run of the same step has the same fingerprint and its output 
 unchanged, that output is reused: nothing runs and nothing is appended, and the run says the step was
 reused. ``fresh`` runs every step regardless.
 
-Until datasets move into the store (#363) a recipe's datasets are read from their committed files. A recipe
+A recipe's datasets are read from the store through the one loader (``operations/data_access.py``). A recipe
 is built by command, a change at a time, in ``operations/recipe_edit.py``; ``create_recipe`` writes a whole
 one at once, for tests.
 """
@@ -700,23 +700,25 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
 
 
 def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
-    """Where a registered dataset's table is: its committed file (until #363 moves datasets into the store)."""
+    """Where a registered dataset's bytes are: its object in the store."""
     from latris.operations import datasets as dataset_ops
 
-    dataset = dataset_ops.get_dataset(dataset_id, root=paths.root)
-    return contained_path(paths.data_files_dir, paths.root / dataset.location)
+    return store.path(paths.root, dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint)
 
 
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
-    return _table_in(_dataset_file(paths, dataset_id))
+    """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``)."""
+    from latris.operations import data_access
+
+    return as_table(data_access.load(dataset_id, paths).table)
 
 
 def _table_in(file: Path) -> pd.DataFrame:
-    """The table a dataset's *file* holds."""
-    from latris.operations._data_engine import load_dataframe
+    """The table a dataset's *file* holds, read in the format its name's ending says (a run request's input,
+    carried out outside a project: ``operations/recipe_runner.run_request``)."""
+    from latris.operations._tables import format_of, read_table
 
-    return as_table(load_dataframe(file))
+    return as_table(read_table(file, format_of(file.name)))
 
 
 def _finite(value: Any) -> float | None:
@@ -862,8 +864,7 @@ class _Stopped(Exception):
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
     """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
     table handed over lazily is read from its file as the step uses it). An earlier step's output is its
-    store object; a dataset is its committed file (until #363 moves datasets into the store, when it is
-    the dataset's object). Nothing else of the store or the project is."""
+    store object, and so is a dataset's bytes. Nothing else of the store or the project is."""
     out: list[Path] = []
     for source in step.inputs.values():
         record = running.made.get(source)

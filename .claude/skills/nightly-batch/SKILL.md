@@ -63,19 +63,24 @@ then the oldest issue.
 
 Each piece of a latris, latris-site or latris-examples issue has its own second review before you
 take it: its builder asks on the issue once it hands over (the `take-agent-ready-issue` skill), and
-`pieces` shows where it stands as `second review: …`:
+`pieces` shows where it stands as `second review: …`. A piece gets **one** review (the founder,
+2026-12-22); a second round happens only when the founder asks for it with `/review again`. So
+for a review that found something you read the builder's reply on the issue (after the review,
+point by point) against its findings, instead of waiting for another round:
 
 - **passed** or **missing** (the reviewer couldn't be reached; a missing review blocks nothing):
   take it.
-- **disputed** in round 1: leave it out, without sending it back. Its builder has the findings to
-  answer; it comes in on a later night.
-- **disputed** in round 2 or later: read the builder's newest reply against the findings the review
-  says still stand. When the reply rebuts every one of them with evidence, the dispute is the
-  founder's: take the piece, and name it under `## For you` with those findings linked. When any
-  of them is accepted, half fixed or not answered, the piece isn't finished: send it back with
-  those findings as its to-do (`send-back --why "Second review, findings still open: …"`) and
-  leave it out. Its builder takes it first tomorrow, and the rounds start again.
-- **none** (not asked, or asked before the newest hand-over): leave it out tonight and comment
+- **disputed** (the review is of the heads handed over) or **answered** (it had its review on
+  earlier heads, and the builder fixed and handed over anew): when the reply answers every finding,
+  each one fixed (the commit it names is in the heads handed over) or rebutted with evidence, take
+  the piece, and name it under `## For you` with each rebutted finding linked, so the founder sees
+  the dispute and each fix nobody has reviewed. When there is no reply yet, leave it out, without
+  sending it back: its builder has the findings to answer. When any finding is accepted and not
+  fixed, half fixed, or not answered, the piece isn't finished: send it back with those findings
+  as its to-do (`send-back --why "Second review, findings still open: …"`) and leave it out.
+  An **answered** piece whose one review passed was changed after it: take it, and say under
+  `## For you` what changed unreviewed.
+- **none** (never asked): leave it out tonight and comment
   `/review` on its issue (ending with the agent line) so it is reviewed for tomorrow's batch. List
   it under `## Sent back tonight` as "waiting for its second review".
 - **not-public** (a latris-app issue's piece, or nothing in a public repository): take it; the

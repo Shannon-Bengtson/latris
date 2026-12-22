@@ -31,8 +31,6 @@ _KIND_WORDS = {
     "analysis-run": "a run",
     "interpret-section": "a section",
     "missing-var": "a suggested factor",
-    "data-action": "a data step",
-    "data-version": "a dataset version",
     "recipe": "a recipe",
     "step": "a step",
     "data-run": "a step's run",

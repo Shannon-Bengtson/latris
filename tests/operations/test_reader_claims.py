@@ -25,17 +25,11 @@ from latris.operations.result_claims import claims_for, reader_for
 
 # Result kinds with no reader's form yet. It can only shrink: a new kind comes with its reader's form, and
 # a kind that gains one leaves the list. #407 covers the probability model types; this list holds what of
-# them is still to come (its decision tree, Markov, ACH and process tracing parts), and the rest is the
-# sibling task's. #435 gave the fault tree, event tree and bow-tie their own kinds.
+# them is still to come (its decision tree, Markov, ACH and process tracing parts, #436). #435 gave the fault
+# tree, event tree and bow-tie their own kinds, and #408 every other model type and the shared analyses
+# (their tests are in test_reader_claims_*.py, held to the checks in reader_form_checks.py).
 WITHOUT_READER = {
-    "ach-analysis", "argument-analysis", "bn-gsa", "bt-gsa", "bt-tornado",
-    "cld-influence", "cld-network", "dag-estimate", "dag-external-estimate", "dag-influence", "dag-network",
-    "dt-analysis", "dt-gsa", "dt-psa", "dt-tornado", "eq-evaluation", "eq-monte-carlo", "eq-sweep",
-    "et-gsa", "et-tornado", "fcm-indices", "fcm-inference", "fcm-influence",
-    "fcm-network", "ft-gsa", "ft-tornado", "markov-analysis", "markov-gsa",
-    "markov-psa", "markov-survival", "markov-tornado", "mcda-analysis", "sd-calibration", "sd-gsa", "sd-loops",
-    "sd-monte-carlo", "sd-options", "sd-sensitivity", "sd-simulation", "toc-impact", "toc-pathways",
-    "toc-process-trace",
+    "ach-analysis", "dt-analysis", "dt-psa", "markov-analysis", "markov-psa", "toc-process-trace",
 }
 
 BN_KINDS = ("bn-query", "bn-explanation", "bn-monte-carlo", "bn-options", "bn-sensitivity")

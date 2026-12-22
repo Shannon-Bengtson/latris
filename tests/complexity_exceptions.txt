@@ -2,7 +2,6 @@
 # their score. This list only shrinks: split a function, then take it off (or lower its score).
 operations/global_sensitivity.py::analyse 47
 operations/formalisms/bn.py::_export 44
-operations/datasets.py::_build_summary 43
 operations/bn_compare.py::compare_options 43
 operations/_sd_fast.py::_Compiler.call 42
 operations/mcda.py::analyse 41

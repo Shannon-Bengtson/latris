@@ -1,18 +1,22 @@
 """Dataset registration schemas.
 
-First-class representation of structured data sources that algorithms can
-consume — distinct from ``Reference`` (a citation of an external document).
+A dataset is the data a project starts from, registered with Latris (docs/engineering/DATA.md →
+"Datasets"): its registration is committed, in ``data/datasets.yaml``; its bytes are in the data store,
+outside git, named by their fingerprint (``repo/store.py``). It is distinct from a ``Reference`` (a citation
+of an external document), which a dataset can name as the reference it is cited by.
 See ``docs/engineering/SCHEMA_NOTES.md → "First-class data and analysis objects"`` for the full design rationale.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import AIActor, HumanActor, Provenanced
+from latris.schema.common import AIActor, HumanActor, Provenanced, now_utc
+from latris.schema.fingerprint import Fingerprint
 
 
 class _Base(SchemaModel):
@@ -26,8 +30,7 @@ class ColumnSpec(_Base):
     """Current metadata for a single column in a dataset.
 
     Tracks the column name (matching the CSV header), inferred dtype,
-    optional semantic role, and optional description.  Updated after
-    every structural data operation (rename, cast, drop, etc.).
+    optional semantic role, and optional description.  Read from the bytes when they are registered.
     """
 
     name: str
@@ -36,20 +39,49 @@ class ColumnSpec(_Base):
     description: str | None = None
 
 
+DatasetKind = Literal["table"]  # what the bytes hold; grids and shapes come later (#370, #371)
+DatasetFormat = Literal["csv", "tsv"]  # how the bytes are read into a table
+
+
+class DatasetBytes(_Base):
+    """One set of bytes a dataset has been registered with: their fingerprint (the store's name for them),
+    their size, when they were retrieved and from where. The current one is on the dataset itself; the
+    earlier ones are its ``history``, newest last."""
+
+    fingerprint: Fingerprint
+    size: int
+    retrieved_at: datetime
+    location: str  # where they came from, as given (a file name, a path, a URL)
+    rows: int | None = None
+
+
 class Dataset(Provenanced):
     """A registered dataset that analysis runs can reference. It carries the provenance fields like
-    everything else: who or what registered it, and whether a person has checked it."""
+    everything else: who or what registered it, and whether a person has checked it.
+
+    Its bytes are in the data store, never in git: ``fingerprint`` names them (``sha256:<64 hex>``), and
+    a project cloned without them still lists and reports the dataset; what needs the bytes stops and
+    says which are missing and where they came from (``operations/data_access.py``). Registering changed
+    bytes under the same name gives a new fingerprint, and the earlier ones are kept in ``history``.
+    ``location`` is where the bytes came from, as given; ``reference_id`` the reference it is cited by,
+    when it has one."""
 
     id: str
     name: str
     description: str
+    kind: DatasetKind = "table"
+    format: DatasetFormat = "csv"
     source_type: Literal["file", "url", "database", "api", "synthetic"]
     location: str
+    fingerprint: Fingerprint
+    size: int
+    retrieved_at: datetime = Field(default_factory=now_utc)
+    reference_id: str | None = None
+    history: list[DatasetBytes] = Field(default_factory=list)
     schema_info: dict | None = None
     rows: int | None = None
     columns: list[ColumnSpec] = Field(default_factory=list)
     license: str | None = None
-    storage_policy: Literal["committed", "external", "lfs"] = "external"
     author: HumanActor | AIActor | None = None
 
 
