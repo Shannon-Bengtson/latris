@@ -57,6 +57,7 @@ from latris.schema.fingerprint import fingerprint_hex
 
 _BLOCK = 1024 * 1024  # bytes read at a time
 INSTALL_HINT = 'pip install "latris[remote]"'
+_SECRET_LENGTH = 8  # the shortest credential value kept out of messages
 
 
 class RemoteError(StoreError):
@@ -211,8 +212,10 @@ class _FilesystemRemote:
 
     def __init__(self, location: str, options: Mapping[str, str] | None = None) -> None:
         self.location = location
-        # A credential's values, so that nothing the library says about a failure repeats one.
-        self._secrets = [str(v) for v in (options or {}).values() if v]
+        # A credential's values, so that nothing the library says about a failure repeats one. A value
+        # too short to be a key or a signature (an account's name, a region) is left: taking a few
+        # letters out of every message would only garble it.
+        self._secrets = [str(v) for v in (options or {}).values() if len(str(v)) >= _SECRET_LENGTH]
         try:
             import fsspec
         except ImportError as exc:

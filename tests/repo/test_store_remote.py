@@ -533,3 +533,12 @@ def test_a_renewed_remote_passes_on_why_no_credential_could_be_had(tmp_path: Pat
     remote = store_remote.RenewedRemote("remote", tmp_path, access)
     with pytest.raises(RuntimeError, match="sign in first"):
         remote.has(_sha(b"abc"))
+
+
+def test_a_short_value_that_is_no_secret_does_not_garble_the_message(tmp_path: Path) -> None:
+    """An account's name of a letter or two is in every word; only values long enough to be a key or a
+    signature are taken out."""
+    pytest.importorskip("fsspec")
+    with pytest.raises(store_remote.RemoteError) as said:
+        store_remote.open_remote("nosuchscheme://place/x", tmp_path, {"account_name": "a", "sas_token": "sig-secret-123"})
+    assert "(credential)" not in str(said.value) and "nosuchscheme" in str(said.value)

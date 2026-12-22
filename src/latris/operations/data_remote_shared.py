@@ -19,7 +19,8 @@ the service doesn't answer for is never handed its credential.
 
 **Nothing is written.** The credential is held in memory for the length of the command, handed to the
 filesystem library as its options, and kept out of every message. The keyring entry ``latris sync
-login`` made is the only thing on the machine, as before (CLAUDE.md → "No secrets on disk").
+login`` made is the only thing on the machine, as before (CLAUDE.md → "Working principles": no secrets on
+disk).
 """
 
 from __future__ import annotations
