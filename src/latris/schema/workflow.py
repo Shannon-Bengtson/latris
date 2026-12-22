@@ -6,13 +6,15 @@ work the same way. Design and placement rules: ``docs/engineering/WORKFLOW_STRUC
 - A **stage** is a phase of modelling, in order.
 - A **step** is a part of one stage.
 - A **track** runs alongside every stage: what can happen at any point (citing a source, saving a version).
+- An **area** groups stages, or one track, under a name, in order: the parts of a project a person comes for
+  (its data, its references, the model, ...). The tracks that run across everything are in no area.
 
 Everything a person or an agent can invoke sits at exactly one *place*: a step, a stage as a whole, a track,
 or :data:`COMPOSITE` (an action that carries out several placed actions in one call). Nothing else in the
 package spells a stage or step name; read them from here.
 
 A surface built on latris may add steps of its own under a stage with :func:`register_step` (an editor's
-presentation formats under Communicate, say). It may not add stages or tracks.
+presentation formats under Communicate, say). It may not add stages, tracks or areas.
 """
 
 from __future__ import annotations
@@ -49,11 +51,22 @@ class Track(SchemaModel):
     description: str
 
 
+class Area(SchemaModel):
+    """A named grouping of stages, or of one track, in order. It holds stages or a track, never both."""
+
+    id: str
+    name: str
+    description: str
+    stages: list[str] = Field(default_factory=list)
+    tracks: list[str] = Field(default_factory=list)
+
+
 class WorkflowStructure(SchemaModel):
     """The whole structure, as surfaces receive it (``latris capabilities``, ``GET /api/workflow``)."""
 
     stages: list[Stage]
     tracks: list[Track]
+    areas: list[Area] = Field(default_factory=list)
     composite: str = COMPOSITE
 
 
@@ -194,6 +207,31 @@ TRACKS: tuple[Track, ...] = (
 
 STAGE_IDS: tuple[str, ...] = tuple(s.id for s in _STAGES)
 TRACK_IDS: tuple[str, ...] = tuple(t.id for t in TRACKS)
+
+
+def _area_of_one(area_id: str, *, stage_id: str | None = None, track_id: str | None = None) -> Area:
+    """An area holding one stage or one track takes that stage's or track's name and description."""
+    if stage_id is not None:
+        held = next(s for s in _STAGES if s.id == stage_id)
+        return Area(id=area_id, name=held.name, description=held.description, stages=[stage_id])
+    track = next(t for t in TRACKS if t.id == track_id)
+    return Area(id=area_id, name=track.name, description=track.description, tracks=[track.id])
+
+
+AREAS: tuple[Area, ...] = (
+    _area_of_one("data", track_id="data"),
+    _area_of_one("references", track_id="references"),
+    Area(
+        id="model",
+        name="Model",
+        description="The model itself: framed, built, formalised, analysed, tested and interpreted.",
+        stages=["frame", "build", "formalise", "analyse", "test", "interpret"],
+    ),
+    _area_of_one("communicate", stage_id="communicate"),
+    _area_of_one("use", stage_id="use"),
+    _area_of_one("versions", track_id="versions"),
+)
+AREA_IDS: tuple[str, ...] = tuple(a.id for a in AREAS)
 _CORE_STEP_IDS: frozenset[str] = frozenset(step.id for s in _STAGES for step in s.steps)
 
 
@@ -203,7 +241,9 @@ def stages() -> list[Stage]:
 
 
 def structure() -> WorkflowStructure:
-    return WorkflowStructure(stages=stages(), tracks=list(TRACKS))
+    return WorkflowStructure(
+        stages=stages(), tracks=list(TRACKS), areas=[a.model_copy(deep=True) for a in AREAS]
+    )
 
 
 def stage(stage_id: str) -> Stage:
@@ -230,6 +270,20 @@ def stage_of(place: str) -> str | None:
     """The stage a step or stage id belongs to; None for a track or a composite."""
     head = place.split(".", 1)[0]
     return head if head in STAGE_IDS else None
+
+
+def area_of(place: str) -> str | None:
+    """The id of the area a step, stage or track is in; None for a track in no area and for composite.
+
+    A KeyError for anything that isn't a place.
+    """
+    if not is_place(place):
+        raise KeyError(f"{place!r} is not a workflow place")
+    head = place.split(".", 1)[0]
+    for a in AREAS:
+        if head in a.stages or place in a.tracks:
+            return a.id
+    return None
 
 
 def is_place(place: str) -> bool:
@@ -275,14 +329,18 @@ def _unregister_step(step_id: str) -> None:
 
 
 __all__ = [
+    "AREAS",
+    "AREA_IDS",
     "COMPOSITE",
     "STAGE_IDS",
     "TRACKS",
     "TRACK_IDS",
+    "Area",
     "Stage",
     "Step",
     "Track",
     "WorkflowStructure",
+    "area_of",
     "is_place",
     "register_step",
     "require_step",
