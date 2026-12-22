@@ -144,10 +144,10 @@ def test_data_credential_posts_as_the_signed_in_person_and_a_refusal_keeps_its_s
     def handler(request: httpx.Request) -> httpx.Response:
         assert (request.method, request.url.path) == ("POST", "/api/projects/proj_1/data-credential")
         assert request.headers["authorization"] == "Bearer sess"
-        return httpx.Response(200, json={"remote": "abfs://c/proj_1", "account": "a", "sas_token": "sig",
+        return httpx.Response(200, json={"remote": "memory://c/proj_1", "account": "a", "sas_token": "sig",
                                          "expires_at": "2026-01-01T00:00:00+00:00"})
 
-    assert _client(handler, "sess").data_credential("proj_1")["remote"] == "abfs://c/proj_1"
+    assert _client(handler, "sess").data_credential("proj_1")["remote"] == "memory://c/proj_1"
 
     def refuse(request: httpx.Request) -> httpx.Response:
         return httpx.Response(403, json={"detail": "you aren't a member of this project"})

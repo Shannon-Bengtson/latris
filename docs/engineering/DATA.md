@@ -74,7 +74,7 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   keep its objects with the service, at a place that ends with the project's id and is the same for
   every member. Nobody holds a key to it: `data push` and `data pull` ask the service, as the person
   `latris sync login` signed in, for a credential that reaches this project's objects only and lapses
-  within the hour, hand it to the filesystem library, and ask again shortly before it lapses
+  soon, hand it to the filesystem library, and ask again shortly before it lapses
   (`operations/data_remote_shared.py`, `repo/store_remote.RenewedRemote`). It is held in memory for
   the length of the command: never written to the project, to disk or into the environment, and kept
   out of every message. A remote is the service's when the project is shared (its id is in this copy's

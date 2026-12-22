@@ -4,7 +4,7 @@
 A project shared through the collaboration service can keep its data objects with the service. Its
 ``data/remote.yaml`` then names the place the service gave it, and nobody holds a key to that place: a
 signed-in member asks the service for a credential (``operations/sync.data_credential``) that reaches
-this project's objects only and lapses within the hour. ``open_for`` is what ``data push`` and ``data
+this project's objects only and soon lapses. ``open_for`` is what ``data push`` and ``data
 pull`` open their remote with: for such a project it asks the service, uses the answer, and asks again
 shortly before it lapses (``repo/store_remote.RenewedRemote``); for every other remote it opens the
 place as before, with whatever the environment holds.

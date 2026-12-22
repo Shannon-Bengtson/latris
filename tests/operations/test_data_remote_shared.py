@@ -248,7 +248,7 @@ def test_a_project_that_is_not_shared_never_asks(world: SyncWorld, empty_project
     assert _asked(world) == 0
 
 
-@pytest.mark.parametrize("place", ["/srv/data/{pid}", "/srv/data/{pid}/", "abfs://container/{pid}",
+@pytest.mark.parametrize("place", ["/srv/data/{pid}", "/srv/data/{pid}/", "gs://bucket/{pid}",
                                    "C:\\data\\{pid}", "s3://bucket/a/b/{pid}"])
 def test_the_services_place_ends_with_the_projects_id(world: SyncWorld, shared: tuple[Path, str, str],
                                                       place: str) -> None:
