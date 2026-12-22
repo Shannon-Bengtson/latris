@@ -351,3 +351,69 @@ def test_a_dataset_grid_whose_bytes_are_not_here_stops_the_run_saying_which(root
     target.unlink()
     run = recipes.run("warm", root=root)[0].runs[0]
     assert not run.succeeded and "dataset 'tas': its bytes" in (run.error or "")
+
+
+# ── Keeping, drafts and the remote ─────────────────────────────────────────────────────────────────────
+
+
+def test_keep_is_set_by_command_and_a_step_marked_so_is_computed(root: Path) -> None:
+    recipe_edit.new_recipe("made", root=root)
+    recipe_edit.add_dataset("made", "tas", root=root)
+    recipe_edit.add_step("made", "warm", run="steps/grid.py:warmer", inputs={"field": "tas"}, root=root)
+    step, _ = recipe_edit.add_step("made", "zonal", run="steps/grid.py:zonal", inputs={"field": "warm"}, root=root)
+    recipe_edit.set_output("made", "zonal", root=root)
+    assert recipes.run("made", root=root)[0].runs[0].lazy
+    kept, sha = recipe_edit.set_step("made", "warm", keep=True, root=root)
+    assert kept.keep and sha
+    again, _ = recipes.run("made", root=root)
+    # The kept step runs and is stored; what reads it now reads another fingerprint (the grid's own), so runs too.
+    assert again.reused == [] and not again.runs[0].lazy and again.runs[0].stored_as is not None
+    added, _ = recipe_edit.add_step("made", "also", run="steps/grid.py:warmer", inputs={"field": "tas"}, keep=True,
+                                    root=root)
+    assert added.keep
+
+
+def test_a_draft_of_a_grid_step_is_computed_and_shows_its_statistics(root: Path) -> None:
+    from latris.operations import recipe_drafts
+
+    _recipe(root, [{"name": "zonal", "run": "steps/grid.py:zonal", "inputs": {"field": "tas"}}], ["zonal"])
+    tried = recipe_drafts.try_step("warm", "warm", run="steps/grid.py:warmer", inputs={"field": "tas"},
+                                   params={"by": 3.0}, root=root)
+    run = tried.draft.run
+    assert run is not None and run.succeeded and run.output_type == "grid" and not run.lazy
+    assert run.grid is not None and run.grid.computed and run.grid.variables[0].minimum == 273.0
+    assert tried.view is None  # a table's view; the grid's statistics are on the run
+    assert _runs(root) == []  # nothing recorded
+
+
+def test_push_and_pull_carry_a_grid_and_every_file_of_its_tree(root: Path, tmp_path: Path) -> None:
+    from latris.operations import data_remote
+    from latris.repo import git
+
+    folder = tmp_path / "tas.zarr"
+    field().to_zarr(folder, zarr_format=3, consolidated=False)
+    zarr_dataset, _ = datasets.add_dataset(folder, name="tas-zarr", root=root)
+    _recipe(root, [{"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}}], ["warm"])
+    run = recipes.run("warm", root=root)[0].runs[0]
+    assert run.stored_as is not None
+    data_remote.set_remote(str(tmp_path / "remote"), root=root)
+    needed = set(data_remote.needed_objects(root))
+    trees = [zarr_dataset.fingerprint, run.stored_as]
+    for tree in trees:
+        assert {tree, *(f.fingerprint for f in store.tree_files(root, tree))} <= needed
+    assert datasets.get_dataset("tas", root=root).fingerprint in needed
+    pushed = data_remote.push(root=root)
+    assert pushed.ok and sorted(pushed.copied) == sorted(needed)
+
+    clone = tmp_path / "clone"
+    git.clone(str(root), clone)
+    data_remote.set_remote(str(tmp_path / "remote"), root=clone)
+    assert set(data_remote.missing_objects(clone)) < needed  # the manifests aren't here to say what they list
+    pulled = data_remote.pull(root=clone)
+    assert pulled.ok and sorted(pulled.copied) == sorted(needed) and pulled.needed == len(needed)
+    assert data_remote.missing_objects(clone) == []
+    for tree in trees:
+        store.verify_tree(clone, tree)
+    # The clone reuses the stored grid: nothing runs.
+    assert recipes.run("warm", root=clone)[0].reused == ["warm"]
+    assert data_remote.pull(root=clone).copied == []

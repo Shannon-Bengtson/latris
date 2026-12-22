@@ -236,6 +236,7 @@ def chunks(root: Path, fingerprint: str) -> Iterator[bytes]:
 # ── Trees: a folder as objects ─────────────────────────────────────────────────────────────────────────
 
 _TREE = "latris-tree"  # the key a manifest starts with, holding the version of its layout
+_MANIFEST_START = b'{"files":'  # how every manifest begins: its keys are written sorted
 _STALE = 24 * 60 * 60  # seconds after which a folder set out for reading and never removed is swept
 
 
@@ -265,8 +266,12 @@ def put_tree(root: Path, folder: Path) -> str:
 def tree_files(root: Path, fingerprint: str) -> list[TreeFile]:
     """The files of the tree *fingerprint* names, by path. ``MissingObjectError`` when the manifest isn't
     here; ``CorruptObjectError`` when the object isn't a tree's manifest."""
+    target = path(root, fingerprint)
     try:
-        manifest = json.loads(path(root, fingerprint).read_bytes().decode("utf-8"))
+        with open(target, "rb") as fh:  # told by its first bytes, so a large object that isn't one is never read whole
+            if fh.read(len(_MANIFEST_START)) != _MANIFEST_START:
+                raise ValueError("not a manifest")
+        manifest = json.loads(target.read_bytes().decode("utf-8"))
         if manifest[_TREE] != 1:
             raise ValueError("another layout")
         return [TreeFile(name, entry["object"], int(entry["size"]))

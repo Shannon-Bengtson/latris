@@ -1,6 +1,7 @@
 """``latris data …``: register a dataset and look at what's registered; recipes and their runs.
 
-``data add`` puts a CSV/TSV's bytes in the project's data store and commits its registration; data is
+``data add`` puts a file's bytes in the project's data store (a CSV or TSV table; a NetCDF file or a Zarr
+folder, a grid) and commits its registration; data is
 prepared by a recipe's steps, never edited in place. ``list``, ``show`` and ``remove`` are built from the
 operations' specs (``operations/specs/data.py``), as the routes are; ``add`` takes a file on this machine,
 which the app uploads instead.
@@ -21,7 +22,7 @@ from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
 from latris.cli._spec import command
 
-app = typer.Typer(help="Datasets: register a CSV/TSV, list what's registered, show or remove one.",
+app = typer.Typer(help="Datasets: register a table (CSV/TSV) or a grid (NetCDF, Zarr), list, show or remove one.",
                   no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
@@ -32,7 +33,8 @@ console = Console()
 @app.command("add")
 @handle_cli_errors
 def add(
-    file: Path = typer.Argument(..., help="A CSV or TSV file. Its bytes go to the project's data store, outside git."),
+    file: Path = typer.Argument(..., help="A CSV or TSV file (a table), or a NetCDF file or a Zarr folder (a grid; "
+                                "needs latris[grid]). Its bytes go to the project's data store, outside git."),
     name: str = typer.Option(None, "--name", help="Name to refer to it by; default: the file name. A name already "
                                                  "registered gets a new version."),
     description: str = typer.Option("", "--description"),
@@ -40,7 +42,11 @@ def add(
                                                          "its path in the project, or its name."),
     reference: str = typer.Option(None, "--reference", help="The reference it is cited by (its key or ID)."),
 ) -> None:
-    """Register a dataset. Name columns like the factors they measure and analyses find them by name."""
+    """Register a dataset. Name columns like the factors they measure and analyses find them by name.
+
+    A NetCDF file or a Zarr folder is registered as a grid: its variables, dimensions, units, calendar and
+    coordinate system are read from the file where it follows the CF conventions, and what it doesn't say
+    is listed. A folder is stored as a tree: each file an object, and a manifest naming them."""
     from latris.operations import datasets as data_ops
 
     ds, sha = data_ops.add_dataset(file, name=name, description=description, location=location,
@@ -53,8 +59,18 @@ def add(
                       f"({ds.fingerprint[:19]}…)")
         return
     verb = "new version of" if ds.history else "added"
-    console.print(f"[green]{verb}[/green] dataset {escape(ds.name)}: {ds.rows} rows, {len(ds.columns)} columns · "
+    console.print(f"[green]{verb}[/green] dataset {escape(ds.name)}: {escape(_holds(ds))} · "
                   f"{ds.fingerprint[:19]}… · commit [cyan]{sha[:10]}[/cyan]")
+    for line in (ds.grid.not_found if ds.grid is not None else []):
+        console.print(f"  [yellow]not found[/yellow]: {escape(line)}")
+
+
+def _holds(d: Any) -> str:
+    """What a dataset holds, in a few words: a table's rows and columns, or a grid's variables and dimensions."""
+    if d.grid is None:
+        return f"{d.rows} rows, {len(d.columns)} columns"
+    dims = ", ".join(f"{name} {size}" for name, size in d.grid.dimensions.items()) or "no dimensions"
+    return f"a grid of {', '.join(v.name for v in d.grid.variables)} over {dims}"
 
 
 def _list(items: list[Any]) -> None:
@@ -62,20 +78,24 @@ def _list(items: list[Any]) -> None:
         console.print("[dim](no datasets — `latris data add <file>`)[/dim]")
         return
     t = Table(show_header=True, header_style="bold")
-    for col in ("Name", "Rows", "Columns", "Fingerprint", "From"):
+    for col in ("Name", "Kind", "Rows", "Columns", "Fingerprint", "From"):
         t.add_column(col)
     for d in items:
-        t.add_row(escape(d.name), str(d.rows or "—"), str(len(d.columns)), d.fingerprint[:19] + "…",
-                  escape(d.location))
+        t.add_row(escape(d.name), d.kind, str(d.rows or "—"), str(len(d.columns)) if d.grid is None else "—",
+                  d.fingerprint[:19] + "…", escape(d.location))
     console.print(t)
 
 
 def _show(d: Any) -> None:
-    console.print(f"[bold]{escape(d.name)}[/bold] — {d.rows} rows · from {escape(d.location)}")
+    console.print(f"[bold]{escape(d.name)}[/bold] — {escape(_holds(d))} · from {escape(d.location)}")
     console.print(f"[dim]{d.fingerprint} · {d.size} bytes · retrieved {d.retrieved_at:%Y-%m-%d %H:%M} UTC"
                   + (f" · {len(d.history)} earlier version(s)" if d.history else "") + "[/dim]")
     if d.description:
         console.print(escape(d.description))
+    if d.grid is not None:
+        _grid_info(d.grid)
+        print_block(console, d.id)
+        return
     t = Table(show_header=True, header_style="bold")
     t.add_column("Column")
     t.add_column("Type")
@@ -83,6 +103,32 @@ def _show(d: Any) -> None:
         t.add_row(escape(c.name), escape(str(c.dtype)))
     console.print(t)
     print_block(console, d.id)
+
+
+def _grid_info(g: Any) -> None:
+    """A registered grid: what its file says, and what it doesn't."""
+    said = [f"coordinate system: {g.coordinate_system or 'not known'}"]
+    if g.extent:
+        said.append("extent (west, south, east, north): " + ", ".join(f"{x:g}" for x in g.extent))
+    if g.calendar:
+        said.append(f"calendar: {g.calendar}")
+    if g.conventions:
+        said.append(f"conventions: {g.conventions}")
+    console.print(escape(" · ".join(said)))
+    console.print(f"[dim]the grid's own fingerprint: {g.fingerprint}[/dim]")
+    t = Table(show_header=True, header_style="bold")
+    for col in ("Name", "", "Dimensions", "Type", "Units", "Standard name", "From", "To"):
+        t.add_column(col, overflow="fold")
+    for v in g.variables:
+        t.add_row(escape(v.name), "variable", escape(", ".join(v.dimensions)), v.type, escape(v.units or "—"),
+                  escape(v.standard_name or "—"), "", "")
+    for c in g.coordinates:
+        t.add_row(escape(c.name), c.axis or "coordinate", escape(", ".join(c.dimensions)), c.type,
+                  escape(c.units or "—"), escape(c.standard_name or "—"),
+                  escape(_short(c.minimum)), escape(_short(c.maximum)))
+    console.print(t)
+    for line in g.not_found:
+        console.print(f"  [yellow]not found[/yellow]: {escape(line)}")
 
 
 def _removed(d: Any, sha: str | None) -> None:
@@ -230,16 +276,26 @@ def _seen(s: Any) -> str:
     return f"{s.kind} {s.what}" + (f" ({', '.join(said)})" if said else "")
 
 
+def _made(s: Any) -> str:
+    """What a step's run made, in a few words, with its fingerprint when it has one."""
+    if s.grid is None:
+        return f"{s.rows} rows, {len(s.columns)} columns · {s.output[:19]}…"
+    dims = ", ".join(f"{name} {size}" for name, size in s.grid.dimensions.items()) or "no dimensions"
+    what = f"a grid of {', '.join(v.name for v in s.grid.variables)} over {dims}"
+    if s.lazy:
+        return f"{what} · lazy: not computed, so no fingerprint or statistics (mark the step keep to force it)"
+    return f"{what} · {s.output[:19]}…"
+
+
 def _ran(r: Any, sha: str | None) -> None:
     for s in r.steps:
         held = f" · {len(s.checks)} check{'' if len(s.checks) == 1 else 's'} held" if s.checks else ""
         if s.step in r.reused:
-            console.print(f"[cyan]reused[/cyan] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
-                          f"{s.output[:19]}… · unchanged since run [dim]{s.id}[/dim]")
+            console.print(f"[cyan]reused[/cyan] {escape(s.step)}: {escape(_made(s))} · unchanged since run "
+                          f"[dim]{s.id}[/dim]")
             continue
         if s.succeeded:
-            console.print(f"[green]ran[/green] {escape(s.step)}: {s.rows} rows, {len(s.columns)} columns · "
-                          f"{s.output[:19]}… · {s.duration_seconds}s{held}")
+            console.print(f"[green]ran[/green] {escape(s.step)}: {escape(_made(s))} · {s.duration_seconds}s{held}")
         else:
             console.print(f"[red]failed[/red] {escape(s.step)}: {escape(s.error or '')}")
             for c in s.checks:
@@ -446,6 +502,73 @@ def _view(v: Any) -> None:
 command(app, "data.view", human=_view)
 
 
+def _grid_stats(title: str, variables: list[Any]) -> None:
+    t = Table(show_header=True, header_style="bold")
+    for col in ("Variable", "Dimensions", "Type", "Units", "Cells", "Missing", "Min", "Max", "Mean", "Std"):
+        t.add_column(col, overflow="fold")
+    for v in variables:
+        t.add_row(escape(v.name), escape(", ".join(v.dimensions)), v.type, escape(v.units or "—"),
+                  *(_short(x) for x in (v.cells, v.missing, v.minimum, v.maximum)),
+                  _short(v.mean) + (" (area-weighted)" if v.area_weighted and v.mean is not None else ""),
+                  _short(v.std))
+    console.print(f"[bold]{escape(title)}[/bold] [green](every cell)[/green]")
+    console.print(t)
+
+
+def _place(where: dict[str, Any]) -> str:
+    return ", ".join(f"{name}={_short(value)}" for name, value in where.items()) or "the whole grid"
+
+
+def _grid(v: Any) -> None:
+    console.print(f"[bold]{escape(v.step)}[/bold] of {escape(v.recipe)} — run [dim]{v.run_id}[/dim], "
+                  f"{v.ran_at.isoformat()}")
+    console.print(escape(v.explanation))
+    if v.failed_since:
+        console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
+                      f"{escape(v.failed_since)}")
+    change = v.change
+    if change is not None:
+        console.print(f"[bold]What changed[/bold] [green](every cell)[/green]: {change.level} · "
+                      f"{change.cells_changed} of {change.cells_compared} cells changed · "
+                      f"{change.beyond_tolerance} by more than the tolerance (relative "
+                      f"{change.relative_tolerance:g}, absolute {change.absolute_tolerance:g})"
+                      + (f" · {change.other_changes} to or from a missing value" if change.other_changes else ""))
+        console.print(escape(change.explanation))
+        if change.largest:
+            t = Table(show_header=True, header_style="bold")
+            for col in ("Variable", "Where", "Before", "After", "Difference"):
+                t.add_column(col, overflow="fold")
+            for c in change.largest:
+                t.add_row(escape(c.variable), escape(_place(c.where)), *(_short(x) for x in (c.before, c.after, c.difference)))
+            console.print("[bold]Largest changes[/bold] [green](every cell)[/green]")
+            console.print(t)
+    for i in v.inputs:
+        if i.grid is None:
+            console.print(f"[bold]Input {escape(i.argument)}[/bold]: [yellow]{escape(i.unavailable or '')}[/yellow]")
+        else:
+            _grid_stats(f"Input {i.argument} (from {i.kind} {i.source}) · {i.grid.fingerprint[:19]}…", i.grid.variables)
+    _grid_stats(f"Output · {v.output.fingerprint[:19]}…", v.output.variables)
+    if v.slice is not None:
+        s = v.slice
+        console.print(f"[bold]Slice of {escape(s.variable)}[/bold] at {escape(_place(s.at))} "
+                      f"[yellow]({escape(s.how)})[/yellow]")
+        t = Table(show_header=True, header_style="bold")
+        t.add_column(escape(f"{s.rows or ''} \\ {s.columns}"))
+        for label in s.column_values:
+            t.add_column(_short(label), justify="right")
+        for label, row in zip(s.row_values or [""], s.values, strict=False):
+            t.add_row(_short(label), *(_short(x) for x in row))
+        console.print(t)
+    if v.series is not None:
+        s = v.series
+        console.print(f"[bold]Series of {escape(s.variable)}[/bold] along {escape(s.along)} at "
+                      f"{escape(_place(s.cell))} [yellow]({escape(s.how)})[/yellow]")
+        console.print("  " + escape(", ".join(f"{_short(p)}: {_short(x)}" for p, x in zip(s.points, s.values, strict=True))))
+
+
+command(app, "data.grid", human=_grid)
+
+
 def _chart(c: Any) -> None:
     from latris.exporters.step_view import number
     from latris.operations.charts import other_label
@@ -517,6 +640,9 @@ def _tried(t: Any, sha: str | None) -> None:
     if t.view is not None:
         console.print()
         _view(t.view)
+    elif d.run is not None and d.run.grid is not None:
+        console.print(f"  made {escape(_made(d.run))}")
+        _grid_stats("Output", d.run.grid.variables)
     console.print()
     console.print("Nothing is recorded or committed. Keep it: "
                   f"[bold]latris data step keep {d.id}[/bold] · or discard it: latris data step discard {d.id}")

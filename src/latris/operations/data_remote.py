@@ -12,10 +12,17 @@ the commit through a ``Committed``; nothing else has to change for ``push``, ``p
 status`` to cover it. Two do: recipes' run records (``data/runs.jsonl``), each naming the object its step's
 output is stored as (``_step_outputs``), and datasets' registrations (``data/datasets.yaml``), each naming
 its bytes and the earlier bytes in its history (``_dataset_bytes``).
+
+**Trees.** A folder is stored as a tree: a manifest object listing the folder's files, each an object
+(``repo/store.py``). A grid a step made is one, and so is a dataset registered from a Zarr folder. The
+commit names the manifest; the files it lists are needed too, and are read from the manifest once it is in
+the local store (``TREES`` says which fingerprints are manifests). So a pull fetches the manifests first and
+then what they list.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -81,12 +88,43 @@ def _dataset_bytes(commit: Committed) -> Iterable[str]:
 REFERRERS: list[Callable[[Committed], Iterable[str]]] = [_step_outputs, _dataset_bytes]
 
 
+def _step_trees(commit: Committed) -> Iterable[str]:
+    """The run records' outputs that are trees: each grid a step made, stored as a Zarr folder."""
+    paths = ProjectPaths(commit.root)
+    text = commit.read_text(paths.data_runs_jsonl.relative_to(paths.root).as_posix())
+    if text is None:
+        return []
+    return [run.stored_as for run in iter_jsonl_text(StepRun, text) if run.stored_as and run.output_type == "grid"]
+
+
+def _dataset_trees(commit: Committed) -> Iterable[str]:
+    """The registered datasets whose bytes are a tree: a Zarr folder's, now or in its history. A dataset's
+    earlier bytes are taken as a tree when the object is a manifest (its format then isn't recorded)."""
+    paths = ProjectPaths(commit.root)
+    text = commit.read_text(paths.data_datasets_yaml.relative_to(paths.root).as_posix())
+    if text is None:
+        return []
+    library = load_model_from_string(DatasetLibrary, text)
+    return [fp for d in library.entries if d.kind == "grid"
+            for fp in ((d.fingerprint,) if d.format == "zarr" else ()) + tuple(h.fingerprint for h in d.history)]
+
+
+# Which of the fingerprints the commit names are a tree's manifest: the files it lists are needed too.
+TREES: list[Callable[[Committed], Iterable[str]]] = [_step_trees, _dataset_trees]
+
+
 def needed_objects(root: Path) -> list[str]:
-    """Every object the current commit refers to: fingerprints, each once, in order."""
+    """Every object the current commit refers to: fingerprints, each once, in order. A tree's files are
+    among them once its manifest is in the local store to say what they are."""
     commit = Committed(root)
     found: set[str] = set()
     for referrer in REFERRERS:
         found.update(validate_fingerprint(fp) for fp in referrer(commit))
+    for referrer in TREES:
+        for manifest in referrer(commit):
+            if store.has(root, manifest):
+                with contextlib.suppress(store.StoreError):  # not a manifest: an object like any other
+                    found.update(f.fingerprint for f in store.tree_files(root, manifest))
     return sorted(found)
 
 
@@ -230,22 +268,29 @@ def pull(*, root: Path | None = None) -> Transfer:
     """Copy from the remote every object the current commit refers to that the local store lacks.
 
     An object the remote lacks too is ``missing``; one whose bytes on the remote don't match its
-    fingerprint is ``refused``, and nothing of it is kept here."""
+    fingerprint is ``refused``, and nothing of it is kept here. A tree's manifest is fetched first, and the
+    files it lists after it."""
     base = require_project(root).root
     remote = _open(base)
-    needed = needed_objects(base)
-    done = Transfer(remote=remote.location, needed=len(needed))
-    for fp in needed:
-        if store.has(base, fp):
-            done.already_there += 1
-        elif not remote.has(fp):
-            done.missing.append(fp)
-        else:
-            try:
-                store.receive(base, fp, remote.read(fp))
-            except store.CorruptObjectError:
-                done.refused.append(Refusal(fp, "its content on the remote doesn't match its fingerprint; "
-                                                "nothing of it was kept here"))
+    done = Transfer(remote=remote.location)
+    seen: set[str] = set()
+    while True:
+        needed = [fp for fp in needed_objects(base) if fp not in seen]
+        if not needed:
+            break
+        seen.update(needed)
+        done.needed += len(needed)
+        for fp in needed:
+            if store.has(base, fp):
+                done.already_there += 1
+            elif not remote.has(fp):
+                done.missing.append(fp)
             else:
-                done.copied.append(fp)
+                try:
+                    store.receive(base, fp, remote.read(fp))
+                except store.CorruptObjectError:
+                    done.refused.append(Refusal(fp, "its content on the remote doesn't match its fingerprint; "
+                                                    "nothing of it was kept here"))
+                else:
+                    done.copied.append(fp)
     return done

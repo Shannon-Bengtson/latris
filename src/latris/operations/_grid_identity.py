@@ -290,7 +290,7 @@ class Comparison:
     largest: list[Difference] = field(default_factory=list)
 
 
-def _label(grid: xr.Dataset, dim: str, index: int) -> Any:
+def label(grid: xr.Dataset, dim: str, index: int) -> Any:
     """What says where *index* is along *dim*: the coordinate's value there, or the index itself."""
     if dim in grid.coords and grid[dim].ndim == 1:
         return cell(grid[dim].values[index])
@@ -316,6 +316,11 @@ def cell(value: Any) -> Any:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
     return value if isinstance(value, bool | int | str) or value is None else str(value)
+
+
+def _number(value: Any) -> float | None:
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def _same_values(a: Any, b: Any) -> bool:
@@ -442,10 +447,10 @@ def compare(
                     index = list(np.unravel_index(int(flat), x.shape)) if x.ndim else []
                     if index:
                         index[0] += start
-                    where = {dim: _label(first, dim, i) for dim, i in zip(a.dims, index, strict=True)}
+                    where = {dim: label(first, dim, i) for dim, i in zip(a.dims, index, strict=True)}
                     top.append((float(sized[flat]), Difference(
-                        variable=name, where=where, before=cell(xf.ravel()[flat]), after=cell(yf.ravel()[flat]),
-                        difference=cell(yf.ravel()[flat] - xf.ravel()[flat]))))
+                        variable=name, where=where, before=_number(xf.ravel()[flat]), after=_number(yf.ravel()[flat]),
+                        difference=_number(yf.ravel()[flat] - xf.ravel()[flat]))))
                 top = sorted(top, key=lambda item: -item[0])[:listed]
     done.largest = [d for _, d in top]
     if done.beyond_tolerance:
