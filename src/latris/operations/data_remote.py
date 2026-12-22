@@ -23,6 +23,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
+from latris.operations import data_remote_shared
 from latris.operations.commit import auto_commit
 from latris.repo import git, store, store_remote
 from latris.repo.layout import ProjectPaths
@@ -135,7 +136,9 @@ def _open(root: Path) -> store_remote.Remote:
     remote = get_remote(root=root)
     if remote is None:
         raise ValueError("no remote is set for the data store: `latris data remote set <url-or-path>`")
-    return store_remote.open_remote(remote.location, root)
+    # A shared project whose remote is the collaboration service's is reached with a credential the
+    # service gives the signed-in member; every other remote as the environment reaches it.
+    return data_remote_shared.open_for(root, remote.location)
 
 
 # ── Push and pull ──────────────────────────────────────────────────────────────────────────────────────

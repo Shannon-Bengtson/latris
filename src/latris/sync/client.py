@@ -162,6 +162,12 @@ class SyncClient:
             body["pack"] = pack
         return self._request("PATCH", f"/api/projects/{project_id}/report", json=body)
 
+    def data_credential(self, project_id: str) -> dict:
+        """A short-lived credential for the project's data objects, for the signed-in member: ``remote``
+        (the place the service keeps them), what the filesystem library needs to reach it, and
+        ``expires_at``. 403 when the account isn't a member of the project."""
+        return self._request("POST", f"/api/projects/{project_id}/data-credential")
+
     def save_project(self, save_token: str) -> dict:
         """Move an unsaved (chat-made) project into the signed-in account."""
         return self._request("POST", "/api/projects/save", json={"save_token": save_token})
