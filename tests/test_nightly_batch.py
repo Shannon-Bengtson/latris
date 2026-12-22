@@ -97,7 +97,7 @@ def _review(verdict: str, heads: dict[str, str], n: int = 1, who: str = nb.BOT) 
     ([_review("passed", {"latris": "a" * 40})], "passed", 0 + 1),
     ([_review("disputed", {"latris": "a" * 40}, 2)], "disputed", 2),
     ([_review("missing", {"latris": "a" * 40})], "missing", 1),
-    ([_review("passed", {"latris": "c" * 40})], "none", 0),  # it reviewed other heads
+    ([_review("passed", {"latris": "c" * 40})], "answered", 1),  # it reviewed other heads: its one review is spent
     ([_review("passed", {"latris": "a" * 40}, who=OWNER)], "none", 0),  # only GitHub Actions posts a review
 ])
 def test_a_ready_pieces_second_review_is_of_the_heads_it_handed_over(after, review, rounds):
@@ -105,10 +105,23 @@ def test_a_ready_pieces_second_review_is_of_the_heads_it_handed_over(after, revi
     assert found["state"] == "ready" and (found["review"], found["round"]) == (review, rounds)
 
 
-def test_a_review_before_the_newest_hand_over_doesnt_count():
-    early = _review("passed", {"latris": "a" * 40})
+def test_a_review_before_the_newest_hand_over_makes_the_hand_over_its_answer():
+    """A piece gets one review: once it has had it, a new hand-over is its builder's answer, for the batch
+    to read, not a reason to review again."""
+    early = _review("disputed", {"latris": "c" * 40}, 1)
     found = nb.status(OPEN, [said(HANDOVER), early, said(HANDOVER, at="2026-12-14T12:00:00Z")], HEADS)
+    assert (found["review"], found["round"]) == ("answered", 1)
+    # Only the reviewer's own mark counts as the review it had.
+    forged = _review("disputed", {"latris": "c" * 40}, 1, who=OWNER)
+    found = nb.status(OPEN, [said(HANDOVER), forged, said(HANDOVER, at="2026-12-14T12:00:00Z")], HEADS)
     assert found["review"] == "none"
+
+
+def test_an_answered_piece_carries_nothing():
+    """Only a piece whose review passed carries another: an answered one waits for the founder's merge."""
+    early = _review("disputed", {"latris": "c" * 40}, 1)
+    found = nb.status(OPEN, [said(HANDOVER), early, said(HANDOVER, at="2026-12-14T12:00:00Z")], HEADS)
+    assert nb.can_carry([{**found, "issue": "latris#7", "layer": 1}]) == {}
 
 
 def test_a_piece_with_nothing_public_or_of_an_app_issue_isnt_reviewed_alone():
