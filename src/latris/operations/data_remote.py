@@ -19,7 +19,9 @@ from the remote, checked as it arrives. So a machine with little disk needn't pu
 calls it (``operations/recipes.py``): nothing reached through a route makes the server reach a remote
 (#403). The remote is opened as ``push`` and ``pull`` open it (``data_remote_shared.open_for``), so a
 shared project's is reached with the member's credential; when none can be had (nobody signed in), that
-is a remote that can't be used, said as ``RemoteError`` in the service's own words. **And the local store can be kept under a size**
+is a remote that can't be used, said as ``RemoteError`` in the service's own words.
+
+**And the local store can be kept under a size**
 (``store_limit``, the ``LATRIS_STORE_LIMIT`` setting of the machine, never of the project): past it,
 ``make_room`` removes the objects used longest ago, and only ones the remote holds (read and hashed
 there first), so nothing is removed that couldn't be fetched again. An object that was never pushed is never removed.
