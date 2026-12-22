@@ -11,10 +11,6 @@ anywhere. Each kind of file that refers to stored objects adds one function to `
 the commit through a ``Committed``; nothing else has to change for ``push``, ``pull`` and ``data store
 status`` to cover it. Today one does: recipes' run records (``data/runs.jsonl``), each naming the object
 its step's output is stored as (``_step_outputs``). Datasets' registrations (#363) will add theirs.
-
-**How the remote is reached** is ``data_remote_shared.open_for``: with a short-lived credential from the
-collaboration service when the project is shared and the remote is the service's, otherwise with what
-the environment holds.
 """
 
 from __future__ import annotations
