@@ -122,6 +122,17 @@ statistics and the lists of changes are over every row; only `TableSample` is a 
 added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
 view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
 
+## Datasets and the one loader
+
+A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
+registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
+same name are a new version with the earlier in `history`) and never changes the bytes. Everything that
+reads data, an analysis, a test or a view, reads it through `operations/data_access.py` (`load`), which
+takes a dataset or a recipe's output (`<recipe>/<output>`) and returns the table and the fingerprint it
+read; never build a path to a data file. A result records what it read: a payload's `dataset` is
+`Loaded.described()`, and `record_result` turns it into the run's `input_fingerprints`, which
+`analysis_results.is_stale` compares. Design: `docs/engineering/DATA.md`.
+
 ## Public Python API
 
 `src/latris/api.py` (`latris.load`, `latris.Model`) is the only supported

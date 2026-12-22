@@ -17,7 +17,7 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 - Evidence and references.
 - Assumptions, decisions, questions, exclusions, predictions, sign-offs, and sessions.
 - Challenges and findings.
-- Datasets and data actions.
+- Datasets: where each came from, its rows and columns, and its fingerprint.
 - Milestones.
 - Methods and foundations — the established methods the model relies on, each cited with its source and stated limits, generated from the foundations registry so it cites only methods the report actually used.
 - Interpret-generated prose sections.

@@ -1,13 +1,8 @@
-"""The sections about what the model rests on: evidence, references, elicitation, datasets and data actions."""
+"""The sections about what the model rests on: evidence, references, elicitation and datasets."""
 
 from __future__ import annotations
 
 from latris.exporters.report.context import ReportContext, audit_text, md_escape, recorded_about, short_citation
-from latris.repo.yaml_io import load_model
-from latris.schema import (
-    DataActionLog,
-)
-from latris.schema.ids import id_timestamp
 
 
 def section_contested(rep: ReportContext) -> None:
@@ -184,42 +179,17 @@ def section_datasets(rep: ReportContext) -> None:
         if not rep.datasets:
             rep.out.append("_None registered._")
         else:
-            rep.out.append("| Name | Source | Rows | Columns | Description |")
-            rep.out.append("|------|--------|------|---------|-------------|")
+            rep.out.append("| Name | From | Rows | Columns | Fingerprint | Description |")
+            rep.out.append("|------|------|------|---------|-------------|-------------|")
             for d in rep.datasets:
                 cols = len(d.columns) if d.columns else "?"
                 rows = d.rows if d.rows is not None else "?"
                 rep.out.append(
-                    f"| {md_escape(d.name)} | {d.source_type} | {rows} | {cols} | {md_escape(d.description)} |"
+                    f"| {md_escape(d.name)} | {md_escape(d.location)} | {rows} | {cols} | `{d.fingerprint[:19]}…` | "
+                    f"{md_escape(d.description)} |"
                 )
         rep.out.append("")
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
-
-
-def section_data_actions(rep: ReportContext) -> None:
-    if rep.include("data_actions"):
-        rep.out.append("## Data Actions")
-        rep.out.append("")
-        # Collect actions from per-dataset log files.
-        all_actions = []
-        for d in rep.datasets:
-            log_path = rep.paths.data_action_log(d.id)
-            if log_path.exists():
-                log = load_model(DataActionLog, log_path)
-                for a in log.entries:
-                    all_actions.append((d.name, a))
-        if not all_actions:
-            rep.out.append("_No data actions recorded._")
-        else:
-            rep.out.append("| Dataset | Action | Summary | Date |")
-            rep.out.append("|---------|--------|---------|------|")
-            for dname, a in all_actions:
-                rep.out.append(
-                    f"| {md_escape(dname)} | {a.kind} | "
-                    f"{md_escape(a.summary)} | "
-                    f"{id_timestamp(a.id).date().isoformat()} |"
-                )
-        rep.out.append("")
 
 
 def _render_contested(evidence, challenges, labels: dict[str, str], references) -> list[str]:

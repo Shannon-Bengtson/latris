@@ -1,9 +1,9 @@
-"""``latris data …``: register a dataset and look at what's registered.
+"""``latris data …``: register a dataset and look at what's registered; recipes and their runs.
 
-The app's data workspace has the full set of cleaning and reshaping operations; these commands cover what an
-analysis needs from the command line: bring a CSV/TSV in, see its columns, take one out. ``list``, ``show``
-and ``remove`` are built from the operations' specs (``operations/specs/data.py``), as the routes are; ``add``
-takes a file on this machine, which the app uploads instead.
+``data add`` puts a CSV/TSV's bytes in the project's data store and commits its registration; data is
+prepared by a recipe's steps, never edited in place. ``list``, ``show`` and ``remove`` are built from the
+operations' specs (``operations/specs/data.py``), as the routes are; ``add`` takes a file on this machine,
+which the app uploads instead.
 """
 
 from __future__ import annotations
@@ -32,19 +32,29 @@ console = Console()
 @app.command("add")
 @handle_cli_errors
 def add(
-    file: Path = typer.Argument(..., help="A CSV or TSV file (copied into the project's data/files)."),
-    name: str = typer.Option(None, "--name", help="Name to refer to it by; default: the file name."),
+    file: Path = typer.Argument(..., help="A CSV or TSV file. Its bytes go to the project's data store, outside git."),
+    name: str = typer.Option(None, "--name", help="Name to refer to it by; default: the file name. A name already "
+                                                 "registered gets a new version."),
     description: str = typer.Option("", "--description"),
+    location: str = typer.Option(None, "--location", help="Where the file came from (a URL, an archive); default: "
+                                                         "its path in the project, or its name."),
+    reference: str = typer.Option(None, "--reference", help="The reference it is cited by (its key or ID)."),
 ) -> None:
     """Register a dataset. Name columns like the factors they measure and analyses find them by name."""
     from latris.operations import datasets as data_ops
 
-    ds, sha = data_ops.upload_dataset(file, name=name, description=description)
+    ds, sha = data_ops.add_dataset(file, name=name, description=description, location=location,
+                                   reference=reference)
     if json_mode():
         emit(ds, human=lambda: None, commit_sha=sha)
         return
-    console.print(f"[green]added[/green] dataset {escape(ds.name)}: {ds.rows} rows, {len(ds.columns)} columns · "
-                  f"commit [cyan]{sha[:10]}[/cyan]")
+    if sha is None:
+        console.print(f"[dim]unchanged[/dim]: dataset {escape(ds.name)} already has these bytes "
+                      f"({ds.fingerprint[:19]}…)")
+        return
+    verb = "new version of" if ds.history else "added"
+    console.print(f"[green]{verb}[/green] dataset {escape(ds.name)}: {ds.rows} rows, {len(ds.columns)} columns · "
+                  f"{ds.fingerprint[:19]}… · commit [cyan]{sha[:10]}[/cyan]")
 
 
 def _list(items: list[Any]) -> None:
@@ -52,15 +62,18 @@ def _list(items: list[Any]) -> None:
         console.print("[dim](no datasets — `latris data add <file>`)[/dim]")
         return
     t = Table(show_header=True, header_style="bold")
-    for col in ("Name", "Rows", "Columns", "File"):
+    for col in ("Name", "Rows", "Columns", "Fingerprint", "From"):
         t.add_column(col)
     for d in items:
-        t.add_row(escape(d.name), str(d.rows or "—"), str(len(d.columns)), escape(d.location))
+        t.add_row(escape(d.name), str(d.rows or "—"), str(len(d.columns)), d.fingerprint[:19] + "…",
+                  escape(d.location))
     console.print(t)
 
 
 def _show(d: Any) -> None:
-    console.print(f"[bold]{escape(d.name)}[/bold] — {d.rows} rows · {escape(d.location)}")
+    console.print(f"[bold]{escape(d.name)}[/bold] — {d.rows} rows · from {escape(d.location)}")
+    console.print(f"[dim]{d.fingerprint} · {d.size} bytes · retrieved {d.retrieved_at:%Y-%m-%d %H:%M} UTC"
+                  + (f" · {len(d.history)} earlier version(s)" if d.history else "") + "[/dim]")
     if d.description:
         console.print(escape(d.description))
     t = Table(show_header=True, header_style="bold")

@@ -17,7 +17,6 @@ from latris.repo.yaml_io import dump_model
 from latris.schema import (
     ConfidenceSet,
     DatasetLibrary,
-    DatasetVersionLibrary,
     DescriptionSet,
     ElicitationLog,
     MappingRegistry,
@@ -123,7 +122,6 @@ def init_project(
     # M11: elicitation, data, analysis stubs
     dump_model(ElicitationLog(), paths.elicitations_yaml)
     dump_model(DatasetLibrary(), paths.data_datasets_yaml)
-    dump_model(DatasetVersionLibrary(), paths.data_versions_yaml)
     paths.analysis_runs_jsonl.write_text("", encoding="utf-8", newline="")
 
     (root / ".gitignore").write_text(_GITIGNORE_TEMPLATE, encoding="utf-8", newline="")

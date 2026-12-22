@@ -228,10 +228,8 @@ def calibrate(
     import scipy
     from scipy.optimize import least_squares
 
-    from latris.operations import datasets as data_ops
+    from latris.operations import data_access
     from latris.operations import sd as sd_ops
-    from latris.operations._data_engine import load_dataframe
-    from latris.operations.estimation import _file_hash
 
     if scale not in ("linear", "log"):
         raise CalibrationError(f"scale {scale!r}: use linear or log")
@@ -239,9 +237,8 @@ def calibrate(
     substrate = load_model(Substrate, paths.conceptual_yaml)
     model = sd_ops.compile_project(root=paths.root)
     params = _parameters(paths, model, substrate, fit)
-    ds = data_ops.get_dataset(dataset, root=paths.root)
-    file = paths.root / ds.location
-    df = load_dataframe(file)
+    loaded = data_access.load(dataset, paths)
+    df = loaded.table
     if until is not None:
         if time not in df.columns:
             raise CalibrationError(f"the dataset has no column {time!r} (time)")
@@ -280,7 +277,7 @@ def calibrate(
     if not res.success:
         warnings.append(f"the optimiser stopped without converging: {res.message}")
     return {
-        "dataset": {"id": ds.id, "name": ds.name, "location": ds.location, "sha256": _file_hash(file)},
+        "dataset": loaded.described(),
         "time": time, "scale": scale,
         "parameters": params,
         "series": out_series,

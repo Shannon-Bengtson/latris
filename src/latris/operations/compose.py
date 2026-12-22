@@ -12,17 +12,13 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from latris.operations._data_engine import (
-    compute_column_stats,
-    compute_correlations,
-    load_dataframe,
-)
+from latris.operations import data_access
+from latris.operations._tables import compute_column_stats, compute_correlations
 from latris.operations.attributes import set_attribute
 from latris.operations.batch import batch
 from latris.operations.edges import add_edge
 from latris.operations.evidence import add_data_evidence
 from latris.operations.nodes import add_node
-from latris.repo.layout import contained_path
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import (
@@ -70,11 +66,8 @@ def suggest_nodes_from_data(
 
         # Load the dataframe for stats (best effort).
         df = None
-        if dataset.location:
-            with suppress(Exception):
-                data_path = contained_path(paths.data_files_dir, paths.root / dataset.location)
-                if data_path.exists():
-                    df = load_dataframe(data_path)
+        with suppress(Exception):  # bytes not here, or unreadable: suggestions without statistics
+            df = data_access.load_source(data_access.Source(dataset.id, dataset.name, dataset), paths).table
 
         for col in dataset.columns:
             if col.name.lower() in existing_labels:
@@ -167,16 +160,10 @@ def suggest_edges_from_correlations(
     seen_pairs: set[tuple[str, str]] = set()
 
     for dataset in library.entries:
-        # Load the dataframe.
-        if not dataset.location:
-            continue
-        data_path = contained_path(paths.data_files_dir, paths.root / dataset.location)
-        if not data_path.exists():
-            continue
         try:
-            df = load_dataframe(data_path)
-        except (OSError, ValueError, ImportError) as exc:  # unreadable or not tabular: no suggestions from it
-            logger.debug("skipping dataset %s: %s", dataset.location, exc)
+            df = data_access.load_source(data_access.Source(dataset.id, dataset.name, dataset), paths).table
+        except (OSError, ValueError, LookupError, ImportError) as exc:  # not here, or not tabular: no suggestions
+            logger.debug("skipping dataset %s: %s", dataset.name, exc)
             continue
 
         # Find columns that match accepted node labels.

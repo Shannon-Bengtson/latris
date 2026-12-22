@@ -23,7 +23,6 @@ from latris.schema import (
     ChallengeLog,
     ConfidenceSet,
     DatasetLibrary,
-    DatasetVersionLibrary,
     DecisionLog,
     DescriptionSet,
     EvidenceLog,
@@ -99,7 +98,6 @@ class ProjectState(BaseModel):
     findings: list[Finding]
     interpretation: InterpretationStore
     datasets: DatasetLibrary
-    versions: DatasetVersionLibrary
     lineage: LineageState
     # The rung each factor, link, finding, milestone and the current version is on, by ID: proposed,
     # checked or signed-off. Computed (``operations/maturity.py``); no file stores it.
@@ -144,14 +142,9 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         else ReviewSessionLog()
     )
 
-    # Datasets and versions.
+    # Datasets: their registrations (the bytes are in the store, outside git).
     datasets = (
         load_model_or_default(DatasetLibrary, paths.data_datasets_yaml)
-    )
-    versions = (
-        load_model(DatasetVersionLibrary, paths.data_versions_yaml)
-        if paths.data_versions_yaml.exists()
-        else DatasetVersionLibrary()
     )
 
     # Lineage: current version metadata only (full tree via /api/lineage/tree).
@@ -198,7 +191,6 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         findings=findings,
         interpretation=interpretation,
         datasets=datasets,
-        versions=versions,
         lineage=LineageState(current_node=lineage_node, milestones=milestone_log, current_branch=current_branch),
         maturity={thing.id: ladder.rung(thing) for thing in on_ladder},
     )

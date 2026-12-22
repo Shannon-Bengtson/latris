@@ -121,12 +121,10 @@ def partial_correlation(frame: Any, x: str, y: str, given: list[str], *, rank: b
 
 def _frame(paths: ProjectPaths, setup: Independence, ids: list[str], names: dict[str, str]) -> Any:
     """The dataset's columns for these factors, as numbers (a two-valued column as 0 and 1)."""
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
     from latris.operations.estimation import _numeric
 
-    ds = data_ops.get_dataset(setup.dataset_id, root=paths.root)
-    frame = load_dataframe(paths.root / ds.location)
+    frame = data_access.load(setup.dataset_id, paths).table
     out = {}
     for i in ids:
         column = setup.columns.get(i)
@@ -194,20 +192,18 @@ def _check(test: ModelTest, paths: ProjectPaths) -> None:
 
 
 def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
-    from latris.operations import datasets as data_ops
-    from latris.operations.estimation import _file_hash
+    from latris.operations import data_access
 
     setup = test.independence
     try:
-        frame = _prepare(test, paths)
         assert setup is not None
-        ds = data_ops.get_dataset(setup.dataset_id, root=paths.root)
-        if _file_hash(paths.root / ds.location) != setup.dataset_sha256:
+        if data_access.current_fingerprint(setup.dataset_id, paths) != setup.dataset_fingerprint:
             return Measured("inconclusive", "The test could not be run: the dataset has changed since the test "
                             "was written. Write the test again for the dataset as it is.")
+        frame = _prepare(test, paths)
         x, y, *given = (setup.columns[i] for i in _ids(test))
         found = partial_correlation(frame, x, y, given, rank=setup.measure == "rank")
-    except ValueError as exc:
+    except (ValueError, data_access.MissingDataError) as exc:
         return Measured("inconclusive", f"The test could not be run: {exc}")
     limit = test.criterion.max
     assert limit is not None

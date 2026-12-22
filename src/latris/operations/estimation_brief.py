@@ -217,18 +217,18 @@ def _links(paths, x: str, y: str, z: set[str], edges: list[Any], labels: dict[st
 def _dataset_columns(paths, dataset: str, columns: dict[str, str] | None, substrate: Substrate, x: str, y: str,
                      labels: dict[str, str]) -> tuple[dict[str, str], dict[str, Any]]:
     """Each factor's column in a registered dataset, and what the brief says of the dataset."""
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
 
-    ds = data_ops.get_dataset(dataset, root=paths.root)
-    df = load_dataframe(paths.root / ds.location)
+    read = data_access.load(dataset, paths)
+    df = read.table
     overrides = {resolve_entity(k, substrate.entities).id: v for k, v in (columns or {}).items()}
     colmap = _map_columns(df, substrate.entities, overrides)
     for nid, role in ((x, "treatment"), (y, "outcome")):
         if nid not in colmap:
             raise EstimationError(f"the dataset has no column for {labels[nid]} ({role}); name one with "
                                   f"--column \"{labels[nid]}=<column>\"")
-    return colmap, {"dataset": ds.name, "location": ds.location, "rows": int(len(df))}
+    return colmap, {"dataset": read.name, "location": read.source.came_from, "fingerprint": read.fingerprint,
+                    "path": data_access.relative_path(read, paths), "rows": int(len(df))}
 
 
 _PARENTS = "the treatment's parents (always valid; the search for smaller sets stopped at its limit)"
@@ -387,7 +387,8 @@ def render_markdown(b: dict[str, Any]) -> str:
         lines.append("")
     if b.get("data"):
         d = b["data"]
-        lines += ["## Data", "", f"{d['dataset']} ({d['location']}, {d['rows']} rows). Columns:", ""]
+        lines += ["## Data", "", f"{d['dataset']} (from {d['location']}, {d['rows']} rows; read `{d['path']}`, "
+                  f"{d['fingerprint']}). Columns:", ""]
         lines += [f"- {k}: `{v}`" for k, v in d["columns"].items()]
         if d["unmeasured"]:
             lines += ["", f"Not measured: {', '.join(d['unmeasured'])}."]

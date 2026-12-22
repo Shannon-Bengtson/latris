@@ -8,6 +8,5 @@ private operations/formalisms/bn.py 1
 private operations/formalisms/sd.py 8
 private operations/outcomes.py 1
 private operations/predictors/fault_tree.py 1
-private operations/test_kinds/independence.py 2
-private operations/test_kinds/refutation.py 2
+private operations/test_kinds/independence.py 1
 private operations/test_state.py 1

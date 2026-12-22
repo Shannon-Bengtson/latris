@@ -1,11 +1,17 @@
 # Data — design
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
-issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
-(`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read, and a
-table step's view (`latris data view`: its output, and what it changed where its key matches rows), and
-each step's fingerprint over its four identities, with a stored result reused when it matches; a failed
-check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed, connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read: observed, not guaranteed"). What it replaces is in "What this replaces". The order of work is
+issues. Built so far: the store, with every dataset's bytes in it and its registration in git, and a remote that a
+project's objects are pushed to and pulled from (`latris data push`, `pull`); one loader that
+every analysis and test reads data through (`operations/data_access.py`), a dataset or a recipe's output; and for
+tables the recipe, built by command (`latris data step`), the runner and the record of each step's run
+(`latris data recipe`, `latris data run`), with a
+step's checks and what the runner observed it read, and a table step's view (`latris data view`: its output, and
+what it changed where its key matches rows), and each step's fingerprint over its four identities, with a stored
+result reused when it matches; a failed check can't yet be accepted
+([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed,
+connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read:
+observed, not guaranteed"). What it replaced is in "What this replaced". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -67,7 +73,7 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   (`repo/store_remote.py`; that a part may be left on the kinds of place whose move isn't one step,
   rather than removed, was decided in [#425](https://github.com/Shannon-Bengtson/latris/issues/425)). "The objects a commit refers to" is one function,
   `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends
-  (today the step run records, each naming its output's object; datasets' registrations next);
+  (the step run records, each naming its output's object, and the datasets' registrations, each naming its bytes and the earlier ones in its history);
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
@@ -304,8 +310,8 @@ function is to be held to the same rule when it is built
   process's environment, say, is stopped like any other file;
 - the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
   ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
-  object, a dataset its registered file. Reading them isn't noted in the record either. Any other store
-  object, or another dataset's file, is stopped like any other file;
+  object, and so is a dataset's bytes. Reading them isn't noted in the record either. Any other store
+  object, another dataset's among them, is stopped like any other file;
 - writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
   files are a library's business. An open to empty a file that failed made nothing: reading the file
   after is a read. Opening a file that was there to read and change it is a read.
@@ -489,27 +495,38 @@ each carries its rationale. Their settings use the library's words (`into` with 
 `rationale`, `statistic`, `remove_`; the package's docstring lists them). A derived column has no
 template: it is a step someone writes.
 
-## What this replaces
+## What this replaced
 
-Today's data system (`schema/datasets.py`, `data_actions.py`, `data_versions.py`,
-`operations/datasets.py`, `_data_engine.py`, `server/routes/datasets.py`) holds CSV and TSV files
-committed to git, a set of operations that rewrite the file in place, an action log that describes
-itself as "informational, not a replay mechanism", and versions that are git commits. All data
-handling moves to the one system above, and this goes:
+The data system before schema version 9 held CSV and TSV files committed to git (`data/files/`), a set
+of operations that rewrote a file in place, an action log that described itself as "informational, not a
+replay mechanism" (`data/actions/`), and versions that were git commits (`data/versions.yaml`), with routes
+to apply an operation, read the log, and make or restore a version. All data handling moved to the one
+system above (#363), and that went:
 
-- **Datasets** keep their name and move into the store. Data leaves git.
-- **The operations** become template steps. Those that depend on order (`lag_lead`, `difference`,
-  `rolling_window`, `pct_change`, `cumulative_sum`) work on row order today, neither sorting by time
-  nor grouping by place, so in a table of stations by date one station's first lag is the previous
-  station's last value. As templates they take the column to order by and the column to group by, and
-  say what they do at a gap.
-- **Edits in place, the action log, and restore by checkout** go: a recipe is the definition, undo is
-  removing a step, a version is a fingerprint.
-- **The operations become commands.** Today only `data add`, `list`, `show` and `remove` are; the
-  rest are routes an app calls, so an agent or the CLI can't prepare data at all.
+- **Datasets** kept their name and moved into the store. Data left git: a dataset is a registration
+  (`data/datasets.yaml`: its fingerprint, size, when it was retrieved, where it came from, the reference
+  it is cited by, its columns, and the earlier fingerprints it has had), its bytes a store object.
+- **The operations** became template steps ([#356](https://github.com/Shannon-Bengtson/latris/issues/356),
+  [#357](https://github.com/Shannon-Bengtson/latris/issues/357)). Those that depend on order (`lag_lead`,
+  `difference`, `rolling_window`, `pct_change`, `cumulative_sum`) worked on row order, neither sorting by
+  time nor grouping by place, so in a table of stations by date one station's first lag was the previous
+  station's last value. As templates they take the column to order by and the column to group by, and say
+  what they do at a gap. The derived-column expression is a step someone writes.
+- **Edits in place, the action log, and restore by checkout** went: a recipe is the definition, undo is
+  removing a step, a version is a fingerprint. A page of a dataset's rows and a column's statistics stayed,
+  read from the store.
+- **The operations became commands**: a recipe is built and run from the command line
+  ([#360](https://github.com/Shannon-Bengtson/latris/issues/360)), where before only `data add`, `list`,
+  `show` and `remove` were commands and the rest were routes an app called.
+- **Every reader goes through one loader** (`operations/data_access.py`): effect estimation, BN learning,
+  SD calibration, survival fitting, impact and the tests against data no longer build a path to a data
+  file, and each can name a recipe's output (`<recipe>/<output>`) wherever it names a dataset. A result
+  records the fingerprint of each input it read, and reads as out of date once an input's current
+  fingerprint differs.
 
-This is a breaking change to stored projects, accepted: the schema migration removes the old data
-files and says so. No attempt is made to turn an old action log into a recipe.
+This was a breaking change to stored projects, accepted: a project saved before schema version 9 is
+refused at the door with what to do (SCHEMA_NOTES.md → "Schema version"). No attempt is made to turn an
+old action log into a recipe.
 
 ## Stages
 

@@ -44,7 +44,7 @@ def _build_project(base: Path):
     markov.set_settings(num_cycles=10, discount_rate=0, half_cycle_correction=False, root=root)
     csv = base / "trial.csv"
     _trial().to_csv(csv, index=False)
-    datasets.upload_dataset(csv, name="trial", root=root)
+    datasets.add_dataset(csv, name="trial", root=root)
     return root
 
 
@@ -113,7 +113,7 @@ def test_bad_inputs_are_refused_with_reasons(project, tmp_path):
         survival.fit_survival("trial", time="years", event="event", distributions=["lognormal"], root=project)
     few = tmp_path / "few.csv"
     pd.DataFrame({"t": [1.0, 2.0, 3.0, 0.0], "e": [1, 0, 1, 1]}).to_csv(few, index=False)
-    datasets.upload_dataset(few, name="few", root=project)
+    datasets.add_dataset(few, name="few", root=project)
     p = survival.fit_survival("few", time="t", event="e", distributions=["exponential"], root=project)
     assert any("left out" in w for w in p["warnings"]) and any("only 2 events" in w for w in p["warnings"])
 
@@ -164,7 +164,7 @@ def test_build_spec_reruns_and_applies_the_fit(project, tmp_path, git_identity):
     from latris.operations.share_link import export_spec
 
     _, s = export_spec(model_type="markov", root=project)
-    datasets.upload_dataset(tmp_path / "trial.csv", name="trial", root=copy)
+    datasets.add_dataset(tmp_path / "trial.csv", name="trial", root=copy)
     s = s.model_copy(update={"analyses": [a.model_copy(update={"link": "Well -> Ill",
                                                                 "strategies": {"treated": "Treatment"}})]})
     result = build_from_spec(s, root=copy)
@@ -223,7 +223,7 @@ def test_times_all_equal_fit_the_exponential_only(project, tmp_path):
     same = pd.DataFrame({"years": [2.0] * 40, "event": [1] * 30 + [0] * 10})
     csv = tmp_path / "same.csv"
     same.to_csv(csv, index=False)
-    datasets.upload_dataset(csv, name="same", root=project)
+    datasets.add_dataset(csv, name="same", root=project)
     p, _ = survival.run("same", time="years", event="event", link="Well -> Ill", ranges=True, root=project)
     assert [f["distribution"] for f in p["fits"]] == ["exponential"] and p["applied"]
     assert p["fits"][0]["rate"] == pytest.approx(30 / 80) and any("only the exponential" in w for w in p["warnings"])
@@ -257,7 +257,7 @@ def test_a_fit_can_count_time_in_the_state_and_travels_in_a_spec(project, tmp_pa
     spec = spec.model_copy(update={"analyses": [a]})
     copy = tmp_path / "copy"
     init_project(copy, statement="copy")
-    datasets.upload_dataset(tmp_path / "trial.csv", name="trial", root=copy)
+    datasets.add_dataset(tmp_path / "trial.csv", name="trial", root=copy)
     result = build_from_spec(spec, root=copy)
     assert result.analyses and not result.notes
     from latris.operations.analysis_results import report_results
