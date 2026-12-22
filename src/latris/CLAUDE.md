@@ -130,7 +130,10 @@ added to the view says which it is (`whole_table`, `sampled`). `exporters/step_v
 view as one page and works nothing out. A step template (`step_templates/`) describes its own settings
 for a form: `operations/_template_settings.py` reads each one's type from its annotation and its help and
 `(required)` from the docstring's `Settings:` list, and keeps no list beside the template; change a
-template's text and raise its `VERSION`. Design: `docs/engineering/DATA.md`.
+template's text and raise its `VERSION`. `operations/charts.py` is a table's charts (`data chart`): it
+boils a table down to exact counts, a thinned line or a fixed sample, says which, and builds a Plotly figure
+from those numbers alone, with no colours of its own beyond an input's grey; `chart_table` takes any table.
+Design: `docs/engineering/DATA.md`.
 
 ## Datasets and the one loader
 

@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data chart`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -818,6 +818,7 @@ latris data recipe show <recipe>     # its steps in running order, with what eac
 latris data recipe check <recipe>    # whether it can run, running nothing; exits 1 and says what to change
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
+latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
@@ -1013,11 +1014,47 @@ the error. In a cell, a missing value is `null`, a date its ISO text, and an inf
 `inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
 fetched.
 
-`list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
-`/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
-`sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
+`data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
+"Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
+suggested from the columns' types (`suggested`): one number gives a `histogram`, one column of anything
+else a `bar`, a time and one or more numbers a `line` (the time along the bottom, whichever order they are
+named in), two numbers a `scatter`; `--kind` asks for another where it fits (a line against a number or
+an ordered category rather than a time, the categories along the bottom in their order; a bar of a number's
+values), and columns no kind is suggested for are refused, saying which kinds fit what. Complex numbers are
+not numbers here (a chart would keep only their real part). With `--input`, a line's input and output must
+draw against the same kind of column (a time, a number or an ordered category), or it is refused; two
+ordered categories share one axis, each keeping its order and a category only one side has taking its place
+from the other, and two that order the same categories differently are refused. A figure Plotly can't build
+is refused with Plotly's reason, and a chart where Plotly isn't installed says how to install it (exit 2,
+or 422 from the route). What each kind boils the table down to:
+
+- **histogram**: counts over every row on `edges` from one rule (numpy's `auto`, at most 50 bins), with
+  missing values counted apart (`missing`; `left_out` adds infinite numbers). Exact.
+- **bar**: each value's rows over every row, the 30 largest (`categories`) and the rest as one "other"
+  (`other`, and `folded` says how many categories). A category is named by its value's text, with
+  its kind beside it when two values share a text (the number 1 and the text "1"). Exact.
+- **line**: every point of each number in the order of the first column, up to 2,000 a series; beyond
+  that it is thinned, keeping the lowest and highest point of each of 1,000 equal stretches, so a peak or
+  a dip survives (`how` is `thinned`).
+- **scatter**: every row with both numbers up to 5,000; beyond that a random sample of 5,000 with a fixed
+  seed, so the same rows each time (`how` is `sampled`).
+
+`--input` draws the step's input beside its output, both on the same bins, categories and axes, the input
+in grey; the step must read one table, the one the run read. `chart.figure` is a Plotly figure as
+Plotly's JSON text (a string Plotly's `from_json` or a browser's `JSON.parse` reads), built from the numbers alone (`chart.series`, the input's first): axes titled with the
+column names, a note on the chart saying whether it is exact, thinned or sampled (`note`, also in the
+JSON), and no colours of its own beyond the input's grey, so an app gives it its look. The command line
+prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pip install
+"latris[data]"`), which brings Plotly.
+
+`list`, `show`, `check`, `view` and `chart` have routes (`GET /api/data/recipes`,
+`/api/data/recipes/{recipe}`, `/api/data/recipes/{recipe}/check`,
+`/api/data/recipes/{recipe}/steps/{step}/view`, which takes `sample` and `listed`, and
+`/api/data/recipes/{recipe}/steps/{step}/chart`, which takes `columns`, `kind` and `input`) and `--json`
+prints what they answer. `data run` has a command and
 no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). A recipe
-reads a registered dataset's bytes from the store, through the same loader as every analysis.
+reads a registered dataset's bytes from the store, through the same loader as every analysis. A recipe is
+written by hand, or built by command (above).
 
 ## FCM (Fuzzy Cognitive Maps)
 

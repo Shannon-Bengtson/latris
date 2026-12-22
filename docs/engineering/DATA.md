@@ -382,7 +382,7 @@ Views go by data type, not by operation.
 
 | Type | The output | What changed, where rows, cells or features can be matched |
 |---|---|---|
-| Table | rows, columns, each column's statistics | rows added and removed, cells changed, statistics before and after |
+| Table | rows, columns, each column's statistics; charts (histogram, bar, line, scatter) | rows added and removed, cells changed, statistics before and after; input and output charted on the same bins, categories or axes |
 | Grid | a map at a chosen time, a time series at a chosen cell, statistics (weighted by cell area on a latitude–longitude grid) | before, after and difference maps |
 | Shapes | a map with the attribute table | features added, removed or changed |
 
@@ -424,6 +424,34 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 - **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
   the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
 - **The sample is the first rows**, in the table's order.
+
+**Charts are `latris data chart <recipe> <step> <column>...`** (`operations/charts.py`; the route
+`GET /api/data/recipes/{recipe}/steps/{step}/chart`), from the same record and stored tables, running
+nothing. A chart is **Plotly**'s: the library boils a table down to the numbers a chart needs and builds a
+Plotly figure from those numbers alone, kept as Plotly's JSON, which an app shows with Plotly's browser
+library (zoom, pan, hover, selection, hiding a series, a picture to download). The format is one, made
+from any table (`chart_table`), so the same charts can serve a model's results later.
+
+- **Four kinds**, suggested from the columns' types: a number, a histogram (counts over every row, on
+  edges by one stated rule); a category, a bar (counts over every row, the 30 largest and the rest as one
+  "other"); a time and numbers, a line (thinned beyond 2,000 points a series by keeping each stretch's
+  lowest and highest point, so peaks and dips survive); two numbers, a scatter (every row up to 5,000,
+  otherwise a sample that is the same each time). Another kind can be asked for where it fits: a line
+  against a number, or against an ordered category in its order. Beside its input, a line's two sides must
+  draw against the same kind of column, and two ordered categories must agree on their order: one axis is
+  merged from both, or the chart is refused.
+- **Exact, thinned and sampled are kept apart** here too: histogram and bar counts are over every row,
+  and the figure carries a note saying which it is. The numbers travel beside the figure, so the command
+  line and the chat read the same ones.
+- **Input and output together** are summarised on the same bin edges, categories and axes and drawn in
+  one figure, the input in grey, so they can be compared honestly.
+- **Colours are an app's.** A figure carries no look of its own (an empty template) beyond the input's
+  grey: it is data, not a picture, so colours and layout can change without recomputing anything. A
+  table carries no units yet, so axes are titled with column names.
+
+What it settles as built (the names of its options and of the parts of its answer, the bin rule, how a
+bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
+"Decided since" has it.
 
 **A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
 `data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
@@ -586,7 +614,7 @@ into the worked example and its help topic with it.
 - **The store is Latris's own**: small, content-addressed, over the filesystem, with remotes through
   a filesystem library. The on-disk format stays ours (SCHEMA_NOTES.md → "On-disk format is ours, by
   design").
-- **Dependencies are optional extras**: `pyarrow` with the data extra; a filesystem library for
+- **Dependencies are optional extras**: `pyarrow` and `plotly` (for charts) with the data extra; a filesystem library for
   remotes; `xarray` with its readers for grids; `geopandas` with its readers for shapes.
 - **The stored formats and command names** are written into each issue and confirmed, or changed, at
   its pull request.

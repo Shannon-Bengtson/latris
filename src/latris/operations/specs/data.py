@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
 
+from latris.operations.charts import ChartKind, StepChart
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema import Dataset, StepRun
@@ -482,6 +483,40 @@ def view(inp: ViewInput, ctx: OpContext) -> StepView:
 
         Path(inp.html).write_text(to_html(shown), encoding="utf-8", newline="\n")
     return shown
+
+
+# ── Charting a step (docs/engineering/DATA.md → "Seeing each step") ─────────────────────────────────────
+
+EXAMPLE_CHART_COLUMN = "hours"  # a numeric column of the parity fixture's roster: a histogram
+
+
+class ChartInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    step: str = Arg(help="Step name or ID.")
+    columns: list[str] = Arg(help="The columns to chart: one for a histogram or a bar; a time (or another "
+                             "ordered column) and one or more numbers for a line; two numbers for a scatter.")
+    kind: ChartKind | None = Opt(None, "--kind", help="histogram | bar | line | scatter (default: the one "
+                                 "suggested for the columns' types).")
+    input: bool = Opt(False, "--input", help="Draw the step's input beside its output, on the same bins, "
+                      "categories or axes (a step that reads one table).")
+
+
+@operation("data.chart", cli="data chart", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/chart"), step=STEP,
+           output=StepChart, examples=[{"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_KEYED_STEP,
+                                        "columns": [EXAMPLE_CHART_COLUMN], "input": True}])
+def chart(inp: ChartInput, ctx: OpContext) -> StepChart:
+    """Chart columns of what a step made in its newest successful run, as a Plotly figure with its numbers.
+
+    One number gives a histogram, one category a bar, a time and numbers a line, two numbers a scatter;
+    --kind asks for another where it fits. Histogram and bar counts are over every row (exact); a line of
+    more than 2,000 points a series is thinned, keeping each stretch's lowest and highest points; a scatter
+    of more than 5,000 rows is a reproducible sample. The figure says which. With --input, the step's input
+    is drawn beside its output in grey, on the same bins, categories or axes. The figure is Plotly's JSON,
+    with no colours of its own: an app shows it. Reads the run's record and the stored tables; runs no step."""
+    from latris.operations import charts
+
+    return charts.chart_step(inp.recipe, inp.step, inp.columns, kind=inp.kind, with_input=inp.input,
+                             root=ctx.root)
 
 
 # ── Building a recipe by command (docs/engineering/DATA.md → "The recipe", "Templates") ─────────────────
