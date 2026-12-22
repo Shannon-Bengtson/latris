@@ -2028,6 +2028,14 @@ def build_example(ex: WorkedExample) -> None:
             "share that meet it, with its Monte Carlo error.")
     ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5",
             "--threshold", "PM2.5 Load < 150 tonne", "--threshold", "PM2.5 Load > 100 at 5"])
+    ex.note("A decision threshold recorded on the project is read against without being asked: the base run "
+            "says which side of it the load falls and by how much, and an uncertainty analysis given no "
+            "`--threshold` gives the share of its runs that meet it, marked as the recorded one. The client "
+            "report follows its answer with the same statement.")
+    ex.run(["threshold", "add", "PM2.5 Load", "below", "150", "--units", "tonne", "--time", "10",
+            "--description", "The load the health team treats as safe, ten years on."])
+    ex.run(["sd", "simulate", *_sd_run, "--saveper", "1"])
+    ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────
     ex.section(

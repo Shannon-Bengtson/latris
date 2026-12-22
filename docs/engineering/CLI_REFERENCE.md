@@ -187,6 +187,13 @@ and the report says no source or reasoning is recorded for it. The report states
 top, under "What the decision turns on". When the factor a threshold is about is removed, the threshold
 is kept and `latris check integrity` lists it.
 
+Results are read against the thresholds (SCHEMA_NOTES.md → "Decision thresholds"): a base-case run
+(`latris sd simulate`, `latris ft analyse`, …) says, in its summary and its claims, which side of each
+threshold the model's value falls and by how much; `latris analyse uncertainty` with no `--threshold` gives
+the share of the runs that meet each recorded threshold on one of its outputs, marked as the recorded one;
+and the client report follows its answer with one sentence per threshold. A statement made before a
+threshold was changed or recorded is said to be out of date, not restated.
+
 **The scale of probability words** a project's reports use is one of its fields: `latris project set
 probability_scale <id>` (or `project update --probability-scale <id>`; the routes `PUT /api/project/field` and
 `PATCH /api/project`), one of the scales `latris foundations` lists (`probability-words-<id>`), `icd203` when
@@ -657,7 +664,7 @@ latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|rand
     # tree or Markov model, a PSA (dt-psa, markov-psa). --option passes any other option of it
     # (`GET /api/analyses` lists them), JSON where it parses. --threshold (<, >, <=, >=; system dynamics, an
     # equation model, a fault tree, bow-tie or event tree, a decision tree's option, a Markov strategy's cost
-    # or outcome, or a Bayesian network's target state's probability: "Flood < 0.3") gives the share of the runs in which that output meets it, with its Monte Carlo standard error; system dynamics takes a variable, at T or at the end
+    # or outcome, or a Bayesian network's target state's probability: "Flood < 0.3") gives the share of the runs in which that output meets it, with its Monte Carlo standard error; with no --threshold, each recorded decision threshold (`threshold add`) on one of the outputs is asked and marked as the recorded one; system dynamics takes a variable, at T or at the end
 latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N] [--seed S] [--output R]
     [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
     [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]
