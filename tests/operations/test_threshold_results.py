@@ -72,7 +72,7 @@ def _all_claims(root: Path) -> list[str]:
 def test_the_base_run_says_which_side_and_by_how_much(sir: Path) -> None:
     _cli(sir, "sd", "simulate")
     p = _latest(sir, "sd-simulation")
-    (row,) = p["decision_thresholds"]["rows"]
+    (row,) = p["decision_thresholds"]
     # The simulation's own series, read at time 100 without Latris's threshold code.
     base = p["scenarios"][0]
     recovered = next(v for v, label in p["labels"].items() if label == "Recovered")
@@ -157,10 +157,14 @@ def test_a_fault_tree_states_the_side_of_its_top_event(built_once) -> None:
     thresholds.add_threshold(top, "below", 1e-6, root=root)
     _cli(root, "ft", "analyse")
     p = _latest(root, "ft-analysis")
-    (row,) = p["decision_thresholds"]["rows"]
+    (row,) = p["decision_thresholds"]
     assert row["value"] == pytest.approx(p["probability"]["exact"], rel=1e-9)
     assert row["met"] is (p["probability"]["exact"] < 1e-6)
     assert "decision threshold" in report_results(root=root)[0].run.output_summary
+    # A threshold at a time means nothing to a model with no clock: no statement, and nothing out of date.
+    thresholds.add_threshold(top, "below", 1e-6, time=5, root=root)
+    claims = [c for cs in claims_by_section("fault_tree", ProjectPaths(root)).values() for c in cs]
+    assert not [c for c in claims if "at time 5" in c]
 
 
 def _answer(root: Path) -> None:

@@ -24,7 +24,7 @@ def _threshold_sentences(paths: ProjectPaths, model_type: str | None, wanted: bo
     """Where the current results stand against each decision threshold, one sentence each, for a reader's
     answer (``operations/threshold_results.sentences``); nothing when not ``wanted`` or there is none."""
     from latris.operations.analysis_results import base_kind, report_results
-    from latris.operations.threshold_base import unrecorded_factors
+    from latris.operations.threshold_base import unanswered
     from latris.operations.threshold_results import sentences, thresholds
 
     try:
@@ -32,7 +32,7 @@ def _threshold_sentences(paths: ProjectPaths, model_type: str | None, wanted: bo
             return []
         current = [r for r in report_results(model_types=[model_type] if model_type else None, root=paths.root)
                    if not r.stale and r.payload]
-        said = sentences(paths, [(r.payload, unrecorded_factors(
+        said = sentences(paths, [(r.payload, unanswered(
             paths, r.run.result_kind == base_kind(r.run.target_view or ""), r.run.target_view or "", r.payload))
             for r in current])
     except Exception:  # noqa: BLE001 — a report never fails over a statement against a threshold

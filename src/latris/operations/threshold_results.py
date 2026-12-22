@@ -115,56 +115,44 @@ def describe_base(row: dict[str, Any]) -> str:
 # ── whether a statement still holds ──────────────────────────────────
 
 
-def sort_rows(rows: list[dict[str, Any]], factors: list[str] | None, paths: ProjectPaths,
-              key: str = "threshold", what: str = "this result") -> tuple[list[dict[str, Any]], list[str]]:
+def sort_rows(rows: list[dict[str, Any]], paths: ProjectPaths, key: str = "threshold", what: str = "this result",
+              unanswered: list[str] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """The rows whose threshold is as it was when the result was computed, and a sentence for each statement
-    that is out of date: a threshold changed or removed since, or added on a factor the result covers
-    (``factors``; None: don't look for added ones)."""
+    that is out of date: its threshold changed since, or (``unanswered``, by ID) recorded since on something
+    the result could have answered. A removed threshold's statement is dropped with nothing said."""
     from latris.operations._thresholds import _labels, words
 
     now = {t.id: t for t in thresholds(paths)}
     labels = _labels(paths) if now else {}
     current, stale = [], []
-    seen = set()
     for row in rows:
         then = row.get(key)
-        if not then:
+        t = now.get(then["id"]) if then else None
+        if not then or (t is not None and _same(snapshot(t), then)):
             current.append(row)
-            continue
-        seen.add(then["id"])
-        t = now.get(then["id"])
-        if t is None:
-            continue  # removed: the decision no longer turns on it, so nothing is said
-        if _same(snapshot(t), then):
-            current.append(row)
-        else:
+        elif t is not None:
             stale.append(f"The decision threshold {words(t, labels.get(t.factor_id))} was changed after "
                          f"{what} was computed; run the analysis again to see the result against it.")
-    for t in now.values():
-        if factors is not None and t.id not in seen and t.factor_id in factors:
-            stale.append(f"The decision threshold {words(t, labels.get(t.factor_id))} was recorded after "
-                         f"{what} was computed; run the analysis again to see the result against it.")
+    for tid in unanswered or []:
+        t = now[tid]
+        stale.append(f"The decision threshold {words(t, labels.get(t.factor_id))} was recorded after "
+                     f"{what} was computed; run the analysis again to see the result against it.")
     return current, stale
 
 
 def current_payload(payload: dict[str, Any], paths: ProjectPaths,
-                    covers: list[str] | None = None) -> tuple[dict[str, Any], list[str]]:
+                    unanswered: list[str] | None = None) -> tuple[dict[str, Any], list[str]]:
     """``payload`` with only the statements against thresholds that still hold, and a sentence for each that
-    is out of date. ``covers``: for a base-case result recorded while the project had no threshold the model
-    gave a value, the factors it gives one (``threshold_base.unrecorded_factors``), so a threshold recorded on
-    one of them since is said to be unanswered. A payload with none is returned as it is."""
+    is out of date. ``unanswered``: for a base-case result, the thresholds recorded since that its model
+    answers (``threshold_base.unanswered``). A payload with none is returned as it is."""
     notes: list[str] = []
     out = payload
-    base = payload.get("decision_thresholds")
-    if base:
-        rows, stale = sort_rows(base.get("rows") or [], base.get("factors"), paths, what=BASE)
-        out = {**out, "decision_thresholds": {**base, "rows": rows}}
-        notes += stale
-    elif covers:
-        notes += sort_rows([], covers, paths, what=BASE)[1]
+    if payload.get("decision_thresholds") or unanswered:
+        rows, notes = sort_rows(payload.get("decision_thresholds") or [], paths, what=BASE, unanswered=unanswered)
+        out = {**out, "decision_thresholds": rows}
     asked = payload.get("thresholds")
     if isinstance(asked, list) and any(isinstance(r, dict) and r.get("recorded") for r in asked):
-        rows, stale = sort_rows(asked, None, paths, key="recorded", what="the sampled runs")
+        rows, stale = sort_rows(asked, paths, key="recorded", what="the sampled runs")
         out = {**out, "thresholds": rows}
         notes += stale
     return out, notes
@@ -172,7 +160,7 @@ def current_payload(payload: dict[str, Any], paths: ProjectPaths,
 
 def claims(payload: dict[str, Any], out: dict[str, list[str]]) -> None:
     """The base case's statements against the thresholds, as interpretation claims."""
-    for row in (payload.get("decision_thresholds") or {}).get("rows") or []:
+    for row in payload.get("decision_thresholds") or []:
         claim = describe_base(row) + "."
         out["answer_to_question"].append(claim)
         out["implications"].append(claim)
@@ -183,14 +171,14 @@ def claims(payload: dict[str, Any], out: dict[str, list[str]]) -> None:
 
 def _against(t: DecisionThreshold, results: list[tuple[dict[str, Any], list[str]]]) -> str:
     """What the current results say about one threshold, in the reader's form (``operations/reader.py``).
-    ``results``: each current result's payload, with the factors it covers when it recorded no statement
-    (``threshold_base.unrecorded_factors``)."""
+    ``results``: each current result's payload, with the thresholds recorded since that it could have
+    answered (``threshold_base.unanswered``)."""
     from latris.operations import reader
 
     then = snapshot(t)
     outdated = False
     base = None
-    for payload, covers in results:
+    for payload, unanswered in results:
         asked = payload.get("thresholds")
         for row in asked if isinstance(asked, list) else []:
             if isinstance(row, dict) and (row.get("recorded") or {}).get("id") == t.id:
@@ -199,16 +187,12 @@ def _against(t: DecisionThreshold, results: list[tuple[dict[str, Any], list[str]
                     continue
                 share = row["met"] / row["runs"] if row.get("runs") else row.get("share", 0.0)
                 return f"across the sampled runs, it holds in {reader.count(share, 'runs')}"
-        found = payload.get("decision_thresholds") or {}
-        rows = found.get("rows") or []
-        for row in rows:
+        for row in payload.get("decision_thresholds") or []:
             if row["threshold"]["id"] == t.id and _same(row["threshold"], then):
                 base = base or row
             elif row["threshold"]["id"] == t.id:
                 outdated = True
-        factors = (found.get("factors") or []) if found else covers
-        if t.factor_id in factors and not any(row["threshold"]["id"] == t.id for row in rows):
-            outdated = True
+        outdated = outdated or t.id in unanswered
     if base is not None:
         return _base_words(base)
     if outdated:

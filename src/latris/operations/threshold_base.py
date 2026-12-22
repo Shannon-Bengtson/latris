@@ -11,11 +11,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from latris.operations.threshold_results import BASE, describe_base, snapshot, thresholds
+from latris.operations.threshold_results import describe_base, snapshot, thresholds
 from latris.repo.layout import ProjectPaths
 from latris.schema.thresholds import DecisionThreshold
-
-__all__ = ["BASE", "attach_base", "base_rows", "unrecorded_factors", "value_factors"]
 
 
 def _measured(predictor: Any, t: DecisionThreshold) -> tuple[Any, float] | None:
@@ -42,24 +40,22 @@ def _measured(predictor: Any, t: DecisionThreshold) -> tuple[Any, float] | None:
     return None
 
 
-def base_rows(paths: ProjectPaths, model_type: str) -> dict[str, Any] | None:
-    """Each recorded threshold the base case of ``model_type`` gives a value for, with its side and margin;
-    ``factors``: the factors the model gives a single value, so a threshold added on one of them later is
-    known to be unanswered. None when the project has no threshold, or the type has no predictor or can't
-    run yet."""
+def base_rows(paths: ProjectPaths, model_type: str, only: set[str] | None = None) -> list[dict[str, Any]]:
+    """Each recorded threshold (or those whose IDs are in ``only``) the base case of ``model_type`` gives a
+    value for, with its side and margin. Empty when the project has none, the type has no predictor, or the
+    model can't run yet."""
     from latris.operations import contract
     from latris.operations._thresholds import _labels, words
 
-    found = thresholds(paths)
+    found = [t for t in thresholds(paths) if only is None or t.id in only]
     if not found or model_type not in contract.predictor_types():
-        return None
+        return []
     try:
         predictor = contract.predictor_for(model_type, paths)
         if predictor.problems:
-            return None
-        factors = sorted({c.target_id for c in predictor.outputs() if "value" in c.kinds})
+            return []
     except Exception:  # noqa: BLE001 — a half-built model states nothing against a threshold
-        return None
+        return []
     labels = _labels(paths)
     rows = []
     for t in found:
@@ -76,41 +72,34 @@ def base_rows(paths: ProjectPaths, model_type: str) -> dict[str, Any] | None:
         rows.append({"threshold": snapshot(t), "statement": words(t, labels.get(t.factor_id)),
                      "label": labels.get(t.factor_id, c.label), "value": value, "line": line, "units": own,
                      "time_units": c.time_units or "", "met": met, "margin": abs(value - line)})
-    return {"factors": factors, "rows": rows}
+    return rows
 
 
 def attach_base(payload: dict[str, Any], model_type: str, paths: ProjectPaths, summary: str) -> str:
-    """Add ``decision_thresholds`` to the base-case result of ``model_type`` about to be recorded
-    (``analysis_results.base_kind``), and return its summary with a sentence per threshold added. Nothing
-    changes for a project with no threshold the model gives a value for."""
+    """Add ``decision_thresholds`` (a row per threshold the model gives a value for) to the base-case result
+    of ``model_type`` about to be recorded (``analysis_results.base_kind``), and return its summary with a
+    sentence per threshold added. Nothing changes for a project with no threshold the model gives a value
+    for."""
     if "decision_thresholds" in payload:
         return summary
-    found = base_rows(paths, model_type)
-    if not found or not found["rows"]:
+    rows = base_rows(paths, model_type)
+    if not rows:
         return summary
-    payload["decision_thresholds"] = found
+    payload["decision_thresholds"] = rows
     said = summary.rstrip()
     said = said if not said or said.endswith((".", "!", "?")) else said + "."
-    return " ".join([said, *(describe_base(row) + "." for row in found["rows"])]).strip()
+    return " ".join([said, *(describe_base(row) + "." for row in rows)]).strip()
 
 
-def value_factors(paths: ProjectPaths, model_type: str) -> list[str]:
-    """The factors ``model_type``'s model gives a single value (none when it has no predictor or can't run)."""
-    from latris.operations import contract
-
-    if model_type not in contract.predictor_types():
+def unanswered(paths: ProjectPaths, base: bool, model_type: str, payload: dict[str, Any]) -> list[str]:
+    """For a current base-case result (``base``), the thresholds the model answers now that the result has no
+    statement about: recorded after it was computed (a changed one keeps its ID, and is told apart by
+    ``threshold_results.sort_rows``). The result is current, so the model is as it was when it ran. Empty
+    for any other result."""
+    if not base:
         return []
-    try:
-        predictor = contract.predictor_for(model_type, paths)
-        return [] if predictor.problems else sorted({c.target_id for c in predictor.outputs() if "value" in c.kinds})
-    except Exception:  # noqa: BLE001 — a half-built model gives no value
+    said = {row["threshold"]["id"] for row in payload.get("decision_thresholds") or []}
+    missing = {t.id for t in thresholds(paths)} - said
+    if not missing:
         return []
-
-
-def unrecorded_factors(paths: ProjectPaths, base: bool, model_type: str, payload: dict[str, Any]) -> list[str]:
-    """For a base-case result (``base``) that recorded no statement against a threshold (the project had none
-    the model gave a value when it ran), the factors the model gives a value now: the result is current, so
-    the model is as it was. Empty for any other result, or a project with no threshold."""
-    if not base or "decision_thresholds" in payload or not thresholds(paths):
-        return []
-    return value_factors(paths, model_type)
+    return [row["threshold"]["id"] for row in base_rows(paths, model_type, only=missing)]
