@@ -109,6 +109,15 @@ def _claims(paths, section: str) -> list[str]:
 # ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
 
 
+def _figures_shown(text: str) -> int:
+    """How many significant figures a number as written shows: "1,020" three, "0.0102" three, "4.60" three.
+    A whole number's trailing zeros aren't counted ("1,000" shows one)."""
+    digits = text.replace(",", "").replace("-", "")
+    if "." in digits:
+        return len(digits.replace(".", "").lstrip("0"))
+    return len(digits.lstrip("0").rstrip("0"))
+
+
 def _reader_value(x: float, units: str | None, *, low: float | None = None, high: float | None = None) -> str:
     """A value of the decision as a reader is shown it: rounded (to tell ``low`` and ``high`` apart when they
     are given, at most three figures), "about" when that changed it, with its units."""
@@ -117,7 +126,7 @@ def _reader_value(x: float, units: str | None, *, low: float | None = None, high
     text = reader.rounded(x)
     if low is not None and high is not None and low != high:
         finer = reader.rounded(x, low=low, high=high)
-        if len(finer.replace(",", "").replace(".", "").replace("-", "").lstrip("0")) <= 3:
+        if _figures_shown(finer) <= 3:
             text = finer
     about = "" if float(text.replace(",", "")) == x else "about "
     return f"{about}{text}" + (f" {units}" if units else "")

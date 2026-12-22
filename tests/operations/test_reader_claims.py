@@ -493,6 +493,13 @@ def test_of_several_options_the_two_shown_are_told_apart(decision_payloads: dict
     summary, _ = reader_for("dt-analysis", payload)
     assert summary.startswith(f"The best first choice is {best}: on average it comes to 1.02"), summary
     assert f"against 1.01 {payload['units']} for {other}" in summary or f"against 1.01 for {other}" in summary
+    # #436's second review, round 3: at any scale, so a trailing zero isn't taken for a figure.
+    for best_ev, other_ev, shown in ((1020.0, 1010.0, ("1,020", "1,010")), (10200.0, 10100.0, ("10,200", "10,100")),
+                                     (0.0102, 0.0101, ("0.0102", "0.0101"))):
+        payload["ev"] = best_ev
+        payload["options"][0]["ev"], payload["options"][1]["ev"] = best_ev, other_ev
+        summary, _ = reader_for("dt-analysis", payload)
+        assert f"comes to {shown[0]}" in summary and f"against {shown[1]}" in summary, summary
 
 
 def test_a_count_is_said_in_full() -> None:
