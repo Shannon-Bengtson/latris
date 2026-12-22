@@ -298,7 +298,10 @@ def test_the_examples_say_what_their_results_mean(decision_payloads: dict) -> No
                                        "order: Hardware failure and Cyber attack.")
     assert said["toc-process-trace"][0].startswith("The most credible pathway, Weekly mentoring sessions → "
                                                    "Students mentored → School completion, holds with a chance of "
-                                                   "25 in 100 (25%, unlikely)")
+                                                   "25 in 100 cases (25%, unlikely)")
+    # #436's second review: every count of process tracing names its group ("in 100 cases", never "in 100 (").
+    traced = [said["toc-process-trace"][0], *(c for cs in said["toc-process-trace"][1].values() for c in cs)]
+    assert not [t for t in traced if re.search(r"\d in [\d,]+ \(", t)], traced
 
 
 @pytest.mark.xdist_group("examples")
@@ -369,7 +372,8 @@ def test_a_library_models_decision_results_read_for_a_reader(model: str, kind: s
     if model == "heuer-ach":
         assert summary.startswith("Iraq will sponsor some minor terrorist actions fits the evidence best")
     if model == "van-evera-tests":
-        assert any(c.startswith("That Staff trained → Clinics opened holds: about 11 in 100 (11%, very unlikely).")
+        assert any(c.startswith("That Staff trained → Clinics opened holds: about 11 in 100 cases (11%, very "
+                                "unlikely).")
                    for c in claims["confidence_assessment"])
 
 
