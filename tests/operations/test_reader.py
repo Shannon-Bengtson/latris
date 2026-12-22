@@ -429,3 +429,40 @@ def test_points_gives_a_difference_in_percentage_points(difference: float, said:
 def test_points_refuses_what_isnt_a_difference_of_probabilities() -> None:
     with pytest.raises(ValueError, match="between -1 and 1"):
         reader.points(1.5)
+
+
+# ── frequencies, denominators and numbers given (#435) ───────────────
+
+
+@pytest.mark.parametrize(("per", "said"), [
+    (0.048, "about 5 times in 100 years"),
+    (0.0012, "12 times in 10,000 years"),
+    (0.0001, "once in 10,000 years"),
+    (0.000125, "about 12 times in 100,000 years"),
+    (3e-8, "less than once in 1,000,000 years"),
+    (0.5, "50 times in 100 years"),
+    (1, "once a year"),
+    (1.04, "about once a year"),
+    (2.5, "2.5 times a year"),
+    (2.57, "about 2.6 times a year"),
+    (0, "never, at the rates given (0 times a year)"),
+])
+def test_a_frequency_is_a_count_over_a_round_number_of_years(per: float, said: str) -> None:
+    assert reader.frequency(per) == said
+
+
+def test_a_frequency_says_its_unit_and_refuses_a_negative() -> None:
+    assert reader.frequency(0.02, "demand") == "2 times in 100 demands"
+    with pytest.raises(ValueError, match="negative"):
+        reader.frequency(-0.1)
+
+
+def test_out_of_is_the_number_a_count_uses() -> None:
+    for p in (0.5, 0.012, 3.5e-5, 1e-9, 0.0):
+        assert reader.count(p).split(" in ", 1)[1].startswith(f"{reader.out_of(p):,}")
+
+
+def test_a_number_given_is_shown_as_given() -> None:
+    assert reader.given(1250.0, "USD") == "1,250 USD"
+    assert reader.given(0.0025) == "0.0025"
+    assert reader.given(3.0) == "3"

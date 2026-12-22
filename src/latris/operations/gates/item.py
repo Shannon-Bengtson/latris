@@ -28,6 +28,7 @@ class GateItem:
     # no_question | too_few_factors | unconnected | not_linked | model_incomplete | no_model_type
     # | nothing_recorded | no_tests | failed_tests | inconclusive_tests | stale_tests | missing_variables
     # | no_structural_summary | unsourced_links | unchecked_citations | unread_sources | unfound_quotes
+    # | short_quotes | high_confidence_on_web | sources_without_year_or_author
     # | unapproved_findings | findings_about_removed | missing_prose | stale_prose | contradictions
     # | stale_results | exploratory_results | missing_rationale | integrity | blocked
     # | unsourced_thresholds

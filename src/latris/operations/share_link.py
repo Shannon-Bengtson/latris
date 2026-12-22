@@ -64,6 +64,7 @@ from latris.schema.build_spec import (
     SpecQuestion,
     SpecSource,
 )
+from latris.schema.project import DEFAULT_PROBABILITY_SCALE
 from latris.schema.references import SNAPSHOT_EXTRACT_MAX
 
 APP_URL_ENV = "LATRIS_APP_URL"
@@ -286,6 +287,8 @@ def _spec_context(foundation: ProjectFoundation) -> SpecContext | None:
         background=foundation.background or None, audience=foundation.audience or None,
         boundary=foundation.boundary or None, exclusions=foundation.exclusions or None,
         intuition=foundation.predictions or None,
+        probability_scale=(foundation.probability_scale
+                           if foundation.probability_scale != DEFAULT_PROBABILITY_SCALE else None),
     )
     return context if context.model_dump(exclude_none=True) else None
 

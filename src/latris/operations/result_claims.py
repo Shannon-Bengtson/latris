@@ -189,7 +189,16 @@ def _loops(p: dict[str, Any], out: dict[str, list[str]]) -> None:
 
 
 def claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[str]]:
-    """Claims per interpretation section from the current (non-stale) results of ``model_type``."""
+    """Claims per interpretation section from the current (non-stale) results of ``model_type``, worded on
+    the project's scale of probability words: a claim that carries a word changes when the scale does, so
+    prose written against it shows as out of date."""
+    from latris.operations import reader
+
+    with reader.using(reader.for_project(paths.root)):
+        return _claims_by_section(model_type, paths)
+
+
+def _claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[str]]:
     from collections import defaultdict
 
     from latris.operations.analysis_results import report_results
