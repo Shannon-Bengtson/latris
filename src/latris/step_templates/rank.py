@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "rank"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -41,8 +41,8 @@ _METHODS = ("average", "min", "max", "first", "dense")
 def rank(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
-    method: Literal["average", "min", "max", "first", "dense"] = "average",
+    column: _Column | None = None,
+    method: typing.Literal["average", "min", "max", "first", "dense"] = "average",
     descending: bool = False,
     into: str | None = None,
     overwrite: bool = False,

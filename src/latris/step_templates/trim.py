@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "trim"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def trim(
     table: pd.DataFrame,
     *,
-    columns: list[Column] | None = None,
+    columns: list[_Column] | None = None,
 ) -> pd.DataFrame:
     """Remove spaces, tabs and line breaks from the start and end of each text value in ``columns``.
 

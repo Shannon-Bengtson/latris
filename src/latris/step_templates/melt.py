@@ -7,14 +7,14 @@ import pandas as pd
 TEMPLATE = "melt"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def melt(
     table: pd.DataFrame,
     *,
-    keep: list[Column] | None = None,
-    columns: list[Column] | None = None,
+    keep: list[_Column] | None = None,
+    columns: list[_Column] | None = None,
     name_column: str = "variable",
     value_column: str = "value",
 ) -> pd.DataFrame:

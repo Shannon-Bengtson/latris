@@ -711,7 +711,7 @@ def test_a_template_imports_nothing_of_latris(name):
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
         a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names
     }
-    assert imported <= {"__future__", "numbers", "pandas"}, f"{name} imports {imported}"
+    assert imported <= {"__future__", "numbers", "typing", "pandas"}, f"{name} imports {imported}"
 
 
 @pytest.mark.parametrize("name", _template_modules())

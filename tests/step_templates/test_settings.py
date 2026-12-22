@@ -119,9 +119,9 @@ def _annotation(text: str) -> ast.expr:
 
 
 @pytest.mark.parametrize(("annotation", "expected"), [
-    ("Column | None", ("column", None)),
-    ("list[Column]", ("columns", None)),
-    ("Column | list[Column] | None", ("columns", None)),
+    ("_Column | None", ("column", None)),
+    ("list[_Column]", ("columns", None)),
+    ("_Column | list[_Column] | None", ("columns", None)),
     ("bool", ("boolean", None)),
     ("int | None", ("integer", None)),
     ("float", ("number", None)),
@@ -129,6 +129,7 @@ def _annotation(text: str) -> ast.expr:
     ("str | None", ("text", None)),
     ('Literal["first", "last"]', ("choice", ["first", "last"])),
     ('Literal["a"] | None', ("choice", ["a"])),
+    ('typing.Literal["a", "b"] | None', ("choice", ["a", "b"])),
     ("Literal[1, 2]", ("choice", [1, 2])),
     ("object", ("value", None)),
     ("list | None", ("value", None)),
@@ -143,7 +144,7 @@ def test_an_annotation_says_one_type(annotation: str, expected: tuple) -> None:
 
 
 @pytest.mark.parametrize("annotation", ["pd.Series", "Any", "Series | None", "None", "Literal[x]", "Literal[1.5]",
-                                        "tuple[str, str]", "Optional[str]"])
+                                        "tuple[str, str]", "Optional[str]", "Column", "other.Literal[1]"])
 def test_an_annotation_outside_the_types_is_refused(annotation: str) -> None:
     with pytest.raises(ValueError, match="none of the types a setting has"):
         setting_type(_annotation(annotation))
@@ -161,7 +162,7 @@ def test_the_settings_list_is_read_from_the_docstring() -> None:
 
 
 TEXT = '''
-def made_up(table, *, column: Column | None = None, how: {how} = "x", flag: bool = False):
+def made_up(table, *, column: _Column | None = None, how: {how} = "x", flag: bool = False):
     """Do."""
 '''
 DOC = "Do.\n\nSettings:\n\n- ``column`` (required): the column.\n- ``how``: the way.\n- ``flag``: yes or no.\n"

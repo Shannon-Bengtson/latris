@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "cast_column"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 _TRUE = {"true", "yes", "1"}
 _FALSE = {"false", "no", "0"}
@@ -60,9 +60,9 @@ def _convert(series: pd.Series, to: str, date_format: str | None) -> pd.Series:
 def cast_column(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
-    to: Literal["text", "integer", "decimal", "boolean", "date", "category"] | None = None,
-    invalid: Literal["refuse", "missing"] = "refuse",
+    column: _Column | None = None,
+    to: typing.Literal["text", "integer", "decimal", "boolean", "date", "category"] | None = None,
+    invalid: typing.Literal["refuse", "missing"] = "refuse",
     date_format: str | None = None,
 ) -> pd.DataFrame:
     """Change the type of ``column`` to ``to``, value by value, in place of the old column.

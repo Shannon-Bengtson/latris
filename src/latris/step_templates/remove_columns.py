@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "remove_columns"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def remove_columns(
     table: pd.DataFrame,
     *,
-    columns: list[Column] | None = None,
+    columns: list[_Column] | None = None,
 ) -> pd.DataFrame:
     """Remove the named columns, keeping the others in their order.
 

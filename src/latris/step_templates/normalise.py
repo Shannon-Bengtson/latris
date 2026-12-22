@@ -7,7 +7,7 @@ import pandas as pd
 TEMPLATE = "normalise"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -36,7 +36,7 @@ def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) ->
 def normalise(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:

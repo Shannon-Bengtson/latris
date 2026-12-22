@@ -7,25 +7,25 @@ runs with pandas alone.
 from __future__ import annotations
 
 import numbers
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "percent_change"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def percent_change(
     table,
     *,
-    column: Column | None = None,
-    order: Column | None = None,
-    by: Column | list[Column] | None = None,
+    column: _Column | None = None,
+    order: _Column | None = None,
+    by: _Column | list[_Column] | None = None,
     periods: int = 1,
     every: float | str | None = None,
-    gaps: Literal["refuse", "by-position"] = "refuse",
+    gaps: typing.Literal["refuse", "by-position"] = "refuse",
     into: str | None = None,
     overwrite: bool = False,
 ):

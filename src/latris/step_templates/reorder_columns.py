@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "reorder_columns"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def reorder_columns(
     table: pd.DataFrame,
     *,
-    columns: list[Column] | None = None,
+    columns: list[_Column] | None = None,
 ) -> pd.DataFrame:
     """Return the table with its columns in the order ``columns`` gives.
 

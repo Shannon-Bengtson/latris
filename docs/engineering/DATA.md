@@ -477,8 +477,8 @@ at full width (float64, int64) whatever number type the column has.
 
 **A template describes its settings itself**, precisely enough for a screen to offer it as a form with
 no code per template (`latris data template list` and `show`, and their routes). Each setting's annotation
-is its type: `Column` (the file's own name for `str`) is a column of the table the step reads and
-`list[Column]` several, `Literal[...]` a choice among the values it lists, `bool`, `int`, `float` and `str`
+is its type: `_Column` (the file's own name for `str`) is a column of the table the step reads and
+`list[_Column]` several, `typing.Literal[...]` a choice among the values it lists, `bool`, `int`, `float` and `str`
 a true-or-false, a whole number, a number and a text; a list, a mapping, `object`, or a setting that takes
 one of two kinds is a `value`, anything YAML can write. The docstring ends with a `Settings:` list, one
 item per setting, which gives its line of help and says `(required)` where it must be given.

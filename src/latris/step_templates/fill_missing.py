@@ -7,14 +7,14 @@ runs with pandas alone.
 from __future__ import annotations
 
 import numbers
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "fill_missing"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 _METHODS = ("forward", "backward")
 
@@ -22,13 +22,13 @@ _METHODS = ("forward", "backward")
 def fill_missing(
     table,
     *,
-    column: Column | None = None,
-    order: Column | None = None,
-    by: Column | list[Column] | None = None,
-    method: Literal["forward", "backward"] | None = None,
+    column: _Column | None = None,
+    order: _Column | None = None,
+    by: _Column | list[_Column] | None = None,
+    method: typing.Literal["forward", "backward"] | None = None,
     limit: int | None = None,
     every: float | str | None = None,
-    gaps: Literal["refuse", "by-position"] = "refuse",
+    gaps: typing.Literal["refuse", "by-position"] = "refuse",
     into: str | None = None,
     overwrite: bool = False,
 ):

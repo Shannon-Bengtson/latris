@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "pivot"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 _STATISTICS = ("mean", "sum", "min", "max", "first", "last", "count")
@@ -18,10 +18,10 @@ _STATISTICS = ("mean", "sum", "min", "max", "first", "last", "count")
 def pivot(
     table: pd.DataFrame,
     *,
-    index: Column | list[Column] | None = None,
-    columns: Column | None = None,
-    values: Column | list[Column] | None = None,
-    statistic: Literal["mean", "sum", "min", "max", "first", "last", "count"] | None = None,
+    index: _Column | list[_Column] | None = None,
+    columns: _Column | None = None,
+    values: _Column | list[_Column] | None = None,
+    statistic: typing.Literal["mean", "sum", "min", "max", "first", "last", "count"] | None = None,
 ) -> pd.DataFrame:
     """Turn rows into columns: one row per value of ``index``, and one column per value of
     ``columns`` holding ``values`` from the row that had it.

@@ -4,13 +4,13 @@ A screen that offers a template as a form draws one field per setting, so each s
 precisely enough to draw the right one (docs/engineering/DATA.md → "Templates"). Nothing here is kept by
 hand beside the template: the description comes from the function's signature and its docstring.
 
-- **type**, from the annotation, one of ``SETTING_TYPES``. ``Column`` is a column of the table the step
-  reads and ``list[Column]`` (or ``Column | list[Column]``) several; ``Literal[...]`` is a ``choice``
-  among the values it lists; ``bool``, ``int``, ``float`` and ``str`` are ``boolean``, ``integer``,
-  ``number`` and ``text``. Anything wider that the annotation still spells out (a list, a mapping,
-  ``object``, or a setting that takes one of two kinds) is ``value``: whatever YAML can write, as
-  ``--set KEY=VALUE`` reads one, with the help line saying what to give. ``| None`` says the setting
-  can be left out and changes nothing here.
+- **type**, from the annotation, one of ``SETTING_TYPES``. ``_Column`` (the file's own name for ``str``) is
+  a column of the table the step reads and ``list[_Column]`` (or ``_Column | list[_Column]``) several;
+  ``typing.Literal[...]`` is a ``choice`` among the values it lists; ``bool``, ``int``, ``float`` and ``str``
+  are ``boolean``, ``integer``, ``number`` and ``text``. Anything wider that the annotation still spells out
+  (a list, a mapping, ``object``, or a setting that takes one of two kinds) is ``value``: whatever YAML can
+  write, as ``--set KEY=VALUE`` reads one, with the help line saying what to give. ``| None`` says the
+  setting can be left out and changes nothing here.
 - **default**, the signature's, unless the setting is required.
 - **required** and **help**, from the docstring's ``Settings:`` list, one item per setting::
 
@@ -61,21 +61,27 @@ def _members(node: ast.expr) -> list[ast.expr]:
     return [node]
 
 
+def _is_literal(node: ast.expr) -> bool:
+    """``typing.Literal`` (a template imports the module, so that it offers no name but its own), or ``Literal``."""
+    return ((isinstance(node, ast.Attribute) and node.attr == "Literal" and isinstance(node.value, ast.Name)
+             and node.value.id == "typing") or (isinstance(node, ast.Name) and node.id == "Literal"))
+
+
 def _kind(node: ast.expr) -> tuple[str, list[Any] | None]:
     """One alternative of an annotation as a kind (a type, ``wide``, or ``unknown``) and a choice's values."""
     if isinstance(node, ast.Name):
-        if node.id == "Column":
+        if node.id == "_Column":
             return "column", None
         if node.id in _SCALARS:
             return _SCALARS[node.id], None
         return ("wide" if node.id in _WIDE else "unknown"), None
+    if isinstance(node, ast.Subscript) and _is_literal(node.value):
+        items = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+        if items and all(isinstance(i, ast.Constant) and isinstance(i.value, (str, int)) for i in items):
+            return "choice", [i.value for i in items]  # type: ignore[attr-defined]
+        return "unknown", None
     if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
-        if node.value.id == "Literal":
-            items = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
-            if items and all(isinstance(i, ast.Constant) and isinstance(i.value, (str, int)) for i in items):
-                return "choice", [i.value for i in items]  # type: ignore[attr-defined]
-            return "unknown", None
-        if node.value.id == "list" and isinstance(node.slice, ast.Name) and node.slice.id == "Column":
+        if node.value.id == "list" and isinstance(node.slice, ast.Name) and node.slice.id == "_Column":
             return "columns", None
         if node.value.id in ("list", "dict"):
             return "wide", None

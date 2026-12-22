@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "sort_rows"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def sort_rows(
     table: pd.DataFrame,
     *,
-    by: Column | list[Column] | None = None,
+    by: _Column | list[_Column] | None = None,
     descending: bool | list[bool] = False,
-    missing: Literal["first", "last"] = "last",
+    missing: typing.Literal["first", "last"] = "last",
 ) -> pd.DataFrame:
     """Put the rows in order of ``by`` (one column, or several, the first deciding first).
 

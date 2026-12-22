@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "round_values"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -63,9 +63,9 @@ def _round(value: float, decimals: int, halves: str) -> float:
 def round_values(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     decimals: int = 2,
-    halves: Literal["even", "away"] = "even",
+    halves: typing.Literal["even", "away"] = "even",
     into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:

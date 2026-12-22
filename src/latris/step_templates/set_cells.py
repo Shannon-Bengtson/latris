@@ -9,7 +9,7 @@ import pandas as pd
 TEMPLATE = "set_cells"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
@@ -105,7 +105,7 @@ _REQUIRED = {"key", "column", "value"}
 def set_cells(
     table: pd.DataFrame,
     *,
-    key: Column | list[Column] | None = None,
+    key: _Column | list[_Column] | None = None,
     edits: list[dict[str, object]] | None = None,
     rationale: str | None = None,
 ) -> pd.DataFrame:

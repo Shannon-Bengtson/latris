@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "filter_rows"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 _TESTS = ("eq", "ne", "gt", "lt", "ge", "le", "contains", "isin")
 
@@ -17,8 +17,8 @@ _TESTS = ("eq", "ne", "gt", "lt", "ge", "le", "contains", "isin")
 def filter_rows(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
-    test: Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"] | None = None,
+    column: _Column | None = None,
+    test: typing.Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"] | None = None,
     value: object | None = None,
 ) -> pd.DataFrame:
     """Keep the rows whose ``column`` passes ``test`` against ``value``; drop the rest.

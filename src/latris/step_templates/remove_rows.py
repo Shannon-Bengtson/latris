@@ -7,7 +7,7 @@ import pandas as pd
 TEMPLATE = "remove_rows"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
@@ -48,7 +48,7 @@ def _same(a: object, b: object) -> bool:
 def remove_rows(
     table: pd.DataFrame,
     *,
-    key: Column | list[Column] | None = None,
+    key: _Column | list[_Column] | None = None,
     keys: list[object] | None = None,
     rationale: str | None = None,
 ) -> pd.DataFrame:

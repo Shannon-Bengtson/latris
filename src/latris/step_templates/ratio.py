@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "ratio"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -30,10 +30,10 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 def ratio(
     table: pd.DataFrame,
     *,
-    numerator: Column | None = None,
-    denominator: Column | None = None,
+    numerator: _Column | None = None,
+    denominator: _Column | None = None,
     into: str | None = None,
-    zero: Literal["refuse", "missing", "infinite"] = "refuse",
+    zero: typing.Literal["refuse", "missing", "infinite"] = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column holding ``numerator`` divided by ``denominator``, row by row.

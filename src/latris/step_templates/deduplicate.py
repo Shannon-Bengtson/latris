@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "deduplicate"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def deduplicate(
     table: pd.DataFrame,
     *,
-    columns: list[Column] | None = None,
-    keep: Literal["first", "last", "none"] = "first",
+    columns: list[_Column] | None = None,
+    keep: typing.Literal["first", "last", "none"] = "first",
 ) -> pd.DataFrame:
     """Remove rows that repeat another row.
 

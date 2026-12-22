@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "aggregate"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -33,10 +33,10 @@ _STATISTICS = ("mean", "sum", "min", "max", "median", "count", "std", "var")
 def aggregate(
     table: pd.DataFrame,
     *,
-    by: Column | list[Column] | None = None,
-    column: Column | None = None,
-    statistic: Literal["mean", "sum", "min", "max", "median", "count", "std", "var"] = "mean",
-    shape: Literal["rows", "groups"] = "rows",
+    by: _Column | list[_Column] | None = None,
+    column: _Column | None = None,
+    statistic: typing.Literal["mean", "sum", "min", "max", "median", "count", "std", "var"] = "mean",
+    shape: typing.Literal["rows", "groups"] = "rows",
     ddof: int = 1,
     into: str | None = None,
     overwrite: bool = False,

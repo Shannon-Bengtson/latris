@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "change_case"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def change_case(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
-    case: Literal["lower", "upper"] | None = None,
+    column: _Column | None = None,
+    case: typing.Literal["lower", "upper"] | None = None,
 ) -> pd.DataFrame:
     """Write each text value of ``column`` in lower or upper case.
 

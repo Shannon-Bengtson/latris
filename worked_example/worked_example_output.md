@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.28.0",
+  "latris_version": "0.29.0",
   "workflow": {
     "stages": [
       {
@@ -1037,7 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used, and with `--json` describes each setting for a form: `name`, `type` (`column`, `columns`, `integer`, `number`, `text`, `boolean`, `choice` or `value`), `required`, `default`, `choices` and `help`), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -7565,7 +7565,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.28.0. Nothing was recorded.
+latris 0.29.0. Nothing was recorded.
 ```
 
 
@@ -8746,7 +8746,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.28.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.29.0.
 Nothing was recorded.
 ```
 
@@ -9509,7 +9509,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.28.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.29.0. 
 Nothing was recorded.
 ```
 
@@ -9930,7 +9930,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.28.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.29.0. 
 Nothing was recorded.
 ```
 
@@ -10274,9 +10274,9 @@ _Each committed run record names the object its step's output is stored as, so t
 ```
 .graph-tooling/store: 3 objects, 35.3 KB
 the current commit refers to 3 objects; all are here
-  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
-  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
-  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
 ```
 
 ### `latris data push`
@@ -10537,94 +10537,94 @@ _Nobody has to write a recipe's file by hand: it can be built by command, a chan
 ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Template        ┃ Version ┃ What it does                                     ┃
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ add_rows        │ 1       │ Add ``rows`` at the end of the table, in the     │
+│ add_rows        │ 2       │ Add ``rows`` at the end of the table, in the     │
 │                 │         │ order given.                                     │
-│ aggregate       │ 1       │ Work out ``statistic`` of ``column`` within each │
+│ aggregate       │ 2       │ Work out ``statistic`` of ``column`` within each │
 │                 │         │ group of rows sharing the values of ``by``.      │
-│ bin_values      │ 1       │ Add a column saying which bin each value of      │
+│ bin_values      │ 2       │ Add a column saying which bin each value of      │
 │                 │         │ ``column`` falls in.                             │
-│ cast_column     │ 1       │ Change the type of ``column`` to ``to``, value   │
+│ cast_column     │ 2       │ Change the type of ``column`` to ``to``, value   │
 │                 │         │ by value, in place of the old column.            │
-│ change_case     │ 1       │ Write each text value of ``column`` in lower or  │
+│ change_case     │ 2       │ Write each text value of ``column`` in lower or  │
 │                 │         │ upper case.                                      │
-│ clip            │ 1       │ Raise every value of ``column`` below ``lower``  │
+│ clip            │ 2       │ Raise every value of ``column`` below ``lower``  │
 │                 │         │ to ``lower``, and lower every value above        │
 │                 │         │ ``upper`` to ``upper``.                          │
-│ cumulative_sum  │ 1       │ Add a column holding the running total of        │
+│ cumulative_sum  │ 2       │ Add a column holding the running total of        │
 │                 │         │ ``column`` within each group, in the order of    │
 │                 │         │ ``order``.                                       │
-│ date_parts      │ 1       │ Add a column for each part of the dates in       │
+│ date_parts      │ 2       │ Add a column for each part of the dates in       │
 │                 │         │ ``column``: ``<column>_<part>``.                 │
-│ deduplicate     │ 1       │ Remove rows that repeat another row.             │
-│ difference      │ 1       │ Add a column holding, for each row, ``column``'s │
+│ deduplicate     │ 2       │ Remove rows that repeat another row.             │
+│ difference      │ 2       │ Add a column holding, for each row, ``column``'s │
 │                 │         │ value minus its value ``periods`` steps earlier. │
-│ fill_missing    │ 1       │ Fill each missing value of ``column`` with the   │
+│ fill_missing    │ 2       │ Fill each missing value of ``column`` with the   │
 │                 │         │ nearest value present before it (or after it) in │
 │                 │         │ its group.                                       │
-│ fill_value      │ 1       │ Put ``value`` in every cell of ``column`` that   │
+│ fill_value      │ 2       │ Put ``value`` in every cell of ``column`` that   │
 │                 │         │ is missing, and leave the other cells alone.     │
-│ filter_rows     │ 1       │ Keep the rows whose ``column`` passes ``test``   │
+│ filter_rows     │ 2       │ Keep the rows whose ``column`` passes ``test``   │
 │                 │         │ against ``value``; drop the rest.                │
-│ label_encode    │ 1       │ Replace each value of ``column`` with a whole    │
+│ label_encode    │ 2       │ Replace each value of ``column`` with a whole    │
 │                 │         │ number standing for it: 0 for the first value, 1 │
 │                 │         │ for the next, and so on.                         │
-│ lag             │ 1       │ Add a column holding, for each row, ``column``'s │
+│ lag             │ 2       │ Add a column holding, for each row, ``column``'s │
 │                 │         │ value ``periods`` steps earlier in its group.    │
-│ log             │ 1       │ Add a column holding the logarithm of each value │
+│ log             │ 2       │ Add a column holding the logarithm of each value │
 │                 │         │ of ``column``.                                   │
-│ melt            │ 1       │ Turn each of ``columns`` into rows: for every    │
+│ melt            │ 2       │ Turn each of ``columns`` into rows: for every    │
 │                 │         │ row of the table, one row per column, holding    │
 │                 │         │ the ``keep`` columns, the column's name (in      │
 │                 │         │ ``name_column``) and its value (in               │
 │                 │         │ ``value_column``).                               │
-│ normalise       │ 1       │ Scale ``column`` so its lowest value is 0 and    │
+│ normalise       │ 2       │ Scale ``column`` so its lowest value is 0 and    │
 │                 │         │ its highest is 1: (x - min) / (max - min).       │
-│ one_hot         │ 1       │ Replace ``column`` with one column per value it  │
+│ one_hot         │ 2       │ Replace ``column`` with one column per value it  │
 │                 │         │ holds, 1 in the rows holding that value and 0    │
 │                 │         │ elsewhere: ``<prefix>_<value>``, the prefix      │
 │                 │         │ being the column's name when not given.          │
-│ percent_change  │ 1       │ Add a column holding each row's change from      │
+│ percent_change  │ 2       │ Add a column holding each row's change from      │
 │                 │         │ ``periods`` steps earlier, as a fraction of the  │
 │                 │         │ earlier value.                                   │
-│ pivot           │ 1       │ Turn rows into columns: one row per value of     │
+│ pivot           │ 2       │ Turn rows into columns: one row per value of     │
 │                 │         │ ``index``, and one column per value of           │
 │                 │         │ ``columns`` holding ``values`` from the row that │
 │                 │         │ had it.                                          │
-│ rank            │ 1       │ Replace each value of ``column`` with its rank,  │
+│ rank            │ 2       │ Replace each value of ``column`` with its rank,  │
 │                 │         │ 1 for the lowest (the highest when               │
 │                 │         │ ``descending``).                                 │
-│ ratio           │ 1       │ Add a column holding ``numerator`` divided by    │
+│ ratio           │ 2       │ Add a column holding ``numerator`` divided by    │
 │                 │         │ ``denominator``, row by row.                     │
-│ remove_columns  │ 1       │ Remove the named columns, keeping the others in  │
+│ remove_columns  │ 2       │ Remove the named columns, keeping the others in  │
 │                 │         │ their order.                                     │
-│ remove_missing  │ 1       │ Remove the rows that have missing values,        │
+│ remove_missing  │ 2       │ Remove the rows that have missing values,        │
 │                 │         │ keeping the others in their order.               │
-│ remove_outliers │ 1       │ Remove the rows whose ``column`` is an outlier,  │
+│ remove_outliers │ 2       │ Remove the rows whose ``column`` is an outlier,  │
 │                 │         │ keeping the others in their order.               │
-│ remove_rows     │ 1       │ Remove the rows whose ``key`` columns hold one   │
+│ remove_rows     │ 2       │ Remove the rows whose ``key`` columns hold one   │
 │                 │         │ of ``keys``, keeping the rest in their order.    │
-│ rename_columns  │ 1       │ Rename columns, each old name to its new one,    │
+│ rename_columns  │ 2       │ Rename columns, each old name to its new one,    │
 │                 │         │ keeping the columns' order and values.           │
-│ reorder_columns │ 1       │ Return the table with its columns in the order   │
+│ reorder_columns │ 2       │ Return the table with its columns in the order   │
 │                 │         │ ``columns`` gives.                               │
-│ replace_values  │ 1       │ In ``column``, replace each value that equals a  │
+│ replace_values  │ 2       │ In ``column``, replace each value that equals a  │
 │                 │         │ key of ``replacements`` with that key's value.   │
-│ rolling         │ 1       │ Add a column holding a statistic of ``column``   │
+│ rolling         │ 2       │ Add a column holding a statistic of ``column``   │
 │                 │         │ over each row and the ``window - 1`` steps       │
 │                 │         │ before it.                                       │
-│ round_values    │ 1       │ Round each value of ``column`` to ``decimals``   │
+│ round_values    │ 2       │ Round each value of ``column`` to ``decimals``   │
 │                 │         │ places (a negative number rounds to tens,        │
 │                 │         │ hundreds and so on).                             │
-│ set_cells       │ 1       │ Change cells by hand.                            │
-│ sort_rows       │ 1       │ Put the rows in order of ``by`` (one column, or  │
+│ set_cells       │ 2       │ Change cells by hand.                            │
+│ sort_rows       │ 2       │ Put the rows in order of ``by`` (one column, or  │
 │                 │         │ several, the first deciding first).              │
-│ split_string    │ 1       │ Split each text value of ``column`` at           │
+│ split_string    │ 2       │ Split each text value of ``column`` at           │
 │                 │         │ ``delimiter`` and put the parts in new columns   │
 │                 │         │ ``<column>_0``, ``<column>_1`` and so on, added  │
 │                 │         │ at the end of the table.                         │
-│ standardise     │ 1       │ Replace each value of ``column`` with its        │
+│ standardise     │ 2       │ Replace each value of ``column`` with its        │
 │                 │         │ z-score: (x - mean) / standard deviation.        │
-│ trim            │ 1       │ Remove spaces, tabs and line breaks from the     │
+│ trim            │ 2       │ Remove spaces, tabs and line breaks from the     │
 │                 │         │ start and end of each text value in ``columns``. │
 └─────────────────┴─────────┴──────────────────────────────────────────────────┘
 ```
@@ -10632,11 +10632,11 @@ _Nobody has to write a recipe's file by hand: it can be built by command, a chan
 ### `latris data template show set_cells`
 
 ```
-set_cells, version 1 — runs set_cells
+set_cells, version 2 — runs set_cells
   data inputs: table
-  setting key: default None
-  setting edits: default None
-  setting rationale: default None
+  setting key (columns), required: the column, or columns, that tell rows apart.
+  setting edits (value), required: the edits, as a list of mappings, each with ``key``, ``column``, ``value`` and its own ``rationale`` if it has one.
+  setting rationale (text), optional: why, as text, for every edit that gives no rationale of its own.
 
 Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "rationale": ...}``:
 in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``rationale``.
@@ -10657,6 +10657,13 @@ finds its row after rows are added, removed or sorted before it. Choices made:
   rationale is kept in place of that one.
 - A key column can't be edited (its value is how the edit finds the row), and two edits of one
   cell are refused. An unknown column is refused.
+
+Settings:
+
+- ``key`` (required): the column, or columns, that tell rows apart.
+- ``edits`` (required): the edits, as a list of mappings, each with ``key``, ``column``, ``value`` and its
+  own ``rationale`` if it has one.
+- ``rationale``: why, as text, for every edit that gives no rationale of its own.
 ```
 
 ### `latris data recipe new heart-corrected`
@@ -10767,7 +10774,7 @@ corrected runs steps/set_cells.py:set_cells · reads table←means · settings
 key=age_band, edits=[{'key': 20, 'column': 'band_mean', 'value': 55.0, 
 'rationale': 'An example of a hand correction: the paper forms for the twenties 
 give 55.0.'}] · output — in heart-corrected
-  code: data/steps/set_cells.py, from template `set_cells`, version 1, 
+  code: data/steps/set_cells.py, from template `set_cells`, version 2, 
 unmodified
   written: human-direct, unchecked
 ```
@@ -11646,7 +11653,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.28.0. Nothing was recorded.
+0.29.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -13134,7 +13141,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.28.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.29.0. 
 Nothing was recorded.
 ```
 
@@ -13630,7 +13637,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.28.0. Nothing was recorded.
+0.29.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -15442,7 +15449,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.28.0. Nothing was recorded.
+latris 0.29.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -15459,7 +15466,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.28.0. Nothing was recorded.
+latris 0.29.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -15509,7 +15516,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.28.0
+commit d97ec7948d · written with latris 0.29.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -15537,13 +15544,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.28.0. Nothing was recorded.
+signed-off, written with latris 0.29.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.28.0", "written_with": "0.28.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.29.0", "written_with": "0.29.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -15568,7 +15575,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.28.0
+commit 67ffce1e9a · written with latris 0.29.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -15584,7 +15591,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.28.0. Nothing was recorded.
+signed-off, written with latris 0.29.0. Nothing was recorded.
 ```
 
 

@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "one_hot"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def one_hot(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     prefix: str | None = None,
     keep_column: bool = False,
     overwrite: bool = False,

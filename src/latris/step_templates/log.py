@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "log"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -38,10 +38,10 @@ def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) ->
 def log(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     base: str | float = "e",
     into: str | None = None,
-    nonpositive: Literal["refuse", "missing"] = "refuse",
+    nonpositive: typing.Literal["refuse", "missing"] = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column holding the logarithm of each value of ``column``.

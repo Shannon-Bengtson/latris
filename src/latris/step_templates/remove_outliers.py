@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "remove_outliers"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -33,10 +33,10 @@ _QUANTILE_METHODS = ("linear", "lower", "higher", "midpoint", "nearest")
 def remove_outliers(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
-    method: Literal["iqr", "zscore"] = "iqr",
+    column: _Column | None = None,
+    method: typing.Literal["iqr", "zscore"] = "iqr",
     factor: float = 1.5,
-    quantile_method: Literal["linear", "lower", "higher", "midpoint", "nearest"] = "linear",
+    quantile_method: typing.Literal["linear", "lower", "higher", "midpoint", "nearest"] = "linear",
     threshold: float = 3.0,
     ddof: int = 1,
 ) -> pd.DataFrame:

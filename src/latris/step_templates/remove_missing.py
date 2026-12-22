@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "remove_missing"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def remove_missing(
     table: pd.DataFrame,
     *,
-    columns: list[Column] | None = None,
-    how: Literal["any", "all"] = "any",
+    columns: list[_Column] | None = None,
+    how: typing.Literal["any", "all"] = "any",
 ) -> pd.DataFrame:
     """Remove the rows that have missing values, keeping the others in their order.
 

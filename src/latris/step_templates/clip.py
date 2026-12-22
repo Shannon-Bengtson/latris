@@ -7,7 +7,7 @@ import pandas as pd
 TEMPLATE = "clip"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -28,7 +28,7 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 def clip(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     lower: float | None = None,
     upper: float | None = None,
 ) -> pd.DataFrame:

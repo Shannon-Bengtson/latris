@@ -9,18 +9,19 @@ The convention every template follows:
 - **One file per template**, holding one public function and two constants: ``TEMPLATE`` (its name)
   and ``VERSION`` (an integer, raised whenever the file changes, its behaviour or only its words: a
   project's copy is compared with this text, and a copy of an earlier text must read as another
-  version, not as edited). A file that names columns also has ``Column = str``.
+  version, not as edited). A file that names columns also has ``_Column = str``.
 - **It imports nothing from Latris**, nor from another template: the file is copied on its own and
   runs with pandas alone. Helpers it needs are written in the file.
 - **Data arguments are ordinary parameters; settings are keyword-only.**
 - **Each setting says what it is, in the signature and the docstring**, so a form can be drawn for it
   with no code of its own (``latris data template show``; ``operations/_template_settings.py`` reads
-  it). Its annotation is its type: ``Column`` (the file's own name for ``str``) for a column of the
-  table and ``list[Column]`` for several, ``Literal[...]`` for one of a fixed set of values, ``bool``,
+  it). Its annotation is its type: ``_Column`` (the file's own name for ``str``) for a column of the
+  table and ``list[_Column]`` for several, ``typing.Literal[...]`` for one of a fixed set of values, ``bool``,
   ``int``, ``float`` or ``str``, and a list, a mapping or ``object`` for anything wider. The docstring
   ends with a ``Settings:`` list, one item per setting, ``- ``name`` (required): what to give`` on one
   line or with its further lines indented; ``(required)`` only on a setting that must be given.
-  ``typing`` is imported for ``Literal``, nothing else of it.
+  ``typing`` is imported as a module, for ``Literal`` alone, so the file still offers no name but its
+  function, ``TEMPLATE`` and ``VERSION``.
 - **The input is never changed in place**, and the output keeps the input's rows in the input's
   order (with its index).
 - **No column name is special.** A template adds no helper column to a table it works on (it keeps

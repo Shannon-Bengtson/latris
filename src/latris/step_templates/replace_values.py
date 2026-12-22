@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "replace_values"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def replace_values(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     replacements: dict[object, object] | None = None,
 ) -> pd.DataFrame:
     """In ``column``, replace each value that equals a key of ``replacements`` with that key's value.

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import typing
 
 import pandas as pd
 
 TEMPLATE = "date_parts"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 _PARTS = ("year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour", "minute")
 _ACCESSORS = {"dayofweek": "day_of_week", "dayofyear": "day_of_year"}
@@ -18,10 +18,10 @@ _ACCESSORS = {"dayofweek": "day_of_week", "dayofyear": "day_of_year"}
 def date_parts(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
-    parts: list[Literal["year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour", "minute"]] | None = None,
+    column: _Column | None = None,
+    parts: list[str] | None = None,
     date_format: str | None = None,
-    invalid: Literal["refuse", "missing"] = "refuse",
+    invalid: typing.Literal["refuse", "missing"] = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column for each part of the dates in ``column``: ``<column>_<part>``.

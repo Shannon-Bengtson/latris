@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "split_string"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def split_string(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     delimiter: str = ",",
     max_splits: int | None = None,
     overwrite: bool = False,

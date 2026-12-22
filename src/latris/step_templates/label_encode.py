@@ -7,13 +7,13 @@ import pandas as pd
 TEMPLATE = "label_encode"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def label_encode(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     order: list | None = None,
     into: str | None = None,
     overwrite: bool = False,

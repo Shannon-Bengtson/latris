@@ -9,7 +9,7 @@ import pandas as pd
 TEMPLATE = "fill_value"
 VERSION = 2
 
-Column = str  # a setting that names a column of the table
+_Column = str  # a setting that names a column of the table
 
 
 def _missing(value: object) -> bool:
@@ -49,7 +49,7 @@ def _fits(series: pd.Series, value: object) -> bool:
 def fill_value(
     table: pd.DataFrame,
     *,
-    column: Column | None = None,
+    column: _Column | None = None,
     value: object = None,
 ) -> pd.DataFrame:
     """Put ``value`` in every cell of ``column`` that is missing, and leave the other cells alone.
