@@ -423,7 +423,8 @@ def _reader_sensitivity_line(p: dict[str, Any]) -> str:
     ranged = [r for r in rows if r.get("range_kind", "uncertainty") == "uncertainty"]
     on = f" with {p['scenario']}" if p.get("scenario") else ""
     if ranged:
-        return (f"Of the values with a stated range, {_and([r['label'] for r in ranged[:3]])} move "
+        return (f"Of the values with a stated range, {_and([r['label'] for r in ranged[:3]])} "
+                f"{'moves' if len(ranged) == 1 else 'move'} "
                 f"{p['label']}'s {p['metric_label']}{on} most.")
     return f"No value with a stated range moves {p['label']}'s {p['metric_label']}{on}."
 

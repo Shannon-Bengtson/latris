@@ -88,7 +88,7 @@ def test_a_sensitivity_on_a_library_model_reads_for_a_reader(tmp_path: Path, git
 
     payload = sd_ops.run_sensitivity("Bacteria", root=_library("fme-bacterial-growth", tmp_path))
     summary, claims = assert_reads_for_a_reader("sd-sensitivity", payload)
-    assert summary == "Of the values with a stated range, Respiration rate move Bacteria's final value most."
+    assert summary == "Of the values with a stated range, Respiration rate moves Bacteria's final value most."
     assert any(c.startswith("Across its range, Respiration rate takes it from ") for c in claims["sensitivity"])
 
 
