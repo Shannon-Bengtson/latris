@@ -475,6 +475,31 @@ it as a draft that is `ai-proposed` and points at the AI call, with no run: noth
 it, and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
 says why. It runs no project code, so it has a route.
 
+### Combining steps
+
+Recipes grow by small steps: many hand edits, several small transformations. **`latris data step combine
+<recipe> <step> <step>… [--run <file>:<function>]`** (`operations/step_combine.py`) replaces a run of them
+with one step, and says whether anything about the data changed by doing it. The steps named must be
+consecutive: each but the first reads only the one before it, and only the last may be read by other steps,
+be one of the recipe's outputs, be marked `keep` or have checks (anything else would be lost with it).
+Steps that aren't consecutive can't be combined.
+
+The combined step is a draft (above). It takes the last step's name, place, key and checks, so whatever read
+that step reads it, and it reads what the first step read. Its code is `--run`; when every named step runs
+the `set_cells` template on the same key, `--run` can be left out and Latris writes the one `set_cells`
+itself: every edit in order, a later edit of a cell taking the earlier one's place, each edit keeping its
+rationale (its own, or its step's). The try runs both the draft and the named steps on the same inputs (each
+reused when an earlier run still matches its fingerprint) and compares the fingerprints of their outputs:
+the answer says whether they are **identical**, and when not, the first difference (a column, a column's
+type, the number of rows, or a cell, named by its column and its row's key). `data step keep` keeps a
+combined draft only when they were identical, naming the difference otherwise; kept, the named steps are
+replaced by the one, and the commit says which steps it replaced. Like trying, combining runs a project's
+code, so it has no route.
+
+`data step propose <recipe> <name> --combine <step> --combine <step>…` has the AI write the one step: it is
+shown each step's function, settings and code, the draft takes the last step's name, and nothing runs until
+a person tries it with `data step combine … --run`, which checks it the same way.
+
 ## Trust
 
 Evidence about a step, in separate dimensions, because they are separate claims:

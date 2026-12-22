@@ -98,7 +98,10 @@ def combined_set_cells(paths: ProjectPaths, steps: Sequence[Step]) -> tuple[str,
     edits: dict[str, dict[str, Any]] = {}  # cell → its last edit, in the order cells were first edited
     for step in steps:
         shared = step.params.get("rationale")
-        for edit in step.params.get("edits") or []:
+        given = step.params.get("edits") or []
+        if not isinstance(given, list):
+            raise ValueError(f"step {step.name!r}'s edits aren't a list of edits: {given!r}")
+        for edit in given:
             if not isinstance(edit, Mapping) or "key" not in edit or "column" not in edit:
                 raise ValueError(f"step {step.name!r} has an edit that isn't a key, a column and a value: "
                                  f"{edit!r}")

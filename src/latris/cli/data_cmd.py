@@ -531,8 +531,9 @@ def _proposed(p: Any, sha: str | None) -> None:
         console.print(f"  why: {escape(p.rationale)}")
     console.print(f"  [dim]written by {escape(p.model)}, call {p.interaction_id} (ai/interactions.jsonl)[/dim]")
     console.print()
-    how = (f"latris data step combine {escape(d.recipe)} {escape(' '.join(d.combines))} --run {escape(d.step.run)}"
-           if d.combines else f"latris data step try {escape(d.recipe)} {escape(d.step.name)} --run {escape(d.step.run)}")
+    verb = f"combine {escape(d.recipe)} {escape(' '.join(d.combines))}" if d.combines else \
+        f"try {escape(d.recipe)} {escape(d.step.name)}"
+    how = f"latris data step {verb} --run {escape(d.step.run)}"
     console.print(f"Nothing has run it. Read its code, then try it: [bold]{how} …[/bold] · or discard it: "
                   f"latris data step discard {d.id}")
 
@@ -568,9 +569,11 @@ def _combined(t: Any, sha: str | None) -> None:
     if not d.succeeded:
         console.print(f"  [red]failed[/red]: {escape(d.error or '')}")
     elif d.identical:
-        console.print(f"  [green]identical[/green]: its output's fingerprint is {escape(d.combines[-1])}'s ({d.output})")
+        console.print(f"  [green]identical[/green]: its output's fingerprint is {escape(d.combines[-1])}'s "
+                      f"({d.output})")
     else:
-        console.print(f"  [red]not identical[/red] to {escape(d.combines[-1])}'s output: {escape(d.difference or '')}")
+        console.print(f"  [red]not identical[/red] to {escape(d.combines[-1])}'s output: "
+                      f"{escape(d.difference or '')}")
     _draft_checks(d)
     console.print()
     if d.succeeded and d.identical:
