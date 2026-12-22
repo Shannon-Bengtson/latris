@@ -100,7 +100,12 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 has `route=None` (`tests/test_operation_parity.py::NO_ROUTE`), as do `data step try` and `data step keep`
-(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. A draft
+(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. The one way
+a server runs a recipe is a runner its host supplies (`server/recipe_runner.register_runner`, called by a
+server plugin; `operations/recipe_runner.py`): only then do the routes to run a recipe and try a draft exist,
+they hand the run over as a self-contained `RunRequest` (`schema/hosted_runs.py`) and never call the
+in-process runner, and nothing the runner returns is stored before `accept` has checked it; a new thing a
+runner may return gets its check there. A draft
 step's run goes through the runner with `_Running.record` off, so it is appended nowhere; drafts live in
 `.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a

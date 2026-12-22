@@ -399,8 +399,9 @@ class RunInput(BaseModel):
     fresh: bool = Opt(False, "--fresh", help="Run every step, reusing no stored result.")
 
 
-# No route: running a recipe runs the project's own code, which is the command line's until running it
-# where Latris is hosted is decided (docs/engineering/DATA.md → "Where it runs").
+# No route: running a recipe runs the project's own code, which is the command line's. A server whose host
+# supplies a runner has routes that hand the run to it (``server/recipe_runner.py``; docs/engineering/DATA.md →
+# "Where it runs").
 @operation("data.run", cli="data run", route=None, step=STEP, mutates=True, output=RecipeRun,
            fails_when=lambda r: 0 if r.succeeded else 1, examples=[{"recipe": EXAMPLE_RECIPE}])
 def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
@@ -776,7 +777,7 @@ class DraftTried(_Shown):
     ran: list[str]
 
 
-def _draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
+def draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
     """A draft as the answer gives it: its step shown as it would stand in its recipe."""
     from latris.operations import recipe_drafts, recipes
     from latris.schema.recipes import Recipe
@@ -834,7 +835,7 @@ def step_try(inp: StepTryInput, ctx: OpContext) -> Done[DraftTried]:
         inp.recipe, inp.name, replace=inp.replace, template=inp.template, run=inp.run,
         inputs=recipe_edit.parse_pairs(inp.inputs, "input"), params=recipe_edit.parse_settings(inp.settings),
         key=inp.key, rationale=inp.rationale, ai=_ai(ctx), sample=inp.sample, listed=inp.listed, root=ctx.root)
-    return Done(DraftTried(draft=_draft_shown(tried.draft, ctx), view=tried.view, reused=tried.reused,
+    return Done(DraftTried(draft=draft_shown(tried.draft, ctx), view=tried.view, reused=tried.reused,
                            ran=tried.ran), None)
 
 
@@ -862,7 +863,7 @@ def step_discard(inp: DraftInput, ctx: OpContext) -> Done[DraftShown]:
     uses it. Commits nothing: a draft was never committed."""
     from latris.operations import recipe_drafts
 
-    return Done(_draft_shown(recipe_drafts.discard_step(inp.draft, root=ctx.root), ctx), None)
+    return Done(draft_shown(recipe_drafts.discard_step(inp.draft, root=ctx.root), ctx), None)
 
 
 class DraftsInput(BaseModel):
@@ -876,4 +877,4 @@ def step_drafts(inp: DraftsInput, ctx: OpContext) -> list[DraftShown]:
     recipe, code or data has changed since it was tried is discarded, and isn't listed."""
     from latris.operations import recipe_drafts
 
-    return [_draft_shown(d, ctx) for d in recipe_drafts.list_drafts(inp.recipe, root=ctx.root)]
+    return [draft_shown(d, ctx) for d in recipe_drafts.list_drafts(inp.recipe, root=ctx.root)]

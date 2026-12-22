@@ -566,10 +566,12 @@ NO_ROUTE = {
     "data.remote.set": "it names a folder or URL the machine will reach; whether a server does that for its callers is #403",
     "data.push": "the machine writes objects to a place the remote names; over the API that is #403's question",
     "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
-    "data.step.try": "runs the project's own step code, as data.run does",
+    "data.step.try": "runs the project's own step code, as data.run does (and, as for it, a host's runner is "
+                     "the one way a server tries a step)",
     "data.step.keep": "commits the step a try ran; it goes with trying one",
-    "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
-                "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
+    "data.run": "runs the project's own step code, which is the command line's; a server has a route that runs "
+                "a recipe only when its host supplies a runner, and that route hands the run to it "
+                "(docs/engineering/DATA.md → \"Where it runs\")",
 }
 
 CASES = [(name, i) for name, op in sorted(OPERATIONS.items()) if op.route is not None

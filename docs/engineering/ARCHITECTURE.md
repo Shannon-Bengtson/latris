@@ -223,6 +223,7 @@ src/latris/
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _data_engine.py # pandas engine: 39 operations, stats, preview
 │   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read, and the rule that stops a step reading what it was not handed
+│   ├── recipe_runner.py # a recipe run handed to a runner the host supplies: the self-contained request, the check of what comes back, and carrying a request out in an empty folder (DATA.md → "Where it runs")
 │   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
@@ -255,6 +256,7 @@ src/latris/
 │   └── adapters/      # ChatAdapter protocol + mock + litellm
 ├── server/            # FastAPI + WebSocket backend for the GUI
 │   ├── app.py, deps.py, state.py, watch.py, help.py
+│   ├── recipe_runner.py # register_runner (for a server plugin) and the routes that exist only when a runner is registered
 │   ├── help_topics/   # the help topics' text: one Markdown file each, read by help.py
 │   └── routes/        # one route module per domain
 ├── testing/           # example projects per model type (in the wheel) for apps' contract tests
@@ -452,8 +454,8 @@ operation through `OpContext`, so identity rules hold on every surface.
 
 `tests/test_operation_parity.py` runs every example through the CLI and the route and compares
 the JSON. An operation may have a command and no route (`route=None`): it is listed there in
-`NO_ROUTE` with why (`data run` runs a project's own step code, which no route does:
-[DATA.md](DATA.md) → "Where it runs"). The few commands that aren't operations are listed there with why: they read this
+`NO_ROUTE` with why (`data run` runs a project's own step code, which no route of Latris's own does;
+a host that supplies a runner gets routes that hand the run to it: [DATA.md](DATA.md) → "Where it runs"). The few commands that aren't operations are listed there with why: they read this
 machine (`init`, `doctor`, `data add`), hold a key (`ai key`), talk to the shared copy with
 credentials (`sync push`, `version publish`, ...), or write a document rather than a result
 (`export md`, `export dot`).

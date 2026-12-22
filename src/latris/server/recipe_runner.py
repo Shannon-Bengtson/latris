@@ -24,6 +24,7 @@ is asked after the run ends: they are checked before anything is stored
 
 from __future__ import annotations
 
+import contextlib
 from typing import Literal
 
 from fastapi import APIRouter, FastAPI, Request
@@ -33,7 +34,7 @@ from starlette.concurrency import run_in_threadpool
 from latris.operations import recipe_edit, recipe_runner, write_lock
 from latris.operations.recipe_runner import Runner
 from latris.operations.spec import OpContext
-from latris.operations.specs.data import DraftTried, RecipeRun, _draft_shown
+from latris.operations.specs.data import DraftTried, RecipeRun, draft_shown
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema.hosted_runs import RunStateName, SubmittedRun
 from latris.server.deps import Root
@@ -95,7 +96,7 @@ def _shown(run: SubmittedRun, root: Root) -> HostedRun:
             result = RecipeRun(recipe=run.request.recipe.name, succeeded=all(r.succeeded for r in run.steps),
                                steps=run.steps, outputs=run.outputs, reused=[])
         elif run.draft is not None:
-            tried = DraftTried(draft=_draft_shown(run.draft, OpContext(root=root, surface="server")),
+            tried = DraftTried(draft=draft_shown(run.draft, OpContext(root=root, surface="server")),
                                view=None if run.view is None else StepView.model_validate(run.view),
                                reused=[], ran=run.ran)
     return HostedRun(run_id=run.run_id, recipe=run.request.recipe.name, kind=run.kind, state=run.state,
@@ -106,10 +107,8 @@ def _shown(run: SubmittedRun, root: Root) -> HostedRun:
 def _started(runner: Runner, run: SubmittedRun, root: Root) -> HostedRun:
     """A run just handed over, with what the runner says of it now when it will say (its place in the
     queue); ``queued`` when it won't."""
-    try:
+    with contextlib.suppress(recipe_runner.RunnerError):
         run = recipe_runner.follow(runner, run.run_id, root)
-    except recipe_runner.RunnerError:
-        pass
     return _shown(run, root)
 
 

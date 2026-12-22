@@ -407,6 +407,7 @@ def test_a_try_whose_recipe_changed_while_it_ran_is_refused(root: Path, runner: 
     done = _finished(runner, root, run.run_id)
     assert done.state == "failed" and "changed while it ran" in (done.error or "")
     assert recipe_drafts.list_drafts(root=root) == []
+    assert store.status(root).objects == 0
 
 
 def test_a_try_whose_upstream_step_fails_says_which(root: Path, runner: FakeRunner) -> None:
@@ -414,5 +415,6 @@ def test_a_try_whose_upstream_step_fails_says_which(root: Path, runner: FakeRunn
     run = recipe_runner.start_try(runner, "weekly", "after", run="steps/mine.py:keep",
                                   inputs={"table": "boom"}, root=root)
     done = _finished(runner, root, run.run_id)
-    assert done.state == "failed" and "step 'boom', which the draft reads, failed" in (done.error or "")
+    assert done.state == "failed" and (done.error or "").startswith("step 'boom', which the draft reads, failed")
     assert recipe_drafts.list_drafts(root=root) == []
+    assert store.status(root).objects == 0  # not even the table of the step before it

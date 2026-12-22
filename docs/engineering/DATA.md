@@ -334,18 +334,74 @@ follows OpenLineage where that fits.
 
 ### Where it runs
 
-Running a recipe is the command line's: no server route runs a project's step code, so a server that
-hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated. The way to is
-a **runner the host supplies** through a server plugin: it is given a recipe run and its inputs, runs it
-in a sandbox of its own (only the recipe's declared data, no network), and returns the records and
-outputs, which the server checks (types, fingerprints, only the declared outputs) before storing. Only
-when one is supplied do the routes to run a recipe and try a draft step exist. A run is handed to the
-runner as a self-contained request (the recipe, its code, its inputs by fingerprint) and answered with
-a run id, so where it runs is the host's business: the same machine now, other machines or many
-workers later, with the same records. One sandbox serves a
-whole run, so `isolated` in its records means the run, not each step, could see nothing but the recipe's
-data; the read rule still stops a step reaching for anything it wasn't handed
-([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
+Running a recipe is the command line's: no route of Latris's own runs a project's step code, so a
+server that hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated. The
+way to is a **runner the host supplies** (`operations/recipe_runner.py`, `server/recipe_runner.py`). The
+library says what a runner is given and what it gives back, and nothing about how the isolation is done:
+that is the host's.
+
+**Supplying one.** A server plugin (the `latris.server_plugins` entry point group) calls
+`register_runner(app, runner)`, once. A runner is anything with these five calls (`Runner`):
+
+| Call | Given | Answers |
+|---|---|---|
+| `submit` | a run request, and a way to read the bytes of each of its inputs by fingerprint | a run id, at once |
+| `state` | the run id | `queued` (with its place, when it can tell), `running` (with the step), `finished`, `failed` (with why) or `cancelled` |
+| `results` | the run id, once finished | each step's record, and the fingerprint of the object holding each table asked for |
+| `output` | the run id and one of those fingerprints | that object's bytes |
+| `cancel` | the run id | the run's state afterwards |
+
+**Only when one is supplied** does the server have routes that run a recipe or try a draft step. They
+hand the run to the runner and answer with its id at once; no step runs in the server:
+
+- `POST /api/data/recipes/{recipe}/run` (body: `output`), as `data run`;
+- `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`);
+- `GET /api/data/runs/{run_id}`: the run's state and, once it has finished, what the command would have
+  answered (`result` for a run, `tried` for a try);
+- `POST /api/data/runs/{run_id}/cancel`.
+
+With none, none of the four exists, and `data run`, `data step try` and `data step keep` stay commands
+with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+
+**A run request is self-contained** (`schema/hosted_runs.py::RunRequest`): the recipe; for a try, the
+draft step; the text of every code file the run's steps use (their own, their checks', and each project
+file those import; a step's own chart function will travel the same way,
+[#401](https://github.com/Shannon-Bengtson/latris/issues/401)); each dataset they read, named by the
+fingerprint of its bytes; the steps whose tables are asked for; the commit, and who asked. It names no
+folder, machine or project, and making one runs and imports nothing. So where a run happens is the
+runner's business: the same machine now, other machines or many workers later, with the same records.
+`recipe_runner.run_request` carries a request out in an empty folder with Latris's own runner, given
+only the request and its inputs' bytes: it is what a host's sandbox calls, and it holds each step to the
+read rule there too. Every step of a handed-over run runs: a stored result is reused only where its
+fingerprint matches, and a fingerprint covers the environment, which only the runner knows.
+
+**Nothing a runner returns is stored unchecked** (`recipe_runner.accept`). The first time the run's
+state is asked for after it finishes, under the project's write lock:
+
+- each record must be of a step the run needed, once, under the step's own ids, name and settings, handed
+  the request's data or the output of an earlier record, running the code that was sent; only the last
+  may have failed;
+- each table asked for must be there, its bytes matching their fingerprint, and read as what its record
+  describes: a table, of those rows and columns, with the step's key, and the record's own fingerprint;
+- only the tables asked for are stored: a recipe's outputs (or the one asked for) and its steps marked
+  `keep`; for a try, the draft's and those of the steps it reads, which its view shows. Any other is
+  never read, and its record is kept without it (`stored_as` is empty: the store doesn't hold it);
+- who asked and the commit are the server's to say, whatever the records say.
+
+Results that fail any of this are refused whole: nothing is stored, and the run is `failed`, saying
+what was wrong. An accepted run of a recipe is recorded as `data run` records one (its records appended
+to `data/runs.jsonl` and committed); an accepted try leaves a draft, as `data step try` does, and nothing
+else. A runner that raises, or answers with something that isn't an answer, gives the route an error
+(`502`, `runner_error`), and the run can be asked for again. The server keeps a note of each run it
+handed over under `.graph-tooling/runs/`, on that machine only and never committed, until a day after
+the run ends.
+
+**What `isolated` means for a run.** One sandbox serves a whole run, all its steps, not one per step.
+A runner that runs the recipe with only its declared data present and no network says so in its
+results, and every record of the run is then marked `isolated` (a record that says otherwise is
+refused). So `isolated` in a record means the run, not each step, could see nothing but the recipe's
+data; inside the run the read rule still stops a step reaching for anything it wasn't handed.
+`run_request` marks its records as its caller says: only the host knows what its sandbox is.
 
 Wherever the CLI does: today a laptop, over a small working extent or everything it can hold. Where
 heavy work runs is the runner's choice, not the step's: a step uses dask's default threads, and a step

@@ -952,7 +952,8 @@ fetched.
 `list`, `show`, `check` and `view` have routes (`GET /api/data/recipes`, `/api/data/recipes/{recipe}`,
 `/api/data/recipes/{recipe}/check` and `/api/data/recipes/{recipe}/steps/{step}/view`, which takes
 `sample` and `listed`) and `--json` prints what they answer. `data run` has a command and
-no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
+no route: no route of Latris's own runs a project's step code, and a server has one only when its host
+supplies a runner ([DATA.md](DATA.md) → "Where it runs"). Until
 datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
 recipe by command comes next; until then it is a file written by hand or by an agent.
 

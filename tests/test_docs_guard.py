@@ -221,8 +221,15 @@ def routes(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     from latris.operations.places import route_places
     from latris.server import app as app_module
 
+    def with_a_runner(app) -> None:  # noqa: ANN001
+        """No installed plugin's routes, and the ones latris adds itself when a host supplies a runner for
+        recipes (DATA.md → "Where it runs"): docs name those too, and they must be real."""
+        from latris.server.recipe_runner import register_runner
+
+        register_runner(app, object())  # type: ignore[arg-type]
+
     saved = app_module._register_plugins
-    app_module._register_plugins = lambda app: None
+    app_module._register_plugins = with_a_runner
     try:
         return sorted({p for _, p, _ in route_places(app_module.create_app(project_root=tmp_path_factory.mktemp("proj")))})
     finally:

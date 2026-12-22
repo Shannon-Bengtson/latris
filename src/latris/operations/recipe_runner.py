@@ -56,7 +56,6 @@ from latris.schema.hosted_runs import (
 from latris.schema.recipes import DraftStep, Recipe, Step, StepRun, valid_name
 
 if TYPE_CHECKING:
-    import pandas as pd
 
     from latris.operations.step_view import StepView
 
@@ -98,6 +97,11 @@ class RunnerError(Exception):
 
 class ResultsRefused(ValueError):
     """A finished run's results didn't hold to the request, so none of them was stored."""
+
+
+class _NoDraft(ResultsRefused):
+    """A try's results are left where they are for a reason that isn't a fault in them: its message is the
+    whole reason."""
 
 
 def _ask(what: str, call: Callable[[], Any], model: type[T] | None = None) -> T:
@@ -258,7 +262,7 @@ def _end(paths: ProjectPaths, run: SubmittedRun, state: str, error: str | None) 
 def _submit(runner: Runner, paths: ProjectPaths, request: RunRequest, files: Mapping[str, Path],
             **noted: Any) -> SubmittedRun:
     _sweep(paths)
-    run_id = _ask("take the run", lambda: runner.submit(request, _reader(files)))
+    run_id: str = _ask("take the run", lambda: runner.submit(request, _reader(files)))
     try:
         valid_run_id(run_id)
     except ValueError as exc:
@@ -365,9 +369,13 @@ def settle(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     try:
         if results.run_id != run_id:
             raise ResultsRefused(f"they are of run {results.run_id!r}")
+        if run.kind == "try":
+            _try_stands(paths, run, results)
         records = accept(paths, run.request, results,
                          lambda fingerprint: _ask("give an output", lambda: runner.output(run_id, fingerprint)))
         done = _settle_try(paths, run, records) if run.kind == "try" else _settle_run(paths, run, records)
+    except _NoDraft as exc:
+        return _end(paths, run, "failed", str(exc))
     except ResultsRefused as exc:
         return _end(paths, run, "failed", f"the runner's results were refused: {exc}")
     done = done.model_copy(update={"state": "finished", "place": None, "step": None, "settled_at": now_utc(),
@@ -391,6 +399,25 @@ def _settle_run(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
     return run.model_copy(update={"steps": records, "outputs": outputs, "commit_sha": sha or None})
 
 
+def _try_stands(paths: ProjectPaths, run: SubmittedRun, results: RunResults) -> None:
+    """Refuse a try that leaves no draft, before anything of it is stored: a step the draft reads failed,
+    or what it was tried against changed while it ran."""
+    request = run.request
+    step = request.draft
+    assert step is not None and run.basis is not None
+    if results.steps and results.steps[-1].step != step.name and not results.steps[-1].succeeded:
+        last = results.steps[-1]
+        raise _NoDraft(f"step {last.step!r}, which the draft reads, failed: {last.error}. Run the recipe to see it")
+    try:
+        current = recipe_drafts._basis(paths, recipes.get_recipe(request.recipe.id, paths.root), step,
+                                       request.replaces) == run.basis
+    except (LookupError, ValueError, OSError):
+        current = False
+    if not current:
+        raise _NoDraft("the recipe, the code or the data the step was tried against changed while it ran: "
+                       "try it again")
+
+
 def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) -> SubmittedRun:
     from latris.operations import step_view
 
@@ -399,17 +426,6 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
     assert step is not None and run.basis is not None
     by_step = {record.step: record for record in records}
     last = records[-1]
-    if last.step != step.name:
-        raise ResultsRefused(f"step {last.step!r}, which the draft reads, failed: {last.error}. Run the recipe "
-                             "to see it")
-    try:
-        current = recipe_drafts._basis(paths, recipes.get_recipe(request.recipe.id, paths.root), step,
-                                       request.replaces) == run.basis
-    except (LookupError, ValueError, OSError):
-        current = False
-    if not current:
-        raise ResultsRefused("the recipe, the code or the data the step was tried against changed while it "
-                             "ran: try it again")
     draft = DraftStep(id=new_id("draft"), recipe_id=request.recipe.id, recipe=request.recipe.name, step=step,
                       replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied))
     recipe_drafts._write(paths, draft)
@@ -454,6 +470,33 @@ def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: 
     records = results.steps
     if not records:
         raise ResultsRefused("they hold no step's record")
+    _held_together(paths, request, recipe, needed, results)
+
+    asked = set(request.outputs)
+    with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
+        held: dict[str, Path] = {}
+        for record in records:
+            if record.step not in asked or record.output is None:
+                continue
+            offered = results.outputs.get(record.step)
+            if offered is None or offered != record.stored_as:
+                raise ResultsRefused(f"step {record.step!r}: the results don't hold its table as its record "
+                                     "names it")
+            held[record.step] = _checked_table(Path(scratch) / f"{len(held)}.parquet", needed[record.step], record,
+                                               read(offered))
+        for file in held.values():  # only once every one of them holds
+            store.put_file(paths.root, file)
+    return [record.model_copy(update={
+        "author": request.author, "recipe_commit": request.recipe_commit,
+        "stored_as": record.stored_as if record.step in asked and record.output is not None else None,
+    }) for record in records]
+
+
+def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, needed: Mapping[str, Step],
+                   results: RunResults) -> None:
+    """Hold each record to the request and to the records before it: of a step the run needed,
+    once; handed the request's data or an earlier record's output; none after a failed one; none missing."""
+    records = results.steps
     datasets: dict[str, str] = {}
     made: dict[str, StepRun] = {}
     for position, record in enumerate(records):
@@ -483,25 +526,6 @@ def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: 
     if all(record.succeeded for record in records) and set(made) != set(needed):
         missing = [name for name in needed if name not in made]
         raise ResultsRefused(f"no record of {recipes._listed(missing)}, which the run needed")
-
-    asked = set(request.outputs)
-    with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
-        held: dict[str, Path] = {}
-        for record in records:
-            if record.step not in asked or record.output is None:
-                continue
-            offered = results.outputs.get(record.step)
-            if offered is None or offered != record.stored_as:
-                raise ResultsRefused(f"step {record.step!r}: the results don't hold its table as its record "
-                                     "names it")
-            held[record.step] = _checked_table(Path(scratch) / f"{len(held)}.parquet", needed[record.step], record,
-                                               read(offered))
-        for file in held.values():  # only once every one of them holds
-            store.put_file(paths.root, file)
-    return [record.model_copy(update={
-        "author": request.author, "recipe_commit": request.recipe_commit,
-        "stored_as": record.stored_as if record.step in asked and record.output is not None else None,
-    }) for record in records]
 
 
 def _held_to_request(request: RunRequest, recipe: Recipe, step: Step, record: StepRun, isolated: bool) -> None:
