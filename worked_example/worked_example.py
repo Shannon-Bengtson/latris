@@ -2028,6 +2028,14 @@ def build_example(ex: WorkedExample) -> None:
             "share that meet it, with its Monte Carlo error.")
     ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5",
             "--threshold", "PM2.5 Load < 150 tonne", "--threshold", "PM2.5 Load > 100 at 5"])
+    ex.note("Worded for someone who has to decide something, the same runs give each range in words, what drives "
+            "its spread named without a statistic, and each threshold as a count of runs (`results show "
+            "--reader`; every model type's results and the shared analyses read this way).")
+    from latris.operations import analysis_results as _ar_sd
+
+    _sd_mc = next(run for run, _hidden, _stale in _ar_sd.list_results(root=ex.root)  # newest first
+                  if run.result_kind == "sd-monte-carlo")
+    ex.run(["results", "show", _sd_mc.id, "--reader"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────
     ex.section(
@@ -3257,6 +3265,13 @@ def build_example(ex: WorkedExample) -> None:
             "site would shift it. The analysis ranks the sites, names the one no weights could make best, and "
             "says how far each weight would have to move before the choice changes.")
     ex.run(["mcda", "analyse"])
+    ex.note("For the board: the same ranking worded for a reader, the first site and how far ahead it is, the "
+            "criteria its lead rests on and the smallest change of weight that would change the choice.")
+    from latris.operations import analysis_results as _ar_mcda
+
+    _mcda_run = next(run for run, _hidden, _stale in _ar_mcda.list_results(root=mcda_root)
+                     if run.result_kind == "mcda-analysis")
+    ex.run(["results", "show", _mcda_run.id, "--reader"])
     ex.note("Which option comes out on top can be held as a test: here, that the model keeps choosing North "
             "Park. If a later change to a weight or a score reverses the choice, the test fails and says which "
             "site the model chooses instead.")
