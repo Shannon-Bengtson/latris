@@ -79,7 +79,7 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    `strong`, copies 1 to 3 `standard`. Leave `--tier` out when you aren't one of the five copies. A strong builder is offered `hard` tasks first; a
    standard one isn't offered them, except a `priority` one no strong builder has taken in time
    (CLAUDE.md → "Other labels"). It offers only issues the founder approved, written as tasks and not taken by an open pull
-   request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
+   request or an `agent/issue-<n>` branch, `priority` first, then the oldest, `low priority` last whatever its tier; and says why it skips
    each other `agent-ready` issue. One whose `## Waits on` names an issue still open is held until
    that work is merged, or until its piece is handed over and has passed its second review: then
    it is offered with `(build it on latris#<m>: not merged yet)`, and you build it on that piece

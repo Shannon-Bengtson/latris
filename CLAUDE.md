@@ -221,6 +221,7 @@ reopened when its time comes.
 
 - **Kind**, one of: `bug`, `enhancement`, `documentation`.
 - **Priority**, at most one: `priority` or `low priority`; none means normal.
+  Builders are offered `low priority` tasks last, whatever their tier.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`agent:found`**: an agent filed it while doing other work.
