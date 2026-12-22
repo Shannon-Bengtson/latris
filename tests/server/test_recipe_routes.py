@@ -438,3 +438,49 @@ def test_view_command_refuses_a_key_that_is_not_unique(root: Path, monkeypatch: 
     assert refused.exit_code == 2 and "doesn't identify a row of the step's output" in said
     assert "team='red' (2 rows)" in said
     assert TestClient(create_app(project_root=root)).get("/api/data/recipes/by-team/steps/all/view").status_code == 422
+
+
+# ── Templates, described for a form (#381) ──
+
+
+def test_a_template_route_describes_each_setting_for_a_form(client: TestClient) -> None:
+    r = client.get("/api/data/templates/rank")
+    assert r.status_code == 200, r.text
+    shown = r.json()
+    assert shown["inputs"] == ["table"] and shown["summary"].startswith("Replace each value") and shown["doc"]
+    by_name = {s["name"]: s for s in shown["settings"]}
+    # A required setting has no default; only a choice has choices.
+    assert by_name["column"] == {"name": "column", "type": "column", "required": True,
+                                 "help": "the column of numbers to rank."}
+    assert by_name["method"] == {"name": "method", "type": "choice", "required": False, "default": "average",
+                                 "choices": ["average", "min", "max", "first", "dense"],
+                                 "help": "the rank tied values get."}
+    assert by_name["descending"]["type"] == "boolean" and by_name["descending"]["default"] is False
+    # Optional with nothing set: the default is there, and is null.
+    assert by_name["into"]["type"] == "text" and by_name["into"]["default"] is None and "choices" not in by_name["into"]
+
+
+def test_the_template_list_gives_every_template_with_its_inputs_and_settings(client: TestClient) -> None:
+    r = client.get("/api/data/templates")
+    assert r.status_code == 200, r.text
+    listed = {t["name"]: t for t in r.json()}
+    assert listed["rank"]["settings"] == client.get("/api/data/templates/rank").json()["settings"]
+    for template in listed.values():
+        assert template["inputs"] == ["table"] and template["summary"]
+        for setting in template["settings"]:
+            assert {"name", "type", "required", "help"} <= set(setting) <= {"name", "type", "required", "help",
+                                                                              "default", "choices"}
+            assert ("default" in setting) == (not setting["required"])
+            assert ("choices" in setting) == (setting["type"] == "choice")
+    # A default is the value itself, as JSON has it, not Python's way of writing it.
+    by_name = {s["name"]: s for s in listed["remove_outliers"]["settings"]}
+    assert by_name["factor"] == {"name": "factor", "type": "number", "required": False, "default": 1.5,
+                                 "help": by_name["factor"]["help"]}
+    assert by_name["ddof"]["default"] == 1 and by_name["ddof"]["type"] == "integer"
+
+
+def test_the_api_description_says_a_default_and_choices_may_be_left_out(client: TestClient) -> None:
+    schema = client.get("/openapi.json").json()["components"]["schemas"]["TemplateSetting"]
+    assert set(schema["required"]) == {"name", "type", "required", "help"}
+    assert set(schema["properties"]["type"]["enum"]) == {"column", "columns", "integer", "number", "text",
+                                                          "boolean", "choice", "value"}

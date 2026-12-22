@@ -288,8 +288,11 @@ def _template(x: Any) -> None:
     console.print(f"[bold]{escape(x.name)}[/bold], version {x.version} — runs {escape(x.function)}")
     console.print(f"  data inputs: {escape(', '.join(x.inputs) or 'none')}")
     for s in x.settings:
-        console.print(f"  setting {escape(s.name)}: " + ("[yellow]required[/yellow]" if s.required
-                                                         else f"default {escape(str(s.default))}"))
+        kind = f"{s.type}: {', '.join(str(c) for c in s.choices)}" if s.choices else s.type
+        console.print(f"  setting {escape(s.name)} ({escape(kind)}), "
+                      + ("[yellow]required[/yellow]" if s.required else "optional" if s.default is None
+                         else f"default {escape(str(s.default))}")
+                      + f": {escape(s.help)}", soft_wrap=True)
     console.print()
     console.print(escape(x.doc), soft_wrap=True)  # the docstring's own line breaks, not the terminal's
 

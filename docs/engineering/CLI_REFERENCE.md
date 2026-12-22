@@ -817,7 +817,7 @@ Building one, so nobody writes a recipe's YAML by hand:
 
 ```bash
 latris data template list            # the starter steps Latris ships: name, version, what each does
-latris data template show <template> # its docstring, data inputs, settings and version
+latris data template show <template> # its docstring, data inputs, settings (type, default, choices, help) and version
 latris data recipe new <name>        # an empty recipe: no datasets, steps or outputs
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
 latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
@@ -828,6 +828,15 @@ latris data step remove <recipe> <step>              # refused, naming them, whi
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
 latris data step show <recipe> <step>                # what it reads, who wrote it, and where its code came from
 ```
+
+With `--json` (and from their routes, `GET /api/data/templates` and `/api/data/templates/{template}`) both
+describe a template precisely enough to draw a form for it, with no code per template: its `summary`, its
+`inputs` (the tables it reads) and its `settings`, each with `name`, `type`, `required`, `default` (left out
+when the setting is required), `choices` (for a `choice`, left out otherwise) and a line of `help`. `type` is
+one of `column` (a column of the table the step reads), `columns` (one or several), `integer`, `number`,
+`text`, `boolean`, `choice` (one of `choices`) and `value` (anything YAML can write, such as a list or a
+mapping, which `help` describes; given as `--set KEY=VALUE` reads one). All of it is read from the
+template's own signature and docstring, so it can't drift from what the template takes.
 
 `--template` copies the template's file into `data/steps/` when no file of that name is there (one that
 is, edited or not, is used as it is), so the project holds every line it runs; `--run` names a function

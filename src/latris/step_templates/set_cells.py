@@ -7,7 +7,9 @@ import numbers
 import pandas as pd
 
 TEMPLATE = "set_cells"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
@@ -103,7 +105,7 @@ _REQUIRED = {"key", "column", "value"}
 def set_cells(
     table: pd.DataFrame,
     *,
-    key: str | list[str] | None = None,
+    key: _Column | list[_Column] | None = None,
     edits: list[dict[str, object]] | None = None,
     rationale: str | None = None,
 ) -> pd.DataFrame:
@@ -126,6 +128,13 @@ def set_cells(
       rationale is kept in place of that one.
     - A key column can't be edited (its value is how the edit finds the row), and two edits of one
       cell are refused. An unknown column is refused.
+
+    Settings:
+
+    - ``key`` (required): the column, or columns, that tell rows apart.
+    - ``edits`` (required): the edits, as a list of mappings, each with ``key``, ``column``, ``value`` and its
+      own ``rationale`` if it has one.
+    - ``rationale``: why, as text, for every edit that gives no rationale of its own.
     """
     if key is None:
         raise ValueError("Give key: the column (or list of columns) that tells rows apart.")

@@ -423,7 +423,9 @@ keeps the `.graph-tooling` path in `repo/layout.py` alone.
 
 `step_templates/` sits outside the layers: each file is a starter step copied into people's projects
 (DATA.md → "Templates"), so it imports nothing of Latris, which
-`tests/step_templates/test_order_dependent.py` checks, and nothing of Latris imports it yet.
+`tests/step_templates/test_convention.py` checks. `operations/recipe_edit.py` reads it: a template's file
+is copied into a project when a step uses it, and `operations/_template_settings.py` reads each setting's
+description from the file.
 
 Inside `operations/`, the modules and subpackages import each other without cycles: a third contract
 (`acyclic_siblings`) holds it, with the imports that cut today's cycles as its exceptions. That list only

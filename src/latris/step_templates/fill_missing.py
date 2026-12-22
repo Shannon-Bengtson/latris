@@ -7,11 +7,14 @@ runs with pandas alone.
 from __future__ import annotations
 
 import numbers
+import typing
 
 import pandas as pd
 
 TEMPLATE = "fill_missing"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 _METHODS = ("forward", "backward")
 
@@ -19,15 +22,15 @@ _METHODS = ("forward", "backward")
 def fill_missing(
     table,
     *,
-    column=None,
-    order=None,
-    by=None,
-    method=None,
-    limit=None,
-    every=None,
-    gaps="refuse",
-    into=None,
-    overwrite=False,
+    column: _Column | None = None,
+    order: _Column | None = None,
+    by: _Column | list[_Column] | None = None,
+    method: typing.Literal["forward", "backward"] | None = None,
+    limit: int | None = None,
+    every: float | str | None = None,
+    gaps: typing.Literal["refuse", "by-position"] = "refuse",
+    into: str | None = None,
+    overwrite: bool = False,
 ):
     """Fill each missing value of ``column`` with the nearest value present before it (or after it) in its group.
 
@@ -48,6 +51,22 @@ def fill_missing(
       output. Another column already in the table is refused as ``into`` unless ``overwrite=True``.
     - Two rows with the same group and ``order``, or a row with no value there, are refused.
     - The input is not changed; the output has its rows in the same order, with its index.
+
+    Settings:
+
+    - ``column`` (required): the column whose missing values to fill.
+    - ``order`` (required): the column that puts the rows in sequence: a date or a number.
+    - ``by``: the column, or columns, naming a group (such as a station); a value never comes from another
+      group.
+    - ``method`` (required): ``forward`` carries the last value present to later rows; ``backward`` carries the
+      next one to earlier rows.
+    - ``limit``: how far a value may be carried, in steps; any distance within its group when not given.
+    - ``every``: the spacing of ``order``: a number, or a pandas offset such as ``1D`` for dates; without it a
+      step is one row of the group.
+    - ``gaps``: without ``every``, what to do with a group that isn't evenly spaced: ``refuse`` it, or
+      ``by-position`` to count rows all the same.
+    - ``into``: the name of the column the result goes in; ``column`` itself is filled when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     name = TEMPLATE
     if column is None:

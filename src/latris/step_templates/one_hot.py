@@ -5,13 +5,15 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "one_hot"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def one_hot(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: _Column | None = None,
     prefix: str | None = None,
     keep_column: bool = False,
     overwrite: bool = False,
@@ -24,6 +26,13 @@ def one_hot(
     column. ``column`` itself is removed unless ``keep_column=True``. A new column whose name already
     exists is refused unless ``overwrite=True``, which replaces it where it stands; two new columns
     with one name are always refused.
+
+    Settings:
+
+    - ``column`` (required): the column to replace with one column per value.
+    - ``prefix``: what each new column's name starts with; the column's name when not given.
+    - ``keep_column``: true to keep ``column`` beside the new columns.
+    - ``overwrite``: true to write over a column that already has a new column's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

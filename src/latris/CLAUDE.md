@@ -127,7 +127,10 @@ make the runner produce a different result raises its `RULES`. `operations/step_
 record and the stored tables and never loads a step's file, which is why it has a route. Counts,
 statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
 added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
-view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
+view as one page and works nothing out. A step template (`step_templates/`) describes its own settings
+for a form: `operations/_template_settings.py` reads each one's type from its annotation and its help and
+`(required)` from the docstring's `Settings:` list, and keeps no list beside the template; change a
+template's text and raise its `VERSION`. Design: `docs/engineering/DATA.md`.
 
 ## Datasets and the one loader
 

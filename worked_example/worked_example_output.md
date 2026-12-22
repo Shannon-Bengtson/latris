@@ -1037,7 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `data step propose <recipe> <name> --description TEXT [--input ARG=NAME]` has the configured AI model write the step (a template with its settings, or a function under `data/steps/`) as a draft that is `ai-proposed`, points at the AI call and has run nothing, to be tried before it can be kept, an unusable answer leaving no draft and saying why; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used, and with `--json` describes each setting for a form: `name`, `type` (`column`, `columns`, `integer`, `number`, `text`, `boolean`, `choice` or `value`), `required`, `default`, `choices` and `help`), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -5933,7 +5933,6 @@ _The prompt library is fixed and inspectable: each prompt's inputs and instructi
 │                        │ summary               │         │          │        │
 │ ProjectToFormalView    │ Project to a formal   │ model   │ insight  │ wired  │
 │                        │ view                  │         │          │        │
-│ ProposeStep            │ Propose a data step   │ model   │ action   │ wired  │
 │ RaiseQuestions         │ Raise questions       │ element │ action   │ wired  │
 │ RecommendApproach      │ Recommend a modelling │ model   │ insight  │ wired  │
 │                        │ approach              │         │          │        │
@@ -5960,7 +5959,7 @@ _The prompt library is fixed and inspectable: each prompt's inputs and instructi
 │                        │ source                │         │          │        │
 └────────────────────────┴───────────────────────┴─────────┴──────────┴────────┘
 
-46 prompts registered, 46 wired.
+45 prompts registered, 45 wired.
 ```
 
 ### `latris ai prompts show ExplainThisElement`
@@ -10275,9 +10274,9 @@ _Each committed run record names the object its step's output is stored as, so t
 ```
 .graph-tooling/store: 3 objects, 35.3 KB
 the current commit refers to 3 objects; all are here
-  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
-  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
-  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
 ```
 
 ### `latris data push`
@@ -10538,94 +10537,94 @@ _Nobody has to write a recipe's file by hand: it can be built by command, a chan
 ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Template        ┃ Version ┃ What it does                                     ┃
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ add_rows        │ 1       │ Add ``rows`` at the end of the table, in the     │
+│ add_rows        │ 2       │ Add ``rows`` at the end of the table, in the     │
 │                 │         │ order given.                                     │
-│ aggregate       │ 1       │ Work out ``statistic`` of ``column`` within each │
+│ aggregate       │ 2       │ Work out ``statistic`` of ``column`` within each │
 │                 │         │ group of rows sharing the values of ``by``.      │
-│ bin_values      │ 1       │ Add a column saying which bin each value of      │
+│ bin_values      │ 2       │ Add a column saying which bin each value of      │
 │                 │         │ ``column`` falls in.                             │
-│ cast_column     │ 1       │ Change the type of ``column`` to ``to``, value   │
+│ cast_column     │ 2       │ Change the type of ``column`` to ``to``, value   │
 │                 │         │ by value, in place of the old column.            │
-│ change_case     │ 1       │ Write each text value of ``column`` in lower or  │
+│ change_case     │ 2       │ Write each text value of ``column`` in lower or  │
 │                 │         │ upper case.                                      │
-│ clip            │ 1       │ Raise every value of ``column`` below ``lower``  │
+│ clip            │ 2       │ Raise every value of ``column`` below ``lower``  │
 │                 │         │ to ``lower``, and lower every value above        │
 │                 │         │ ``upper`` to ``upper``.                          │
-│ cumulative_sum  │ 1       │ Add a column holding the running total of        │
+│ cumulative_sum  │ 2       │ Add a column holding the running total of        │
 │                 │         │ ``column`` within each group, in the order of    │
 │                 │         │ ``order``.                                       │
-│ date_parts      │ 1       │ Add a column for each part of the dates in       │
+│ date_parts      │ 2       │ Add a column for each part of the dates in       │
 │                 │         │ ``column``: ``<column>_<part>``.                 │
-│ deduplicate     │ 1       │ Remove rows that repeat another row.             │
-│ difference      │ 1       │ Add a column holding, for each row, ``column``'s │
+│ deduplicate     │ 2       │ Remove rows that repeat another row.             │
+│ difference      │ 2       │ Add a column holding, for each row, ``column``'s │
 │                 │         │ value minus its value ``periods`` steps earlier. │
-│ fill_missing    │ 1       │ Fill each missing value of ``column`` with the   │
+│ fill_missing    │ 2       │ Fill each missing value of ``column`` with the   │
 │                 │         │ nearest value present before it (or after it) in │
 │                 │         │ its group.                                       │
-│ fill_value      │ 1       │ Put ``value`` in every cell of ``column`` that   │
+│ fill_value      │ 2       │ Put ``value`` in every cell of ``column`` that   │
 │                 │         │ is missing, and leave the other cells alone.     │
-│ filter_rows     │ 1       │ Keep the rows whose ``column`` passes ``test``   │
+│ filter_rows     │ 2       │ Keep the rows whose ``column`` passes ``test``   │
 │                 │         │ against ``value``; drop the rest.                │
-│ label_encode    │ 1       │ Replace each value of ``column`` with a whole    │
+│ label_encode    │ 2       │ Replace each value of ``column`` with a whole    │
 │                 │         │ number standing for it: 0 for the first value, 1 │
 │                 │         │ for the next, and so on.                         │
-│ lag             │ 1       │ Add a column holding, for each row, ``column``'s │
+│ lag             │ 2       │ Add a column holding, for each row, ``column``'s │
 │                 │         │ value ``periods`` steps earlier in its group.    │
-│ log             │ 1       │ Add a column holding the logarithm of each value │
+│ log             │ 2       │ Add a column holding the logarithm of each value │
 │                 │         │ of ``column``.                                   │
-│ melt            │ 1       │ Turn each of ``columns`` into rows: for every    │
+│ melt            │ 2       │ Turn each of ``columns`` into rows: for every    │
 │                 │         │ row of the table, one row per column, holding    │
 │                 │         │ the ``keep`` columns, the column's name (in      │
 │                 │         │ ``name_column``) and its value (in               │
 │                 │         │ ``value_column``).                               │
-│ normalise       │ 1       │ Scale ``column`` so its lowest value is 0 and    │
+│ normalise       │ 2       │ Scale ``column`` so its lowest value is 0 and    │
 │                 │         │ its highest is 1: (x - min) / (max - min).       │
-│ one_hot         │ 1       │ Replace ``column`` with one column per value it  │
+│ one_hot         │ 2       │ Replace ``column`` with one column per value it  │
 │                 │         │ holds, 1 in the rows holding that value and 0    │
 │                 │         │ elsewhere: ``<prefix>_<value>``, the prefix      │
 │                 │         │ being the column's name when not given.          │
-│ percent_change  │ 1       │ Add a column holding each row's change from      │
+│ percent_change  │ 2       │ Add a column holding each row's change from      │
 │                 │         │ ``periods`` steps earlier, as a fraction of the  │
 │                 │         │ earlier value.                                   │
-│ pivot           │ 1       │ Turn rows into columns: one row per value of     │
+│ pivot           │ 2       │ Turn rows into columns: one row per value of     │
 │                 │         │ ``index``, and one column per value of           │
 │                 │         │ ``columns`` holding ``values`` from the row that │
 │                 │         │ had it.                                          │
-│ rank            │ 1       │ Replace each value of ``column`` with its rank,  │
+│ rank            │ 2       │ Replace each value of ``column`` with its rank,  │
 │                 │         │ 1 for the lowest (the highest when               │
 │                 │         │ ``descending``).                                 │
-│ ratio           │ 1       │ Add a column holding ``numerator`` divided by    │
+│ ratio           │ 2       │ Add a column holding ``numerator`` divided by    │
 │                 │         │ ``denominator``, row by row.                     │
-│ remove_columns  │ 1       │ Remove the named columns, keeping the others in  │
+│ remove_columns  │ 2       │ Remove the named columns, keeping the others in  │
 │                 │         │ their order.                                     │
-│ remove_missing  │ 1       │ Remove the rows that have missing values,        │
+│ remove_missing  │ 2       │ Remove the rows that have missing values,        │
 │                 │         │ keeping the others in their order.               │
-│ remove_outliers │ 1       │ Remove the rows whose ``column`` is an outlier,  │
+│ remove_outliers │ 2       │ Remove the rows whose ``column`` is an outlier,  │
 │                 │         │ keeping the others in their order.               │
-│ remove_rows     │ 1       │ Remove the rows whose ``key`` columns hold one   │
+│ remove_rows     │ 2       │ Remove the rows whose ``key`` columns hold one   │
 │                 │         │ of ``keys``, keeping the rest in their order.    │
-│ rename_columns  │ 1       │ Rename columns, each old name to its new one,    │
+│ rename_columns  │ 2       │ Rename columns, each old name to its new one,    │
 │                 │         │ keeping the columns' order and values.           │
-│ reorder_columns │ 1       │ Return the table with its columns in the order   │
+│ reorder_columns │ 2       │ Return the table with its columns in the order   │
 │                 │         │ ``columns`` gives.                               │
-│ replace_values  │ 1       │ In ``column``, replace each value that equals a  │
+│ replace_values  │ 2       │ In ``column``, replace each value that equals a  │
 │                 │         │ key of ``replacements`` with that key's value.   │
-│ rolling         │ 1       │ Add a column holding a statistic of ``column``   │
+│ rolling         │ 2       │ Add a column holding a statistic of ``column``   │
 │                 │         │ over each row and the ``window - 1`` steps       │
 │                 │         │ before it.                                       │
-│ round_values    │ 1       │ Round each value of ``column`` to ``decimals``   │
+│ round_values    │ 2       │ Round each value of ``column`` to ``decimals``   │
 │                 │         │ places (a negative number rounds to tens,        │
 │                 │         │ hundreds and so on).                             │
-│ set_cells       │ 1       │ Change cells by hand.                            │
-│ sort_rows       │ 1       │ Put the rows in order of ``by`` (one column, or  │
+│ set_cells       │ 2       │ Change cells by hand.                            │
+│ sort_rows       │ 2       │ Put the rows in order of ``by`` (one column, or  │
 │                 │         │ several, the first deciding first).              │
-│ split_string    │ 1       │ Split each text value of ``column`` at           │
+│ split_string    │ 2       │ Split each text value of ``column`` at           │
 │                 │         │ ``delimiter`` and put the parts in new columns   │
 │                 │         │ ``<column>_0``, ``<column>_1`` and so on, added  │
 │                 │         │ at the end of the table.                         │
-│ standardise     │ 1       │ Replace each value of ``column`` with its        │
+│ standardise     │ 2       │ Replace each value of ``column`` with its        │
 │                 │         │ z-score: (x - mean) / standard deviation.        │
-│ trim            │ 1       │ Remove spaces, tabs and line breaks from the     │
+│ trim            │ 2       │ Remove spaces, tabs and line breaks from the     │
 │                 │         │ start and end of each text value in ``columns``. │
 └─────────────────┴─────────┴──────────────────────────────────────────────────┘
 ```
@@ -10633,11 +10632,11 @@ _Nobody has to write a recipe's file by hand: it can be built by command, a chan
 ### `latris data template show set_cells`
 
 ```
-set_cells, version 1 — runs set_cells
+set_cells, version 2 — runs set_cells
   data inputs: table
-  setting key: default None
-  setting edits: default None
-  setting rationale: default None
+  setting key (columns), required: the column, or columns, that tell rows apart.
+  setting edits (value), required: the edits, as a list of mappings, each with ``key``, ``column``, ``value`` and its own ``rationale`` if it has one.
+  setting rationale (text), optional: why, as text, for every edit that gives no rationale of its own.
 
 Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "rationale": ...}``:
 in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``rationale``.
@@ -10658,6 +10657,13 @@ finds its row after rows are added, removed or sorted before it. Choices made:
   rationale is kept in place of that one.
 - A key column can't be edited (its value is how the edit finds the row), and two edits of one
   cell are refused. An unknown column is refused.
+
+Settings:
+
+- ``key`` (required): the column, or columns, that tell rows apart.
+- ``edits`` (required): the edits, as a list of mappings, each with ``key``, ``column``, ``value`` and its
+  own ``rationale`` if it has one.
+- ``rationale``: why, as text, for every edit that gives no rationale of its own.
 ```
 
 ### `latris data recipe new heart-corrected`
@@ -10768,7 +10774,7 @@ corrected runs steps/set_cells.py:set_cells · reads table←means · settings
 key=age_band, edits=[{'key': 20, 'column': 'band_mean', 'value': 55.0, 
 'rationale': 'An example of a hand correction: the paper forms for the twenties 
 give 55.0.'}] · output — in heart-corrected
-  code: data/steps/set_cells.py, from template `set_cells`, version 1, 
+  code: data/steps/set_cells.py, from template `set_cells`, version 2, 
 unmodified
   written: human-direct, unchecked
 ```
@@ -11008,39 +11014,6 @@ kept rounded runs steps/rounding.py:whole · reads table←corrected · settings
 column=band_mean · commit dbc8d865f4
 ```
 
-_A step can also be described and the AI asked to write it (mocked here). It uses one of Latris's templates when one does the job, and otherwise writes a function in data/steps/; Latris reads the code without running it, holds the step to the recipe check and keeps it as a draft, marked AI-proposed and pointing at the AI call. Nothing has run it, so it can't be kept until a person has tried it._
-
-### `latris data step propose heart-corrected older --description Keep only the age bands of fifty and over --input table=rounded`
-
-```
-draft draft_01KE78EWPBNV6TBPFAJ3XQQRKP — new step older in heart-corrected · not
-tried · ai-proposed
-  older runs steps/older.py:from_band · reads table←rounded · settings lowest=50
-  code: data/steps/older.py, the project's own code, from no template
-  why: Keeps the bands of 50 and over, as asked; age_band holds each band's 
-lower edge.
-  written by mock-model, call interaction_01KE78EWP64CYNFN5BX3KXGGEP 
-(ai/interactions.jsonl)
-
-Nothing has run it. Read its code, then try it: latris data step try 
-heart-corrected older --run steps/older.py:from_band … · or discard it: latris 
-data step discard draft_01KE78EWPBNV6TBPFAJ3XQQRKP
-```
-
-### `latris data step keep draft_01KE78EWPBNV6TBPFAJ3XQQRKP`
-
-```
-error: draft draft_01KE78EWPBNV6TBPFAJ3XQQRKP (older) hasn't been tried: nothing
-has run it. Try it first (latris data step try heart-corrected older --run 
-steps/older.py:from_band --input table=rounded --set lowest=50), or discard it
-```
-
-### `latris data step discard draft_01KE78EWPBNV6TBPFAJ3XQQRKP`
-
-```
-discarded draft draft_01KE78EWPBNV6TBPFAJ3XQQRKP (older in heart-corrected)
-```
-
 ### `latris analyse adjustment-sets Exercise Heart health`
 
 ```
@@ -11191,18 +11164,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWPFB9ND74EZCFN4MB8A · commit
+recorded, not yet checked · run analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8 · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWPFB9ND74EZCFN4MB8A
+analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWPFB9ND74EZCFN4MB8A`
+### `latris mature review analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8`
 
 ```
-checked analysis-run_01KE78EWPFB9ND74EZCFN4MB8A · commit e8a3480ff3
+checked analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8 · commit c8fea9e4b7
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -11226,7 +11199,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWPQZETVQT1K1K6HJCW3 · 
+assumptions_limitations (dag) · interpret-section_01KE78EWPG161QSQTGZBVFV2W3 · 
 state=claims_only
 
 Claims
@@ -11247,14 +11220,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWQ52XPJ0C6XXDY9Q0XT) · commit 
+added variable Grip strength (node_01KE78EWPY3VFQ94BV78GR76V2) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWQ6MQ50T6GBVZYZY6PY (causal) · commit fc12750662
+added edge edge_01KE78EWPZ61GPPP8DRHK9T3A6 (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -11272,7 +11245,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWQ7NZVCV7ZNWCR4HC28
+correlation at most 0.1 in size  test_01KE78EWQ0G3MW6A1R54370KXT
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -11280,7 +11253,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWQ7NZVCV7ZNWCR4HC28`
+test_01KE78EWQ0G3MW6A1R54370KXT`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -11299,7 +11272,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWQBF28SZJAN4KBW0FQV
+partial rank correlation at most 0.1 in size  test_01KE78EWQ4VMD6B253P2CGKR81
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -11315,32 +11288,32 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWQDMX3AQYSVQMNF22AQ
+health vanishes  test_01KE78EWQ6MQ50T6GBVZYZY6PY
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWQDMX3AQYSVQMNF22AQ`
+test_01KE78EWQ6MQ50T6GBVZYZY6PY`
 ```
 
 ### `latris test run`
 
 ```
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWQ7NZVCV7ZNWCR4HC28
+correlation at most 0.1 in size  test_01KE78EWQ0G3MW6A1R54370KXT
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWQBF28SZJAN4KBW0FQV
+test_01KE78EWQ4VMD6B253P2CGKR81
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWQDMX3AQYSVQMNF22AQ
+Heart health vanishes  test_01KE78EWQ6MQ50T6GBVZYZY6PY
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -11353,19 +11326,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWQNYKCZ7QRX5QHFZMT5) · commit 6732b4744a
+added variable Income (node_01KE78EWQEE689BG6R493827KG) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWQP5PHYTW0HM09CM4B1 (causal) · commit b263d5e3a7
+added edge edge_01KE78EWQF7NY81Z65XJKK9H5M (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWQQ8M35K61C7TJJJY7T (causal) · commit 190f70fc86
+added edge edge_01KE78EWQG7G1KM19ERKRWSG8H (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`
