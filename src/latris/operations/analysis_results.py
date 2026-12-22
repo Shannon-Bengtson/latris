@@ -303,9 +303,13 @@ def record_result(
     ``imported`` says the result was computed elsewhere, and ``checked`` carries a person's check of it.
     Returns (commit_sha, run).
     """
+    paths = require_project(root)
+    if not imported:  # a base-case result says where it stands against each decision threshold
+        from latris.operations.threshold_results import attach_base
+
+        summary = attach_base(payload, kind, model_type, paths, summary)
     if _COMPUTING.get():
         raise Computed(kind, key, payload)
-    paths = require_project(root)
     run_id = new_id("analysis-run")
     paths.analysis_outputs_dir.mkdir(parents=True, exist_ok=True)
     artifact = paths.analysis_outputs_dir / f"{run_id}.json"

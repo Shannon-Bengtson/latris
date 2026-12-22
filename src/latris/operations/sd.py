@@ -744,7 +744,7 @@ def run_monte_carlo(
 ) -> dict:
     """Sample every value that has an uncertainty range and summarise the runs as bands; with ``thresholds``
     ('Variable < value [units] [at T]'), also the share of the runs that meet each."""
-    from latris.operations import sd_montecarlo
+    from latris.operations import sd_montecarlo, threshold_results
 
     paths = require_project(root)
     model = compile_project(**_settings_kwargs(settings), root=paths.root)
@@ -752,7 +752,8 @@ def run_monte_carlo(
     chosen = sd_scenarios.get(scenario, paths) if scenario else None
     payload = sd_montecarlo.monte_carlo(
         model, {k: v for k, v in ranges.by_target("sd", paths).items() if k not in fixed}, runs=runs, seed=seed,
-        sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds, thresholds=thresholds,
+        sampling=sampling, variables=variables, scenario=chosen, max_seconds=max_seconds,
+        thresholds=threshold_results.default_thresholds(thresholds, paths),
     )
     if world:
         payload["world"] = world
@@ -762,6 +763,7 @@ def run_monte_carlo(
 def record_monte_carlo(payload: dict, *, root: Path | None = None) -> tuple[str, str]:
     from latris.operations.analysis_results import record_result
     from latris.operations.sd_montecarlo import describe_end, describe_threshold
+    from latris.operations.threshold_results import asked_texts
 
     scenario = payload.get("scenario")
     thresholds = payload.get("thresholds") or []
@@ -771,7 +773,10 @@ def record_monte_carlo(payload: dict, *, root: Path | None = None) -> tuple[str,
         + "; ".join([*(describe_end(payload, v) for v in payload["variables"]),
                      *(describe_threshold(payload, t) for t in thresholds)])
     )
-    asked = "|" + ";".join(t["asked"] for t in thresholds) if thresholds else ""
+    # The recorded decision thresholds a run asks by default are no part of which analysis it is: a run after
+    # one changes replaces the run before (``threshold_results``).
+    typed = asked_texts(payload)
+    asked = "|" + ";".join(typed) if typed else ""
     sha, run = record_result(
         kind="sd-monte-carlo",
         key=f"sd-monte-carlo|{scenario or 'baseline'}|{','.join(payload['variables'])}" + asked

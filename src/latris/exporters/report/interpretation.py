@@ -20,6 +20,15 @@ def _prose_is_stale(section, paths: ProjectPaths) -> bool:
     return section.is_stale(current)
 
 
+def _threshold_sentences(paths: ProjectPaths, model_type: str | None) -> list[str]:
+    from latris.operations.threshold_results import sentences
+
+    try:
+        return [md_escape(line) for line in sentences(paths, model_type)]
+    except Exception:  # noqa: BLE001 — a report never fails over a statement against a threshold
+        return []
+
+
 def render_interpretation(
     paths: ProjectPaths, *, model_type: str | None = None, answer_first: bool = False
 ) -> list[str]:
@@ -62,6 +71,7 @@ def render_interpretation(
     for s in scoped_sections:
         by_type.setdefault(s.section_type, []).append(s)
 
+    thresholds_said = False
     for section_type in section_order:
         for s in by_type.get(section_type, []):
             try:
@@ -84,6 +94,7 @@ def render_interpretation(
             out.append("")
 
             stale = _prose_is_stale(s, paths)
+            said_thresholds = answer_first and section_type == "answer_to_question" and not thresholds_said
             if s.prose:
                 # Prose is already Markdown — render verbatim, indented
                 # paragraphs preserved.
@@ -101,6 +112,13 @@ def render_interpretation(
             else:
                 out.append("_Not yet populated._")
                 out.append("")
+            if said_thresholds:
+                # A reader's report follows its answer with where the results stand against each decision
+                # threshold, once (``operations/threshold_results.sentences``).
+                thresholds_said = True
+                lines = _threshold_sentences(paths, model_type)
+                if lines:
+                    out += [" ".join(lines), ""]
 
             # Reader packs: the prose already says it; the claims list is
             # only shown where no prose has been written yet.
@@ -163,13 +181,17 @@ def _written_up(sections: list, paths: ProjectPaths) -> list[str]:
 
 
 def _opening(opening: tuple[tuple[str, str, str], ...], by_type: dict[str, list], paths: ProjectPaths,
-             how_sure: str) -> list[str]:
-    """A pack's opening: each of its sections under its heading, or the line saying it isn't written."""
+             how_sure: str, model_type: str | None = None) -> list[str]:
+    """A pack's opening: each of its sections under its heading, or the line saying it isn't written. The
+    answer is followed by where the results stand against each decision threshold."""
     lead: list[str] = []
     for section_type, heading, unwritten in opening:
         lead += [f"## {heading}", ""]
         sections = by_type.get(section_type)
         lead += _written_up(sections, paths) if sections else [f"_{unwritten}_", ""]
+        if section_type == "answer_to_question":
+            said = _threshold_sentences(paths, model_type)
+            lead += [" ".join(said), ""] if said else []
         if how_sure and section_type == _HOW_SURE:
             lead += [how_sure, ""]
     return lead
@@ -237,7 +259,7 @@ def render_reader_interpretation(
         by_type.setdefault(s.section_type, []).append(s)
 
     if opening:
-        chunks["interpretation"] = _opening(opening, by_type, paths, how_sure)
+        chunks["interpretation"] = _opening(opening, by_type, paths, how_sure, model_type)
     in_opening = {section_type for section_type, _, _ in opening}
 
     for section_type in [*order, *(t for t in by_type if t not in order)]:

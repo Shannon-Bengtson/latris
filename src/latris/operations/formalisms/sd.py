@@ -118,9 +118,12 @@ def _monte_carlo(p: dict[str, Any]) -> list[str]:
         )
     out += _table(["Variable", "Baseline", "Median", "50% of runs", "95% of runs"], rows)
     if p.get("thresholds"):
+        from latris.operations.threshold_results import recorded_note
+
         out += ["The share of the runs that meet each threshold (± its Monte Carlo standard error):", ""]
         out += _table(["Threshold", "At", "Runs that meet it", "Share"], [
-            [f"{p['labels'][t['variable']]} {t['op']} {_f(t['value'])} {p['units'][t['variable']]}".rstrip(),
+            [f"{p['labels'][t['variable']]} {t['op']} {_f(t['value'])} {p['units'][t['variable']]}".rstrip()
+             + recorded_note(t),
              f"{t['at']:g} {p['time_units']}", f"{t['met']} of {t['runs']}",
              f"**{t['share']:.0%}** ± {t['se'] * 100:.1f} points"] for t in p["thresholds"]])
     out.append("Uncertain values sampled:")
@@ -332,13 +335,14 @@ def _def_simulate(p: dict[str, Any], h: dict[str, Any]) -> Any:
 
 
 def _def_monte_carlo(p: dict[str, Any], h: dict[str, Any]) -> Any:
+    from latris.operations.threshold_results import asked_texts
     from latris.schema.build_spec import make_analysis
 
     labels = p.get("labels", {})
     return make_analysis(
         kind="monte_carlo", **_definition_args(h), runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
         variables=[labels.get(v, v) for v in p["variables"]], scenario=p.get("scenario"),
-        apply_to_all=p.get("world") or [], thresholds=[t["asked"] for t in p.get("thresholds") or []],
+        apply_to_all=p.get("world") or [], thresholds=asked_texts(p),
     )
 
 
