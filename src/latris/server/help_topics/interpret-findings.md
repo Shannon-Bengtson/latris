@@ -25,13 +25,23 @@ Interpret converts model structure, analysis results, evidence, provenance, and 
 
 When a model is several types at once (a loop map with a simulation and a network on the same model map), the reader-facing sections — the answer, implications, confidence and open questions — are **one set for the whole model**: their claims pool every type's, each labelled by where it came from ("Simulation: …", "Network: …"). The technical sections (structure, key findings, sensitivity, assumptions, evidence) stay one per type, and describe only that type's own factors and links. When a model gains a second type, any answer already written is kept as the model-wide answer (earlier versions stay in its history).
 
+## Findings
+
+A finding is one thing the analysis showed, in a sentence: "the reinforcing loop through Demand dominates". The key-findings section's claims are drawn from them, and the report lists them.
+
+- **`latris finding add "<statement>"`** records one, with `--category` (structure, dynamics, sensitivity, inference, diagnostics or recommendations; structure by default), `--detail` for the reasoning, `--target` for each factor or link it is about (`"From -> To"` for a link; repeatable) and `--model-type` when the project has several.
+- **`latris finding list`** lists them, newest first; filter by `--category`, `--model-type`, `--target` or `--maturity` (proposed, checked or signed off). **`latris finding show <finding>`** shows one.
+- **`latris finding edit <finding>`** changes what it says (`--statement`, `--detail`, `--category`); what you leave out stays. A checked or signed-off finding goes back to proposed, since the check was of what it said before.
+- **`latris finding remove <finding>`** removes it, and any other finding's pointer to it.
+- **`latris finding check-stale`** checks every finding not signed off against the model now: one is stale when a factor or link it is about was removed, or a link it rests on is no longer causal.
+
 ## Workflow
 
-1. Initialise or refresh interpretation sections.
-2. Refresh claims from current project state.
-3. Generate prose for each section.
-4. Edit prose where needed.
-5. Use the generated sections in Communicate.
+1. **`latris interpret initialise`** creates the sections, with their claims, for each selected model type (a type whose structure isn't ready, such as a CLD with no loops, gets none, and the result says why). **`latris interpret sections <model-type>`** lists a type's sections and the prompt that writes each.
+2. **`latris interpret refresh-claims`** draws the claims again from the project as it is now (`--section` for one); prose written against the old claims is marked out of date.
+3. Write the prose: yourself, with **`latris interpret set-prose <section> "<prose>"`** (no AI key needed; stick to the section's claims), or with the AI, **`latris interpret generate-prose <section>`** for one section or **`latris interpret generate-all`** for every one.
+4. Read and edit: **`latris interpret list`** and **`latris interpret show <section>`** show the sections, their claims and their prose.
+5. Use the sections in Communicate.
 
 ## Earlier drafts
 
