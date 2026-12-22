@@ -1619,6 +1619,15 @@ def build_example(ex: WorkedExample) -> None:
         and "Respiratory Health" in [payload["labels"].get(k, k) for k in payload["evidence"]])
     ex.run(["results", "show", _diagnostic.id, "--reader"])
     ex.note(
+        "The word beside each probability comes from the project's scale of probability words, ICD 203's "
+        "unless another is chosen; `latris foundations` lists the scales. On the IPCC's scale the same "
+        "result reads with the IPCC's words, and the numbers are the same: nothing is run again. The project "
+        "goes back to ICD 203's for the rest of the example."
+    )
+    ex.run(["project", "set", "probability_scale", "ipcc"])
+    ex.run(["results", "show", _diagnostic.id, "--reader"])
+    ex.run(["project", "update", "--probability-scale", "icd203"])
+    ex.note(
         "Analyses also speak --json — one object an agent can read instead of a table. The hosted "
         "MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it."
     )

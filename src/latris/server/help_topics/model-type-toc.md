@@ -36,7 +36,7 @@ Once you've looked, record the result (`--found` or `--not-found`). The test's t
 
 `latris toc trace` updates each link from its prior through the tests carried out (Bayes' rule in odds form), puts a word beside each link's posterior, gives each pathway a confidence (the product of its links, treating them as independent) and its weakest link, and ranks the tests still to run by how far they could move their link. It is recorded, so the report shows it and the interpretation's claims include it. The numbers are judgements: write down why in `--notes`, cite where the evidence was found with `--source`, and mark them `--verified` once someone has reviewed them.
 
-**The word beside a posterior** (the Verdict column) comes from a published scale of probability words, always with the number it stands for. The scale is ICD 203's, the one US intelligence analysis is written in (Intelligence Community Directive 203, *Analytic Standards*, 2015):
+**The word beside a posterior** (the Verdict column) comes from a published scale of probability words, always with the number it stands for. It is the project's scale (see the project context topic): ICD 203's unless you chose another, the one US intelligence analysis is written in (Intelligence Community Directive 203, *Analytic Standards*, 2015):
 
 | Word | Posterior |
 |---|---|
@@ -48,7 +48,7 @@ Once you've looked, record the result (`--found` or `--not-found`). The test's t
 | very likely | 80–95% |
 | almost certain | 95–99% |
 
-Neighbouring bands share an edge; a posterior on one takes the word nearer an even chance, so 80% is *likely* and 20% is *unlikely*. Below 1% the word stays *almost no chance*, and above 99% *almost certain*. The word is that of the whole percentage shown, so the two never disagree. Earlier versions of Latris used five words of their own (with *uncertain* for everything from 25% to 75%); a trace recorded then keeps its old words until you run `latris toc trace` again, and the automatic check that recorded results reproduce reports the changed word until you do. The numbers are the same.
+Neighbouring bands share an edge; a posterior on one takes the word nearer an even chance, so 80% is *likely* and 20% is *unlikely*. Below 1% the word stays *almost no chance*, and above 99% *almost certain*. The word is that of the whole percentage shown, so the two never disagree. Earlier versions of Latris used five words of their own (with *uncertain* for everything from 25% to 75%); the trace's own record keeps its old words until you run `latris toc trace` again, and the automatic check that recorded results reproduce reports the changed word until you do, but the report and the interpretation word every recorded trace on the project's scale as it is now. The numbers are the same. On the IPCC's scale the words are the IPCC's (90% is *very likely*, 97% *extremely likely*); on the counts scale there is no word, only the number.
 
 ## Estimation from data (impact)
 

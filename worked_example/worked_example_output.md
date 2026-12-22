@@ -1048,7 +1048,7 @@ People rarely know which formalism fits their question. Guide the choice by the 
 - "How likely is each outcome, and what would change my mind?" → BN. Discrete states and probabilities; CPTs elicited, learned (`latris bn learn <dataset>`, or `bn.learn` in a build spec), or mixed.
 - "Which forces dominate, roughly?" → FCM. Signed, weighted links; steady-state tendencies.
 - "How will it behave over time if we intervene?" → SD. Stocks, flows, units, scenarios — the most commitment; sketch a CLD first when the structure is unclear, or go straight to SD with the equations in hand.
-- "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior with a word beside it from ICD 203's scale (almost no chance up to 5%, very unlikely to 20%, unlikely to 45%, roughly even chance to 55%, likely to 80%, very likely to 95%, almost certain above), each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
+- "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior with a word beside it from the project's scale of probability words (ICD 203's unless another is chosen with `latris project set probability_scale <id>`: almost no chance up to 5%, very unlikely to 20%, unlikely to 45%, roughly even chance to 55%, likely to 80%, very likely to 95%, almost certain above), each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
 - "What combinations of failures cause this, and how likely is it?" → Fault Tree. `latris ft event <factor> top_event|intermediate_event|basic_event|undeveloped_event`, link inputs to the event they feed (`edge add <input> <event> --kind logical`), `ft gate <event> and|or|vote --k K`, `ft probability <event> <p> --source <where>`; `ft analyse` gives minimal cut sets, single points of failure, the exact top-event probability and importance (Fussell–Vesely, Birnbaum, RAW), flagging important values nobody has verified. Assumes independent basic events. How sure: `range set <event> --median 1e-3 --error-factor 3` on uncertain probabilities, then `analyse uncertainty` (percentiles, mean vs point estimate, which ranges drive the spread; the same pair serves bow-ties and event trees).
 - "What stands between this hazard and harm, and where is it thin?" → Bow-Tie. `latris bowtie element <factor> hazard|top_event|threat|consequence|barrier|escalation_factor`; draw lines with ordinary links (threat → barrier → … → top event → barrier → … → consequence; escalation factor → control → barrier it degrades); `bowtie barrier <b> --type --status --owner --pfd --source`, `bowtie frequency <threat> <per year>`, `bowtie target <consequence> <per year>`; `bowtie analyse` flags lines with no or one effective barrier, shared barriers, uncontrolled escalation and unowned barriers, and with the numbers gives LOPA frequencies, each threat's contribution, the frequencies without the prevention barriers, and whether each target is met (if not, the failure probability a further layer would need).
 - "Once this happens, how does it play out, and how often does it end badly?" → Event Tree. `latris et element <factor> initiating_event|functional_event|end_state`, `et order <heading> …`, `et sequence <end state> "Heading=yes" "Heading=no" …` for each path (the tree must be complete; `check structure --type event_tree`), `et probability <heading> <p_yes> [--given "Heading=no"]`, `et frequency <initiator> <per year>`; `et analyse` gives each sequence's probability and frequency, end-state totals and the dominant sequences.
@@ -2052,7 +2052,7 @@ _The context opens the report — who it's for, the situation, and the person's 
 ### `latris --json project show`
 
 ```
-{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
+{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "probability_scale": "icd203", "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
 ```
 
 
@@ -2767,6 +2767,37 @@ in 100 (about 1.1 times as likely).
 - Where Respiratory Health is poor, Vehicle Emissions is high in about 66 in 100
 cases like this (66%, likely). Knowing this takes it from 50 in 100 to about 66 
 in 100 (about 1.3 times as likely).
+```
+
+_The word beside each probability comes from the project's scale of probability words, ICD 203's unless another is chosen; `latris foundations` lists the scales. On the IPCC's scale the same result reads with the IPCC's words, and the numbers are the same: nothing is run again. The project goes back to ICD 203's for the rest of the example._
+
+### `latris project set probability_scale ipcc`
+
+```
+set (f6903ee7ab) · model types: cld, dag
+```
+
+### `latris results show analysis-run_01KE6SJT836MCKBEYD509ESVD9 --reader`
+
+```
+bn-query · analysis-run_01KE6SJT836MCKBEYD509ESVD9
+Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+
+Answer to question
+- Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+- Where Respiratory Health is poor, Vehicle Emissions is high in about 66 in 100
+cases like this (66%, about as likely as not). Knowing this takes it from 50 in 
+100 to about 66 in 100 (about 1.3 times as likely).
+```
+
+### `latris project update --probability-scale icd203`
+
+```
+updated (13edd542e7) · model types: cld, dag
 ```
 
 _Analyses also speak --json — one object an agent can read instead of a table. The hosted MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it._
@@ -16843,8 +16874,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   posteriors, and ranks tests still to run by how far they could move their
   link. Probabilities are kept open (strictly between 0 and 1), so no single
   test settles a link outright. Each posterior carries a word from a
-  published scale of probability words, ICD 203's (below, "Numbers worded
-  for a reader"), in place of the five bands of Latris's own it used before.
+  published scale of probability words, the project's (ICD 203's unless it
+  chose another; below, "Numbers worded for a reader"), in place of the five
+  bands of Latris's own it used before.
 - **Impact.** `latris toc impact` estimates the change in an outcome from a
   registered dataset. Without a comparison group it is an interrupted time
   series: segmented regression (Wagner et al. 2002; Bernal, Cummins &
@@ -16956,7 +16988,9 @@ A result is first written for someone checking the analysis. What a reader
 who has to decide something is shown comes from one module of deterministic
 code (`latris.operations.reader`), never from a prompt, so prose written from
 a result can only repeat what the result supports. Process tracing's word
-beside a posterior uses it today; the reports do not yet.
+beside a posterior and a result's reader's form (`latris results show
+--reader`) use it, on the scale the project chose; a report words process
+tracing with it, and doesn't yet show the reader's form of other results.
 
 - **Counts beside percentages.** A probability is given as a count out of a
   round number of cases with the group named, beside the percentage ("about
@@ -16986,6 +17020,11 @@ beside a posterior uses it today; the reports do not yet.
     where two are equally narrow); read that way, *more likely than not* is
     never chosen.
   - *Counts*: no word at all, only the count and the percentage.
+
+  A project uses one scale for everything it words for a reader, never
+  mixed (`latris project set probability_scale <id>`). The words are given
+  when a result is read, so changing the scale changes them and not the
+  numbers.
 - **Limits.** A word is that of the whole percentage shown, so 80.4% is
   worded as 80% is. The words are a convention for communicating a number,
   not a judgement about it: the IPCC pairs its likelihood terms with a

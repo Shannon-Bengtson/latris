@@ -117,6 +117,7 @@ def _check(
     check.factors()
     check.links()
     check.citations()
+    check.context()
     check.outcome(model_type)
     for plugin in formalisms.all_formalisms():
         block = getattr(spec, plugin.spec_field) if plugin.spec_field else None
@@ -219,6 +220,15 @@ class _SpecCheck:
             if key in seen_links:
                 problems.append(f"link {i}: {link.from_} -> {link.to} ({link.kind}) is already a link")
             seen_links.add(key)
+
+    def context(self) -> None:
+        scale = self.spec.context.probability_scale if self.spec.context else None
+        if scale:
+            from latris.operations import reader
+
+            if scale not in reader.SCALES:
+                self.problems.append(f"context: no probability scale is called {scale!r}; the scales are: "
+                                     f"{', '.join(reader.SCALES)}")
 
     def citations(self) -> None:
         spec = self.spec
@@ -563,7 +573,7 @@ class _Build:
 
         for name, value in (("background", context.background), ("audience", context.audience),
                              ("boundary", context.boundary), ("exclusions", context.exclusions),
-                             ("predictions", context.intuition)):
+                             ("predictions", context.intuition), ("probability_scale", context.probability_scale)):
             if value and value.strip():
                 set_foundation_field(name, value.strip(), root=self.root)
 
