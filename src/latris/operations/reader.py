@@ -433,9 +433,11 @@ def whole(n: int) -> str:
 
 
 def given(x: float) -> str:
-    """A number a person set (a cycle's length, say), as they wrote it, in its shortest form: 0.5, 3, 1.25.
-    Not rounded: it was chosen, not measured."""
-    return f"{x:g}"
+    """A number a person set (a cycle's length, say), as they wrote it, in its shortest form: 0.5, 3, 1.25,
+    0.123456789, 1234567. Not rounded (it was chosen, not measured) and never in exponent notation: every
+    digit of the shortest form that reads back as the same number, written out in full."""
+    text = format(_decimal(float(x), "a setting"), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def between(low: float, high: float, *, level: float = 0.95, draws: str = "runs") -> str:

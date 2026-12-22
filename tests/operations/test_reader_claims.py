@@ -500,3 +500,7 @@ def test_a_count_is_said_in_full() -> None:
     with pytest.raises(ValueError):
         reader.whole(2.5)
     assert [reader.given(x) for x in (0.5, 3.0, 1.25)] == ["0.5", "3", "1.25"]
+    # #436's second review, round 2: every digit as set, and never an exponent.
+    assert [reader.given(x) for x in (0.123456789, 1234567.0, 1e-7, 2.5e12, 1 / 12)] == [
+        "0.123456789", "1234567", "0.0000001", "2500000000000", "0.08333333333333333"]
+    assert all(float(reader.given(x)) == x for x in (0.1, 1 / 3, 123.456, 7e-9))
