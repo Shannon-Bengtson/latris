@@ -52,7 +52,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="How wet is each station?")
     csv = base / "rain.csv"
     csv.write_text(RAIN, encoding="utf-8")
-    datasets.upload_dataset(csv, name="rain", root=root)
+    datasets.add_dataset(csv, name="rain", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "rain.py").write_text(RAIN_STEPS, encoding="utf-8")
@@ -173,8 +173,9 @@ def test_a_changed_input(root: Path) -> None:
     from latris.operations import datasets
 
     before = _first(root)
-    dataset = datasets.get_dataset("rain", root=root)
-    (root / dataset.location).write_text(RAIN.replace("b,2,1.0", "b,2,9.0"), encoding="utf-8")
+    changed = root.parent / "rain-changed.csv"
+    changed.write_text(RAIN.replace("b,2,1.0", "b,2,9.0"), encoding="utf-8")
+    datasets.add_dataset(changed, name="rain", root=root)  # a new version: new bytes in the store
     ran, after = _again(root, before)
     assert ran == {"filled", "totals", "grown"}  # all read the dataset, directly or through filled
     assert after["filled"].inputs != before["filled"].inputs
@@ -255,8 +256,11 @@ def test_a_renamed_step_runs_again_and_is_named_as_it_is_now(root: Path) -> None
 
 def test_a_step_whose_input_cannot_be_read_still_records_its_code_and_environment(root: Path) -> None:
     from latris.operations import datasets
+    from latris.repo import store
 
-    (root / datasets.get_dataset("rain", root=root).location).unlink()
+    gone = store.path(root, datasets.get_dataset("rain", root=root).fingerprint)
+    gone.chmod(0o644)
+    gone.unlink()  # its bytes aren't in the store
     outcome, _ = recipes.run("chain", root=root)
     failed = outcome.runs[0]
     assert not failed.succeeded and failed.error

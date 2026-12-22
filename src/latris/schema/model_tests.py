@@ -19,6 +19,7 @@ from pydantic import Field, model_validator
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, Provenanced, now_utc
+from latris.schema.fingerprint import Fingerprint
 
 # What a run found. A test that has never run, or not since what it reads changed, is "not-run": that is
 # worked out (``operations/model_tests.state``), never stored.
@@ -133,8 +134,8 @@ class DataSetup(SchemaModel):
     version of the dataset it was made on and a hash of the rows held out, so the rows can't change
     quietly under it."""
 
-    dataset_id: str
-    dataset_sha256: str  # the dataset's content when the test was written
+    dataset_id: str  # the dataset's ID, or a recipe output's reference (operations/data_access.py)
+    dataset_fingerprint: Fingerprint  # what the test read when it was written (data_access.py)
     time: str = ""  # the dataset's time column, on the model's clock (none where rows have no time)
     column: str  # the column the observed output is compared with (for time to an event: the event column)
     where: dict[str, str] = Field(default_factory=dict)  # only the rows with these values: column → value
@@ -149,8 +150,8 @@ class Independence(SchemaModel):
     (``observe``) and ``of`` are independent given ``given``. The test records the version of the dataset
     it was written for and which column holds each factor."""
 
-    dataset_id: str
-    dataset_sha256: str  # the dataset's content when the test was written
+    dataset_id: str  # the dataset's ID, or a recipe output's reference (operations/data_access.py)
+    dataset_fingerprint: Fingerprint  # what the test read when it was written (data_access.py)
     of: str  # the other factor
     given: list[str] = Field(default_factory=list)  # the factors held fixed
     columns: dict[str, str]  # factor ID → the dataset's column
@@ -170,8 +171,8 @@ class Refutation(SchemaModel):
     and ``subset`` keeps a random ``share`` of the rows: the estimate must not move. The seed is recorded,
     so a run is the same every time."""
 
-    dataset_id: str
-    dataset_sha256: str  # the dataset's content when the test was written
+    dataset_id: str  # the dataset's ID, or a recipe output's reference (operations/data_access.py)
+    dataset_fingerprint: Fingerprint  # what the test read when it was written (data_access.py)
     treatment: str  # factor ID
     refuter: Refuter
     seed: int = 0

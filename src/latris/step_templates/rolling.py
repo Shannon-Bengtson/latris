@@ -7,11 +7,14 @@ runs with pandas alone.
 from __future__ import annotations
 
 import numbers
+import typing
 
 import pandas as pd
 
 TEMPLATE = "rolling"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 _STATISTICS = ("mean", "sum", "min", "max", "median", "std", "var", "count")
 
@@ -19,16 +22,16 @@ _STATISTICS = ("mean", "sum", "min", "max", "median", "std", "var", "count")
 def rolling(
     table,
     *,
-    column=None,
-    order=None,
-    by=None,
-    window=None,
-    statistic=None,
-    min_periods=None,
-    every=None,
-    gaps="refuse",
-    into=None,
-    overwrite=False,
+    column: _Column | None = None,
+    order: _Column | None = None,
+    by: _Column | list[_Column] | None = None,
+    window: int | None = None,
+    statistic: typing.Literal["mean", "sum", "min", "max", "median", "std", "var", "count"] | None = None,
+    min_periods: int | None = None,
+    every: float | str | None = None,
+    gaps: typing.Literal["refuse", "by-position"] = "refuse",
+    into: str | None = None,
+    overwrite: bool = False,
 ):
     """Add a column holding a statistic of ``column`` over each row and the ``window - 1`` steps before it.
 
@@ -54,6 +57,24 @@ def rolling(
       replaces ``column`` itself.
     - Two rows with the same group and ``order``, or a row with no value there, are refused.
     - The input is not changed; the output has its rows in the same order, with its index.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to summarise.
+    - ``order`` (required): the column that puts the rows in sequence: a date or a number.
+    - ``by``: the column, or columns, naming a group (such as a station); a value never comes from another
+      group.
+    - ``window`` (required): how many steps the window spans, the row itself included: a whole number, 1 or
+      more.
+    - ``statistic`` (required): the summary to work out over each window.
+    - ``min_periods``: how many values a window must hold for a result; the whole window when not given.
+    - ``every``: the spacing of ``order``: a number, or a pandas offset such as ``1D`` for dates; without it a
+      step is one row of the group.
+    - ``gaps``: without ``every``, what to do with a group that isn't evenly spaced: ``refuse`` it, or
+      ``by-position`` to count rows all the same.
+    - ``into``: the name of the column the result goes in; ``<column>_rolling<window>_<statistic>`` when not
+      given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     name = TEMPLATE
     if column is None:

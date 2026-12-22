@@ -224,7 +224,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="How wet is each station?")
     csv = base / "rain.csv"
     csv.write_text(RAIN, encoding="utf-8")
-    datasets.upload_dataset(csv, name="rain", root=root)
+    datasets.add_dataset(csv, name="rain", root=root)
     paths = ProjectPaths(root)
     paths.data_steps_dir.mkdir(parents=True)
     (paths.data_steps_dir / "reach.py").write_text(STEPS, encoding="utf-8")
@@ -467,18 +467,19 @@ def test_a_dataset_the_step_is_handed_may_be_opened_and_no_other(root: Path, tmp
     paths = ProjectPaths(root)
     other_csv = tmp_path / "snow.csv"
     other_csv.write_text("station,depth\nA,1\n", encoding="utf-8")
-    datasets.upload_dataset(other_csv, name="snow", root=root)
+    datasets.add_dataset(other_csv, name="snow", root=root)
     own = str(recipes._dataset_file(paths, "rain"))
     other = str(recipes._dataset_file(paths, "snow"))
-    # Handed `rain`, it opens `rain`'s own file (a table read lazily is read so): it runs, and nothing is noted.
+    assert own != other and ".graph-tooling/store/" in Path(own).as_posix()  # each is its object in the store
+    # Handed `rain`, it opens `rain`'s own object (a table read lazily is read so): it runs, and nothing is noted.
     run = _run(root, "opens_object", place=own)
     assert run.succeeded, run.error
     assert run.observed is not None and run.observed.seen == []
-    # Handed `rain`, it opens `snow`'s file, which the recipe doesn't hand it: stopped.
+    # Handed `rain`, it opens `snow`'s object, which the recipe doesn't hand it: stopped, as for any stored table.
     run = _run(root, "opens_object", place=other)
     assert not run.succeeded
-    shown = Path(other).relative_to(root).as_posix()
-    assert run.error == f"Step `out` opened `{shown}`. {TELLS} and pass it in as an input."
+    assert run.error == ("Step `out` opened a stored table that isn't one of its own inputs. A step reads only "
+                         "what it is handed: name the step or dataset it needs under the step's `inputs:`.")
 
 
 def test_a_step_may_read_its_own_source_but_not_data_named_as_code_beside_it(root: Path) -> None:

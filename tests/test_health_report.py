@@ -139,6 +139,51 @@ def test_a_full_run_leaves_out_what_wasnt_asked_for(monkeypatch, capsys):
     capsys.readouterr()
 
 
+
+# ── Duplication: what each measure leaves out ────────────────────────────────
+
+
+def _fake_jscpd(monkeypatch) -> list[list[str]]:  # noqa: ANN001
+    """jscpd replaced by one that records its command and writes a report, as the real one does."""
+    calls: list[list[str]] = []
+
+    def run(cmd, **kw):  # noqa: ANN001, ANN202
+        calls.append(cmd)
+        out = Path(cmd[cmd.index("--output") + 1])
+        (out / "jscpd-report.json").write_text(
+            '{"statistics": {"total": {"percentage": 0.9, "clones": 30}}}', encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(health_report, "have", lambda tool: True)
+    monkeypatch.setattr(health_report, "run", run)
+    return calls
+
+
+def test_the_python_duplication_leaves_the_step_templates_out_and_says_so(monkeypatch, capsys):
+    calls = _fake_jscpd(monkeypatch)
+    for fn in ("pip_dependencies", "library_coverage", "security_patterns", "complexity", "sizes", "dead_code",
+               "test_only_code", "lint_breadth", "layering", "ratchets", "stale_status"):
+        monkeypatch.setattr(health_report, fn, lambda *a, **kw: None)
+    assert _main(monkeypatch, "--only", "Duplication", "--skip-tests") == 0
+    (cmd,) = calls
+    assert cmd[cmd.index("--ignore") + 1] == "**/step_templates/**"
+    out = capsys.readouterr().out
+    assert "- Python (`src/latris`, leaving out `**/step_templates/**`): 0.9% duplicated, 30 clones" in out
+
+
+def test_the_step_templates_folder_the_ignore_names_is_the_packages():
+    templates = Path(__file__).resolve().parents[1] / "src" / "latris" / "step_templates"
+    assert templates.is_dir() and any(templates.glob("*.py"))
+    assert f"**/{templates.name}/**" == health_report.PYTHON_DUPLICATION_IGNORE
+
+
+def test_a_measure_with_nothing_left_out_says_nothing_of_it(monkeypatch):
+    _fake_jscpd(monkeypatch)
+    rep = health_report.Report()
+    health_report.duplication(rep, "Python", "src/x")
+    assert rep.lines == ["- Python (`src/x`): 0.9% duplicated, 30 clones"]
+
+
 # ── Flaky test suspects: the past week's CI runs, from recorded API replies (no network) ──────────────
 
 REPO = "o/latris"

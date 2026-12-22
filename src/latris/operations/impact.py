@@ -424,10 +424,8 @@ def estimate(
     import pandas as pd
     import statsmodels
 
-    from latris.operations import datasets as data_ops
-    from latris.operations import toc
-    from latris.operations._data_engine import load_dataframe
-    from latris.operations.estimation import _file_hash, _map_columns
+    from latris.operations import data_access, toc
+    from latris.operations.estimation import _map_columns
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
@@ -436,9 +434,8 @@ def estimate(
     if level is None:
         raise ImpactError(f"{ent.label} has no theory-of-change level; impact is estimated for a factor in the "
                           "results chain (`latris toc level`)")
-    ds = data_ops.get_dataset(dataset, root=paths.root)
-    file = paths.root / ds.location
-    df = load_dataframe(file)
+    loaded = data_access.load(dataset, paths)
+    df = loaded.table
     colmap = _map_columns(df, [ent], {ent.id: column} if column else {})
     if ent.id not in colmap:
         raise ImpactError(f"the dataset has no column for {ent.label}; name it with --column <column>")
@@ -479,7 +476,7 @@ def estimate(
     return {
         "method": method,
         "outcome": ent.label, "outcome_id": ent.id, "level": level,
-        "dataset": {"id": ds.id, "name": ds.name, "location": ds.location, "sha256": _file_hash(file)},
+        "dataset": loaded.described(),
         "column": ycol, "time": time, "at": str(at), "time_is_date": is_date,
         "group": group, "treated": [str(v) for v in treated or []], "offset": offset,
         "n": int(len(frame)),

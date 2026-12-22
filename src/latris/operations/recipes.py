@@ -31,7 +31,7 @@ earlier successful run of the same step has the same fingerprint and its output 
 unchanged, that output is reused: nothing runs and nothing is appended, and the run says the step was
 reused. ``fresh`` runs every step regardless.
 
-Until datasets move into the store (#363) a recipe's datasets are read from their committed files. A recipe
+A recipe's datasets are read from the store through the one loader (``operations/data_access.py``). A recipe
 is built by command, a change at a time, in ``operations/recipe_edit.py``; ``create_recipe`` writes a whole
 one at once, for tests.
 """
@@ -706,18 +706,37 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
 
 
 def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
-    """Where a registered dataset's table is: its committed file (until #363 moves datasets into the store)."""
-    from latris.operations import datasets as dataset_ops
-
-    dataset = dataset_ops.get_dataset(dataset_id, root=paths.root)
-    return contained_path(paths.data_files_dir, paths.root / dataset.location)
+    """Where a registered dataset's bytes are: its object in the store."""
+    return store.path(paths.root, _dataset_object(paths, dataset_id))
 
 
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
-    from latris.operations._data_engine import load_dataframe
+    """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``).
 
-    return as_table(load_dataframe(_dataset_file(paths, dataset_id)))
+    Nothing is fetched here: a view and a proposal read through this and have routes (#403). A run has
+    the bytes here first (``_fetch_dataset``)."""
+    from latris.operations import data_access
+
+    return as_table(data_access.load(dataset_id, paths).table)
+
+
+def _dataset_object(paths: ProjectPaths, dataset_id: str) -> str:
+    """The store object a registered dataset's bytes are: its registration's fingerprint."""
+    from latris.operations import datasets as dataset_ops
+
+    return dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint
+
+
+def _fetch_dataset(paths: ProjectPaths, dataset_id: str) -> list[str]:
+    """Have a registered dataset's bytes in the store before a run reads them, fetched from the project's
+    remote when they aren't here (checked as they arrive); return what was fetched. Only a run comes here.
+
+    Bytes that are neither here nor on the remote are left to the loader, which stops the read naming the
+    dataset, its fingerprint and where it came from (``data_access.MissingDataError``)."""
+    try:
+        return data_remote.ensure(paths.root, [_dataset_object(paths, dataset_id)])
+    except store.MissingObjectError:
+        return []
 
 
 def _finite(value: Any) -> float | None:
@@ -790,10 +809,7 @@ def _fingerprint_of(running: _Running, source: str) -> str:
         output = running.made[source].output
         assert output is not None
         return output
-    if source not in running.datasets:
-        table = _dataset_table(running.paths, running.recipe.datasets[source])
-        running.datasets[source] = (table, table_fingerprint(table))
-    return running.datasets[source][1]
+    return running.dataset(source)[1]
 
 
 def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None:
@@ -840,11 +856,19 @@ class _Running:
             record = self.made[source]
             assert record.stored_as is not None and record.output is not None
             return _from_store(self.paths.root, record.stored_as), record.output
-        if source not in self.datasets:
-            table = _dataset_table(self.paths, self.recipe.datasets[source])
-            self.datasets[source] = (table, table_fingerprint(table))
-        table, fingerprint = self.datasets[source]
+        table, fingerprint = self.dataset(source)
         return table.copy(deep=True), fingerprint
+
+    def dataset(self, source: str) -> tuple[pd.DataFrame, str]:
+        """The table of the dataset the recipe calls *source*, read once for the run, and its fingerprint.
+        Its bytes are a store object like a step's output: when they aren't on this machine they are
+        fetched from the project's remote first (``_fetch_dataset``)."""
+        if source not in self.datasets:
+            dataset_id = self.recipe.datasets[source]
+            self.fetched.extend(_fetch_dataset(self.paths, dataset_id))
+            table = _dataset_table(self.paths, dataset_id)
+            self.datasets[source] = (table, table_fingerprint(table))
+        return self.datasets[source]
 
 
 class _Stopped(Exception):
@@ -852,16 +876,23 @@ class _Stopped(Exception):
 
 
 def _input_objects(running: _Running, step: Step) -> list[str]:
-    """The stored objects a step reads: the outputs of the earlier steps it takes as inputs."""
-    records = (running.made.get(source) for source in step.inputs.values())
-    return sorted({record.stored_as for record in records if record is not None and record.stored_as})
+    """The stored objects a step reads: the outputs of the earlier steps it takes as inputs, and the bytes
+    of the datasets it takes."""
+    found: set[str] = set()
+    for source in step.inputs.values():
+        record = running.made.get(source)
+        if record is not None:
+            if record.stored_as:
+                found.add(record.stored_as)
+        elif source in running.recipe.datasets:
+            found.add(_dataset_object(running.paths, running.recipe.datasets[source]))
+    return sorted(found)
 
 
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
     """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
     table handed over lazily is read from its file as the step uses it). An earlier step's output is its
-    store object; a dataset is its committed file (until #363 moves datasets into the store, when it is
-    the dataset's object). Nothing else of the store or the project is."""
+    store object, and so is a dataset's bytes. Nothing else of the store or the project is."""
     out: list[Path] = []
     for source in step.inputs.values():
         record = running.made.get(source)

@@ -5,7 +5,9 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "clip"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -24,7 +26,11 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 
 
 def clip(
-    table: pd.DataFrame, *, column: str | None = None, lower: float | None = None, upper: float | None = None
+    table: pd.DataFrame,
+    *,
+    column: _Column | None = None,
+    lower: float | None = None,
+    upper: float | None = None,
 ) -> pd.DataFrame:
     """Raise every value of ``column`` below ``lower`` to ``lower``, and lower every value above ``upper``
     to ``upper``.
@@ -32,6 +38,12 @@ def clip(
     Choices made: give either bound or both, as numbers; a lowest above the highest is refused. The
     column must hold numbers (a value that isn't one is refused, not made missing). A missing value
     stays missing. The column is replaced.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to keep within bounds.
+    - ``lower``: the lowest value allowed; values below it are raised to it. Give this, ``upper`` or both.
+    - ``upper``: the highest value allowed; values above it are lowered to it.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

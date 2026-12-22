@@ -281,7 +281,7 @@ def set_noisy_or(inp: SetNoisyOrInput, ctx: OpContext) -> Done[NoisyOrView]:
 
 
 class LearnInput(BaseModel):
-    dataset: str = Arg(help="Dataset ID or name.")
+    dataset: str = Arg(help="Dataset ID or name, or a recipe's output (<recipe>/<output>).")
     nodes: list[str] = Opt([], "--node", "-n", help="Restrict to these nodes (repeatable).")
     estimator: str = Opt("bayesian", "--estimator", help="Estimator: 'bayesian' or 'mle'.")
     prior: str = Opt("BDeu", "--prior", help="Bayesian prior: BDeu | K2 | dirichlet.")

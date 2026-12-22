@@ -14,7 +14,7 @@ from latris.operations import estimation as est
 from latris.operations import estimation_brief as eb
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 
 
@@ -40,7 +40,7 @@ def _build_project(base: Path):
         edge_ops.add_edge(a, b, kind="causal", root=root)
     csv = base / "survey.csv"
     _data().to_csv(csv, index=False)
-    upload_dataset(csv, name="survey", root=root)
+    add_dataset(csv, name="survey", root=root)
     return root
 
 
@@ -323,7 +323,7 @@ def test_hernan_nhefs_round_trip(tmp_path, git_identity):
     # An analyst with only the brief and the data file.
     cols = b["data"]["columns"]
     a, y = cols[b["estimand"]["treatment"]], cols[b["estimand"]["outcome"]]
-    df = pd.read_csv(Path(root) / b["data"]["location"]).dropna(subset=[y])  # the book's 1,566
+    df = pd.read_csv(Path(root) / b["data"]["path"]).dropna(subset=[y])  # the book's 1,566
     X = sm.add_constant(df[[cols[f] for f in rec["set"]]])
     ps = sm.Logit(df[a], X).fit(disp=0).predict(X)
     w = np.where(df[a] == 1, 1 / ps, 1 / (1 - ps))

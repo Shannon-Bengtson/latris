@@ -29,4 +29,6 @@ The result is recorded for the report with a diagram, and goes out of date when 
 
 ## Practical caution
 
+`latris results show <run> --reader` says in plain words whether the conclusion stands, what defeats a reason that fails, and which objections are still open.
+
 The evaluation is qualitative: qualifiers are reported, not weighed, and one strong reason counts as much as several weak ones. A premise you don't argue further stands by default — that is what the report's "no source" list is for. Methods: Toulmin (1958), Kunz & Rittel (1970), Dung (1995), Cayrol & Lagasquie-Schiex (2005), Pollock (1987).

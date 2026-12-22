@@ -835,13 +835,13 @@ def broken(table):
 @pytest.fixture
 def ran(empty_project_root: Path, tmp_path: Path) -> tuple[Path, list[str]]:
     """A project whose recipe has run (two steps stored, and a third that failed), committed, with a folder
-    remote beside it; and the objects its run records name."""
+    remote beside it; and the objects it refers to: its dataset's bytes and what its run records name."""
     from latris.operations import datasets, recipes
 
     root = empty_project_root
     csv = tmp_path / "rain.csv"
     csv.write_text("station,day,rain\na,1,2.0\na,2,\nb,1,5.5\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="rain", root=root)
+    dataset, _ = datasets.add_dataset(csv, name="rain", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True, exist_ok=True)
     (steps / "rain.py").write_text(STEPS, encoding="utf-8")
@@ -858,7 +858,7 @@ def ran(empty_project_root: Path, tmp_path: Path) -> tuple[Path, list[str]]:
     failed, _ = recipes.run("snow", root=root)
     assert not failed.succeeded and failed.runs[-1].stored_as is None
     data_remote.set_remote("../remote", root=root)
-    return root, sorted(run.stored_as for run in outcome.runs if run.stored_as)
+    return root, sorted([dataset.fingerprint, *(run.stored_as for run in outcome.runs if run.stored_as)])
 
 
 def test_a_recipes_run_records_name_the_objects_the_project_needs(
@@ -866,7 +866,7 @@ def test_a_recipes_run_records_name_the_objects_the_project_needs(
 ) -> None:
     monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))  # Latris's own, without the tests'
     root, outputs = ran
-    assert len(outputs) == 2
+    assert len(outputs) == 1 + 2  # the dataset's bytes, and two outputs
     assert data_remote.needed_objects(root) == outputs  # the failed run stored nothing, and needs nothing
     assert data_remote.missing_objects(root) == []
 
@@ -899,6 +899,28 @@ def test_run_records_written_but_not_committed_need_nothing(ran: tuple[Path, lis
     assert data_remote.needed_objects(root) == outputs
 
 
+def test_a_datasets_bytes_and_its_earlier_versions_are_needed(ran: tuple[Path, list[str]], tmp_path: Path,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """A dataset's registration names its bytes, and its history the earlier ones runs recorded before a new
+    version read: a clone pulls them all, so a dataset reads there as it does here (#363)."""
+    from latris.operations import data_access, datasets
+
+    monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))
+    root, needed = ran
+    first = datasets.get_dataset("rain", root=root).fingerprint
+    changed = tmp_path / "rain-2.csv"
+    changed.write_text("station,day,rain\na,1,3.0\n", encoding="utf-8")
+    second, _ = datasets.add_dataset(changed, name="rain", root=root)
+    assert set(data_remote.needed_objects(root)) == {*needed, second.fingerprint} and first in needed
+    assert data_remote.push(root=root).ok
+    clone = _clone(root, tmp_path / "clone")
+    with pytest.raises(data_access.MissingDataError, match="rain"):
+        data_access.load("rain", clone)  # the clone has the registration and none of the bytes
+    assert data_remote.pull(root=clone).ok
+    assert data_access.load("rain", clone).fingerprint == second.fingerprint
+    assert data_remote.missing_objects(clone) == []
+
+
 # ── A step gets the objects it reads when it reads them, under a limit (#379) ──────────────────────────
 
 CHAIN = """
@@ -928,6 +950,13 @@ def chain(ran: tuple[Path, list[str]], monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
+def _rain(root: Path) -> str:
+    """The store object the dataset's bytes are."""
+    from latris.operations import datasets
+
+    return datasets.get_dataset("rain", root=root).fingerprint
+
+
 def test_a_step_reads_an_object_this_machine_does_not_have_and_gets_it(chain: Path, tmp_path: Path) -> None:
     from latris.operations import recipes
 
@@ -941,9 +970,11 @@ def test_a_step_reads_an_object_this_machine_does_not_have_and_gets_it(chain: Pa
     there, _ = recipes.run("chain", root=clone)
     assert there.succeeded and there.reused == ["one", "two"]
     assert [run.step for run in there.runs] == ["one", "two", "three", "four"]
-    # A reused step's output is in the store, unchanged, as reuse has always meant: each was fetched and
+    # The dataset's bytes are a stored object too, fetched when the first step's inputs were read. A
+    # reused step's output is in the store, unchanged, as reuse has always meant: each was fetched and
     # checked on arrival, and step three then read the second.
-    assert there.fetched == [one, two] and first.fetched == []
+    assert there.fetched == [_rain(chain), one, two] and first.fetched == []
+    store.verify(clone, _rain(chain))
     store.verify(clone, one)
     store.verify(clone, two)
     here, _ = recipes.run("chain", root=chain)  # the same steps where every object was at hand
@@ -960,23 +991,86 @@ def test_the_command_says_what_a_run_fetched(chain: Path, tmp_path: Path, monkey
     ran_ = CliRunner().invoke(cli, ["--json", "data", "run", "chain", "--output", "three"])
     assert ran_.exit_code == 0, ran_.output
     result = json.loads(ran_.output)["result"]
-    assert result["fetched"] == [run.stored_as for run in first.runs] and result["reused"] == ["one", "two"]
+    assert result["fetched"] == [_rain(chain), *(run.stored_as for run in first.runs)]
+    assert result["reused"] == ["one", "two"]
     said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())  # everything is here now
     assert "fetched" not in said
     clone2 = _clone(chain, tmp_path / "clone2")
     monkeypatch.chdir(clone2)
     said = " ".join(CliRunner().invoke(cli, ["data", "run", "chain"]).output.split())
-    assert "fetched 2 objects from the remote" in said
+    assert "fetched 3 objects from the remote" in said  # the dataset's bytes, and the two outputs reused
 
 
 def test_a_reused_step_whose_output_is_on_neither_side_runs_again(chain: Path, tmp_path: Path) -> None:
     from latris.operations import recipes
 
+    assert data_remote.push(root=chain).ok  # the dataset's bytes, before the chain has run at all
     first, _ = recipes.run("chain", output="two", root=chain)
-    clone = _clone(chain, tmp_path / "clone")  # nothing was pushed: the remote holds neither output
+    clone = _clone(chain, tmp_path / "clone")  # its outputs weren't pushed: the remote holds neither
     there, _ = recipes.run("chain", root=clone)
-    assert there.succeeded and there.reused == []
+    assert there.succeeded and there.reused == [] and there.fetched == [_rain(chain)]
     assert there.outputs["two"] == first.outputs["two"]
+
+
+# A dataset's bytes are a stored object as a step's output is (#363): a run fetches them too.
+
+
+def test_a_run_fetches_the_bytes_of_a_dataset_this_machine_does_not_have(chain: Path, tmp_path: Path) -> None:
+    from latris.operations import data_access, recipes
+
+    here, _ = recipes.run("chain", output="one", fresh=True, root=chain)
+    assert data_remote.push(root=chain).ok
+    clone = _clone(chain, tmp_path / "clone")
+    rain = _rain(chain)
+    with pytest.raises(data_access.MissingDataError):
+        data_access.load("rain", clone)  # the clone has the registration and none of the bytes
+    there, _ = recipes.run("chain", output="one", fresh=True, root=clone)  # nothing is reused: the step runs here
+    assert there.succeeded and there.fetched == [rain]  # once, though the run reads it twice
+    store.verify(clone, rain)
+    assert there.outputs == here.outputs
+    assert data_access.load("rain", clone).fingerprint == rain
+
+
+def test_a_dataset_whose_bytes_are_on_neither_side_stops_the_step_naming_it(chain: Path, tmp_path: Path) -> None:
+    from latris.operations import recipes
+
+    clone = _clone(chain, tmp_path / "clone")  # nothing was pushed
+    there, _ = recipes.run("chain", root=clone)
+    assert not there.succeeded and [run.step for run in there.runs] == ["one"] and there.fetched == []
+    # As a read of it has always said: the dataset, its fingerprint, and where its bytes came from.
+    error = there.runs[0].error or ""
+    assert "MissingDataError" in error and "dataset 'rain'" in error and _rain(chain) in error
+    assert "rain.csv" in error
+    assert not store.has(clone, _rain(chain))
+
+
+def test_a_datasets_bytes_changed_on_the_remote_are_refused_and_the_step_fails(chain: Path, tmp_path: Path) -> None:
+    from latris.operations import recipes
+
+    assert data_remote.push(root=chain).ok
+    rain = _rain(chain)
+    target = _remote_object(chain, rain)
+    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    target.write_bytes(target.read_bytes()[:-2] + b"9\n")  # the same length, another number
+    clone = _clone(chain, tmp_path / "clone")
+    there, _ = recipes.run("chain", root=clone)
+    assert not there.succeeded and there.fetched == []
+    assert rain in (there.runs[0].error or "") and there.runs[0].stored_as is None
+    assert not store.has(clone, rain)  # nothing of what arrived is kept, and no step ran on it
+
+
+def test_a_try_fetches_the_dataset_and_its_draft_is_current_afterwards(chain: Path, tmp_path: Path) -> None:
+    """A try runs the steps a draft reads, so it fetches as a run does; and what the draft was tried
+    against is read once the data is here, so the draft isn't discarded as soon as it is made."""
+    from latris.operations import recipe_drafts
+
+    assert data_remote.push(root=chain).ok
+    clone = _clone(chain, tmp_path / "clone")
+    tried = recipe_drafts.try_step("chain", "five", run="steps/chain.py:add", inputs={"table": "rain"},
+                                   params={"by": 5.0}, root=clone)
+    assert tried.draft.run is not None and tried.draft.run.succeeded
+    store.verify(clone, _rain(chain))
+    assert [draft.id for draft in recipe_drafts.list_drafts("chain", root=clone)] == [tried.draft.id]
 
 
 def test_an_output_changed_on_the_remote_is_not_reused_and_its_step_runs_again(
@@ -995,7 +1089,7 @@ def test_an_output_changed_on_the_remote_is_not_reused_and_its_step_runs_again(
     # What the remote holds isn't the output, so it is refused on arrival and the step isn't reused: it
     # runs again, here, and the run's results are the ones a sound remote would have given.
     assert there.succeeded and there.reused == ["one"]
-    assert there.fetched == [first.runs[0].stored_as]
+    assert there.fetched == [_rain(chain), first.runs[0].stored_as]
     assert there.outputs["two"] == first.outputs["two"]
     store.verify(clone, two)
 
@@ -1043,14 +1137,16 @@ def test_under_a_small_limit_a_run_keeps_the_store_under_it_and_gives_the_same_r
     assert there.succeeded and there.reused == []
     assert there.outputs == first.outputs
     assert [run.stored_as for run in there.runs] == [run.stored_as for run in first.runs]
-    assert len(seen) == 5 and max(seen) <= limit  # before each step, and when the run ends
+    # After the dataset's bytes arrived, before each of the four steps, and when the run ends.
+    assert len(seen) == 6 and max(seen) <= limit
     assert store.status(clone).total_bytes <= limit and store.status(clone).objects < 4
 
     seen.clear()
     reusing = _clone(chain, tmp_path / "reusing")  # and where every step is reused, each output fetched for it
     again, _ = recipes.run("chain", root=reusing)
     assert again.succeeded and again.reused == ["one", "two", "three", "four"]
-    assert again.fetched == [run.stored_as for run in first.runs] and again.outputs == first.outputs
+    assert again.fetched == [_rain(chain), *(run.stored_as for run in first.runs)]
+    assert again.outputs == first.outputs
     assert seen and max(seen) <= limit and store.status(reusing).total_bytes <= limit
 
 
@@ -1067,6 +1163,8 @@ def test_a_view_fetches_nothing_and_says_how_to_get_the_table(
     monkeypatch.setattr(data_remote, "ensure", lambda *a, **kw: pytest.fail("a view fetched an object"))
     with pytest.raises(ValueError, match="data pull"):
         step_view.view_step("chain", "one", root=clone)
+    with pytest.raises(LookupError, match="dataset 'rain'"):
+        recipes._dataset_table(ProjectPaths(clone), "rain")  # what a view or a proposal reads a dataset through
     assert not store.has(clone, first.runs[0].stored_as)
     assert TestClient(create_app(project_root=clone)).get("/api/data/recipes/chain/steps/one/view").status_code == 422
     monkeypatch.undo()

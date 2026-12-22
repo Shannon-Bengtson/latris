@@ -118,9 +118,12 @@ def _monte_carlo(p: dict[str, Any]) -> list[str]:
         )
     out += _table(["Variable", "Baseline", "Median", "50% of runs", "95% of runs"], rows)
     if p.get("thresholds"):
+        from latris.operations.threshold_results import recorded_note
+
         out += ["The share of the runs that meet each threshold (± its Monte Carlo standard error):", ""]
         out += _table(["Threshold", "At", "Runs that meet it", "Share"], [
-            [f"{p['labels'][t['variable']]} {t['op']} {_f(t['value'])} {p['units'][t['variable']]}".rstrip(),
+            [f"{p['labels'][t['variable']]} {t['op']} {_f(t['value'])} {p['units'][t['variable']]}".rstrip()
+             + recorded_note(t),
              f"{t['at']:g} {p['time_units']}", f"{t['met']} of {t['runs']}",
              f"**{t['share']:.0%}** ± {t['se'] * 100:.1f} points"] for t in p["thresholds"]])
     out.append("Uncertain values sampled:")
@@ -332,13 +335,14 @@ def _def_simulate(p: dict[str, Any], h: dict[str, Any]) -> Any:
 
 
 def _def_monte_carlo(p: dict[str, Any], h: dict[str, Any]) -> Any:
+    from latris.operations.threshold_results import asked_texts
     from latris.schema.build_spec import make_analysis
 
     labels = p.get("labels", {})
     return make_analysis(
         kind="monte_carlo", **_definition_args(h), runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
         variables=[labels.get(v, v) for v in p["variables"]], scenario=p.get("scenario"),
-        apply_to_all=p.get("world") or [], thresholds=[t["asked"] for t in p.get("thresholds") or []],
+        apply_to_all=p.get("world") or [], thresholds=asked_texts(p),
     )
 
 
@@ -400,6 +404,15 @@ def _claims(name: str):  # noqa: ANN202 — (payload, claims by section) → Non
         getattr(result_claims, name)(p, out)
 
     return add
+
+
+def _reader(name: str):  # noqa: ANN202 — the reader's form of an SD result, from ``result_claims``
+    def call(*args: Any) -> Any:
+        from latris.operations import result_claims
+
+        return getattr(result_claims, name)(*args)
+
+    return call
 
 
 # ── build spec, share link and outcome ───────────────────────────────
@@ -848,26 +861,35 @@ register(Formalism(
                    kind="sd-simulation", title="Simulation", render=_simulation, analysis="simulate",
                    superseded_by_wider=True,
                    run=_run_simulate, definition=_def_simulate, definition_reads_run=True,
-                   claims=_claims("_simulation"), charts=_charts_simulation, chart_kinds=("series",),
+                   claims=_claims("_simulation"),
+                   reader_summary=_reader("_reader_simulation_line"), reader_claims=_reader("_reader_simulation"),
+                   charts=_charts_simulation, chart_kinds=("series",),
                    subtitle=_subtitle("sd-simulation")),
         ResultKind(step="analyse.options", tool=ChatTool(*_TOOLS['sd-options']),
                    kind="sd-options", title="Options compared under uncertainty", render=_options,
                    analysis="compare", run=_run_compare, definition=_def_compare, definition_reads_run=True,
-                   claims=_claims("_options"), charts=_charts_options, chart_kinds=("options-diff",),
+                   claims=_claims("_options"),
+                   reader_summary=_reader("_reader_options_line"), reader_claims=_reader("_reader_options"),
+                   charts=_charts_options, chart_kinds=("options-diff",),
                    subtitle=_subtitle("sd-options")),
         ResultKind(step="analyse.uncertainty", tool=ChatTool(*_TOOLS['sd-monte-carlo']),
                    kind="sd-monte-carlo", title="Uncertainty (Monte Carlo)", render=_monte_carlo,
                    analysis="monte_carlo", run=_run_monte_carlo, definition=_def_monte_carlo,
-                   definition_reads_run=True, claims=_claims("_monte_carlo"), charts=_charts_monte_carlo,
+                   definition_reads_run=True, claims=_claims("_monte_carlo"),
+                   reader_summary=_reader("_reader_monte_carlo_line"), reader_claims=_reader("_reader_monte_carlo"),
+                   charts=_charts_monte_carlo,
                    chart_kinds=("bands",), subtitle=_subtitle("sd-monte-carlo")),
         ResultKind(step="analyse.sensitivity", tool=ChatTool(*_TOOLS['sd-sensitivity']),
                    kind="sd-sensitivity", title="Sensitivity", render=_sensitivity, analysis="sensitivity",
                    run=_run_sensitivity, definition=_def_sensitivity, definition_reads_run=True,
-                   claims=_claims("_sensitivity"), charts=lambda p: [("tornado", {})], chart_kinds=("tornado",),
+                   claims=_claims("_sensitivity"),
+                   reader_summary=_reader("_reader_sensitivity_line"), reader_claims=_reader("_reader_sensitivity"),
+                   charts=lambda p: [("tornado", {})], chart_kinds=("tornado",),
                    subtitle=_subtitle("sd-sensitivity"), title_for=_sensitivity_title, methods=("tornado",)),
         ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['sd-loops']),
                    kind="sd-loops", title="Feedback loop dominance", render=_loops, analysis="loops",
                    run=_run_loops, definition=_def_loops, definition_reads_run=True, claims=_claims("_loops"),
+                   reader_summary=_reader("_reader_loops_line"), reader_claims=_reader("_reader_loops"),
                    charts=_charts_loops, chart_kinds=("loops",), subtitle=_subtitle("sd-loops")),
     ),
     scope_noun="simulation",

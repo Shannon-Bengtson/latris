@@ -23,7 +23,6 @@ from latris.exporters.report.context import (
 )
 from latris.exporters.report.sections.evidence import (
     section_contested,
-    section_data_actions,
     section_datasets,
     section_elicitations,
     section_evidence,
@@ -255,7 +254,6 @@ SECTIONS: tuple[tuple[str, Callable[[ReportContext], None]], ...] = (
     ("references", section_references),
     ("elicitations", section_elicitations),
     ("datasets", section_datasets),
-    ("data_actions", section_data_actions),
     ("analyses", section_analyses),
     ("findings", section_findings),
     ("interpretation", section_interpretation),

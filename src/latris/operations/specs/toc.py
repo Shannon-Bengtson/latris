@@ -373,7 +373,8 @@ def trace(inp: TocRecordInput, ctx: OpContext) -> Done[dict[str, Any]]:
 
 class TocImpactInput(BaseModel):
     outcome: str = Arg(help="The outcome or impact factor whose change to estimate.")
-    dataset: str = Opt(..., "--dataset", help="Registered dataset (`latris data add`).")
+    dataset: str = Opt(..., "--dataset", help="Registered dataset (`latris data add`), or a recipe's "
+                                                      "output (<recipe>/<output>).")
     time: str = Opt(..., "--time", help="The dataset's time column (numbers or dates).")
     at: str = Opt(..., "--at", help="The first period the intervention could affect (a number or date).")
     group: str | None = Opt(None, "--group", help="Difference-in-differences: the column saying which group each "

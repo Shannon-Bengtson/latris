@@ -20,7 +20,7 @@ A Latris project contains:
 - `research-base/` for references and notes.
 - `substrate/` for the model map: its factors, links, attributes, mappings, and evidence links.
 - `views/` for each model type you use: its view, roles and values. Empty until you choose a type; the model map is not any type by default.
-- `data/` for registered datasets, versions, and data action logs.
+- `data/` for registered datasets (their bytes are in the data store, outside git), recipes and their steps, and the record of each step's run.
 - `provenance/` for assumptions, decisions, questions, sign-offs, sessions, predictions, and exclusions.
 - `ai/` for AI interactions and challenge records.
 - `reports/` for draft reports and generated report content.

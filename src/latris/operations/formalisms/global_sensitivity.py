@@ -73,6 +73,100 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             "share of the uncertainty isn't measured.")
 
 
+def _reader_shares(p: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """The result's name in words, and its inputs with a share of its spread, largest first."""
+    from latris.operations import global_sensitivity as gs
+    from latris.operations.formalisms.tornado import words
+
+    name = words(p["primary"])
+    main = next(o for o in p["outputs"] if o["output"] == p["primary"])
+    if p["method"] != "sobol" or "doesn't vary over the ranges given" in gs.describe(p):
+        return name, []
+    return name, [r for r in main["indices"] if r["ST"] is not None and r["ST"] > 0]
+
+
+def _share(x: float) -> float:
+    return min(max(x, 0.0), 1.0)
+
+
+def _reader_line(p: dict[str, Any]) -> str:
+    from latris.operations import global_sensitivity as gs
+    from latris.operations import reader
+    from latris.operations.formalisms._risk_mc import and_words
+    from latris.operations.formalisms.tornado import words
+
+    name, rows = _reader_shares(p)
+    main = next(o for o in p["outputs"] if o["output"] == p["primary"])
+    if p["method"] == "sobol" and not rows:
+        if "doesn't vary over the ranges given" in gs.describe(p):
+            return (f"{name[0].upper() + name[1:]} comes out the same whatever its uncertain inputs are, over the "
+                    "ranges given.")
+        return f"None of the uncertain inputs explains the spread in {name}."
+    if p["method"] == "sobol":
+        top = rows[0]
+        return (f"Most of the uncertainty in {name} comes from {words(top['input'])}, which accounts for about "
+                f"{reader.percent(_share(top['ST']))} of its spread, counting what it does together with the "
+                "other inputs.")
+    moving = [words(r["input"]) for r in main["indices"][:3] if r["mu_star"]]
+    if not moving:
+        return f"None of the uncertain inputs moves {name}."
+    return f"The inputs that move {name} most are {and_words(moving)}, in that order."
+
+
+def _reader_sobol(name: str, rows: list[dict[str, Any]], main: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """What a Sobol analysis adds for a reader: the next inputs, how much comes from inputs acting together,
+    and the inputs that could be fixed."""
+    from latris.operations import reader
+    from latris.operations.formalisms._risk_mc import and_words
+    from latris.operations.formalisms.tornado import words
+
+    if len(rows) > 1:
+        nxt = [f"{words(r['input'])} (about {reader.percent(_share(r['ST']))})" for r in rows[1:3]]
+        out["sensitivity"].append(f"Then {'come' if len(nxt) > 1 else 'comes'} {and_words(nxt)}.")
+    if main["sum_S1"] is not None and main["sum_S1"] < 0.85:
+        out["sensitivity"].append(
+            f"Inputs acting one at a time account for only about {reader.percent(_share(main['sum_S1']))} of "
+            f"the spread in {name}; the rest comes from inputs acting together, so no single input can be "
+            "studied on its own.")
+    idle = [words(r["input"]) for r in main["indices"]
+            if r["ST"] is not None and r["ST"] + (r["ST_conf"] or 0) < 0.01]
+    if idle:
+        listed = and_words(idle)
+        out["sensitivity"].append(
+            f"{listed[0].upper() + listed[1:]} could be fixed at "
+            f"{'its' if len(idle) == 1 else 'their'} best estimate without changing the spread in {name}.")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.formalisms._risk_mc import and_words
+    from latris.operations.formalisms.tornado import words
+
+    out["sensitivity"].append(_reader_line(p))
+    name, rows = _reader_shares(p)
+    main = next(o for o in p["outputs"] if o["output"] == p["primary"])
+    if p["method"] == "sobol" and rows:
+        _reader_sobol(name, rows, main, out)
+    if p["method"] != "sobol":
+        uneven = [words(r["input"]) for r in main["indices"]
+                  if r["mu_star"] and r["sigma"] and r["sigma"] > 0.5 * r["mu_star"]]
+        if uneven:
+            out["sensitivity"].append(
+                f"How much {and_words(uneven[:4])} {'moves' if len(uneven) == 1 else 'move'} {name} depends on "
+                "the other inputs, or isn't in proportion to the change.")
+    rank = "ST" if p["method"] == "sobol" else "mu_star"
+    weak = [words(r["input"]) for r in main["indices"][:2] if r[rank] and r["weak"]]
+    if weak:
+        out["open_questions"].append(
+            (f"How well is {weak[0]} known? Nobody has checked its range" if len(weak) == 1 else
+             f"How well are these known: {and_words(weak)}? Nobody has checked their ranges")
+            + f", and most of the uncertainty in {name} comes from {'it' if len(weak) == 1 else 'them'}: "
+            + "narrowing that is where evidence pays most.")
+    if p["fixed"]:
+        out["assumptions_limitations"].append(
+            f"Some inputs are taken as exact, with no range given ({and_words([words(f) for f in p['fixed']])}), "
+            f"so how much of the uncertainty in {name} they would add isn't measured.")
+
+
 def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return [("gsa-indices", {})] if p.get("outputs") else []
 
@@ -102,6 +196,7 @@ def _kind(model_type: str) -> ResultKind:
                       title=f"{what}: global sensitivity",
                       title_for=lambda p: f"{what}: global sensitivity of {p['primary']}",
                       render=_render, analysis=analysis, run=run, definition=definition, claims=_claims,
+                      reader_summary=_reader_line, reader_claims=_reader_claims,
                       charts=_charts, chart_kinds=("gsa-indices",), methods=("sobol", "morris"))
 
 

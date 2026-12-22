@@ -9,13 +9,17 @@ object's fingerprint as it arrives and keep nothing that fails (``repo/store.py`
 It is read from the commit, never from the working files, so an edit nobody has committed sends no data
 anywhere. Each kind of file that refers to stored objects adds one function to ``REFERRERS``, which reads
 the commit through a ``Committed``; nothing else has to change for ``push``, ``pull`` and ``data store
-status`` to cover it. Today one does: recipes' run records (``data/runs.jsonl``), each naming the object
-its step's output is stored as (``_step_outputs``). Datasets' registrations (#363) will add theirs.
+status`` to cover it. Two do: recipes' run records (``data/runs.jsonl``), each naming the object its step's
+output is stored as (``_step_outputs``), and datasets' registrations (``data/datasets.yaml``), each naming
+its bytes and the earlier bytes in its history (``_dataset_bytes``).
 
 **An object is also fetched when a step reads it** (``ensure``): a run asks here for the objects each
-step reads, and one the local store lacks comes from the remote, checked as it arrives. So a machine
-with little disk needn't pull everything. Only a run calls it (``operations/recipes.py``): nothing
-reached through a route makes the server reach a remote (#403). **And the local store can be kept under a size**
+step reads (a registered dataset's bytes, an earlier step's output), and one the local store lacks comes
+from the remote, checked as it arrives. So a machine with little disk needn't pull everything. Only a run
+calls it (``operations/recipes.py``): nothing reached through a route makes the server reach a remote
+(#403). The remote is opened as ``push`` and ``pull`` open it (``data_remote_shared.open_for``), so a
+shared project's is reached with the member's credential; when none can be had (nobody signed in), that
+is a remote that can't be used, said as ``RemoteError`` in the service's own words. **And the local store can be kept under a size**
 (``store_limit``, the ``LATRIS_STORE_LIMIT`` setting of the machine, never of the project): past it,
 ``make_room`` removes the objects used longest ago, and only ones the remote holds (read and hashed
 there first), so nothing is removed that couldn't be fetched again. An object that was never pushed is never removed.
@@ -23,10 +27,11 @@ there first), so nothing is removed that couldn't be fetched again. An object th
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -34,12 +39,14 @@ from typing import Literal
 
 from pydantic import ValidationError
 
+from latris.operations import data_remote_shared, sync
 from latris.operations.commit import auto_commit
 from latris.repo import git, store, store_remote
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
-from latris.repo.yaml_io import dump_model, iter_jsonl_text, load_model
+from latris.repo.yaml_io import dump_model, iter_jsonl_text, load_model, load_model_from_string
 from latris.schema.data_remote import DataRemote, is_url, validate_location
+from latris.schema.datasets import DatasetLibrary
 from latris.schema.fingerprint import fingerprint_hex, validate_fingerprint
 from latris.schema.recipes import StepRun
 
@@ -72,9 +79,21 @@ def _step_outputs(commit: Committed) -> Iterable[str]:
     return [run.stored_as for run in iter_jsonl_text(StepRun, text) if run.stored_as]
 
 
+def _dataset_bytes(commit: Committed) -> Iterable[str]:
+    """The bytes each registered dataset names (``data/datasets.yaml``; ``operations/datasets.py``): its
+    current ones, which every analysis reads, and the earlier ones in its history, which runs recorded
+    before a new version read."""
+    paths = ProjectPaths(commit.root)
+    text = commit.read_text(paths.data_datasets_yaml.relative_to(paths.root).as_posix())
+    if text is None:
+        return []
+    library = load_model_from_string(DatasetLibrary, text)
+    return [fp for d in library.entries for fp in (d.fingerprint, *(h.fingerprint for h in d.history))]
+
+
 # What refers to stored objects: each function reads the current commit and gives the fingerprints its
-# kind of file names. Datasets add theirs here.
-REFERRERS: list[Callable[[Committed], Iterable[str]]] = [_step_outputs]
+# kind of file names.
+REFERRERS: list[Callable[[Committed], Iterable[str]]] = [_step_outputs, _dataset_bytes]
 
 
 def needed_objects(root: Path) -> list[str]:
@@ -146,7 +165,9 @@ def _open(root: Path) -> store_remote.Remote:
     remote = get_remote(root=root)
     if remote is None:
         raise ValueError("no remote is set for the data store: `latris data remote set <url-or-path>`")
-    return store_remote.open_remote(remote.location, root)
+    # A shared project whose remote is the collaboration service's is reached with a credential the
+    # service gives the signed-in member; every other remote as the environment reaches it.
+    return data_remote_shared.open_for(root, remote.location)
 
 
 # ── Push and pull ──────────────────────────────────────────────────────────────────────────────────────
@@ -273,12 +294,24 @@ def store_limit() -> int | None:
 
 
 def _remote_or_none(root: Path) -> store_remote.Remote | None:
-    """The project's remote, opened, or ``None`` when none is set. A remote that is named and can't be
+    """The project's remote, opened as ``push`` and ``pull`` open it (a shared project's with a credential
+    from the collaboration service), or ``None`` when none is set. A remote that is named and can't be
     used is a ``RemoteError``, as one that can't be reached is."""
     try:
         remote = get_remote(root=root)
-        return None if remote is None else store_remote.open_remote(remote.location, root)
+        return None if remote is None else data_remote_shared.open_for(root, remote.location)
     except ValueError as exc:
+        raise store_remote.RemoteError(str(exc)) from exc
+
+
+@contextlib.contextmanager
+def _no_credential_is_a_remote_that_fails() -> Iterator[None]:
+    """A shared project's remote asks the collaboration service for its credential when it is first used.
+    Having none (nobody signed in, not a member) is a remote that can't be used now: the same
+    ``RemoteError`` as one that can't be reached, in the service's words, which say what to do."""
+    try:
+        yield
+    except sync.SyncError as exc:
         raise store_remote.RemoteError(str(exc)) from exc
 
 
@@ -300,9 +333,10 @@ def ensure(root: Path, fingerprints: Collection[str]) -> list[str]:
             remote = _remote_or_none(root)
             if remote is None:
                 raise store.MissingObjectError(fp)
-        if not remote.has(fp):
-            raise store.MissingObjectError(fp)
-        store.receive(root, fp, remote.read(fp))
+        with _no_credential_is_a_remote_that_fails():
+            if not remote.has(fp):
+                raise store.MissingObjectError(fp)
+            store.receive(root, fp, remote.read(fp))
         fetched.append(fp)
     if fetched:
         make_room(root, keep=fingerprints)
@@ -332,7 +366,8 @@ def make_room(root: Path, *, keep: Collection[str] = ()) -> list[str]:
         # The length is asked first because it is cheap; it proves nothing. What the remote holds under
         # the name is then read and hashed, and the copy here goes only when that is the object.
         try:
-            return remote.has(fingerprint, size) and _is_the_object(remote, fingerprint)
+            with _no_credential_is_a_remote_that_fails():
+                return remote.has(fingerprint, size) and _is_the_object(remote, fingerprint)
         except store.StoreError:
             return False
 

@@ -5,7 +5,9 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "standardise"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -32,7 +34,12 @@ def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) ->
 
 
 def standardise(
-    table: pd.DataFrame, *, column: str | None = None, ddof: int = 1, into: str | None = None, overwrite: bool = False
+    table: pd.DataFrame,
+    *,
+    column: _Column | None = None,
+    ddof: int = 1,
+    into: str | None = None,
+    overwrite: bool = False,
 ) -> pd.DataFrame:
     """Replace each value of ``column`` with its z-score: (x - mean) / standard deviation.
 
@@ -46,6 +53,13 @@ def standardise(
       ``ddof``), is refused: its z-scores don't exist.
     - The result replaces the column unless ``into`` names a new one (writing over another
       existing column is refused unless ``overwrite=True``). The column must hold numbers.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to turn into z-scores.
+    - ``ddof``: the standard deviation divides by n minus this: 1 for a sample, 0 for a population.
+    - ``into``: the name of the column the result goes in; the column itself is replaced when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

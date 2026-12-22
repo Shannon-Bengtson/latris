@@ -56,6 +56,7 @@ from latris.ai.context.configure import (  # noqa: F401
     _build_recommend_approach,
     _build_suggest_edge_polarities,
 )
+from latris.ai.context.data import _build_propose_step  # noqa: F401
 from latris.ai.context.elements import (  # noqa: F401
     _build_challenge,
     _build_explain,
@@ -132,6 +133,8 @@ _BUILDERS = {
     # Configure
     "SuggestEdgePolarities": _build_suggest_edge_polarities,
     "RecommendApproach": _build_recommend_approach,
+    # Data: a recipe's step written from a description
+    "ProposeStep": _build_propose_step,
     # Interpretation — all share one builder
     "InterpretStructuralSummary": _build_interpret_section,
     "InterpretKeyFindings": _build_interpret_section,

@@ -84,7 +84,8 @@ def export_carried(*, root: Path | None = None) -> list[SpecCarriedResult]:
 def _datasets(payload: dict[str, Any]) -> list[dict[str, str]]:
     ds = payload.get("dataset")
     found = ds if isinstance(ds, list) else [ds] if isinstance(ds, dict) else []
-    return [{"name": str(d.get("name", "")), "sha256": str(d.get("sha256", ""))} for d in found if d.get("name")]
+    return [{"name": str(d.get("name", "")), "fingerprint": str(d.get("fingerprint", ""))}
+            for d in found if d.get("name")]
 
 
 def import_carried(items: list[SpecCarriedResult], *, root: Path | None = None) -> list[str]:
@@ -109,6 +110,7 @@ def import_carried(items: list[SpecCarriedResult], *, root: Path | None = None) 
             purpose=item.purpose, algorithm=item.algorithm or "carried",  # type: ignore[arg-type]
             library_version=item.library_version, summary=item.summary, model_type=item.model_type,
             hyperparameters={CARRIED: {"datasets": item.datasets}},
+            input_fingerprints={},  # computed by the sender, from data this project doesn't hold
             commit_subject=f"Carried result from a link: {item.kind}", root=paths.root,
         )
         run_ids.append(run.id)
@@ -120,7 +122,7 @@ def carried_note(hyperparameters: dict[str, Any]) -> list[str]:
     carried = hyperparameters.get(CARRIED)
     if carried is None:
         return []
-    named = [f"'{d['name']}'" + (f" (sha256 {d['sha256'][:12]}…)" if d.get("sha256") else "")
+    named = [f"'{d['name']}'" + (f" ({d['fingerprint'][:19]}…)" if d.get("fingerprint") else "")
              for d in carried.get("datasets") or []]
     data = f"dataset {', '.join(named)}" if named else "a dataset"
     return [f"> **Computed by the sender** from {data}. The data isn't in this link, so it can't be re-run "

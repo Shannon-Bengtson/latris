@@ -70,6 +70,8 @@ Invite someone by **email** from **People** (in a project's **⋯** menu on Your
 
 Someone on the project can fetch it without the app: `latris sync login --email you@example.com` (a code is emailed; run it again with `--code`), then `latris sync clone "Project name"`. `latris sync projects` lists the projects the account can open. The folder that arrives is the whole project, with every published version and milestone. This is how a developer gets a model to run from a script: see **Using a Model Elsewhere**.
 
+The folder holds the project's files, not its data, which is kept outside them. When the project's data is kept with Latris, `latris data pull` fetches it and `latris data push` sends what you have added, with nothing to set up: being signed in is enough. Each asks for a short-lived pass to that project's data alone, renews it when it runs out, and saves nothing on your machine. If the command says you aren't signed in, run `latris sync login` again; if it says you aren't a member, ask the project's owner to add you. A project whose data is kept somewhere else (a shared drive, a bucket of your own) is reached as **Data Workspace** describes, with your own keys.
+
 ## Report link
 
 Under **People**, the owner can turn on a **report link**: a read-only web page of the project's report (with its diagram) that anyone with the link can open — no account needed, and it isn't indexed by search engines. Pick which report pack it shows; the page has a contents list beside it (at the top on a phone). It's off by default. Turning it off and on again issues a new link, so an old one stops working.

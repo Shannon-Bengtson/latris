@@ -40,7 +40,7 @@ def client(project: Path) -> TestClient:
 def dataset_id(project: Path, tmp_path: Path) -> str:
     csv = tmp_path / "water.csv"
     csv.write_text(CSV, encoding="utf-8", newline="")
-    ds, _ = ds_ops.upload_dataset(csv, name="Water", root=project)
+    ds, _ = ds_ops.add_dataset(csv, name="Water", root=project)
     return ds.id
 
 

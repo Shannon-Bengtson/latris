@@ -105,7 +105,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="What did each step do?")
     csv = base / "readings.csv"
     _readings().to_csv(csv, index=False)
-    datasets.upload_dataset(csv, name="readings", root=root)
+    datasets.add_dataset(csv, name="readings", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "readings.py").write_text(STEPS, encoding="utf-8")
@@ -447,8 +447,10 @@ def test_a_dataset_changed_since_the_run_is_not_passed_off_as_what_the_step_read
 
     view = _one(root, "alter", key=["id"], row=1, to=9.0)
     assert view.comparison == "change"
-    file = root / datasets.get_dataset("readings", root=root).location
-    file.write_text(file.read_text(encoding="utf-8").replace("n5000", "edited"), encoding="utf-8")
+    was = store.path(root, datasets.get_dataset("readings", root=root).fingerprint).read_text(encoding="utf-8")
+    changed = root.parent / "readings-changed.csv"
+    changed.write_text(was.replace("n5000", "edited"), encoding="utf-8")
+    datasets.add_dataset(changed, name="readings", root=root)  # a new version of the dataset
     after = view_step("r", "s", root=root)
     assert after.comparison == "output_only" and after.change is None
     assert "has changed since this run" in after.explanation

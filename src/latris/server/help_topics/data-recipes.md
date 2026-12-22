@@ -41,7 +41,7 @@ Nobody has to write the YAML by hand. Start a recipe, let it read a dataset, add
 latris data recipe new weekly
 latris data recipe add-dataset weekly rain
 latris data template list                  # the starter steps Latris ships
-latris data template show fill_value       # what one does, its settings and its version
+latris data template show fill_value       # what one does, its version, and each setting: its type, default and what to give
 latris data step add weekly filled --template fill_value --input table=rain --set column=rain --set value=0
 latris data step add weekly shared --run steps/rain.py:share --input table=filled
 latris data recipe output weekly shared
@@ -66,6 +66,14 @@ latris data step drafts                 # the drafts waiting
 ```
 
 `data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
+
+You can also describe a step and have the AI write it, as a draft:
+
+```bash
+latris data step propose weekly dry_days --description "Keep the days with no rain" --input table=rain
+```
+
+The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
 
 A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
 
@@ -121,7 +129,7 @@ def shares_add_up(output):
     return [f"shares at {station} add up to {total}" for station, total in off.items()]
 ```
 
-The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again. (Accepting a failure as a decision, with a reason, isn't built yet.)
+The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
 A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to.
 
@@ -148,6 +156,12 @@ The counts, the statistics and the lists of changes are worked out from every ro
 If more than one row of the output has the same key, the view is refused and names those keys: correct the step's key, or take it out to see the tables side by side. If the dataset has changed since the step ran, the view shows the output alone and says so; run the recipe again.
 
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
+
+## Charts of a step
+
+`latris data chart <recipe> <step> <column>...` charts what a step made. The kind follows from the columns you name: one number gives a histogram, one category a bar, a time and one or more numbers a line, and two numbers a scatter; `--kind` asks for another where it fits. `--input` draws the step's input beside its output, in grey, on the same bins, categories or axes, so you can see what the step did.
+
+Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
 
 ## Fingerprints
 

@@ -23,7 +23,7 @@ def root(tmp_path: Path, git_identity) -> Path:
     init_project(root, statement="Who works longest?")
     csv = tmp_path / "roster.csv"
     csv.write_text("id,team,hours\n1,red,40\n2,red,55\n3,blue,60\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "mine.py").write_text("def keep(table, *, above=0):\n    return table[table['hours'] > above]\n",
@@ -238,18 +238,22 @@ def test_code_origin(root: Path) -> None:
                          params={"column": "hours", "order": "id"}, root=root)
     recipe_edit.add_step("weekly", "long", run="steps/mine.py:keep", inputs={"table": "roster"}, root=root)
     code = recipe_edit.show_step("weekly", "lagged", root=root)[2]
-    assert (code.template, code.status) == ("lag", "unmodified")
-    assert code.sentence == "from template `lag`, version 1, unmodified" and code.edit == ""
+    shipped = recipe_edit.get_template("lag").version
+    assert (code.template, code.status, code.version) == ("lag", "unmodified", shipped)
+    assert code.sentence == f"from template `lag`, version {shipped}, unmodified" and code.edit == ""
     assert recipe_edit.show_step("weekly", "long", root=root)[2].status == "own"
 
     lag = paths.data_steps_dir / "lag.py"
     lag.write_text(lag.read_text(encoding="utf-8").replace("steps earlier", "steps before", 1), encoding="utf-8")
     code = recipe_edit.show_step("weekly", "lagged", root=root)[2]
-    assert code.status == "edited" and code.sentence.startswith("edited from template `lag`, version 1")
+    assert code.status == "edited" and code.sentence.startswith(f"edited from template `lag`, version {shipped}")
     assert "-" in code.edit and "+" in code.edit and "steps before" in code.edit
 
-    lag.write_text(lag.read_text(encoding="utf-8").replace("VERSION = 1", "VERSION = 0"), encoding="utf-8")
-    assert recipe_edit.show_step("weekly", "lagged", root=root)[2].status == "other-version"
+    assert f"VERSION = {shipped}\n" in lag.read_text(encoding="utf-8")
+    lag.write_text(lag.read_text(encoding="utf-8").replace(f"VERSION = {shipped}\n", f"VERSION = {shipped - 1}\n"),
+                   encoding="utf-8")
+    code = recipe_edit.show_step("weekly", "lagged", root=root)[2]
+    assert (code.status, code.version) == ("other-version", shipped - 1)
     lag.unlink()
     assert recipe_edit.show_step("weekly", "lagged", root=root)[2].status == "missing"
 

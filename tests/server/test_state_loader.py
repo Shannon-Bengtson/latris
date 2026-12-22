@@ -49,7 +49,6 @@ def test_fresh_project_has_expected_keys(paths: ProjectPaths) -> None:
         "findings",
         "interpretation",
         "datasets",
-        "versions",
         "lineage",
         "maturity",
     }

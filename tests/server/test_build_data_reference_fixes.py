@@ -36,15 +36,6 @@ def test_an_uploaded_dataset_is_named_after_its_file(client: TestClient) -> None
     assert _upload(client, name="Monitoring").json()["result"]["name"] == "Monitoring"
 
 
-def test_clip_needs_a_numeric_bound(client: TestClient) -> None:
-    ds = _upload(client).json()["result"]["id"]
-    bad = client.post(f"/api/datasets/{ds}/operations", json={"kind": "clip_values", "params": {"column": "pm25", "min": None, "max": None}})
-    assert bad.status_code == 422 and "lowest" in bad.json()["detail"]
-    assert "Clipped" not in str(client.get(f"/api/datasets/{ds}/actions").json())
-    text = client.post(f"/api/datasets/{ds}/operations", json={"kind": "clip_values", "params": {"column": "pm25", "min": "a", "max": 3}})
-    assert text.status_code == 422
-
-
 def test_data_evidence_checks_columns_refuses_duplicates_and_can_be_removed(client: TestClient) -> None:
     ds = _upload(client).json()["result"]["id"]
     node = client.post("/api/nodes", json={"label": "PM2.5"}).json()["result"]["id"]

@@ -36,6 +36,8 @@ MAY_LEAVE_OUT = {
     "GotLatest": "POST /api/lineage/get-latest sends only the fields it set (no head on a conflict)",
     "SuggestedColumnStats": "GET /api/compose/suggest-nodes sends only the fields it set (no mean on text)",
     "SpecJson": "export spec writes a build spec without its defaults, as a person would write it",
+    "TemplateSetting": "GET /api/data/templates leaves out a required setting's default and, unless it is a choice, "
+                       "its choices (latris#381)",
 }
 
 

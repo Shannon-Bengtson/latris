@@ -21,7 +21,7 @@ findings are claims to check, not instructions: fix what is right in one push, r
 evidence, reply point by point, and comment `/review` once more. Two rounds, plus one `/review again` when
 you fixed everything the second found; what is still disputed is the founder's to decide. A builder
 asks for the review of its piece the same way, on the issue, once it has handed the piece over (the
-`take-agent-ready-issue` skill).
+`take-agent-ready-issue` skill); a piece gets one review, and its builder answers it on the issue.
 
 ## What you may decide alone
 

@@ -9,6 +9,13 @@ its place, so a folder remote can be read by eye and copied with any tool. Two k
   ``remote``. Without it a URL is refused with what to install. Credentials are the filesystem library's
   business (the environment, its own configuration): none is read from the project.
 
+A caller that holds a credential for the place hands it over as *options*, which go to the filesystem
+library and nowhere else: not to disk, not into the environment, and never into a message (``_do`` takes
+their values out of whatever the library says). One that lapses is a ``RenewedRemote``: it asks its
+caller for a new one shortly before the old one ends, and opens the place again with it. Who gives the
+credential is not this module's business (``operations/data_remote_shared.py``: the collaboration
+service, for a shared project).
+
 Both keep the store's promises on arrival: an object is written under a temporary name, read back and
 hashed there, and moved to its name only when it is whole and is the object it claims to be. One that
 arrived changed is refused, never kept.
@@ -36,17 +43,21 @@ import hashlib
 import os
 import secrets
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
 from latris.repo.store import CorruptObjectError, MissingObjectError, StoreError
 from latris.repo.yaml_io import atomic_replace
+from latris.schema.common import now_utc
 from latris.schema.data_remote import is_url
 from latris.schema.fingerprint import fingerprint_hex
 
 _BLOCK = 1024 * 1024  # bytes read at a time
 INSTALL_HINT = 'pip install "latris[remote]"'
+_SECRET_LENGTH = 8  # the shortest credential value kept out of messages
 
 
 class RemoteError(StoreError):
@@ -72,12 +83,57 @@ class Remote(Protocol):
         arrived isn't the object."""
 
 
-def open_remote(location: str, root: Path) -> Remote:
-    """The remote at *location*: a URL through ``fsspec``, anything else a folder (from *root* when relative)."""
+def open_remote(location: str, root: Path, options: Mapping[str, str] | None = None) -> Remote:
+    """The remote at *location*: a URL through ``fsspec``, anything else a folder (from *root* when relative).
+
+    *options* is a credential for the place, as the filesystem library takes it (its own option names).
+    A folder needs none and ignores them."""
     if is_url(location):
-        return _FilesystemRemote(location)
+        return _FilesystemRemote(location, options)
     folder = Path(location).expanduser()
     return _FolderRemote(location, folder if folder.is_absolute() else root / folder)
+
+
+@dataclass(frozen=True)
+class Access:
+    """A credential for a remote's place that lapses: what the filesystem library is given (*options*,
+    under its own option names) and when it stops working. Held in memory only; its values aren't shown."""
+
+    options: Mapping[str, str] = field(repr=False)
+    expires_at: datetime
+
+
+# A credential this close to its end is replaced before the next object is looked for, read or written,
+# so one object's transfer doesn't begin on a credential about to stop.
+RENEW_BEFORE = timedelta(minutes=5)
+
+
+class RenewedRemote:
+    """A remote reached with a credential that lapses. *access* gives a fresh one each time it is called
+    (and raises, in words, when none can be had). It is asked when the remote is first used, and again
+    whenever the one held is within ``RENEW_BEFORE`` of its end; the place is then opened anew with it."""
+
+    def __init__(self, location: str, root: Path, access: Callable[[], Access]) -> None:
+        self.location = location
+        self._root = root
+        self._access = access
+        self._held: Access | None = None
+        self._remote: Remote | None = None
+
+    def _current(self) -> Remote:
+        if self._remote is None or self._held is None or now_utc() >= self._held.expires_at - RENEW_BEFORE:
+            self._held = self._access()
+            self._remote = open_remote(self.location, self._root, self._held.options)
+        return self._remote
+
+    def has(self, fingerprint: str, size: int | None = None) -> bool:
+        return self._current().has(fingerprint, size)
+
+    def read(self, fingerprint: str) -> Iterator[bytes]:
+        return self._current().read(fingerprint)
+
+    def write(self, fingerprint: str, chunks: Iterator[bytes]) -> None:
+        self._current().write(fingerprint, chunks)
 
 
 def _place(hexdigest: str) -> tuple[str, str, str]:
@@ -192,8 +248,12 @@ def _blocks(path: Path) -> Iterator[bytes]:
 class _FilesystemRemote:
     """A URL remote, through ``fsspec``."""
 
-    def __init__(self, location: str) -> None:
+    def __init__(self, location: str, options: Mapping[str, str] | None = None) -> None:
         self.location = location
+        # A credential's values, so that nothing the library says about a failure repeats one. A value
+        # too short to be a key or a signature (an account's name, a region) is left: taking a few
+        # letters out of every message would only garble it.
+        self._secrets = [str(v) for v in (options or {}).values() if len(str(v)) >= _SECRET_LENGTH]
         try:
             import fsspec
         except ImportError as exc:
@@ -208,8 +268,15 @@ class _FilesystemRemote:
                 "(*, [ or ]); name a place without one"
             )
         try:
-            self._fs, base = fsspec.core.url_to_fs(location)
+            if options:
+                # Not kept among the filesystems the library remembers: one opened with a credential
+                # would go on being handed out, credential and all, after it lapsed.
+                self._fs, base = fsspec.core.url_to_fs(location, skip_instance_cache=True, **options)
+            else:
+                self._fs, base = fsspec.core.url_to_fs(location)
         except (ImportError, ValueError) as exc:
+            if self._secrets:
+                raise RemoteError(f"can't open the remote {location!r}: {self._said(exc)}") from None
             raise RemoteError(f"can't open the remote {location!r}: {exc}") from exc
         self._base = str(base).rstrip("/")
 
@@ -222,7 +289,18 @@ class _FilesystemRemote:
         except (StoreError, FileNotFoundError):
             raise
         except Exception as exc:  # noqa: BLE001 - every filesystem raises its own; say which remote and what
+            if self._secrets:
+                # The library's own error isn't chained: its message, or the request it quotes, may
+                # carry the credential, and a traceback prints the chain.
+                raise RemoteError(f"can't {what} the remote {self.location!r}: {self._said(exc)}") from None
             raise RemoteError(f"can't {what} the remote {self.location!r}: {exc}") from exc
+
+    def _said(self, exc: BaseException) -> str:
+        """What *exc* says, with every value of the credential taken out."""
+        message = str(exc)
+        for secret in self._secrets:
+            message = message.replace(secret, "(credential)")
+        return message
 
     def has(self, fingerprint: str, size: int | None = None) -> bool:
         target = self._object(fingerprint)
