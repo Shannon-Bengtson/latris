@@ -165,3 +165,12 @@ def test_a_table_step_and_a_step_that_is_not_there_are_said(root: Path) -> None:
         grid_view.view_grid("heat", "table", root=root)
     with pytest.raises(NotFoundError):
         grid_view.view_grid("heat", "nothing", root=root)
+    # And the other way round: a table's view and a chart of a grid step say where to look.
+    from latris.operations import charts, step_view
+
+    with pytest.raises(ValueError, match="makes a grid, not a table: latris data grid heat spiked"):
+        step_view.view_step("heat", "spiked", root=root)
+    with pytest.raises(ValueError, match="makes a grid, not a table"):
+        charts.chart_step("heat", "spiked", ["tas"], root=root)
+    shown = step_view.view_step("heat", "table", root=root)
+    assert shown.comparison == "output_only" and "is a grid" in (shown.inputs[0].unavailable or "")
