@@ -116,6 +116,10 @@ def test_a_threshold_changed_in_place_makes_its_statements_out_of_date(sir: Path
     assert not _restated(claims)  # nothing is said against a number nobody chose any more
     changed = [c for c in claims if "750,000" in c]
     assert len(changed) == 2 and all("was changed after" in c for c in changed)
+    # The report's results show the sampled runs without the old row, and say why.
+    results = md_exporter.render(ProjectPaths(sir), ai=False).split("\n## Results", 1)[1].split("\n## ", 1)[0]
+    assert "(the recorded decision threshold)" not in results
+    assert "was changed after the sampled runs was computed" in results
 
 
 def test_a_threshold_replaced_by_another_is_said_to_be_unanswered(sir: Path) -> None:
