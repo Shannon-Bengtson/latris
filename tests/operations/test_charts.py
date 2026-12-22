@@ -331,7 +331,7 @@ def _base(base: Path) -> Path:
     csv = base / "levels.csv"
     pd.DataFrame({"day": pd.date_range("2024-01-01", periods=50).strftime("%Y-%m-%d"),
                   "site": ["a", "b"] * 25, "level": np.arange(50, dtype="float64")}).to_csv(csv, index=False)
-    datasets.upload_dataset(csv, name="levels", root=root)
+    datasets.add_dataset(csv, name="levels", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "river.py").write_text(STEPS, encoding="utf-8")
