@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.28.0",
+  "latris_version": "0.29.0",
   "workflow": {
     "stages": [
       {
@@ -4382,6 +4382,36 @@ Emission Rate (rank correlation +0.33).
 recorded · run analysis-run_01KE6… · commit e0a6a91f29
 ```
 
+_Worded for someone who has to decide something, the same runs give each range in words, what drives its spread named without a statistic, and each threshold as a count of runs (`results show --reader`; every model type's results and the shared analyses read this way)._
+
+### `latris results show analysis-run_01KE6Z9XM347B1RGS00E94XH3F --reader`
+
+```
+sd-monte-carlo · analysis-run_01KE6Z9XM347B1RGS00E94XH3F
+PM2.5 Load after 10 years: most likely about 120 tonne; 95 in 100 runs fall 
+between 49 and 170.
+
+Sensitivity
+- PM2.5 Load after 10 years: most likely about 120 tonne; 95 in 100 runs fall 
+between 49 and 170.
+- Most of the spread in PM2.5 Load comes from Dispersal Rate, whose range was 
+entered and nobody has checked it.
+
+Confidence assessment
+- PM2.5 Load after 10 years: most likely about 120 tonne; 95 in 100 runs fall 
+between 49 and 170.
+- PM2.5 Load is below 150 tonne after 10 years in 85 in 100 runs (85%).
+- PM2.5 Load is above 100 tonne after 5 years in 69 in 100 runs (69%).
+
+Open questions
+- How uncertain is Dispersal Rate really? Most of the spread in PM2.5 Load comes
+from it, and its range was entered and nobody has checked it.
+
+Answer to question
+- PM2.5 Load is below 150 tonne after 10 years in 85 in 100 runs (85%).
+- PM2.5 Load is above 100 tonne after 5 years in 69 in 100 runs (69%).
+```
+
 
 ## System Dynamics — Sensitivity
 
@@ -7565,7 +7595,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.28.0. Nothing was recorded.
+latris 0.29.0. Nothing was recorded.
 ```
 
 
@@ -8746,7 +8776,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.28.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.29.0.
 Nothing was recorded.
 ```
 
@@ -9509,7 +9539,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.28.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.29.0. 
 Nothing was recorded.
 ```
 
@@ -9930,7 +9960,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.28.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.29.0. 
 Nothing was recorded.
 ```
 
@@ -10274,9 +10304,9 @@ _Each committed run record names the object its step's output is stored as, so t
 ```
 .graph-tooling/store: 3 objects, 35.3 KB
 the current commit refers to 3 objects; all are here
-  sha256:28145a91ce79941e547b1543f3eb5e68494f739219a0fd6a3f2c6cb60c1cc839  here
-  sha256:cd591f5bdbc42321b285bcafa8fe2340cbdb5261cb49049029aa7fcff809787d  here
-  sha256:d58d2dc46a635b3d1c65c80cca83c5d7e11648f819644b68ed6bc3b474309ab4  here
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
 ```
 
 ### `latris data push`
@@ -11575,6 +11605,45 @@ it and the weights would need revisiting (set --worst/--best).
 recorded · commit 419c9bb564
 ```
 
+_For the board: the same ranking worded for a reader, the first site and how far ahead it is, the criteria its lead rests on and the smallest change of weight that would change the choice._
+
+### `latris results show analysis-run_01KE7916JA0Y3BEG8NXNA9PZKB --reader`
+
+```
+mcda-analysis · analysis-run_01KE7916JA0Y3BEG8NXNA9PZKB
+North Park comes first with a score of about 70 out of 100, ahead of Riverside 
+at about 64.
+
+Answer to question
+- North Park comes first with a score of about 70 out of 100, ahead of Riverside
+at about 64.
+- In order, each out of 100: North Park (about 70), Riverside (about 64), Old 
+Depot (about 30).
+- North Park is ahead of Riverside mostly on Travel time and Bed capacity.
+- What counts most: Build cost (about 50% of the weight), Travel time (about 30%
+of the weight), Bed capacity (about 20% of the weight).
+
+Sensitivity
+- The top choice changes if the weight on Build cost rises from about 50% to 
+about 61% of the total: Riverside would then come first.
+
+Implications
+- The choice holds unless the weight on Build cost moves from about 50% to about
+61% of the total.
+- Whatever the weights, Old Depot can be set aside: another option is at least 
+as good on every criterion and better on one.
+
+Open questions
+- North Park's lead rests on scores nobody has checked against their source 
+(North Park on Bed capacity, North Park on Travel time, Riverside on Bed 
+capacity and others). Are they right?
+- Whose judgement are the weights on Bed capacity? No source is recorded.
+
+Assumptions limitations
+- Bed capacity is scored against the options' own range, so adding or removing 
+an option changes what the weights mean.
+```
+
 _Which option comes out on top can be held as a test: here, that the model keeps choosing North Park. If a later change to a weight or a score reverses the choice, the test fails and says which site the model chooses instead._
 
 ### `latris test add choice -m mcda --observe model --chooses North Park --rationale The board's preferred site, on the weights it agreed.`
@@ -11646,7 +11715,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.28.0. Nothing was recorded.
+0.29.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -13134,7 +13203,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.28.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.29.0. 
 Nothing was recorded.
 ```
 
@@ -13630,7 +13699,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.28.0. Nothing was recorded.
+0.29.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -15442,7 +15511,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.28.0. Nothing was recorded.
+latris 0.29.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -15459,7 +15528,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.28.0. Nothing was recorded.
+latris 0.29.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -15509,7 +15578,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.28.0
+commit d97ec7948d · written with latris 0.29.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -15537,13 +15606,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.28.0. Nothing was recorded.
+signed-off, written with latris 0.29.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.28.0", "written_with": "0.28.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.29.0", "written_with": "0.29.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -15568,7 +15637,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.28.0
+commit 67ffce1e9a · written with latris 0.29.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -15584,7 +15653,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.28.0. Nothing was recorded.
+signed-off, written with latris 0.29.0. Nothing was recorded.
 ```
 
 
