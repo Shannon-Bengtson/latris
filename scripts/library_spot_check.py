@@ -15,6 +15,7 @@ with the answer is in docs/engineering/REPLICATIONS.md → "Spot-checks by a per
 
     python scripts/library_spot_check.py open --repo OWNER/REPO   # the week's issue (--dry-run prints it)
     python scripts/library_spot_check.py table                     # rewrite REPLICATIONS.md's table
+    python scripts/library_spot_check.py unlinked                  # the library models with no link to their source
 
 The choosing (``choose``) and the issue's text (``issue_body``) read nothing but what they are given, so
 the tests run them on a made-up library.
@@ -132,6 +133,25 @@ def source_link(source: Any) -> str:
     if getattr(source, "url", None):
         links.append(source.url)
     return " or ".join(links) or "none recorded: find it from the citation"
+
+
+def unlinked(models: Iterable[Any]) -> list[Any]:
+    """The library models whose manifest records neither a DOI nor a URL for their source, in the library's
+    order: their spot-checks say "none recorded". Most are books with no public copy (latris#414)."""
+    return [m for m in models if not getattr(m.source, "doi", None) and not getattr(m.source, "url", None)]
+
+
+def unlinked_text(models: Iterable[Any]) -> str:
+    """``unlinked``'s answer in words: one model a line, its id, how many published values it holds and its
+    citation, or a sentence saying every model has a link."""
+    found = unlinked(models)
+    if not found:
+        return "Every library model records a DOI or a URL for its source."
+    lines = [f"{len(found)} library model(s) record no DOI or URL for their source:"]
+    for m in found:
+        published = sum(1 for c in m.checks if c.basis == "published")
+        lines.append(f"- {m.id} ({published} published value(s)): {_one_line(m.source.citation)}")
+    return "\n".join(lines)
 
 
 def _one_line(text: str) -> str:
@@ -300,7 +320,13 @@ def main() -> int:
     op.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), help="owner/name")
     op.add_argument("--dry-run", action="store_true", help="print the issue; open nothing")
     sub.add_parser("table", help="rewrite REPLICATIONS.md's table of the values a person has checked")
+    sub.add_parser("unlinked", help="list the library models that record no DOI or URL for their source")
     args = ap.parse_args()
+    if args.command == "unlinked":
+        from latris.operations.replications import list_replications
+
+        print(unlinked_text(list_replications()))
+        return 0
     if args.command == "table":
         from latris.operations.replications import list_replications
 
