@@ -324,3 +324,17 @@ def test_a_scratch_folder_is_beside_the_objects_and_removed_after(project: Path)
         assert folder.is_dir() and folder.parent == ProjectPaths(project).store_tmp_dir
         (folder / "x").write_bytes(b"x")
     assert not folder.exists()
+
+
+def test_a_folder_left_set_out_by_a_stopped_process_is_swept_a_day_later(project: Path, tmp_path: Path) -> None:
+    tree = store.put_tree(project, _folder(tmp_path))
+    tmp = ProjectPaths(project).store_tmp_dir
+    left, recent = tmp / "tree-left", tmp / "tree-recent"
+    for folder in (left, recent):
+        folder.mkdir(parents=True)
+        (folder / "zarr.json").symlink_to(store.path(project, _sha(b'{"zarr_format": 3}')))
+    two_days = 2 * 24 * 60 * 60
+    os.utime(left, (left.stat().st_atime - two_days, left.stat().st_mtime - two_days))
+    with store.opened_tree(project, tree):
+        assert not left.exists() and recent.exists()
+    store.verify_tree(project, tree)  # the link went, not the object it pointed at

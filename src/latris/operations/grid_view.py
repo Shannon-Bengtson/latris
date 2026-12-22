@@ -440,9 +440,8 @@ def view_grid(
             raise ValueError(f"the output of step {wanted.name!r} can't be shown: {exc}. Run the recipe again "
                              f"(latris data run {found.name})") from None
         names = sorted(str(n) for n in output.data_vars)
-        shown_variable = variable if variable is not None else names[0]
-        if shown_variable not in names:
-            raise ValueError(f"the grid has no variable {shown_variable!r} (it has: {', '.join(names)})")
+        if variable is not None and variable not in names:
+            raise ValueError(f"the grid has no variable {variable!r} (it has: {', '.join(names)})")
         chosen = at or {}
         for dim in chosen:
             if dim not in output.sizes:
@@ -457,20 +456,7 @@ def view_grid(
             if grid is not None:
                 grids[argument] = grid
         comparison, explanation, change = _compare(wanted.name, inputs, grids, output, run.output or "", listed)
-
-        # With nothing chosen, the slice and the series open where the largest change is.
-        opens_at: dict[str, int] = {}
-        if change is not None and change.largest and variable is None:
-            shown_variable = change.largest[0].variable
-        if change is not None:
-            first = next((c for c in change.largest if c.variable == shown_variable), None)
-            if first is not None:
-                opens_at = {dim: _index(output, dim, str(value)) for dim, value in first.where.items()
-                            if value is not None}
-        dims = tuple(str(d) for d in output[shown_variable].dims)
-        middle = {d: output.sizes[d] // 2 for d in _horizontal(output, dims) if d is not None}
-        slice_at = {**{d: 0 for d in dims}, **opens_at, **fixed}
-        series_at = {**middle, **opens_at, **fixed}
+        shown_variable, slice_at, series_at = _places(output, variable or None, names, change, fixed)
         return GridView(
             recipe=found.name, step=wanted.name, step_id=wanted.id, run_id=run.id, ran_at=run.started_at,
             recipe_commit=run.recipe_commit, comparison=comparison, explanation=explanation,
@@ -479,6 +465,24 @@ def view_grid(
             inputs=inputs, change=change,
             whole_grid=[*_WHOLE, *(_WHOLE_CHANGE if change is not None else [])], sampled=list(_SAMPLED),
         )
+
+
+def _places(output: Any, variable: str | None, names: list[str], change: GridChange | None,
+            fixed: dict[str, int]) -> tuple[str, dict[str, int], dict[str, int]]:
+    """The variable shown, and where the slice and the series are taken: what was chosen, then the place of
+    the largest change, then the first place along each dimension (the middle cell, for the series)."""
+    shown = variable if variable is not None else names[0]
+    opens_at: dict[str, int] = {}
+    if change is not None:
+        if variable is None and change.largest:
+            shown = change.largest[0].variable
+        first = next((c for c in change.largest if c.variable == shown), None)
+        if first is not None:
+            opens_at = {dim: _index(output, dim, str(value)) for dim, value in first.where.items()
+                        if value is not None}
+    dims = tuple(str(d) for d in output[shown].dims)
+    middle = {d: output.sizes[d] // 2 for d in _horizontal(output, dims) if d is not None}
+    return shown, {**{d: 0 for d in dims}, **opens_at, **fixed}, {**middle, **opens_at, **fixed}
 
 
 def _compare(step: str, inputs: list[GridInput], grids: dict[str, Any], output: Any, fingerprint: str,

@@ -49,8 +49,9 @@ _LONGITUDE_UNITS = {"degrees_east", "degree_east", "degree_e", "degrees_e", "deg
 
 def require_grid_libraries() -> None:
     missing = [name for name in LIBRARIES if importlib.util.find_spec(name) is None]
-    if missing:
-        raise ImportError(f"reading a grid needs {' and '.join(missing)}: pip install 'latris[grid]'")
+    if missing:  # a ValueError, so a command says it in words and a route answers 422, as for a chart without Plotly
+        raise ValueError(f"reading a grid needs {' and '.join(missing)}, which aren't installed: "
+                         "pip install 'latris[grid]'")
 
 
 def format_of(path: Path) -> str | None:
@@ -168,10 +169,8 @@ def _range(variable: Any) -> tuple[Any, Any]:
     return identity.cell(present.min()), identity.cell(present.max())
 
 
-def describe(grid: Any, fingerprint: str) -> GridInfo:
-    """What *grid* holds, as a registration records it, with what it doesn't say."""
-    found = axes(grid)
-    not_found: list[str] = []
+def _coordinates(grid: Any, not_found: list[str]) -> tuple[list[GridCoordinate], str | None]:
+    """Each coordinate as a registration records it, and the calendar of the first time coordinate."""
     coordinates: list[GridCoordinate] = []
     calendar = None
     for name in sorted(grid.coords):
@@ -194,7 +193,10 @@ def describe(grid: Any, fingerprint: str) -> GridInfo:
             long_name=_attr(variable, "long_name"), axis=axis, calendar=own_calendar,  # type: ignore[arg-type]
             minimum=low, maximum=high,
         ))
-    mappings = sorted({str(v.attrs["grid_mapping"]) for v in grid.data_vars.values() if "grid_mapping" in v.attrs})
+    return coordinates, calendar
+
+
+def _variables(grid: Any, mappings: list[str], not_found: list[str]) -> list[GridVariable]:
     variables: list[GridVariable] = []
     for name in sorted(grid.data_vars):
         variable = grid[name]
@@ -205,9 +207,12 @@ def describe(grid: Any, fingerprint: str) -> GridInfo:
         ))
         if name not in mappings and variable.dtype.kind in "iuf" and _attr(variable, "units") is None:
             not_found.append(f"variable {name} has no units")
-    for dim in sorted(grid.sizes):
-        if dim not in grid.coords:
-            not_found.append(f"dimension {dim} has no coordinate: its values are known by their position alone")
+    return variables
+
+
+def _system(grid: Any, found: dict[str, str], mappings: list[str], not_found: list[str],
+            ) -> tuple[str | None, list[float] | None]:
+    """The coordinate system's name, and the extent of a grid in latitude and longitude."""
     system = None
     extent = None
     if mappings:
@@ -226,7 +231,21 @@ def describe(grid: Any, fingerprint: str) -> GridInfo:
         west, east = _range(grid[found["longitude"]])
         if None not in (south, north, west, east):
             extent = [float(west), float(south), float(east), float(north)]
-    if "time" not in found and not any(c.axis == "time" for c in coordinates):
+    return system, extent
+
+
+def describe(grid: Any, fingerprint: str) -> GridInfo:
+    """What *grid* holds, as a registration records it, with what it doesn't say."""
+    found = axes(grid)
+    not_found: list[str] = []
+    coordinates, calendar = _coordinates(grid, not_found)
+    mappings = sorted({str(v.attrs["grid_mapping"]) for v in grid.data_vars.values() if "grid_mapping" in v.attrs})
+    variables = _variables(grid, mappings, not_found)
+    for dim in sorted(grid.sizes):
+        if dim not in grid.coords:
+            not_found.append(f"dimension {dim} has no coordinate: its values are known by their position alone")
+    system, extent = _system(grid, found, mappings, not_found)
+    if not any(c.axis == "time" for c in coordinates):
         not_found.append("no time coordinate was recognised")
     conventions = grid.attrs.get("Conventions")
     if conventions is None:

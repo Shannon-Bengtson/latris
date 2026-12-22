@@ -196,7 +196,7 @@ def test_without_the_grid_libraries_registering_says_what_to_install(root: Path,
                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
     field().to_netcdf(tmp_path / "again.nc", engine="h5netcdf")
     monkeypatch.setattr(_grids.importlib.util, "find_spec", lambda name: None)
-    with pytest.raises(ImportError, match=r"pip install 'latris\[grid\]'"):
+    with pytest.raises(ValueError, match=r"aren't installed: pip install 'latris\[grid\]'"):
         datasets.add_dataset(tmp_path / "again.nc", root=root)
 
 

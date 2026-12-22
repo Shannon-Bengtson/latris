@@ -36,7 +36,6 @@ import os
 import shutil
 import stat
 import tempfile
-import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -314,8 +313,8 @@ def opened_tree(root: Path, fingerprint: str) -> Iterator[tuple[Path, tuple[Path
     files = tree_files(root, fingerprint)
     tmp = ProjectPaths(root).store_tmp_dir
     tmp.mkdir(parents=True, exist_ok=True)
-    _sweep(tmp)
     folder = Path(tempfile.mkdtemp(dir=tmp, prefix="tree-"))
+    _sweep(tmp, folder)
     try:
         placed: list[Path] = []
         for file in files:
@@ -346,12 +345,15 @@ def _remove_folder(folder: Path) -> None:
         folder.rmdir()
 
 
-def _sweep(tmp: Path) -> None:
-    cutoff = time.time() - _STALE
-    for old in tmp.glob("tree-*"):
-        with contextlib.suppress(OSError):
-            if old.is_dir() and old.stat().st_mtime < cutoff:
-                _remove_folder(old)
+def _sweep(tmp: Path, newest: Path) -> None:
+    """Remove the folders set out for reading that are a day older than *newest*, the one just made (its
+    time on the filesystem is the "now" here, so nothing reads the clock)."""
+    with contextlib.suppress(OSError):
+        cutoff = newest.stat().st_mtime - _STALE
+        for old in tmp.glob("tree-*"):
+            with contextlib.suppress(OSError):
+                if old != newest and old.is_dir() and old.stat().st_mtime < cutoff:
+                    _remove_folder(old)
 
 
 @contextlib.contextmanager
