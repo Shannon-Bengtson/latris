@@ -424,10 +424,11 @@ def _run_monte_carlo(a, root: Path) -> str:
 
 
 def _def_monte_carlo(p: dict[str, Any]):
+    from latris.operations.threshold_results import asked_texts
     from latris.schema.build_spec import make_analysis
 
     return make_analysis(kind="eq_monte_carlo", runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
-                         target=p["primary"], thresholds=[t["asked"] for t in p.get("thresholds") or []])
+                         target=p["primary"], thresholds=asked_texts(p))
 
 
 # How a chat assistant runs each analysis (latris-app generates the tool from the manifest).

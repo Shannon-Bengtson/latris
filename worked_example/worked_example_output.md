@@ -1024,7 +1024,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - Start from the library: `latris replicate list` lists textbook models rebuilt in Latris (every model type), each with its source and the results it must reproduce; `latris init <folder> --from <id>` makes one a project of your own, analyses run, with the results its source reports as its first tests (`latris test list`; if one says the result it reads is out of date after you change the model, run that analysis again, then `latris test run`). Good for showing someone what a model type does before building theirs. In such a project, `latris replicate changed` says what the library model says differently now (after an upgrade); `--ask` raises a question about each difference and changes nothing else.
 - Build a whole model in one step: `latris build --spec model.yaml` (YAML or JSON; `-` reads stdin) adds factors, links with polarity and reasons, sources, citations, assumptions (with target and rationale), questions, proposed findings, challenges, interpretation prose and the outcome as one commit, after checking the whole spec — `latris build --help` lists every key. Mark the outcome with `outcome:` (or `latris view role cld "<factor>" outcome`) so it isn't suggested as an intervention point.
 - Bring in or hand over a model in another tool's format: `latris import links.csv --format links-csv` reads a link list (CSV columns `from`, `to`, `polarity`, `weight`, `kind`, `confidence`, `rationale`, `description`; `source` and `target` are read as `from` and `to`) as one commit, recorded as imported; `latris export model --format links-csv` writes one and lists what it leaves out. `matrix-csv` (an adjacency matrix: `+`, `-`, a weight from -1 to 1, or `x` in each cell) and `graphml` work the same way. `latris export formats` lists the formats.
-- Quantify and stress-test: system dynamics scenarios (`latris sd set-scenario NAME --set "Var=value"`, compared by `sd simulate --scenario NAME`), uncertainty ranges (`range set <node> triangular --min --mode --max`) feeding `analyse uncertainty` (percentile bands, seeded; `--threshold "Stock < 30 at 10"` gives the share of runs that meet a threshold; an equation model, fault tree, bow-tie and event tree take `--threshold "Output < value"` too, and a decision tree's PSA an option's expected value and a Markov model's a strategy's cost or outcome; `sd compare Water -s OptionA --threshold "Water < 60 at 10"` gives each option's share and its paired difference from its reference's) and `analyse sensitivity -m tornado --variable <variable>` (tornado, unreviewed values flagged), and `sd loops` (which feedback loop dominates, when). Calibrate to data: `sd calibrate <dataset> --time COL --fit "Rate" --fit Stock [--log] [--apply]` (least squares; estimates with 95% intervals and cautions; elicited values never fitted; applied values data-derived). Results — and `bn query` posteriors — are recorded; the client report shows the latest of each with charts in the hosted report, and they become interpretation claims. A `latris link` carries the parameters and analyses and recomputes them on opening; `latris build --spec` takes `sd:`, `bn:` and `analyses:` blocks.
+- Quantify and stress-test: system dynamics scenarios (`latris sd set-scenario NAME --set "Var=value"`, compared by `sd simulate --scenario NAME`), uncertainty ranges (`range set <node> triangular --min --mode --max`) feeding `analyse uncertainty` (percentile bands, seeded; `--threshold "Stock < 30 at 10"` gives the share of runs that meet a threshold, and with no `--threshold` each recorded decision threshold on an output is asked (a base-case run says which side of each it falls, and the client report states each after its answer); an equation model, fault tree, bow-tie and event tree take `--threshold "Output < value"` too, and a decision tree's PSA an option's expected value and a Markov model's a strategy's cost or outcome; `sd compare Water -s OptionA --threshold "Water < 60 at 10"` gives each option's share and its paired difference from its reference's) and `analyse sensitivity -m tornado --variable <variable>` (tornado, unreviewed values flagged), and `sd loops` (which feedback loop dominates, when). Calibrate to data: `sd calibrate <dataset> --time COL --fit "Rate" --fit Stock [--log] [--apply]` (least squares; estimates with 95% intervals and cautions; elicited values never fitted; applied values data-derived). Results — and `bn query` posteriors — are recorded; the client report shows the latest of each with charts in the hosted report, and they become interpretation claims. A `latris link` carries the parameters and analyses and recomputes them on opening; `latris build --spec` takes `sd:`, `bn:` and `analyses:` blocks.
 - Bayesian networks: soft evidence `latris bn query -s "Node=state:0.8"` (afterwards the node is 80% that state; `--likelihood` for likelihood ratios), the most likely explanation `latris bn explain -e "Node=state"` (MPE; `--over` for MAP), and probabilistic sensitivity — `latris range set <node> --n 20` ("worth 20 observations") then `latris analyse uncertainty --target <node>` (point estimate with 50%/95% intervals and which tables drive them; `--threshold "<node> < 0.3"` gives the share of the draws in which the target state's probability meets it). All recorded for the report and carried by `latris link`.
 - Links true by definition or accounting (departures reduce active volunteers): `confidence: by-definition` in a build spec, or `latris attr set <link> confidence by-definition`. They need no source, don't count against coverage, and the figure draws them solid, not as unproven.
 - Checking a source: `latris evidence check "<from> -> <to>" polarity <bibkey> supports|against|off-topic --rationale "..."` records whether the source supports the claim (`--by ai` when an agent runs it; `--by human --confirmed-by-person` when the person read it and told you what it says). Until then reports say "not yet checked against the source". A person's check is recorded as the check (who and when); an AI's sets the verdict and is not a person's check.
@@ -4382,6 +4382,73 @@ Emission Rate (rank correlation +0.33).
 recorded · run analysis-run_01KE6… · commit e0a6a91f29
 ```
 
+_A decision threshold recorded on the project is read against without being asked: the base run says which side of it the load falls and by how much, and an uncertainty analysis given no `--threshold` gives the share of its runs that meet it, marked as the recorded one. The client report follows its answer with the same statement._
+
+### `latris threshold add PM2.5 Load below 150 --units tonne --time 10 --description The load the health team treats as safe, ten years on.`
+
+```
+added decision threshold PM2.5 Load below 150 tonne at time 10 
+(threshold_01KE6Z9XM4J7SSADDN677XSNMD) · commit 8000c52267
+  Say where the number comes from, naming it by that ID: `latris evidence add 
+<id> value <key>`, `latris assumption add "…" --target <id>` or `latris decision
+add "…" --target <id>`.
+```
+
+### `latris sd simulate --final-time 10 --dt 0.05 --method euler --saveper 1`
+
+```
+Simulation 0–10 years · forward-euler · 11 report point(s)
+
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Variable        ┃ Role      ┃ Start ┃    End ┃  Min ┃    Max ┃ Units         ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ PM2.5 Load      │ stock     │    20 │ 119.99 │   20 │ 119.99 │ tonne         │
+│ Dispersal       │ flow      │  36.8 │ 119.99 │ 36.8 │ 119.99 │ tonne/year    │
+│ Emission        │ flow      │   120 │    120 │  120 │    120 │ tonne/year    │
+│ Stagnation      │ auxiliary │  0.92 │    0.5 │  0.5 │   0.92 │ dimensionless │
+│ Effect          │           │       │        │      │        │               │
+└─────────────────┴───────────┴───────┴────────┴──────┴────────┴───────────────┘
+
+recorded · run analysis-run_01KE6… · commit 496db68cc1
+```
+
+### `latris analyse uncertainty --type sd --runs 100 --set final_time=10 --set dt=0.05 --set method=euler --set saveper=0.5`
+
+```
+sd-monte-carlo
+
+100 of 100 runs succeeded (Latin hypercube sampling, seed 1234). Values at 10   
+years:                                                                          
+
+                                                                
+ Variable            Baseline  Median  50% of runs  95% of runs 
+ ────────────────────────────────────────────────────────────── 
+ PM2.5 Load (tonne)  120       118.1   104.3–139.1  48.5–174.2  
+                                                                
+
+The share of the runs that meet each threshold (± its Monte Carlo standard      
+error):                                                                         
+
+                                                                                
+ Threshold                        At        Runs that meet it  Share            
+ ────────────────────────────────────────────────────────────────────────────── 
+ PM2.5 Load < 150 tonne (the      10 years  85 of 100          85% ± 3.6 points 
+ recorded decision threshold)                                                   
+                                                                                
+
+Uncertain values sampled:                                                       
+
+ • Dispersal Rate ~ lognormal(mean 2, sd 0.4) 1/year — Wind-speed variability   
+   across years (entered, not yet reviewed)                                     
+ • Emission Rate ~ triangular(min 90, mode 120, max 140) tonne/year — Inventory 
+   reports 90–140 t/yr (entered, not yet reviewed)                              
+
+What drives the spread in PM2.5 Load: Dispersal Rate (rank correlation -0.90),  
+Emission Rate (rank correlation +0.33).                                         
+
+recorded · run analysis-run_01KE6… · commit a534168c3f
+```
+
 
 ## System Dynamics — Sensitivity
 
@@ -4480,6 +4547,30 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ (weak);       │
 │            │                │               │                │ Reference     │
 │            │                │               │                │ Load s        │
+│ 01KE6Z9XM6 │ sd-monte-carlo │ 2026-01-05T1… │ in reports     │ Monte Carlo,  │
+│            │                │               │                │ 100/100 runs  │
+│            │                │               │                │ (lhs, seed    │
+│            │                │               │                │ 1234): PM2.5  │
+│            │                │               │                │ Load at 10    │
+│            │                │               │                │ years: median │
+│            │                │               │                │ 118.1, 95% of │
+│            │                │               │                │ runs          │
+│            │                │               │                │ 48.5–174.2    │
+│            │                │               │                │ tonne; PM2.5  │
+│            │                │               │                │ Load < 150    │
+│            │                │               │                │ tonne at 10   │
+│ 01KE6Z9XM5 │ sd-simulation  │ 2026-01-05T1… │ in reports     │ Simulated     │
+│            │                │               │                │ 0–10 years.   │
+│            │                │               │                │ baseline:     │
+│            │                │               │                │ PM2.5 Load 20 │
+│            │                │               │                │ → 119.99      │
+│            │                │               │                │ tonne. In the │
+│            │                │               │                │ base case,    │
+│            │                │               │                │ PM2.5 Load at │
+│            │                │               │                │ time 10 is    │
+│            │                │               │                │ 120 tonne,    │
+│            │                │               │                │ 30.01 tonne   │
+│            │                │               │                │ below the de  │
 │ 01KE6Z9XM3 │ sd-monte-carlo │ 2026-01-05T1… │ in reports     │ Monte Carlo,  │
 │            │                │               │                │ 100/100 runs  │
 │            │                │               │                │ (lhs, seed    │
@@ -4492,16 +4583,6 @@ _Reports show the latest result of each analysis; `results hide` leaves one out.
 │            │                │               │                │ tonne; PM2.5  │
 │            │                │               │                │ Load < 150    │
 │            │                │               │                │ tonne at 10   │
-│ 01KE6Z9XM2 │ sd-monte-carlo │ 2026-01-05T1… │ in reports     │ Monte Carlo,  │
-│            │                │               │                │ 100/100 runs  │
-│            │                │               │                │ (lhs, seed    │
-│            │                │               │                │ 1234): PM2.5  │
-│            │                │               │                │ Load at 10    │
-│            │                │               │                │ years: median │
-│            │                │               │                │ 118.1, 95% of │
-│            │                │               │                │ runs          │
-│            │                │               │                │ 48.5–174.2    │
-│            │                │               │                │ tonne         │
 │ 01KE6YQKP3 │ sd-simulation  │ 2026-01-05T1… │ in reports     │ Simulated     │
 │            │                │               │                │ 0–10 years.   │
 │            │                │               │                │ baseline:     │
@@ -11980,7 +12061,7 @@ not in the file: signoffs (2)
 not in the file: fcm
 not in the file: sd
 not in the file: bn
-not in the file: thresholds (1)
+not in the file: thresholds (2)
 not in the file: tests (1)
 not in the file: analyses (9)
 not in the file: each thing's origin (what is read back from this file arrives as imported)
@@ -15871,7 +15952,7 @@ _To hand the model to a person, `latris link` prints a link that opens it in the
 ### `latris --json link --model-type cld`
 
 ```
-{"result": {"url": "https://app.latris.app/open#7VzrktvGcn6VKf6xlJBckrsr79JxXLK0spUjWbIkW5XobO0BgSE5EYChMcByaZeqzq88QJIn9JPk657BHeSSq_XJpeIquSQCM93T1697ZvBbL_Yi2Zv2PJUMfsm8UKWbQaQDGfb6vV8yaVKlYzx-v_RSMff8VCdGBIm6liJLZl4sME64cX3hxYFY6rUItEiXciO8-Vz6qUikWanEw9iNWEovTJdCZ6mvI2m-ARkmd5VuVtL0ph96fhjgx8Bb9C77PbOSfm_6W-UdMGPfiLxAXql4C-86UQt-uMwiLx4EKgEn-H22wW9PZaTFmyyOZYKffB2n8iYlMjPP_7hIdBYHeOvdUgofcwplxFqqxVLFC-GJUK8HMlLGQDLiVx3LIebwskDJ2GdJiiiLla9WXigqnLFwVtksVP7ACSGVXkQsET0vIcZexZbkV3gWi430EtP7hMVYaeGFNxVRfs-zYAKnFwjvt17ozbD-ae9nuVR-KMWF49SQTKXxE7VyKn2nU3C40mGYpV6ckkpWGZSc6Egk2gtEmnixWekkFSr2QywQy3_9cjI87YsfXt1YbT95Ras3Okt8aRn4KGkh66WejCZjku5S-h9JttcyCRR0MIVu0qVe6NgLe58-9fMheDHGmElVeZ4arBK90kYGvU-X9G6-vsewux-dZJ_Hgbxpre-JjjBQpVJE0jNZIoWeCy-aQU8pm61dOmkRFuDjV8gV_xr2qnQ6BV4n9FqvspCHDkJ5LcOavUc6makg1z_-lVqe8ViaOqnvEgmlP4_niWfSJPNT8AxiHxVbI_O4Smsj3hUaeq1hV5vy7UD6itRee_2tTK6VL8UrKHwhG7RVIJ55KiSa1QdPNjOZiMdpCs-oPwgVrFz8DDKpqT1hGxEvYEK1n3NLrP34VMHDE0OW0PGqeAMpdb_ffvQTx6O3zhTrOlwosjYBo6kLBHKIWXPigkNVY9hcJuTU7bW8liCCIBhsecSmIZ7K0NvUHr5XCDUJdAxnaMmCnP-f4fK1H2HbGaxBgfvtrvy604lVOXSlQVg4N624s40cCr9xdNJrMLcKMZEZbnXDqhOmkTarpUxgCE4zxFDLZluhB5EVE4IXI2YbsUaoWpaRyAizSiQFoCVC8WJJuUR4OSkprpUn1iDQF_CQWRaSimw0QgiJlO-RB2JhJKq9lvFGEpc6ERc3eGi9rs1wLUhQLKkwLG-wdk4AAS2Icw6e53EB4k2FzSuCQ8R2tpDz4FgfbSwlNW6J5aneEgRz0XsZeVW_By69BC_gtwH-adn3QkomLzVJ002epzSD0KSMrCSGECbeF2tkGBmT0ZA6Hv_4nNbAaREhfTAafsmJdK4ClwaXeHJ4ajDZiuKZYfShU5qIxEFkQx0vBvCeiKTNahKpFr6HofraMz5knbAVNMKvDbjINJc21Sce0WKoEeTRBAydENxgjqAGggJtoOARh3j10WA0HoxO343Opqej6Wg0HI3Go9HoX2w2c0rr0g0rrTOjOK0l0hrMbr3VBf-oQnRLCrnNWLrJ_v12sqPhaYVqRxpiil1228hPVwn895DVnu252r2kXJnrLj7WNc9WtdfzZdNPKzN0cn7YFPVU6EYX-bcYOAeUrQ6rvMEjKol865jaOzyqTOlbB1VfcdqqZOhb-bO5f-uy2vJooIbtjHZFzaYbPEbWNJTFi-jBYA6h5hp5NNIWaFKQpMBJGVkgGy0Zze-WXBuO7DSTGjq5yxRdL98imZ38N1DRrrFNkHTwDAVYciNbyGrH2C2Yyrr7bZAmt5A6QKhMaQgqV9KpZMYaGIbyFNCATBY6tyMSxgI2lMQWREQylTrRoV4wpEHqQhlxK6bJw9C2ZTh3awOe3esr5xArL8WCsLBAUjZWUISFNq76qeEkRj5JTi7Uvrf3ErZllVvKpD08mHGPQxrUySgL3RVTIoAMBGngzgsiNlA1YngMT08jLHLYEpQNvY0ZCWDPE_lLhiEhNAvtU8TgySGvBMUX9VXIKFL8ZiE4dxsI9OD9f4XwqCY3BHkimMGCxpcFbI6IduLKXVAsVSmL5v33r8R3oZ7ZUFxksu8y4DpkH6zDDfAy1PDcc-i910kYuFQlXiULL1a_2rwIohz1pjQIktIKJMaj4Xh89ujo_MuzwflkcDIYjY5PJpPBGWaVN5AcA0FiZGEZqbSYxKJk5AFN-lCkBA0gRhiZjqCTAN5jQxOJ84dXExEqSAyFBhSKcBxjBePRAINHQl5buCruB2MOyxVcZQlVFss0XZnp0dF6vR5C2EMEqSPbA7J-cKSOVCojksX55MQK4qx3KA4dTwBCLQ49LXGoVXEgYbp497ii5Kpm35KjysVGzCkcxAtYXlBX79OLZ28e11R5XE6v4RWwodFJZfpXWRpozFbrsUyFZ-BQJi8gZHytEh2TE0HFsyyBIihvIhiS59VZeEVU-uJbL0mrjIxOLKL3FMnF2sxFbd5vi3mf2nnFW6rTbHvACahWA1Q8AfGkkuJJ6RS-6ub4QGF5hmMd4oh1sIe9iqhOOvtbOY2fmi1Uwe3LkISUwDjlui6HJ5iiL16Qnb334kVfvB3WFDPZ4f0QfxZxlLIRwLY8ey8gO9h0gPcGZNR4LMVMpmsKTWUSo-Wj5mtCoRWRQNZLKbnl0ZPTwFe8AABVoSwY4pVRKzUjN5y7bIB0qSjSDQ9p2ZJMHfvIu7mp5SIECcJc0Lnx9Uq2q4m70HntsgkvIFZgP0Igj-XCah6Lp7btwIvjjNbke1zVpF6ykGlXdSEG_yi6SoUqq29VtArV3MWKr4RB5iWAsaS8qxcyljQyRpUcwLkQpa6llw4P7H2HbCCIM2WPea3SZZB467jJT0a-IBFgp6zRus3kmwUwHsB2sLWmuMm9pXSpOOPvU1Kfd5XUTgkvdayoXQXvoL4urBLxOZEr8EDuzppw0Nt34bguTxqzJviFBOtaNWWTBngmNm7YXUzkW43051rNpA2ShJhnnJBUzFwZL5JcBzRZ4_6St1LckQ8pJoQQohEqvSs3VQBYAZhzbSf-DjDJKGpShVlEDr_0rhXC17BqtVtBZE2qKaGZhEwwDzC03EQuSK6UHzvj21aksntZneEqr8PNUq12el2H1G1YYt7JoAgJEIHqlK1wKK51aF-n_a76htZQXKwAKiJVAPcCZJhssYCPkD-A9aUGaJJcdtmJYto_sNRz8FEu0c8SYM4-wDcgK8OQ0KZsB3WoS7duQO87itii7RykWiezZtynYAMTh3CgVQuAWJg1q2nidgp1WzB7VRk_xc5XCsKJx4TAdpD5hLprIFxbl7Klx0FLvSx3Nmup8O1SZ9DJOjcKAgzclLj2KMU5w0YW7AtKOTbUI-gmHtQKfsLNN58ffCE7ilBBM9N2ULNR2CXdIvwq41g7POKetSLuc1cBNYVv7VbYxZE0IhkQCgi-uWO4asq-4gx1Xyebp3xCZehy7W3uSvC5Yekpyrt2dzdtJoTPnNo6hKBgbpWH3BCz5YjAU2TY0vt4VxrvlxsIRlpKKJK82Lf1i16B8Ee4BywFgFRIihSfuZIi7tk-l01xAS2FbC76HL0_gfcCzQycNjnAFBmdgMYXDuHlIfGLoXgt9QpRHfmId1RN6pI-0gy4YZ1iBIIllq9dLQKvZZGYlENLDl--gjJy0vlukyoh5doZJQQa1yRhBqnOd_Ep6KII4J3jOwXcD7RVcil-0GWqsFZe0iNyj3-E6P0lqmsTDcXvf_1P8dYmFBITb9AuhWzkHpNmwYZCpU0Tbql3zQwfyMuz6LIznLuYAAwW07YehSFOqi5rAJDJoM12ELhzJKjewfQGyndtzTvy2DqVUiliKjgIXKYqx321ABPJ1AOO98KNUebP8Z9juNpU_CBh8DJCysubcahIQ9ZTdSqgHkUg4MB0NIfNwX1tNmITpfq1lktdmKeNzSXlxo4jNUgJhRHXK7eKOGzHCiUztSee0TbxX8B7wlmD1izZSMxfpjBGicnpX3Y7uZXXkwzT02ZsC2eVeIDL1lYn73JbsOA9uiXAr4wXsi2OogqLXKgAwu6oxsjI1vXyneB4ABvLKHLYwrMUES_P_uj2NQ8v3D4z7SeSuxjBgIqvgS3lGhDgh3x5eWdT5IPYDFv15wEF434w4djBhOMSJlSVU_QIgZfCLAeOJVKi9GdsMKDMZw6ubGqOQe10G19KvReCecC7MLKqM96-rjrCQzaiGTX4NMpJKrWRzPyh4MZP0eRm96nUQZG6oUS7rz21EflnmNYeUfD_ZXR7tM33ntvx5Scs_1n2668b8UQvYsUCe-mtWhUvEtQCQRLSIQnYPb8UmRkyWoBH2uEZ3kdMuOZ-SzMOANXE3JeWtLWQMlCwCNaKdV-PPpueOI-edHv0xQ2dE5LVg0QNBRLp10vqq447u23PtJ8ZLtWKFMBFqx3yVXXm_HCSF7iGiX1p8llh4k9SrijUUds5pCM8-ZFAi_vB6pL35qgRQig0P_PSWMbr6jOEVZgeLBtAhWAwFFFhtWye_BFJotMg3rifXT3YwSuyO_XjIFRW0uGV4ZaQ_z31MMrmbqqL3tsXxp51NUuSkJVJnevnzBZvk1POoL9UjsVSEUDngIS3QIozaU20Rf_EfBhfHmQetAsGF9XzuXN-tlnqLBL_kbcS16PheEp7cigwqp0KzUy_oGNptofFIqNcamxIcCjYo5b4tcvJhkoxYlQmrp-_v-jrvonVU-vIuj__lTe8EviKPUS60-7yZXY9O8gQxntwc2BTGeqgwlvObRAtSnKP5oSTEcA52GDHucEWSNPqe02hmY-ZzXjXRh4hgidqlmERR5WNXDPceFFYtbktZwaK4bzVVm4E79jevjsPW_uxf1Muug4P_E0Z6FIF44L_EeLp5oL4-28X3AGd2c_gi8KcOVp5iUcnWBJzNIsH_iq9lZsGVZ_PDRfUAg9lOeIoHQ46hNxnT1Dwu4ek7onnOF32puP75L1rJ2QH4zaPWnh5B9Yn9zfV8b1MtTM5_lEKPLmviU7va6JH9zXRl_dpm53nXf844zy7v6nO72-q8ege5xrf41z36Mvjz3DmWCuzudJJy3oad5rqlpOP6t0f4fuapxXjD5nPD4NB3si5ryxfnJe8S4o3wcBHVqGSs8VP89R2zbXdoLsF3V1UW0e-byN7iPxBWFF7yAuvuNfZol47G12lXBt251Wn3ixsE-06zl2lzaN2LRnFEp-iXlFj2Z5npRpZ-u5sa2464N9kUURXVvs9GIih2R9E2v8o6uMFP3woqBNZDhb57opAEb-2xyGkmEsZ0PVb3sM0fToBgwJQxagLeWuz7Gl4vp9F-aEdd7LGmxneOLPXsuwZXnDCezN2Y24N405lfOUaCrQvYat-d4LQiMkpndWGftzJjslx7RgIdyYnJZ_FZtwD83AqxlVm-_hnsSlLw15o2s9I7f7sg2MRgzLW-AYDS1MRv__bv4uWEvnX0prpX-UQmvuP2CO65F0pP6Ia3sg0tZtTv_Ui7-YKtuJatXwG89Onfs8EzRdpI_YqixU3CTb2nD5KeVgOPaF8N0TGC_gq0ej0k22w2BqdZNN0Idd-Mal2t1DdS5XLH-6V4s6Ie6N6lWHLK80A5V4rgkTXbHu827yEk6-Bf7gyKq6tpHEDZvfLXZ7uRnjZjQoVuWZt8sZdkR1st65g7Jq44x5Ha2rquZHerHa7A16_U-s2SMLIyFZyY0p1HEseEF_luxq9KYKLdBf8mOxexJqKd_TGHQSPits726Jnf6uN5MuoTjreOmHRvdymOzfdaYdU9piuQ2P5ss-qE0aaEAqJVCIqlGelbpm-4pDyho5xGJs68lhzlViZ7Cfc5uxddl8j8-7xty8uHqyiydXpFd--OioPFPAPDyu0A0SimAYi8ph9yFdjSY1sheDflZvOvFb8YAqur2TO9d3W3_LNGhdvX7569e77yur7tBngtH0VkLYf9lomc9m3wKBTvW3r7lIB3y6n8R_IJsfD0WX_A_7fHw3P8LcJ_-30EoRurrpl3-9ttjwh9jIoL6EUTZd59jfB3P2gD4uBrJSocRjT2VQKswyrbGajGc_ZpyKex0UBZDz8_QR__9TYv4gJXFBuzbcqzke___U_8KpIjzbJQfa0hdVQL2KdRPY6U8mp9GIXTSjvjoYnDc5oc3aAmWEmfHJxpuz3R3yAMZN_VISisi9jPNcu7drvwDwJZfX-Em0eSAZLNbF-_QhR2tquDRSXzXtQFyGWmqi5ouZ-Zhykmif2Jm9je83iFgtkp7S7OUiXKgmEn6Vbt3c4C1meaUNWpnx1ypQM16X79WR4IlzUvayTf-LFepWTt7ffTeXoyAyiE3M1577Erbw05Ffc6dqXMXkDkBqYTk1Uma6fNk81WF_KZMdm2MFXiiaNU6GXMLNZzECPD9FVwVpHL7d4qRd6vAcFawAjlxX0sKUqrYzUdAGGvyTAGzkBn4y1yb6cpqu5eegcnbtmxRwLrQP3oSKXv1ZaJ7vm62xqtSa0s1SBXbObUQ7ZsAnFuiHBymdbbn279i2XLW9vSQcNAGVxKR9XtqXcIMniq9H4TxeP3v14cXL85p8mF-c_v316MTl5c_z-2dMy5nVYCorEmQ1SiskiWXDCqEXQe2Ngi9HtxUQrKRZslDcpdxglYriMtx-Ja7Nw3KfvaiCN4s_kD5JHl-VXGO1aR6cIuxfQ-K__f-2ny71Kgs5oUBFylw72F_I5-BrjzzkxOCJ7-ZJsd3KaWw7-nLA1F_876TTsJj5pRJc25RHNdb7XXI3Y0zEXsXl-xhGo6NvuB0mbQZPugLsAZoXcXovHJ5WvOARyh8LUmNoQruJPjRQTNBawzwSP-Gs-0vvIXY5xPsi9fgdo22lHcd5NqcKDCycle0yLzov5_PEQYN99kGmXQRKdsxahF8AtcU4Hz0VUXtJL9HoH0mygtiLrdFr-19aMz7ZgNwh-AXwcyam9EGCBtM_nUuhcPKX_zpssh8JLi2JVSJ3YXhWtbV1NS5QfWiH1a74A8LVNOcf0v_Fpc6Fv6Pa_CmROfMprKj9EaJi-EQRhuSEKsnpe_1ghzMBsXzDhu_Jklf3-FH8ebNvX9nicRft857PZm7CdvlNu9LW_pmUPiel1nAPv_M4Dn__pY53X9q4knR8cHnrKy51Poi8duA8OFdxippmh1jD3KbfvDH_io-jFOfSde-kz-5kJbpfcrCR_wSCQ7iMSXV-fAKyfz5Uv5nSPsF-evD14oe7UvuWRTuT3po-oMpQESseT4xP83aODu_GCKsqlq0OKRm2-IWGVxXrb3qftd_Z1I5QemmQss5DPYJaff4sofPbqAaCjsKk5zyWZEZWtYashCErwau5dpPbjQVV7rbwr_kGMT0e2QrUQ-H-raLbXk_vLiY9t3n1hxruWK_rAwiT36tuX6a1W4eYq1VdeGHbUvOPho0rN62RiFO_q3CoU1mf-iSg_uqLLM_knH2s_zxGM6GN0jQexTOFvHzve51K4a4-j-00_hPmQQFtofjrmftH-UzmVdE8GXNQ9GUk-0vTlWCo_uft9LRGmqNtZuAaYkQNAkU-f_gs", "chars": 7567, "factors": 25, "links": 23, "long": false, "left_out": [], "note": "A `latris link` link IS the shareable report: send it as it is — no wrapper page or separate document needed. Opening it shows the interactive report with charts; saving it to a free account gives a short link and the editor, Word, review pack and story."}}
+{"result": {"url": "https://app.latris.app/open#7VzrktvGcn6VKf6xlJBckrsr79JxXLK0spUjWbIkW5XobO0ZAkMSEYChMcByaZeqzq88QJIn9JPk657BHeSSq_XJpeIquSQCM93T1697ZvBbL5aR6k17MkgGv2QyDNLNINK-Cnv93i-ZMmmgYzx-v5SpmEsv1YkRfhJcK5ElMxkLjBNuXF_I2BdLvRa-FulSbYScz5WXikSZVZBIjN2IpZJhuhQ6Sz0dKfMNyDC5q3SzUqY3_dDzQh8_-nLRu-z3zEp5velvlXfAjH0jkr66CuItvOskWPDDZRbJeOAHCTjB77MNfnuqIi3eZHGsEvzk6ThVNymRmUnv4yLRWezjrXdLJTzMKQIj1ipYLIN4IaQI9XqgosAYSEb8qmM1xBwy8wMVeyxJEWVx4AUrGYoKZyycVTYLA2_ghJAqGRFLRE8mxNir2JL8Cs9isVEyMb1PWIyVFl54UxHl9zwLJnB6gfB-64VyhvVPez-rZeCFSlw4Tg3JVBkvCVZOpe90Cg5XOgyzVMYpqWSVQcmJjkSipS_SRMZmpZNUBLEXYoFY_uuXk-FpX_zw6sZq-8krWr3RWeIpy8BHRQtZL_VkNBmTdJfK-0iyvVaJH0AHU-gmXeqFjmXY-_Spnw_BizHGTKrKk8FgleiVNsrvfbqkd_P1PYbd_egk-zz21U1rfU90hIFBqkSkpMkSJfRcyGgGPaVstnbppEVYgIdfIVf8a9ir0ukUeJ3Qa73KQh46CNW1Cmv2HulkFvi5_vGv1PKMx8rUSX2XKCj9eTxPpEmTzEvBM4h9DNgamcdVWhvxrtDQaw272pRv-8oLSO2119-q5DrwlHgFhS9Ug3bgi2cyCIlm9cGTzUwl4nGawjPqD8IAVi5-BpnU1J6wjYgXMKHaz7kl1n58GsDDE0OW0PGqeAMpdb_ffvQTx6O3zhTrOlwEZG0CRlMXCOQQs-bEBYeqxrC5Ssip22t5rUAEQdDf8ohNQzxVodzUHr4PEGoS6BjO0JIFOf8_w-VrP8K2M1hDAO63u_LrTicOyqErDcLCuWnFnW3kCPAbRye9BnOrEBOZ4VY3rDphGmmzWqoEhuA0Qwy1bLYVehBZMSF4MWK2EWuEqmUZiYwwq0RRAFoiFC-WlEuEzEkpcR1IsQaBvoCHzLKQVGSjEUJIFHiSPBALI1HttYw3irjUibi4wUPrdW2Ga0GCYkmFYXWDtXMC8GlBnHPwPI8LEG8qbF4RHCK2s4WcB8f6aGMpqXFLLE_1liCYi15m5FX9HriUCV7AbwP807IvQ0omLzVJ002epzSD0BQYVUkMIUy8L9bIMComoyF1PP7xOa2B0yJC-mA0_JIT6TzwXRpc4snhqcFkK4pnhtGHTmkiEgeRDXW8GMB7IpI2q0mkWngSQ_W1NB5knbAVNMKvDbjINJc21SeSaDHU8PNoAoZOCG4wR1ADQYE2UJDEIV59NBiNB6PTd6Oz6eloOhoNR6PxaDT6F5vNnNK6dMNK68woTmuJsgazW291wT-qEN2SQm4zlm6yf7-d7Gh4WqHakYaYYpfdNvLTVQL_PWS1Z3uudi8pV-a6i491zbNV7fV82fTTygydnB82RT0VutFF_i0GzgFlq8Mqb_CISiLfOqb2Do8qU_rWQdVXnLYqGfpW_mzu37qstjwaqGE7o11Rs-kGj5E1DWXxInowmEOouUYejbQFmhQkKXBSRhbIRktG87sl14YjO82khk7uMkXXy7dIZif_DVS0a2wTJB08QwGW3MgWstoxdgumsu5-G6TJLaQOECpTGoLKlXSqmLEGhqE8BTSgkoXO7YiEsYANJbEFEZFKlU50qBcMaZC6UEbcimnyMLRtGc7d2oBn9_rKOcRKplgQFuYrysYBFGGhjat-ajiJkU-Skwu1J_dewrasckuZtIcHM-5xSIM6GWWhu2JKBJCBIA3ceUHEBkGNGB7D09MIixy2BGVDb2NGAtjzRP2SYUgIzUL7FDF4csgrQfFFfRUyihS_WQjO3QYCPXj_XyE8qskNQZ4IZrCg8WUBmyOinbhyFxRLg5RF8_77V-K7UM9sKC4y2XcZcB2yD9bhBsgMNTz3HHrvdRL6LlWJV8lCxsGvNi-CKEe9KQ2CpHQAEuPRcDw-e3R0_uXZ4HwyOBmMRscnk8ngDLOqG0iOgSAxsrCMVFpMYlEy8oAmfShSggYQI4xMR9CJD--xoYnE-cOriQgDSAyFBhSKcBxjBePRAINHQl1buCruB2MOyxVcZQlVFss0XZnp0dF6vR5C2EMEqSPbA7J-cBQcBamKSBbnkxMriLPeoTh0PAEItTj0tMShVsW-guni3eOKkquafUuOqhYbMadwEC9geX5dvU8vnr15XFPlcTm9hlfAhkYnlelfZamvMVutxzIV0sChTF5AqPg6SHRMTgQVz7IEiqC8iWBInldn4RVR6YtvZZJWGRmdWEQvA5KLtZmL2rzfFvM-tfOKt1Sn2faAE1CtBqh4AuJJJcWT0il81c3xQYDlGY51iCPWwR72KqI66exv5TR-arZQBbcvQxJSAuNU67ocnmCKvnhBdvZexou-eDusKWayw_sh_iziKGUjgG159l5AdrBpH-8NyKjxWImZStcUmsokRstHzdeEQisigayXUnLLoyenga94AQCqIrBgiFdGrdSM3HDusgHSZUCRbnhIy5Zk6thH3s1NLRchSBDmgs6Np1eqXU3chc5rl014AXEA9iME8lgtrOaxeGrbDmQcZ7QmT3JVk8pkodKu6kIM_lF0lQpVVt8G0SoM5i5WfCUMMi8BjCXlXb1QsaKRMapkH86FKHWtZDo8sPcdsoEgzpQ95nWQLv1EruMmPxn5gkKAnbJG6zaTbxbAeADbwdaa4ib3ltJlwBl_n5L6vKukdkp4qeOA2lXwDurrwioRnxO1Ag_k7qwJB709F47r8qQxa4JfSLCuVVM2aYBnYuOG3cVEvtVIf67VTNogSYh5xgkpiJkrIyPFdUCTNe4vyVXAHfmQYkIIIRoRpHflpgoAKwBzru3E3wEmmYCaVGEWkcMv5XWA8DWsWu1WEFmTakpoJiETzAMMLTdRC5Ir5cfO-LYVqexeVme4yutwswxWO72uQ-o2LDHvZFCEBIhAdcpWOBTXOrSv035XfUNrKC5WABVRUAD3AmSYbLGAj5A_gPWlBmhSXHbZiWLaP7DUc_BRLtHLEmDOPsA3ICvDkNCmbAd1qEu3bkDvO4rYou0cpFons2bcp2ADE4dwoFULgFiYNatp4nYKdVswe1UZP8XOVwrCiWRCYNvPPELdNRCurUvZ0uOgpV6WO5u1VPh2qTPoZJ0bBQEGbkpcS0pxzrCRBfuCUo4N9Qi6iYRawU-4-ebzgy9kRxHKb2baDmo2CrukW4TfwDjWDo-4Z62I-9xVQE3hW7sVdnEkjUj5hAL8b-4YrpqyrzhD3dfJ5imfUBm6XMvNXQk-Nyy9gPKu3d1NmwnhM6e2DiEomFvlITfEbDnClwEZtpIf70rj_XIDwShLCUWSjD1bv-gVCH-Ee8BSAEiFokjxmSsp4p7tc9kU59NSyOaiz9H7E3gv0MzAaZMDTJHRCWh84RBeHhK_GIrXSq8Q1ZGPeEfVpC7pI82AG9YpRiBYYvna1SLwWhaJSTm05PDlKygjJ53vNgUlpFw7o4RA45okzCDV-S4-BV0UAbxzfKeA-4G2Si7FD7pMFdbKS3pE7vGPEL23RHVtoqH4_a__Kd7ahEJi4g3apVCN3GPSzN9QqLRpwi31rpnhA3l5Fl12hnMXE4DBYtrWozDESdVlDQAy5bfZ9n13jgTVO5jeQPmurXlHHlunUipFTAUHgcs0yHFfLcBEKpXA8TLcmMD8Of5zDFebih8UDF5FSHl5Mw4Vach6qk4F1BMQCDgwHc1hc3Bfm43YRKl-reVSF-ZpY3NJubHjSA1SQmHE9cqtIg7bsULJTO2JZ7RN_BfwnnDWoDUrNhLzlymMUWFy-pfdTm7l9STD9LQZ28JZJR7gsrXVybvcFix4j24J8KvihWqLo6jCIhcqgLA7qjEysnW9fCc47sPGMooctvAsRcTLsz-6fc3DC7fPTPuJ4i6GP6Dia2BLuQYE-CFfXt7ZFPkgNsNW_XlAwbgfTDh2MOG4hAlV5RQ9QuClMMuBY4mUKP0ZGwwo85mDK5uaY1A73caXUu-FYB7wLoyq6oy3r6uO8JCNaEYNPo1ykkptJDNvKLjxUzS52X0qdVAU3FCi3dee2oj8M0xrjyj4_zK6Pdrme8_t-PITlv8s-_XXjXiiF3HAAnspV62KFwlqgSAJ6ZAE7J5fiswMGS3AI-3wDO8jJlxzv6UZB4BqYu5LK9paSBkoWARrxbqvR59NT5xHT7o9-uKGzgmp6kGihgKJ9Osl9VXHnd22Z9rLDJdqRQrgotUO-ao6c344SfquYWJfmnxWmPiTUisKddR2DukIT34k0OJ-sLrkvTlqhBAKzc-8NJbxuvoMYRWmB8sGUCEYDEVUWC2bJ39Ekug0iDfuZ1cPdvCK7E79OAiVlXR4Zbgl5H9PPYyyuZvqovf2hbFnXc2SJGRlUuf6ObPF2-SUM-gvlWOxVATQOSAhF0hxJq2JtuifmA_jy4PMg3bB4KJ6PnfOzzZLnUXiP5IrcT0ajqe0J4cCo9qp0Mz0CzqWZntYLDLKpcaGBIeCJbXEr11ONlSKEaMqcf38_UVf902snlpH1v35r7zhlcBX7CHSnXaXL7Pr2UGGMN6DmwObylAHFd5qboNoUZJLmhNORgDnYIMd5wZbIE2r7zWFZj5mNuNdG3WECJ4EswyLOKps5JrhRkZh1ea2nBkohvNWW7kRvGN7--48bO3H_k256Do88DdloEsVjAv-R4inmwvi779dcAd0Zj-DLwpz5mglE0knWBJzNIsH3iq9lZsGVY_PDRfUfImyHHGUDgcdQu6zJyj43UNS98RznC570_F98t61E7KDcZtHLby8A-uT-5vq-F6m2pkc_ygFntzXRKf3NdGj-5roy_u0zc7zrn-ccZ7d31Tn9zfVeHSPc43vca579OXxZzhzrAOzudJJy3oad5rqlpOP6t0f4fuapxXjD5nPC_1B3si5ryxfnJe8S4o3_sBDVqGSs8VP89R2zbXdoLsF3V1UW0e-byN7iPxBOKD2kAyvuNfZol47G12lXBt251Wncha2iXYd567S5lG7loxiiU9Rr6ixbM-zUo2sPHe2NTcd8G-yKKIrq_0eDMTQ7A8i7X0U9fGCHz4U1IksB4t8d0WgiF_b4xBKzJXy6fot72GaPp2AQQEYxKgLeWuz7GlIz8ui_NCOO1kjZ4Y3zuy1LHuGF5zw3ozdmFvDuFMVX7mGAu1L2KrfnSA0YnJKZ7WhH3eyY3JcOwbCnclJyWexGffAPJyKcZXZPv5ZbMrSsBea9jNSuz_74FjEoIw1vsHA0lTE7__276KlRP61tGb6VzmE5v4j9ogueVfKi6iGNypN7ebUb71I3lzBVlyrls9gfvrU7xm_-SJtxF5lccBNgo09p49SHpZDTyjfDZHxfL5KNDr9ZBsstkYn2TRdyLVfTKrdLVT3UuXyh3uluDPi3qheZdjySjNAudeKINE12x7vNi_h5GvgH65MENdW0rgBs_vlLk93I2R2E4QBuWZt8sZdkR1st65g7Jq44x5Ha2rquZHerHa7A16_U-s2SMLIyFZyY0p1HCseEF_luxq9KYKLchf8mOxexJqKd_TGHQSPits726Jnf6uN5MuoTjreOmHRvdymOzfdaYdU9piuQ2P5ss-qE0aaEAqJVCEqlGelbpm-4pDqho5xGJs68lhzlViZ7Cfc5uxddl8j8-7xty8uHqyiydXpFd--OioPFPAPDyu0fUSimAYi8ph9yFdjSY1sheDflZvOvFb8YAqur1TO9d3W3_LNGhdvX7569e77yur7tBngtH3lk7Yf9lomc9m3wKBTvW3r7lIB3y6n8R_IJsfD0WX_A_7fHw3P8LcJ_-30EoRurrpl3-9ttjwh9jIoL6EUTZd59jfB3P2gD4uBrJSocRjT2VQKswyrbGajGc_ZpyKex0UBZDz8_QR__9TYv4gJXFBuzbcqzke___U_8KpIjzbJQfa0hdVQL2KdRPY6U8mpkrGLJpR3R8OTBme0OTvAzDATPrk4C-z3RzyAMZN_VISisqdiPNcu7drvwDwJVfX-Em0eKAZLNbF-_QhR2tquDRSXzXtQFyGWmgTzgJr7mXGQap7Ym7yN7TWLWyyQndLu5iBdBokvvCzdur3DWcjyTBuyKuWrU6ZkuC7dryfDE-Gi7mWd_BMZ61VO3t5-N5WjIzOITsyDOfclbuWlIb_iTte-jKkbgFTfdGqiynT9tHmqwfpSJTs2ww6-UjRpnAq9hJnNYgZ6fIiuCtY6ernFS71Q8h4UrAGMXFbQw5aqtDJS0wUY_pIAb-T4fDLWJvtymq7m5qFzdO6aFXMstPbdh4pc_lppneyar7Op1ZrQzlIFds1uRjlkwyYU64YEK59tufXt2rdctry9JR00AJTFpXxc2ZZygySLr0bjP108evfjxcnxm3-aXJz__PbpxeTkzfH7Z0_LmNdhKSgSZzZIBUwWyYITRi2C3hsDW4xuLyZaSbFgo7xJucMoEcNVvP1IXJuF4z59VwNpFH8mf5A8uiy_wmjXOjpF2L2Axn_9_2s_Xe5VEnRGg4qQu3Swv5DPwdcYf86JwRHZy5dku5PT3HLw54StufjfSadhN_FJI7q0KY9orvO95mrEno65iM3zM45ARd92P0jaDJp0B9wFMCvk9lokn1S-4hDIHQpTY2pDuIo_NVJM0FjAPhM84q_5KPmRuxzjfJB7_Q7QttOO4rybUoUHF05K9pgWnRfz-OMhwL77INMugyQ6Zy1CL4Bb4pwOnouovKSX6PUOpNlAbUXW6bT8r60Zn23BbhD8Avg4UlN7IcACaY_PpdC5eEr_nTdZDoWXFsUGIXVie1W0tnU1LVF-aIXUr_kCwNc25RzT_8anzYW-odv_ga9y4lNeU_khQsP0jSAIyw1RkNXz-scKYQZm-4IJ35Unq-z3p_jzYNu-tsfjLNrnO5_N3oTt9J1yo6_9NS17SEyv4xx453ce-PxPH-u8tncl6fzgwYcAC85rDaUdLI9PO7tMtW5laxFc8TdPrkERkg6uGWHkXPXLLzkevI7L4pwVfbHBfTipWAJmmhlqcXO_dfsO9yc-Ul-cp995JmBmP5fBbZ-bleIvMfjKfQyj6ysaKE_m88ATc7oP2S9PEB-8UHf7wPJINwt600dU4SoC1-PJ8Qn-LukAcrygynjp6qmi4ZxvrFiFsb6295v7nf3pCCWUJhmrLGQzKj9jF1Ea6NUDWUeBVgsCl2RbVH6HrcYmKCE6sZml9iNIVb-rvCv-QcAwbaVtofz_VtFsr4v3lxMfP737woy8Viv6UMQkj063L1OuVuHmKtVXMgw7avfx8FGldncyMQHvTt0qFNZn_qkrL7qiS0D5pytrP88Roeijeo0HsUrhbx873ueSvmuvpvtNL4T5kEBbVcl0zH2v_adyKumeDPiuezKSfKTpC7hURnMX_1ohTFHXtnANMKMGgFSfPv0X", "chars": 7616, "factors": 25, "links": 23, "long": false, "left_out": [], "note": "A `latris link` link IS the shareable report: send it as it is — no wrapper page or separate document needed. Opening it shows the interactive report with charts; saving it to a free account gives a short link and the editor, Word, review pack and story."}}
 ```
 
 ### `latris export dot --view cld --output reports/cld-view.dot`
@@ -17556,12 +17637,16 @@ _Last updated 5 Jan 2026, 16:00 UTC_
 - **Air Quality Index below 50 at time 5.** The city's own target for the index, five years on.
   - Decisions: Hold the model to the city's published target: It is the line the health team reports against.
   - Open questions: Is the target an annual mean or a daily peak?
+- **PM2.5 Load below 150 tonne at time 10.** The load the health team treats as safe, ten years on.
+  - No source or reasoning is recorded for this threshold.
 
 ## Summary
 
 ### The answer
 
 Vehicle emissions are the main lever: policy reaches air quality, and through it respiratory health, mainly by changing emissions.
+
+The decision turns on Air Quality Index below 50 at time 5: no current result is read against it yet. The decision turns on PM2.5 Load below 150 tonne at time 10: in the base case it holds: PM2.5 Load is 120 tonne, 30 tonne below the line.
 
 ### How sure we are
 

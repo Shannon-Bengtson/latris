@@ -182,11 +182,12 @@ def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: 
         return ru.record(payload, root=root)[1]
 
     def definition(p: dict[str, Any]):
+        from latris.operations.threshold_results import asked_texts
         from latris.schema.build_spec import make_analysis
 
         return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"],  # type: ignore[arg-type]
                             sampling=p["sampling"], target=p["primary"],
-                            thresholds=[t["asked"] for t in p.get("thresholds") or []])
+                            thresholds=asked_texts(p))
 
     return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title, render=_render,
                       analysis=analysis, run=run, definition=definition, claims=_claims,

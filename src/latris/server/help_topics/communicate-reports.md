@@ -32,7 +32,7 @@ Every report words a probability on the project's scale of probability words, th
 
 The **client** report is for the person deciding, so its Summary starts with four short parts, in this order, before the model's size and the findings:
 
-1. **The answer**: the interpretation's *Answer to Modelling Question*.
+1. **The answer**: the interpretation's *Answer to Modelling Question*, followed, when the project records decision thresholds (`latris threshold add`), by one sentence per threshold saying where the current results stand against it: the share of the sampled runs that meet it, or else the base case's side, or that the results were computed before the threshold was set as it is now.
 2. **How sure we are**: its *Confidence Assessment*.
 3. **What would change it**: its *Sensitivity & Robustness*.
 4. **What to do**: its *Implications & Interventions*.

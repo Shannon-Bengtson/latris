@@ -66,7 +66,13 @@ def resolve_thresholds(model: SDModel, texts: list[str] | None, times: list[floa
     """Each threshold with its variable found, its value in the variable's units and its time as the run's
     nearest reported time. ``units``: the run's units by variable, once it has run."""
     out = []
-    for text in texts or []:
+    for item in texts or []:
+        if isinstance(item, dict):  # a recorded decision threshold: answered when the run has its factor
+            found = _recorded(model, item, times, units)
+            if found:
+                out.append(found)
+            continue
+        text = item
         said = mc.parse_threshold(text)
         (v,) = resolve_variables(model, [said["name"]])
         label = model.labels[v]
@@ -78,6 +84,27 @@ def resolve_thresholds(model: SDModel, texts: list[str] | None, times: list[floa
         out.append({"asked": text, "variable": v, "op": said["op"],
                     "value": mc.in_own_units(said["value"], said["units"], own, label), "index": index})
     return out
+
+
+def _recorded(model: SDModel, item: dict[str, Any], times: list[float],
+              units: dict[str, str] | None) -> dict[str, Any] | None:
+    """A recorded decision threshold (``threshold_results.recorded``) resolved like a typed one, or None
+    when the model has no such variable, the run doesn't reach its time or its units don't convert."""
+    v = item["factor_id"]
+    if v not in model.labels or v in model.hidden or not (v in model.stocks or v in model.order):
+        return None
+    said = mc.parse_threshold(item["text"])
+    at = said["at"]
+    if at is not None and not times[0] <= at <= times[-1]:
+        return None
+    own = (units or model.unit_text).get(v, "")
+    try:
+        value = mc.in_own_units(said["value"], said["units"], own, model.labels[v])
+    except ValueError:
+        return None
+    index = len(times) - 1 if at is None else min(range(len(times)), key=lambda i: abs(times[i] - at))
+    return {"asked": item["text"], "variable": v, "op": said["op"], "value": value, "index": index,
+            "recorded": item["recorded"]}
 
 
 def _threshold_rows(resolved: list[dict[str, Any]], collected: dict[str, list[list[float]]],
@@ -93,7 +120,7 @@ def _threshold_rows(resolved: list[dict[str, Any]], collected: dict[str, list[li
         met, share, se = mc.share_meeting(values, t["op"], t["value"])
         rows.append({"asked": t["asked"], "variable": t["variable"], "op": t["op"], "value": _r(t["value"]),
                      "at": _r(times[t["index"]]), "met": met, "runs": n, "share": _r(share),
-                     "se": _r(se)})
+                     "se": _r(se), **({"recorded": t["recorded"]} if t.get("recorded") else {})})
     return rows
 
 
@@ -101,8 +128,11 @@ def describe_threshold(payload: dict[str, Any], row: dict[str, Any]) -> str:
     """'PM2.5 Load < 120 tonne at 10 year: 83% of runs (166 of 200; ±2.7 points)'."""
     v = row["variable"]
     units = payload["units"].get(v, "")
+    from latris.operations.threshold_results import recorded_note
+
     return (f"{payload['labels'][v]} {row['op']} {row['value']:g}{' ' + units if units else ''} at "
-            f"{row['at']:g} {payload['time_units']}: {row['share']:.0%} of runs ({row['met']} of {row['runs']}; "
+            f"{row['at']:g} {payload['time_units']}{recorded_note(row)}: {row['share']:.0%} of runs "
+            f"({row['met']} of {row['runs']}; "
             f"±{row['se'] * 100:.1f} points)")
 
 

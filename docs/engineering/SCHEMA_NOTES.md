@@ -175,6 +175,30 @@ with it and what was argued about it stays. Removing the *factor* keeps the
 threshold (it is what the person said the decision turns on), and `check
 integrity` lists it (`threshold_factor_removed`, a warning).
 
+**Results read against them** (`operations/threshold_results.py`; the part
+that runs the model is `operations/threshold_base.py`). A
+model type's base-case result (its first result kind in the base-case step,
+or in the options step for a type with none: a simulation, a fault tree's
+analysis, a decision tree's) records, beside its numbers, the value the model
+gives each threshold's factor, read through the type's predictor with every
+input at its own value (at the threshold's time, or the end of the run), and
+whether that meets the threshold, by how much: `decision_thresholds` in the
+result, a row per threshold it answered, each with the threshold as it was.
+Its summary
+and its interpretation claims say so. A Monte Carlo or PSA given no
+`--threshold` asks every recorded threshold whose factor is one of its
+outputs; each row it answers carries the threshold as it was (`recorded`)
+and says it is the recorded one. A threshold on a factor the model gives as
+a distribution (a Bayesian network's states) or as no single value is left
+out. A "below" or "above" is strict: a value on the line doesn't meet it.
+Every statement keeps the threshold it was made against: when the
+threshold changes, or one is recorded that a current base-case result's
+model answers, the claims and the client report say the statement is out of date
+and to run the analysis again, never restate it. The client report follows
+its answer with one sentence per threshold: the share of the sampled runs
+that meet it, else the base case's side, in the reader's form. A project
+with no threshold records, claims and reports exactly what it did before.
+
 A build spec carries them both ways (`thresholds`: the factor by its label,
 the sources cited for the number, the origin and the check); an entry about
 one names it by its place, `thresholds[1]`. A threshold whose factor is gone

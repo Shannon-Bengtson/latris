@@ -201,22 +201,31 @@ def claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[st
 def _claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[str]]:
     from collections import defaultdict
 
-    from latris.operations.analysis_results import report_results
+    from latris.operations.analysis_results import base_kind, report_results
 
     out: dict[str, list[str]] = defaultdict(list)
     results = [r for r in report_results(model_types=[model_type], root=paths.root) if not r.stale]
     if not results:
         return out
+    from latris.operations import threshold_results
+    from latris.operations.threshold_base import unanswered
+
     for r in results:
-        kind, p = r.run.result_kind, r.payload
+        kind = r.run.result_kind
+        # A statement against a decision threshold changed or added since is said to be out of date, never
+        # restated (``operations/threshold_results.py``).
+        p, outdated = threshold_results.current_payload(
+            r.payload, paths, unanswered(paths, kind == base_kind(model_type), model_type, r.payload))
         try:
             from latris.operations import formalisms
 
             found = formalisms.result_kind(kind)
             if found and found[1].claims:
                 found[1].claims(p, out)
+            threshold_results.claims(p, out)
         except (KeyError, TypeError, ValueError, IndexError):
             continue  # an unreadable result contributes no claims rather than a wrong one
+        out["open_questions"].extend(outdated)
         if r.run.origin == "imported" and r.run.checked is None:
             out["open_questions"].append(
                 f"{r.run.output_summary.rstrip('.')}: made outside Latris and not yet checked by a person.")
