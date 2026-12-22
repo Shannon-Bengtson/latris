@@ -6,6 +6,8 @@ summary: >-
   Van Evera's straw-in-the-wind, hoop, smoking-gun and doubly decisive tests, read as likelihood ratios as Bennett sets out. Each link starts at even odds; passing or failing its test must give the exact posterior, and each test must be classified as its type.
 source:
   citation: "Van Evera, S. (1997). Guide to Methods for Students of Political Science. Cornell University Press (the four tests); Bennett, A. (2015). Disciplining our conjectures: systematizing process tracing with Bayesian analysis. In Bennett & Checkel (eds), Process Tracing, Cambridge University Press (the Bayesian reading)."
+  doi: 10.7591/9780801454455
+  url: https://doi.org/10.1017/CBO9781139858472.015
 checks:
 - id: type-straw-in-the-wind
   claim: "P(E|H) = 0.6, P(E|not H) = 0.4 is a straw in the wind test"

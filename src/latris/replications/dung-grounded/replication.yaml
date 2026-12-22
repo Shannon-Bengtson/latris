@@ -6,6 +6,7 @@ summary: >-
   Dung's grounded extension on a chain of attacks: an unattacked argument stands, defeats what it attacks, and reinstates what that attacked. Latris's argument maps use grounded labelling, so each argument must come out in or out as Dung's semantics says.
 source:
   citation: "Dung, P. M. (1995). On the acceptability of arguments and its fundamental role in nonmonotonic reasoning, logic programming and n-person games. Artificial Intelligence, 77(2), 321-357."
+  doi: 10.1016/0004-3702(94)00041-X
 checks:
 - id: label-a
   claim: "A is out"
