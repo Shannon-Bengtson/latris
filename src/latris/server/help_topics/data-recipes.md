@@ -121,7 +121,7 @@ def shares_add_up(output):
     return [f"shares at {station} add up to {total}" for station, total in off.items()]
 ```
 
-The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again. (Accepting a failure as a decision, with a reason, isn't built yet.)
+The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
 A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to.
 

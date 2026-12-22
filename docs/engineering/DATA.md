@@ -124,7 +124,7 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 
 - **A check** is a condition on every run's output: nothing became missing, the units are as stated,
   every date found its climatology day, no row was duplicated by a join. A failed check stops the
-  step's output being used without a person's say. A step lists its checks in its recipe entry: a
+  step's output being used. A step lists its checks in its recipe entry: a
   built-in one by name with its settings (`no-new-missing`, `rows-unchanged`, `key-unique`,
   `columns-present`, `in-range`), or a function under `data/steps/` that takes the output and returns a
   list of problems. A run records each check's result. A failed check marks the output as failed: the
