@@ -35,7 +35,7 @@ from typing import BinaryIO
 
 from latris.repo.layout import STORE_GITIGNORE_LINE, ProjectPaths
 from latris.repo.yaml_io import atomic_replace
-from latris.schema.fingerprint import fingerprint_from_hex, fingerprint_hex, validate_fingerprint
+from latris.schema.fingerprint import fingerprint_from_hex, fingerprint_hex, is_fingerprint
 
 _BLOCK = 1024 * 1024  # bytes read at a time while hashing or copying
 _HEX = frozenset("0123456789abcdef")
@@ -273,9 +273,7 @@ def verify_all(root: Path) -> Verification:
     problems: list[Problem] = []
     for name, file in _entries(root):
         checked += 1
-        try:
-            validate_fingerprint(name)
-        except ValueError:
+        if not is_fingerprint(name):
             problems.append(Problem(name, "stray_file", "its place in the store isn't a fingerprint"))
             continue
         if _hash_file(file) != fingerprint_hex(name):

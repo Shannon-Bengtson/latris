@@ -8,8 +8,9 @@ tables the recipe, built by command (`latris data step`), the runner and the rec
 (`latris data recipe`, `latris data run`), with a
 step's checks and what the runner observed it read, and a table step's view (`latris data view`: its output, and
 what it changed where its key matches rows), and each step's fingerprint over its four identities, with a stored
-result reused when it matches; a failed check can't yet be accepted
-([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed,
+result reused when it matches; a failed check
+stops the run until the step or the check changes, with no way for a person to accept it (decided in
+[#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed,
 connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read:
 observed, not guaranteed"). What it replaced is in "What this replaced". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
@@ -143,12 +144,13 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 
 - **A check** is a condition on every run's output: nothing became missing, the units are as stated,
   every date found its climatology day, no row was duplicated by a join. A failed check stops the
-  step's output being used without a person's say. A step lists its checks in its recipe entry: a
+  step's output being used. A step lists its checks in its recipe entry: a
   built-in one by name with its settings (`no-new-missing`, `rows-unchanged`, `key-unique`,
   `columns-present`, `in-range`), or a function under `data/steps/` that takes the output and returns a
   list of problems. A run records each check's result. A failed check marks the output as failed: the
-  steps downstream don't run and nothing reads it, until the step or the check changes, or a person
-  accepts the failure as a decision about that run.
+  steps downstream don't run and nothing reads it, until the step or the check changes. A person can't
+  accept a failure as a decision about that run: the founder settled that it stays as built
+  ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)).
 - **A test** is the Test stage applied to a step ([MODEL_TESTING.md](MODEL_TESTING.md)): what to
   give the step, what to read from its output, and a criterion that holds or doesn't. The same kinds
   apply, because a step, like a model, turns inputs into outputs: `direction` and `monotonic` (more

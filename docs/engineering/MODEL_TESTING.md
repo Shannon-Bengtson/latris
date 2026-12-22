@@ -133,8 +133,8 @@ on an input nobody has checked has not tested much, so the report reads
 through: "What the tests rest on" lists, under each test, the open questions
 and the values nobody has checked on the factors it changes and observes
 (`test_state.rests_on`; read from those factors each time, never copied onto
-the test). It is still to name an exclusion where a test was deliberately
-not done (#175). Nothing beyond the test's `rationale` is required.
+the test). The report doesn't name an exclusion where a test was deliberately
+skipped: that was closed as an idea for now (#175). Nothing beyond the test's `rationale` is required.
 
 ## Verification
 
@@ -425,9 +425,6 @@ not a person's model.
   citation as evidence: [#171](https://github.com/Shannon-Bengtson/latris/issues/171).
 - Test kinds and measures as foundations entries, and the sources below
   checked against the originals: [#172](https://github.com/Shannon-Bengtson/latris/issues/172).
-- The report naming an exclusion under what was not tested, which first
-  needs a way for an exclusion to say which step or output it leaves untested:
-  [#175](https://github.com/Shannon-Bengtson/latris/issues/175).
 - A path model's fit statistics as tests against data, once path models
   exist: [#47](https://github.com/Shannon-Bengtson/latris/issues/47).
 
