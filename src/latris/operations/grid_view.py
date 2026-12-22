@@ -35,7 +35,6 @@ from latris.schema._base import SchemaModel
 from latris.schema.grids import GridVariableSummary
 
 if TYPE_CHECKING:
-    import xarray as xr
 
     from latris.repo.layout import ProjectPaths
     from latris.schema.recipes import Recipe, Step, StepRun
@@ -188,7 +187,7 @@ def parse_at(pairs: list[str]) -> dict[str, str]:
     return out
 
 
-def _index(grid: xr.Dataset, dim: str, text: str) -> int:
+def _index(grid: Any, dim: str, text: str) -> int:
     """Where along *dim* the value *text* names is: the nearest coordinate value for a number or a date,
     the same text for text, or a position (from 0) where the dimension has no coordinate."""
     import numpy as np
@@ -224,7 +223,7 @@ def _index(grid: xr.Dataset, dim: str, text: str) -> int:
     return int(np.argmin(gaps))
 
 
-def _horizontal(grid: xr.Dataset, dims: tuple[str, ...]) -> tuple[str | None, str | None]:
+def _horizontal(grid: Any, dims: tuple[str, ...]) -> tuple[str | None, str | None]:
     """The two dimensions a slice lies across (rows, columns): latitude and longitude where the grid says
     which they are, otherwise the variable's last two."""
     from latris.operations._grids import axes
@@ -238,7 +237,7 @@ def _horizontal(grid: xr.Dataset, dims: tuple[str, ...]) -> tuple[str | None, st
     return (None, dims[0]) if dims else (None, None)
 
 
-def _along(grid: xr.Dataset, dims: tuple[str, ...], across: tuple[str | None, str | None]) -> str | None:
+def _along(grid: Any, dims: tuple[str, ...], across: tuple[str | None, str | None]) -> str | None:
     from latris.operations._grids import axes
 
     time = axes(grid).get("time")
@@ -273,14 +272,14 @@ def _block_means(values: Any, axis: int, size: int) -> Any:
     return np.moveaxis(out, 0, axis)
 
 
-def _labels(grid: xr.Dataset, dim: str, size: int) -> list[Any]:
+def _labels(grid: Any, dim: str, size: int) -> list[Any]:
     """What each block of *size* along *dim* is called: its one value, or the middle one of a block."""
     count = grid.sizes[dim]
     middles = [min(start + (min(size, count - start) - 1) // 2, count - 1) for start in range(0, count, size)]
     return [identity.label(grid, dim, i) for i in middles]
 
 
-def _slice(grid: xr.Dataset, name: str, fixed: dict[str, int], cells: int) -> GridSlice | None:
+def _slice(grid: Any, name: str, fixed: dict[str, int], cells: int) -> GridSlice | None:
     import numpy as np
 
     variable = grid[name]
@@ -305,7 +304,7 @@ def _slice(grid: xr.Dataset, name: str, fixed: dict[str, int], cells: int) -> Gr
     )
 
 
-def _series(grid: xr.Dataset, name: str, fixed: dict[str, int]) -> GridSeries | None:
+def _series(grid: Any, name: str, fixed: dict[str, int]) -> GridSeries | None:
     import numpy as np
 
     variable = grid[name]
@@ -359,7 +358,7 @@ def _newest(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, s
 def _input(
     paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], argument: str, source: str | None, fingerprint: str,
     opened: Any,
-) -> tuple[GridInput, xr.Dataset | None]:
+) -> tuple[GridInput, Any | None]:
     """What the run read under *argument*, as it was then; the grid itself when it is one and is there."""
     from latris.operations import _grids
     from latris.operations import datasets as dataset_ops
@@ -482,7 +481,7 @@ def view_grid(
         )
 
 
-def _compare(step: str, inputs: list[GridInput], grids: dict[str, Any], output: xr.Dataset, fingerprint: str,
+def _compare(step: str, inputs: list[GridInput], grids: dict[str, Any], output: Any, fingerprint: str,
              listed: int) -> tuple[Comparison, str, GridChange | None]:
     """Which comparison the view makes, why in words, and the change when it is one."""
     if not inputs:

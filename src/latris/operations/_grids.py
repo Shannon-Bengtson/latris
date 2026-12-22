@@ -39,7 +39,6 @@ from latris.schema.grids import GridCoordinate, GridInfo, GridSummary, GridVaria
 
 if TYPE_CHECKING:
     import numpy as np
-    import xarray as xr
 
 LIBRARIES = ("xarray", "zarr", "h5netcdf", "dask")  # what ``latris[grid]`` installs
 NETCDF_SUFFIXES = (".nc", ".nc4", ".netcdf", ".cdf")
@@ -88,14 +87,14 @@ def _calendar_of(variable: Any) -> str | None:
     return str(calendar).lower() if calendar is not None else None
 
 
-def open_grid(path: Path, fmt: str) -> xr.Dataset:
+def open_grid(path: Path, fmt: str) -> Any:
     """The grid at *path* (a file's or a folder's), lazily, as a step is handed it (the module says how
     times are read). Close it when done. ``ValueError`` in words when it can't be read as *fmt*."""
     import xarray as xr
 
     require_grid_libraries()
 
-    def read(**how: Any) -> xr.Dataset:
+    def read(**how: Any) -> Any:
         if fmt == "zarr":
             with warnings.catch_warnings():  # a folder without consolidated metadata is read all the same
                 warnings.simplefilter("ignore", RuntimeWarning)
@@ -144,7 +143,7 @@ def axis_of(variable: Any) -> str | None:
     return None
 
 
-def axes(grid: xr.Dataset) -> dict[str, str]:
+def axes(grid: Any) -> dict[str, str]:
     """Each dimension that a one-dimensional coordinate of its own says is time, latitude, longitude or
     height: ``{"latitude": "lat", …}``, by what it measures."""
     out: dict[str, str] = {}
@@ -162,16 +161,14 @@ def _range(variable: Any) -> tuple[Any, Any]:
     if variable.size == 0 or variable.dtype.kind not in "iufM":
         return None, None
     values = np.asarray(variable.values)
-    if variable.dtype.kind == "M":
-        present = values[~np.isnat(values)]
-    else:
-        present = values[np.isfinite(values.astype("float64"))]
+    present = (values[~np.isnat(values)] if variable.dtype.kind == "M"
+               else values[np.isfinite(values.astype("float64"))])
     if present.size == 0:
         return None, None
     return identity.cell(present.min()), identity.cell(present.max())
 
 
-def describe(grid: xr.Dataset, fingerprint: str) -> GridInfo:
+def describe(grid: Any, fingerprint: str) -> GridInfo:
     """What *grid* holds, as a registration records it, with what it doesn't say."""
     found = axes(grid)
     not_found: list[str] = []
@@ -264,7 +261,7 @@ def _finite(value: float) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def _weights_for(grid: xr.Dataset, variable: Any) -> tuple[np.ndarray | None, int]:
+def _weights_for(grid: Any, variable: Any) -> tuple[np.ndarray | None, int]:
     """The area weights along the variable's latitude dimension and that dimension's place among its
     dimensions, when it is on a latitude–longitude grid; else (None, -1)."""
     import numpy as np
@@ -279,7 +276,7 @@ def _weights_for(grid: xr.Dataset, variable: Any) -> tuple[np.ndarray | None, in
     return area_weights(values), list(variable.dims).index(lat)
 
 
-def summarise(grid: xr.Dataset, *, computed: bool = True, cells: int = identity.SLAB_CELLS) -> GridSummary:
+def summarise(grid: Any, *, computed: bool = True, cells: int = identity.SLAB_CELLS) -> GridSummary:
     """The grid's dimensions, coordinates and variables; with each numeric variable's statistics over every
     cell when *computed*, read a slab at a time (which computes a lazy grid)."""
     import numpy as np
@@ -348,7 +345,7 @@ def slabs_with_weights(
 # ── In the store ───────────────────────────────────────────────────────────────────────────────────────
 
 
-def to_store(root: Path, grid: xr.Dataset) -> str:
+def to_store(root: Path, grid: Any) -> str:
     """Store *grid* as Zarr and return its tree's fingerprint. A lazy grid is computed chunk by chunk as it
     is written, so one larger than memory can be stored."""
     require_grid_libraries()
@@ -359,7 +356,7 @@ def to_store(root: Path, grid: xr.Dataset) -> str:
 
 
 @contextlib.contextmanager
-def from_store(root: Path, stored_as: str, *, fmt: str = "zarr") -> Iterator[tuple[xr.Dataset, tuple[Path, ...]]]:
+def from_store(root: Path, stored_as: str, *, fmt: str = "zarr") -> Iterator[tuple[Any, tuple[Path, ...]]]:
     """A stored grid, lazily, for as long as the block lasts, and the files it is read from: a tree (a Zarr
     folder) or one object (a NetCDF file). Its bytes are checked against their fingerprints first: changed
     bytes are never used quietly."""

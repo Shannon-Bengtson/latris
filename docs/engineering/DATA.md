@@ -12,7 +12,9 @@ result reused when it matches; a failed check
 stops the run until the step or the check changes, with no way for a person to accept it (decided in
 [#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed,
 connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read:
-observed, not guaranteed"). What it replaced is in "What this replaced". The order of work is
+observed, not guaranteed"); and grids: a NetCDF file or a Zarr folder registered as a dataset of kind `grid`, steps
+that are handed and return `xarray` objects, a grid's own fingerprint, two grids compared as identical or
+equivalent, lazy outputs, and a grid step's view (`latris data grid`; "Grids", below). What it replaced is in "What this replaced". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -81,6 +83,13 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A
   name ("as submitted") can be given to any of them.
 
+- **A folder is a tree.** A Zarr folder, and a grid a step made, is many files. Each is an object, and one
+  more object, the manifest, lists each file's path in the folder with its fingerprint and size; the
+  manifest's fingerprint names the tree. It is read by setting the folder out again for as long as it is
+  being read (links to the objects where the system allows them, copies where it doesn't). The commit names
+  the manifest, and the files it lists are needed with it: `push` sends them, and `pull` fetches the
+  manifests first and then what they list (`operations/data_remote.TREES`).
+
 A project cloned without its data still opens, reads and reports. Only a run that needs missing bytes
 stops, naming what is missing and where it came from. Bytes that don't match their fingerprint are
 never used quietly.
@@ -111,6 +120,27 @@ extent and coordinate system as STAC writes them for anything spatial.
 A dataset made elsewhere (a notebook, a GIS, an existing pipeline) is registered the same way, with
 what produced it. Its lineage is **claimed**: Latris has the person's word, not a record. This is the
 `imported` origin a result computed elsewhere already has.
+
+### Grids
+
+A NetCDF file or a Zarr folder is registered as a dataset of kind `grid` (`latris data add`; the `grid`
+extra: `xarray`, `zarr`, `h5netcdf` with `h5py`, `dask`). Its registration says what the file holds, read
+where it follows the CF conventions (`schema/grids.py::GridInfo`; `operations/_grids.describe`): its
+dimensions, its variables and coordinates with their units and standard names, which coordinates are time,
+latitude, longitude and height (by units, `standard_name` or `axis`), the calendar, the coordinate system
+(`latitude_longitude`, or the `grid_mapping_name` the file gives) and, in latitude and longitude, the extent
+in the order STAC writes a bounding box. What the file doesn't say is listed in `not_found`, in words, and
+never guessed: a variable without units, a dimension without a coordinate, a time coordinate naming no
+calendar, no coordinate system. The registration also records the grid's own fingerprint ("The identity of
+data"), so a run needn't read the file to know what it is handed.
+
+How a grid is read is fixed, since the fingerprint is of what a step is handed: fill values are missing
+values and packed numbers are unpacked; a time coordinate in the standard calendar is dates; a variable whose
+units are a duration stays a number. **A calendar other than the standard one isn't decoded** (`360_day`,
+`noleap`): decoding it needs a library the extra doesn't bring, so the coordinate stays as the file has it,
+numbers with their `units` and `calendar`, the same on every machine, and `not_found` says so. A step that
+needs those dates decodes them itself and hands numbers back: a grid holding Python objects has no
+fingerprint and is refused.
 
 ## Steps
 
@@ -271,9 +301,36 @@ fingerprints match) or **equivalent** (the same structure, values within a state
 on another machine is expected to reach equivalent; identical is reported when it happens, never
 promised.
 
+**A grid's fingerprint** is defined once (`operations/_grid_identity.py`), over the grid's own attributes and
+then every variable, coordinates and data variables alike, sorted by name: whether it is a coordinate, its
+dimensions in their order with their lengths, its type, its attributes, and its values in the order its
+dimensions give. Numbers are read a slab at a time along the first dimension, so a grid larger than memory
+can be fingerprinted, and the slabs' sizes change nothing. The order variables or attributes were added in
+isn't part of it; the file it came from, its chunks and its compression aren't either. The order of a
+variable's dimensions is, and so is the order along a coordinate: a grid whose latitudes run south to north
+and the same grid north to south have two fingerprints, and compare as equivalent.
+
+**A comparison** (`_grid_identity.compare`) says which level two grids reach and where they differ most. They
+are *identical* with one fingerprint. Otherwise their structure is held together first: the same variables,
+each on the same dimensions, each dimension the same length, the coordinates holding the same values. A
+coordinate holding the same values in another order, dimensions in another order and numbers of another
+width are lined up, and said. Then every cell is set against its counterpart: two numbers are within the
+tolerance when they differ by no more than the absolute tolerance plus the relative one times the larger of
+their sizes (relative 1e-9 and absolute 0 unless stated otherwise; the answer states them); two missing
+values are the same, and a missing value and a number are not. The answer counts the cells that differ at
+all and those beyond the tolerance, and lists the largest differences with where each is.
+
 A lazy grid (dask) isn't computed until asked for. In a full run, a step whose output is never
 computed for its own sake has no fingerprint or statistics, and its record says so; `keep` on the step
-forces it.
+forces it. As built: a grid still lazy when its step returns it is computed, as it is written to the store,
+when the step is an output of the recipe, is marked `keep` (`data step add --keep`, `data step set --keep`),
+lists checks (a check needs the values) or is the draft being tried; its fingerprint and statistics are then
+of what the store holds. Otherwise the record says `lazy`, the grid is handed on as it is, and the step that
+reads it records, as that input's fingerprint, the fingerprint of the run that made it ("a derived output's
+version is the fingerprint of the step run that made it", above). Such a step has nothing stored to reuse:
+when its fingerprint matches an earlier run's it isn't run, unless a step that reads it has to run, and
+then its function is called again, under the same watch, with no new record. A grid in memory when its step
+returns it is always fingerprinted and stored. A stored grid is Zarr (format 3), a tree in the store.
 
 ### What a step read: observed, not guaranteed
 
@@ -286,7 +343,9 @@ Python's audit hook sees some reads and not others. Measured:
 | `pandas.read_parquet` (pyarrow); NetCDF through `h5netcdf` and `h5py`; a file read inside a child process | no |
 | a `multiprocessing` pool started with `spawn` on Linux or macOS (macOS's default) | no |
 
-(Not measured yet: dask's distributed workers, Zarr, shapefiles through `pyogrio`.) So a record
+Zarr's files are read with Python's own `open`, so those reads are seen: a step handed a grid stored as
+Zarr may read that grid's own files (the files of its tree), and any other file of the store is stopped.
+(Not measured yet: dask's distributed workers, shapefiles through `pyogrio`.) So a record
 states one of two things, and which:
 
 - **Observed.** On a person's own machine the record lists the undeclared reads the runner saw, and
@@ -325,8 +384,10 @@ function is to be held to the same rule when it is built
   `_PSEUDO` in `operations/_observe.py` names each). Not the rest of `/dev`, `/proc` and `/sys`: this
   process's environment, say, is stopped like any other file;
 - the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
-  ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
-  object, and so is a dataset's bytes. Reading them isn't noted in the record either. Any other store
+  ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)) and for a grid, which always is (a lazy
+  grid an earlier step handed on is still read from what that step read, so those files too): an earlier
+  step's output is its store object, and so is a dataset's bytes; a grid stored as Zarr is the files of its
+  tree. Reading them isn't noted in the record either. Any other store
   object, another dataset's among them, is stopped like any other file;
 - writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
   files are a library's business. An open to empty a file that failed made nothing: reading the file
@@ -400,6 +461,30 @@ Views go by data type, not by operation.
 
 The library computes what a view shows and writes it as a file anyone can open; an app draws it its
 own way.
+
+**For grids this is `latris data grid <recipe> <step>`** (`operations/grid_view.py`; the route
+`GET /api/data/recipes/{recipe}/steps/{step}/grid`), a command of its own so that the table view's answer
+keeps one shape. It reads the newest successful run's record and the grids that run stored, and runs nothing:
+
+- **Statistics** are the run's own, over every cell: for each variable its cells, how many are missing, its
+  smallest and largest value, its mean and its standard deviation. On a latitude–longitude grid the mean and
+  the spread weight each cell by its area: the band between the midpoints to the neighbouring latitudes (the
+  outer ones reaching as far beyond their centre as the midpoint on their other side, never past a pole), as
+  the difference of the sines of its edges. The record says which variables were weighted. The spread is the
+  weighted population standard deviation.
+- **A slice** is one variable across latitude and longitude at one time (across its last two dimensions where
+  the grid doesn't say which those are), coarsened to fit a screen by taking the mean of each block of cells,
+  and labelled as coarsened.
+- **The series** is that variable at one cell along time, thinned beyond 2,000 points and labelled so.
+- **The difference** is given where the step reads one grid that shares the output's dimensions and
+  coordinates: the comparison above, with the largest changes and where they are. A step that reads several
+  grids, or one of another shape, has what it read listed beside its output, and it isn't called a change.
+- **The view opens on the largest change**: with no place chosen (`--at`), the slice is of the time, and the
+  series at the cell, where the largest change is, so a change to one cell isn't averaged away unseen.
+
+The names of the command, its options and the parts of its answer, the tolerance's default, the stored
+format (Zarr 3) and the manifest's layout are as built, and are confirmed or changed at the pull request
+("Decided since").
 
 **For tables this is `latris data view <recipe> <step>`** (`operations/step_view.py`; the route
 `GET /api/data/recipes/{recipe}/steps/{step}/view`; `--html` for the file). It reads the newest successful
@@ -606,7 +691,7 @@ into the worked example and its help topic with it.
 | 3 | **One system** | Registering a file puts its bytes in the store and a registration in git; no data file is tracked; every analysis reads through one loader and records the fingerprints it read; the old engine, action log, versions and their routes are gone (`cross-repo`) | [#363](https://github.com/Shannon-Bengtson/latris/issues/363) |
 | 4 | **Seeing and reviewing each step** | For a table: the output view, the change view with a key, exact statistics and the largest changes; a draft step shown, then kept or discarded; a step is a provenance target; a step test of each kind that applies runs, and the calendar test above fails on the day-of-year anomaly | [#364](https://github.com/Shannon-Bengtson/latris/issues/364), [#365](https://github.com/Shannon-Bengtson/latris/issues/365), [#366](https://github.com/Shannon-Bengtson/latris/issues/366), [#367](https://github.com/Shannon-Bengtson/latris/issues/367) |
 | 5 | **Bindings and the trace** | A model with bound factors; estimation, calibration and tests against data read the binding; the report shows factor → output → steps and their review → datasets | [#368](https://github.com/Shannon-Bengtson/latris/issues/368), [#369](https://github.com/Shannon-Bengtson/latris/issues/369) |
-| 6 | **Grids and shapes** | Fingerprints and views for both | [#370](https://github.com/Shannon-Bengtson/latris/issues/370), [#371](https://github.com/Shannon-Bengtson/latris/issues/371) |
+| 6 | **Grids and shapes** | Fingerprints and views for both (grids are built: "Grids", "The identity of data", "Seeing each step") | [#370](https://github.com/Shannon-Bengtson/latris/issues/370), [#371](https://github.com/Shannon-Bengtson/latris/issues/371) |
 | 7 | **The first whole case** | The spatial templates; one worked example from gridded fields and polygons to a bound table; the table of what the runner observes, completed | [#372](https://github.com/Shannon-Bengtson/latris/issues/372) |
 
 ## Decided since

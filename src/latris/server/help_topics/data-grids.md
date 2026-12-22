@@ -1,0 +1,67 @@
+---
+title: Gridded Data
+summary: Register a NetCDF file or a Zarr folder as a grid, run steps on it with xarray, and see what each step did to it.
+place: data
+---
+
+## What a grid is
+
+A grid is data on a lattice: temperature for every day at every latitude and longitude, say. It has variables (temperature), dimensions (time, latitude, longitude) and coordinates that say where and when each value is. Latris reads grids from NetCDF files and Zarr folders, and hands them to your steps as `xarray` objects.
+
+Grids need a few more libraries than tables: `pip install "latris[grid]"`.
+
+## Registering a grid
+
+`latris data add tas.nc` (or a Zarr folder, `latris data add tas.zarr`) puts the bytes in the project's data store, outside git, and commits the registration, as for a table. For a grid the registration says what the file holds: its dimensions and their lengths, its variables and coordinates with their units, which coordinates are time, latitude and longitude, the calendar, the coordinate system and the extent. Latris reads these where the file follows the CF conventions, the common standard for climate and weather files.
+
+What the file doesn't say is listed, never guessed: a variable with no units, a dimension with no coordinate, a time coordinate that names no calendar. `latris data add` prints these as "not found", and `latris data show <name>` shows them again. They are worth reading: a grid with no recognised latitude has statistics that aren't weighted by cell area.
+
+A Zarr folder is many files. Each goes into the store, with one more object that lists them, so the folder is kept exactly and no file is stored twice.
+
+## Calendars
+
+Dates in the standard calendar reach your step as dates. Some climate models use other calendars: twelve months of thirty days (`360_day`), or no leap years (`noleap`). Latris doesn't convert those. The time coordinate reaches your step as the file has it, numbers such as "days since 2000-01-01", with the units and the calendar beside them, and the registration says so. If a step needs real dates from such a file, it converts them itself and hands numbers back.
+
+## Steps on a grid
+
+A step that reads a grid is handed an `xarray.Dataset`. A step that returns a `Dataset`, or a `DataArray` with a name, has made a grid. A step can also take a grid and return a table (a mean over each region, for instance), which is how gridded data reaches an analysis: analyses read tables.
+
+```python
+def to_celsius(temperature):
+    """Air temperature in degrees Celsius, from kelvin."""
+    out = temperature.copy()
+    out["tas"] = temperature["tas"] - 273.15
+    out["tas"].attrs = {**temperature["tas"].attrs, "units": "degC"}
+    return out
+```
+
+A grid is handed over lazily: nothing is read from disk until your step, or Latris, needs the values, and then a piece at a time. So a grid larger than your computer's memory can pass through a recipe.
+
+## Lazy grids, and keeping one
+
+Because grids are lazy, a step usually returns a grid that hasn't been computed yet. Latris computes and stores it when it is for something: the step is one of the recipe's outputs, it has checks, or you marked it to be kept. Otherwise the grid is handed straight to the next step, and the run says the step's output was lazy: it has no fingerprint and no statistics, because nobody worked out its values for their own sake.
+
+To look at a step in the middle of a recipe, mark it: `latris data step set <recipe> <step> --keep`. The next run computes it, stores it and records its statistics.
+
+## Fingerprints and comparing
+
+A grid's fingerprint is worked out from its values, its dimensions, its coordinates and its attributes. The same grid has the same fingerprint whether it came from NetCDF or Zarr, however it is split into pieces, and whether or not it is in memory. Any change gives another.
+
+Two grids are compared at two levels. They are identical when their fingerprints match. They are equivalent when they have the same variables on the same dimensions and coordinates, and every value agrees to within a stated tolerance (one part in a billion unless you say otherwise). A grid whose latitudes run south to north, and the same grid with them north to south, are equivalent, not identical, and the comparison says why. When two grids differ, it says how many cells differ and where the largest differences are.
+
+## Seeing what a step did
+
+`latris data grid <recipe> <step>` shows the grid a step made the last time it ran successfully:
+
+- each variable's statistics, over every cell. On a latitude and longitude grid the mean and the spread weight each cell by its area, since a cell near a pole covers less of the Earth than one at the equator; the view says which variables were weighted;
+- a slice: one variable across latitude and longitude at one time. A large grid is coarsened to fit, each value the mean of a block of cells, and the slice says so;
+- a series: that variable at one cell, along time;
+- what changed, when the step reads one grid with the same dimensions and coordinates as its output: whether the two are identical, equivalent or different, how many cells changed, and the largest changes with where each one is.
+
+`--at time=2001-01-02 --at lat=-30 --at lon=150` chooses the time of the slice and the cell of the series, at the nearest values the grid has. `--variable` chooses the variable. If you choose nothing, the view opens where the largest change is, so a change to a single cell in a large grid isn't averaged away in a coarsened picture.
+
+The statistics, the counts and the list of largest changes are over the whole grid. Only the slice and the series are cut down for the screen, and they are labelled as such.
+
+## What isn't here yet
+
+Regridding and reprojection are steps you write. Polygons and other shapes aren't a kind of data yet. A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.

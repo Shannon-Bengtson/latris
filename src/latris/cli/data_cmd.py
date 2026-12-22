@@ -539,7 +539,8 @@ def _grid(v: Any) -> None:
             for col in ("Variable", "Where", "Before", "After", "Difference"):
                 t.add_column(col, overflow="fold")
             for c in change.largest:
-                t.add_row(escape(c.variable), escape(_place(c.where)), *(_short(x) for x in (c.before, c.after, c.difference)))
+                t.add_row(escape(c.variable), escape(_place(c.where)),
+                          *(_short(x) for x in (c.before, c.after, c.difference)))
             console.print("[bold]Largest changes[/bold] [green](every cell)[/green]")
             console.print(t)
     for i in v.inputs:
@@ -563,7 +564,8 @@ def _grid(v: Any) -> None:
         s = v.series
         console.print(f"[bold]Series of {escape(s.variable)}[/bold] along {escape(s.along)} at "
                       f"{escape(_place(s.cell))} [yellow]({escape(s.how)})[/yellow]")
-        console.print("  " + escape(", ".join(f"{_short(p)}: {_short(x)}" for p, x in zip(s.points, s.values, strict=True))))
+        console.print("  " + escape(", ".join(f"{_short(p)}: {_short(x)}"
+                                              for p, x in zip(s.points, s.values, strict=True))))
 
 
 command(app, "data.grid", human=_grid)

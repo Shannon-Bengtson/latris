@@ -312,7 +312,8 @@ def set_step(
     rationale: str | None = None, keep: bool | None = None, ai: bool = False, root: Path | None = None,
 ) -> tuple[Step, str]:
     """Change a step: set inputs and settings (adding or replacing each named), take settings out (*unset*),
-    replace its key or its rationale, or say whether its result is kept though it is no output (*keep*). A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
+    replace its key or its rationale, or say whether its result is kept though it is no output (*keep*).
+    A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     step = _step(recipe, step_query)

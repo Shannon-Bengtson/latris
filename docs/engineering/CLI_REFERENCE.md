@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data chart`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -724,7 +724,7 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+latris data add <file.csv|.tsv|.nc|folder.zarr> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
                                          # the bytes to the data store, the registration committed
 latris data list                         # name, rows, columns, fingerprint, where from
 latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
@@ -742,6 +742,24 @@ nothing (no commit; `--json` gives `commit_sha: null`). The app uploads a file i
 (`GET /api/datasets/{dataset}/preview`), a column's statistics (`GET /api/datasets/{dataset}/stats/{column}`)
 and a column's role and description (`PATCH /api/datasets/{dataset}/columns/{column}`) are read from the
 store. Nothing changes a dataset's bytes: data is prepared by a recipe (below).
+
+A NetCDF file or a Zarr folder is registered as a **grid** (`kind: grid`, `format: netcdf` or `zarr`; it
+needs the `grid` extra, `pip install "latris[grid]"`, which brings xarray, zarr, h5netcdf and dask). Its
+registration has no rows or columns; `grid` says what the file holds, read where it follows the CF
+conventions: `dimensions` with their lengths, `variables` and `coordinates` (each with its `dimensions`,
+`type`, `units`, `standard_name` and `long_name`; a coordinate also with its `axis`, one of `time`,
+`latitude`, `longitude` and `vertical`, its `calendar`, `minimum` and `maximum`), the `calendar`, the
+`coordinate_system` (`latitude_longitude`, or the file's `grid_mapping_name`), the `extent` (west, south,
+east, north, for a grid in latitude and longitude), `conventions`, and `not_found`: each thing the file
+doesn't say, in words (a variable without units, a dimension without a coordinate, no calendar named), which
+`data add` prints. `grid.fingerprint` is the grid's own fingerprint, over its values, dimensions,
+coordinates and attributes, the same whatever file holds it ([DATA.md](DATA.md) → "The identity of data").
+A file is one object in the store. A folder is stored as a tree: each file an object, and one more, the
+manifest, listing each file's path with its fingerprint and size; the dataset's `fingerprint` names the
+manifest, `files` counts the files and `size` is their total. A time coordinate in a calendar other than
+the standard one (`360_day`, `noleap`) is not decoded: a step is handed its numbers with their `units` and
+`calendar`, and `not_found` says so. A grid can't be read where a table is (an analysis, a page of rows): the
+command says to turn it into a table in a recipe's step.
 
 Every command and route that reads data (`analyse estimate` and `brief`, `bn learn`, `sd calibrate`,
 `markov fit-survival`, `toc impact`, `test add` with `--dataset`, the preview and statistics) reads it through one
@@ -819,6 +837,7 @@ latris data recipe check <recipe>    # whether it can run, running nothing; exit
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
+latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]   # a step that made a grid: statistics, a slice, a series, what changed
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
@@ -828,9 +847,9 @@ latris data template list            # the starter steps Latris ships: name, ver
 latris data template show <template> # its docstring, data inputs, settings (type, default, choices, help) and version
 latris data recipe new <name>        # an empty recipe: no datasets, steps or outputs
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
-latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
-latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT]
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
 latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
@@ -1013,6 +1032,51 @@ recipe; when a newer run of the step failed, the view is of the run before it an
 the error. In a cell, a missing value is `null`, a date its ISO text, and an infinite number the text
 `inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
 fetched.
+
+**Grids in a recipe.** A dataset that is a grid reaches a step as an `xarray.Dataset`, lazily: nothing is
+read until the step or Latris asks for values, and then a chunk at a time. A step that returns a `Dataset`,
+or a `DataArray` with a name, made a grid: its record has `output_type: grid`, `grid` (its `dimensions`,
+`coordinates` and `variables`, each variable with `cells`, `missing`, `minimum`, `maximum`, `mean` and `std`
+over every cell, the mean and spread weighted by cell area where `area_weighted` is true: a variable on a
+latitude–longitude grid), `output` (the grid's own fingerprint) and `stored_as` (its tree in the store, as
+Zarr). A grid that is still lazy (dask-backed) when the step returns it is computed only when it is for
+something: the step is an output, is marked `--keep` (`data step add` or `data step set`), lists checks, or
+is the draft being tried. Otherwise its record says `lazy: true`, with no `output`, nothing stored and no
+statistics (`grid.computed` is false), and the step that reads it records the `fingerprint` of the run that
+made it. A lazy step whose fingerprint matches an earlier run isn't run again unless a step that reads it has
+to run. A built-in check holds a table to something and fails on a grid, saying so; a function check is
+handed the grid. `data push` and `data pull` carry a stored grid: its manifest, then each file it lists.
+
+`data grid` shows the grid a step made in its newest successful run ([DATA.md](DATA.md) → "Seeing each
+step"), reading the run's record and the stored grids and running no step (`GET
+/api/data/recipes/{recipe}/steps/{step}/grid`). It gives:
+
+- **the output**: its fingerprint, `dimensions`, `coordinates` and each variable's statistics, from the
+  run's record;
+- **a slice** of one variable (`--variable`; by default the one with the largest change, else the first by
+  name) across latitude and longitude (the variable's last two dimensions where the grid doesn't say which
+  those are), every other dimension fixed: `rows`, `columns`, `row_values`, `column_values` and `values`. A
+  grid with more than `--cells` values along a side (60 unless given, at most 400) is coarsened to fit, each
+  value the mean of a block of cells; `coarsened` and `how` say so;
+- **the series** of that variable at one cell along time (`points` and `values`), thinned beyond 2,000
+  points and labelled so;
+- **the change**, when the step reads one grid that shares the output's dimensions and coordinates: its
+  `level` (`identical`: one fingerprint; `equivalent`: every value within the tolerance, relative 1e-9;
+  `different`), `aligned` (what was lined up first: a coordinate in another order, dimensions in another
+  order, numbers of another width), `cells_compared`, `cells_changed`, `beyond_tolerance`, `other_changes`
+  (to or from a missing value) and `largest`: the largest differences between two numbers, each with its
+  variable, `where` (each dimension's coordinate value), `before`, `after` and `difference` (`--listed` is
+  how many, 10 unless given). Otherwise what the step read is listed beside the output and it isn't called a
+  change (`comparison` is `side_by_side` or `output_only`, and `explanation` says why: it reads several
+  grids, the grids don't share their coordinates, or what it read was a lazy grid nobody kept).
+
+`--at NAME=VALUE` (repeatable) says where: the slice is taken at that place along the dimension and the
+series at that cell, at the coordinate value nearest the one given (`--at time=2001-01-02 --at lat=-30`; a
+position from 0 for a dimension without a coordinate). What it leaves open is the place of the largest
+change, so a change in one cell of a large grid is what the view opens on; with no change, the first place
+along each dimension and the middle cell. Statistics, counts and the largest changes are over every cell
+(`whole_grid`); only the slice and the series are cut down (`sampled`). A step that made a table is refused
+(`data view` shows it), and so is one whose grid was lazy and never computed, saying to mark it `--keep`.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is

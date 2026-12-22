@@ -44,7 +44,6 @@ from latris.schema.fingerprint import fingerprint_from_hex
 
 if TYPE_CHECKING:
     import numpy as np
-    import xarray as xr
 
 RULES = b"latris-grid/1\n"  # the version of these rules: part of every fingerprint
 RULES_TEXT = RULES.decode("ascii").strip()
@@ -64,7 +63,7 @@ def is_grid(value: Any) -> bool:
     return module.split(".")[0] == "xarray" and type(value).__name__ in ("Dataset", "DataArray")
 
 
-def as_grid(value: Any) -> xr.Dataset:
+def as_grid(value: Any) -> Any:
     """*value* as a grid: an ``xarray.Dataset`` whose variables, dimensions and attributes are named with text.
 
     A ``DataArray`` with a name becomes a dataset of that one variable; one without a name is refused, since
@@ -88,7 +87,7 @@ def as_grid(value: Any) -> xr.Dataset:
     return value
 
 
-def is_lazy(grid: xr.Dataset) -> bool:
+def is_lazy(grid: Any) -> bool:
     """Whether any variable of *grid* is still to be computed (dask-backed), not held in memory."""
     return any(_chunked(variable) for variable in grid.variables.values())
 
@@ -219,7 +218,7 @@ def _strings(variable: Any) -> list[bytes]:
     return parts
 
 
-def grid_fingerprint(grid: xr.Dataset, *, cells: int = SLAB_CELLS) -> str:
+def grid_fingerprint(grid: Any, *, cells: int = SLAB_CELLS) -> str:
     """The fingerprint (``sha256:<64 hex>``) of a grid ``as_grid`` gave. Computes a lazy grid's values, a
     slab at a time."""
     digest = hashlib.sha256(RULES)
@@ -290,7 +289,7 @@ class Comparison:
     largest: list[Difference] = field(default_factory=list)
 
 
-def label(grid: xr.Dataset, dim: str, index: int) -> Any:
+def label(grid: Any, dim: str, index: int) -> Any:
     """What says where *index* is along *dim*: the coordinate's value there, or the index itself."""
     if dim in grid.coords and grid[dim].ndim == 1:
         return cell(grid[dim].values[index])
@@ -334,7 +333,7 @@ def _same_values(a: Any, b: Any) -> bool:
     return bool(np.array_equal(x, y))
 
 
-def _line_up(a: xr.Dataset, b: xr.Dataset) -> tuple[xr.Dataset | None, list[str], list[str]]:
+def _line_up(a: Any, b: Any) -> tuple[Any | None, list[str], list[str]]:
     """*b* arranged as *a* is, with what was done in words; or None and each way their structures differ."""
     import numpy as np
 
@@ -388,7 +387,7 @@ def _coordinates_match(a: Any, b: Any) -> bool:
 
 
 def compare(
-    first: xr.Dataset, second: xr.Dataset, *, relative_tolerance: float = RELATIVE_TOLERANCE,
+    first: Any, second: Any, *, relative_tolerance: float = RELATIVE_TOLERANCE,
     absolute_tolerance: float = 0.0, listed: int = 10, cells: int = SLAB_CELLS,
     fingerprints: tuple[str | None, str | None] = (None, None),
 ) -> Comparison:
@@ -401,7 +400,7 @@ def compare(
     when the caller has them already. Reads both a slab at a time."""
     import numpy as np
 
-    said = dict(relative_tolerance=relative_tolerance, absolute_tolerance=absolute_tolerance)
+    said: dict[str, Any] = {"relative_tolerance": relative_tolerance, "absolute_tolerance": absolute_tolerance}
     one = fingerprints[0] or grid_fingerprint(first, cells=cells)
     two = fingerprints[1] or grid_fingerprint(second, cells=cells)
     if one == two:
@@ -444,7 +443,7 @@ def compare(
                 for flat in np.argpartition(sized, -keep)[-keep:]:
                     if sized[flat] <= 0:
                         continue
-                    index = list(np.unravel_index(int(flat), x.shape)) if x.ndim else []
+                    index = [int(i) for i in np.unravel_index(int(flat), x.shape)] if x.ndim else []
                     if index:
                         index[0] += start
                     where = {dim: label(first, dim, i) for dim, i in zip(a.dims, index, strict=True)}
@@ -462,5 +461,6 @@ def compare(
                else f"{done.cells_changed} of {done.cells_compared} cells differ, none by more than the tolerance "
                     f"(relative {relative_tolerance:g}, absolute {absolute_tolerance:g})")
         why = "; ".join(aligned) or "an attribute, a coordinate's type or the order of something differs"
-        done.explanation = f"The same variables on the same dimensions and coordinates, and {how}. Not identical: {why}."
+        done.explanation = (f"The same variables on the same dimensions and coordinates, and {how}. "
+                            f"Not identical: {why}.")
     return done
