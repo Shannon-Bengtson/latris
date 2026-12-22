@@ -531,8 +531,9 @@ def _proposed(p: Any, sha: str | None) -> None:
         console.print(f"  why: {escape(p.rationale)}")
     console.print(f"  [dim]written by {escape(p.model)}, call {p.interaction_id} (ai/interactions.jsonl)[/dim]")
     console.print()
-    console.print("Nothing has run it. Read its code, then try it: [bold]latris data step try "
-                  f"{escape(d.recipe)} {escape(d.step.name)} --run {escape(d.step.run)} …[/bold] · or discard it: "
+    how = (f"latris data step combine {escape(d.recipe)} {escape(' '.join(d.combines))} --run {escape(d.step.run)}"
+           if d.combines else f"latris data step try {escape(d.recipe)} {escape(d.step.name)} --run {escape(d.step.run)}")
+    console.print(f"Nothing has run it. Read its code, then try it: [bold]{how} …[/bold] · or discard it: "
                   f"latris data step discard {d.id}")
 
 
@@ -557,3 +558,27 @@ command(step_app, "data.step.propose", human=_proposed)
 command(step_app, "data.step.keep", human=_kept)
 command(step_app, "data.step.discard", human=_discarded)
 command(step_app, "data.step.drafts", human=_drafts)
+
+
+def _combined(t: Any, sha: str | None) -> None:
+    d = t.draft
+    console.print(f"draft [bold]{d.id}[/bold] — one step in place of {escape(', '.join(d.combines))} in "
+                  f"{escape(d.recipe)} · {escape(d.origin)}")
+    console.print(f"  {_step_line(d.step)}")
+    if not d.succeeded:
+        console.print(f"  [red]failed[/red]: {escape(d.error or '')}")
+    elif d.identical:
+        console.print(f"  [green]identical[/green]: its output's fingerprint is {escape(d.combines[-1])}'s ({d.output})")
+    else:
+        console.print(f"  [red]not identical[/red] to {escape(d.combines[-1])}'s output: {escape(d.difference or '')}")
+    _draft_checks(d)
+    console.print()
+    if d.succeeded and d.identical:
+        console.print("Nothing is recorded or committed. Keep it, replacing those steps: "
+                      f"[bold]latris data step keep {d.id}[/bold] · or discard it: latris data step discard {d.id}")
+    else:
+        console.print("It can't be kept as it is: change it and combine again · or discard it: "
+                      f"latris data step discard {d.id}")
+
+
+command(step_app, "data.step.combine", human=_combined)
