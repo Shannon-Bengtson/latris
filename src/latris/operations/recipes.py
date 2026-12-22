@@ -815,6 +815,7 @@ class _Running:
     author: Any
     environment: Environment
     fresh: bool = False
+    record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
     earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
@@ -858,8 +859,8 @@ def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
 ) -> StepRun:
-    """Run one step and append its record, whether it succeeded, raised or failed a check. *identity* is
-    what ``_identity`` worked out for it, when the caller has it already.
+    """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
+    failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
     The runner listens for what the step reads only while its function runs: not while its module and its
     inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
@@ -908,7 +909,8 @@ def _run_step(
         recipe=running.recipe.name, recipe_commit=running.commit, params=dict(step.params),
         author=running.author, started_at=started_at, duration_seconds=round(_clock() - started, 3), **record,
     )
-    dump_jsonl_append(run, running.paths.data_runs_jsonl)
+    if running.record:
+        dump_jsonl_append(run, running.paths.data_runs_jsonl)
     return run
 
 
