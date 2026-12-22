@@ -89,6 +89,7 @@ be addressed:
 | a scenario | `scenario_…` | `description`, `values` |
 | a test | `test_…` | `statement`, `criterion`, `failure` (what a waiver is a decision about) |
 | a decision threshold | `threshold_…` | `description`, `value` |
+| a step of a recipe | `step_…` | `definition` (what it does: its code, settings, docstring, checks and key), `output` (the table it gives: a recipe's output has no ID of its own and is addressed as its step's output) |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,

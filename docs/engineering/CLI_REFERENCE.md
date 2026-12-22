@@ -340,6 +340,7 @@ time) and the sign-offs about it.
 ```bash
 latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
 latris mature review <target-id>     # checked: records you and the time on the thing
+latris mature review <recipe>/<step> --how code|behaviour   # a step of a recipe: a review of its definition
 latris mature approve <target-id> [--role ...] [--statement ...] [--rationale ...]   # signed off: writes a sign-off
 ```
 
@@ -369,6 +370,17 @@ latris provenance <target> [--attribute <attribute>]   # everything recorded abo
 latris provenance --model                              # ... about the model as a whole
 latris provenance [--kind <kind>] [--open]             # the register: every entry, with what each is about
 ```
+
+A step of a recipe is a target like the others, named `<recipe>/<step>` (`latris provenance weekly/filled`,
+`latris decision add "…" --target weekly/filled`); a recipe's output is its step's `output`
+(`--attribute output`). A step's check is a review of its definition: its code (its file, its checks' files
+and every project file they import), settings, docstring, checks and key. `--how` records how the review was
+made: `code` (the person read it) or `behaviour` (they looked at what a run of it did, so it needs a
+successful run of the step as it is defined now); nothing else takes `--how`, and a step isn't reviewed
+without it. The review records the fingerprint of the definition and stands while the step still has it, so
+a change to any part clears it, an edit to the code's file included, and a sign-off about the step lapses
+the same way. A different environment doesn't clear it: when the step's latest run used other versions
+than the run it was reviewed with, the block says which.
 
 `latris provenance <target>` prints the thing's block, in one order: how
 it came to be and whether a person has checked it, the reason for it, the
