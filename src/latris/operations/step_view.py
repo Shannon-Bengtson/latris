@@ -20,6 +20,7 @@ server can give one. The models are what the command prints as JSON and the rout
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -614,30 +615,44 @@ def view_step(recipe: str, step: str, *, sample: int = SAMPLE_ROWS, listed: int 
         raise ValueError(f"the output of step {wanted.name!r} can't be shown: {exc}. Run the recipe again "
                          f"(latris data run {found.name})") from None
 
-    tables: dict[str, pd.DataFrame] = {}
-    inputs: list[InputView] = []
+    tables: dict[str, tuple[pd.DataFrame | None, str | None]] = {}
     for argument, fingerprint in run.inputs.items():
         source = wanted.inputs.get(argument)
         if source is None or (source not in found.datasets and source not in {s.name for s in found.steps}):
-            inputs.append(InputView(argument=argument, source=source or "", kind="step", fingerprint=fingerprint,
-                                    unavailable=f"the recipe no longer says where {argument!r} comes from"))
-            continue
-        table, why = _input_table(paths, found, runs, source, fingerprint)
+            tables[argument] = (None, f"the recipe no longer says where {argument!r} comes from")
+        else:
+            tables[argument] = _input_table(paths, found, runs, source, fingerprint)
+    return view_of_run(found, wanted, run, output, tables, failed_since=failed_since, sample=sample, listed=listed)
+
+
+def view_of_run(
+    recipe: Recipe, step: Step, run: StepRun, output: pd.DataFrame,
+    inputs: Mapping[str, tuple[pd.DataFrame | None, str | None]], *, failed_since: str | None = None,
+    sample: int = SAMPLE_ROWS, listed: int = LISTED,
+) -> StepView:
+    """The view of *run* of *step*, its *output* in hand and each input's table as it was handed (by argument:
+    the table, or None and why it can't be shown). ``view_step`` reads them from the record and the store;
+    a draft step (``operations/recipe_drafts.py``) has them from the run it has just made."""
+    tables: dict[str, pd.DataFrame] = {}
+    shown: list[InputView] = []
+    for argument, fingerprint in run.inputs.items():
+        source = step.inputs.get(argument, "")
+        table, why = inputs.get(argument, (None, f"the table handed to {argument!r} isn't there"))
         if table is not None:
             tables[argument] = table
-        inputs.append(InputView(
-            argument=argument, source=source, kind="dataset" if source in found.datasets else "step",
+        shown.append(InputView(
+            argument=argument, source=source, kind="dataset" if source in recipe.datasets else "step",
             fingerprint=fingerprint, unavailable=why,
             table=None if table is None else _table_view(table, fingerprint, sample),
         ))
 
-    key = list(wanted.key)
-    comparison, explanation, change = _compare(wanted.name, key, inputs, tables, output, listed)
+    key = list(step.key)
+    comparison, explanation, change = _compare(step.name, key, shown, tables, output, listed)
     return StepView(
-        recipe=found.name, step=wanted.name, step_id=wanted.id, run_id=run.id, ran_at=run.started_at,
+        recipe=recipe.name, step=step.name, step_id=step.id, run_id=run.id, ran_at=run.started_at,
         recipe_commit=run.recipe_commit, key=key, comparison=comparison, explanation=explanation,
         failed_since=failed_since,
-        output=_table_view(output, run.output or "", sample), inputs=inputs, change=change,
+        output=_table_view(output, run.output or "", sample), inputs=shown, change=change,
         whole_table=[*_WHOLE, *(_WHOLE_CHANGE if change is not None else [])], sampled=list(_SAMPLED),
     )
 

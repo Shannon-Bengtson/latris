@@ -14,7 +14,7 @@ STEP = "frame.question"
 MODEL_TYPE_STEP = "frame.model_type"
 
 FoundationField = Literal["name", "background", "boundary", "exclusions", "predictions", "coverage_dimensions",
-                "granularity_level", "audience"]
+                "granularity_level", "audience", "probability_scale"]
 
 
 def _types(n: int) -> list[str]:
@@ -70,14 +70,16 @@ def set_question(inp: QuestionInput, ctx: OpContext) -> Done[Foundation]:
 
 class FieldInput(BaseModel):
     field: FoundationField = Arg(help="name | background | boundary | exclusions | predictions | coverage_dimensions | "
-                            "granularity_level | audience")
+                            "granularity_level | audience | probability_scale")
     value: str = Arg(help="Its new value.")
 
 
 @operation("project.set", cli="project set", route=("PUT", "/api/project/field"), step="frame", mutates=True,
            output=Foundation, examples=[{"field": "audience", "value": "The volunteer committee"}])
 def set_field(inp: FieldInput, ctx: OpContext) -> Done[Foundation]:
-    """Set a free-text foundation field. The question itself is `project set-question`."""
+    """Set a free-text foundation field, or the scale of probability words the project's reports use
+    (`probability_scale`: one of the scales `latris foundations` lists, icd203 when none is chosen). The question
+    itself is `project set-question`."""
     from latris.operations.project import set_foundation_field
 
     _root, sha = set_foundation_field(inp.field, inp.value, root=ctx.root)
@@ -155,6 +157,8 @@ class UpdateInput(BaseModel):
     coverage_dimensions: str | None = Opt(None, "--coverage-dimensions")
     granularity_level: str | None = Opt(None, "--granularity-level")
     audience: str | None = Opt(None, "--audience")
+    probability_scale: str | None = Opt(None, "--probability-scale", help="The scale of probability words the "
+                                        "project's reports use: one of those `latris foundations` lists.")
     selected_model_types: list[str] | None = Opt(None, "--model-type", help="A model type to select "
                                                                          "(repeatable; replaces the selection).")
 

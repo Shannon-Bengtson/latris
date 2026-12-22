@@ -31,9 +31,9 @@ earlier successful run of the same step has the same fingerprint and its output 
 unchanged, that output is reused: nothing runs and nothing is appended, and the run says the step was
 reused. ``fresh`` runs every step regardless.
 
-Until datasets move into the store (#363) a recipe's datasets are read from their committed files. Adding
-or changing a step by command is #360 (``create_recipe`` is what tests and the worked example write one
-with until then).
+Until datasets move into the store (#363) a recipe's datasets are read from their committed files. A recipe
+is built by command, a change at a time, in ``operations/recipe_edit.py``; ``create_recipe`` writes a whole
+one at once, for tests.
 """
 
 from __future__ import annotations
@@ -826,6 +826,7 @@ class _Running:
     author: Any
     environment: Environment
     fresh: bool = False
+    record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
     earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     fetched: list[str] = field(default_factory=list)  # the objects that came from the remote, in order
@@ -876,8 +877,8 @@ def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
 ) -> StepRun:
-    """Run one step and append its record, whether it succeeded, raised or failed a check. *identity* is
-    what ``_identity`` worked out for it, when the caller has it already.
+    """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
+    failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
     The runner listens for what the step reads only while its function runs: not while its module and its
     inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
@@ -931,7 +932,8 @@ def _run_step(
         recipe=running.recipe.name, recipe_commit=running.commit, params=dict(step.params),
         author=running.author, started_at=started_at, duration_seconds=round(_clock() - started, 3), **record,
     )
-    dump_jsonl_append(run, running.paths.data_runs_jsonl)
+    if running.record:
+        dump_jsonl_append(run, running.paths.data_runs_jsonl)
     return run
 
 

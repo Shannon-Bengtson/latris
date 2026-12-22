@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe check`, `data recipe list`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
+| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -159,9 +159,9 @@ latris init <name> --question "..."
 latris init <name> --from <library-id>   # start from a library model (`latris replicate list`), analyses run
 latris project show
 latris project set-question "..."
-latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience
+latris project set <field> "..."   # name | background | boundary | exclusions | predictions | coverage_dimensions | granularity_level | audience | probability_scale
 latris project select-models <model-types>   # set the list; a type taken off has its decision closed as reversed
-latris project update [--name ...] [--question ...] [--background ...] [--audience ...] [--model-type T ...]  # several fields, one commit
+latris project update [--name ...] [--question ...] [--background ...] [--audience ...] [--probability-scale S] [--model-type T ...]  # several fields, one commit
 latris project choose <model-type> --rationale "..."   # choose one and record why (the report's Modelling Approach)
 latris project revise <model-type> --rationale "..."   # a new reason for a type already chosen
 latris project retire <model-type> [--rationale "..."] # stop using it; the decision is closed, kept on record
@@ -186,6 +186,15 @@ decision about it is accepted: `latris gate interpret` lists it (`unsourced_thre
 and the report says no source or reasoning is recorded for it. The report states each threshold at its
 top, under "What the decision turns on". When the factor a threshold is about is removed, the threshold
 is kept and `latris check integrity` lists it.
+
+**The scale of probability words** a project's reports use is one of its fields: `latris project set
+probability_scale <id>` (or `project update --probability-scale <id>`; the routes `PUT /api/project/field` and
+`PATCH /api/project`), one of the scales `latris foundations` lists (`probability-words-<id>`), `icd203` when
+none is chosen. Each refuses an id that isn't one of them, listing those that are. It is used for every
+probability worded for a reader in the project (a result's reader's form, process tracing's word, the
+report), never mixed, and it changes the words and not the numbers: nothing is run again, and an
+interpretation whose claims carried a word shows as out of date. A build spec carries it as
+`context.probability_scale`.
 
 `build` is one operation with a route (`operations/specs/build.py`): `POST /api/build` takes the spec as
 data (`spec`) or as written in a file (`text`), with `verified_by`, `reuse` and `dry_run` (what it would add,
@@ -791,6 +800,69 @@ latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its out
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 ```
 
+Building one, so nobody writes a recipe's YAML by hand:
+
+```bash
+latris data template list            # the starter steps Latris ships: name, version, what each does
+latris data template show <template> # its docstring, data inputs, settings and version
+latris data recipe new <name>        # an empty recipe: no datasets, steps or outputs
+latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
+latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT]
+latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
+latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
+latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
+latris data step show <recipe> <step>                # what it reads, who wrote it, and where its code came from
+```
+
+`--template` copies the template's file into `data/steps/` when no file of that name is there (one that
+is, edited or not, is used as it is), so the project holds every line it runs; `--run` names a function
+already there (`steps/clean.py:tidy`, or `clean.py:tidy`). `--set` reads each value as YAML reads one:
+`periods=3` is a number, `by=[station, day]` a list, `x='3'` the text 3, `x=` (nothing) null, and a value
+holding `: ` must be quoted. Every change is held to what `data recipe check` holds a recipe to before it
+is written, and refused, writing nothing, while the check finds anything wrong with the recipe as it would
+be (bar naming no outputs yet, which is how every recipe starts); a step and a dataset of one recipe never
+share a name, in any case. Each commits like any other change. Changing a step (or the name of a step it
+reads) clears a person's check of it; a step an AI agent adds or changes is also `ai-proposed`, and the
+commit carries `Provenance: ai-proposed`. None runs a step: each has a route (`GET /api/data/templates`,
+`GET /api/data/templates/{template}`, `POST /api/data/recipes`, `POST /api/data/recipes/{recipe}/datasets`,
+`POST /api/data/recipes/{recipe}/outputs/{step}`, `POST /api/data/recipes/{recipe}/steps`,
+`GET`, `PATCH` and `DELETE /api/data/recipes/{recipe}/steps/{step}`, and
+`POST /api/data/recipes/{recipe}/steps/{step}/rename`). `data step show` gives the step's `code`: its
+`file`, the `template` it is a copy of, the `version`, a `status` (`unmodified`, `edited` with the `edit`
+as a diff from the template's text, `other-version` when the file is of another version of the template
+than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
+version 1, unmodified"); line endings don't count as an edit. A hand edit is a step too: `set_cells`,
+`add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
+
+Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each step": a draft step):
+
+```bash
+latris data step try <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+latris data step try <recipe> <step> --replace <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--key COLUMN…] [--template <template>|--run <file>:<function>]
+latris data step keep <draft>        # add it to the recipe as it was tried, and commit it
+latris data step discard <draft>     # remove it (and a template's file copied in for it, unless edited or used elsewhere)
+latris data step drafts [--recipe <recipe>]   # the drafts on this machine
+```
+
+`data step try` takes the options of `data step add` for a new step, or `--replace <step>` for a new version
+of one of the recipe's steps (its name stays; the settings, inputs, key, rationale or code given replace
+those named, the rest stay as they are). It holds the recipe with the draft in it to the recipe check, runs
+the step on its inputs without changing the recipe, and answers with its `view` (what `data view` shows of a
+step: its output, and what it changed) and its draft's `checks`; `--sample` and `--listed` are `data view`'s.
+The steps it reads are `reused` when an earlier run's stored output still matches their fingerprint, and
+`ran` for it otherwise. Nothing of a try is recorded in `data/runs.jsonl` or committed, and no report shows a
+draft: it is a file in `.graph-tooling/drafts/`, a folder that ignores itself, on this machine only. It exits
+1 when the step raised or a check failed. `data step keep` adds the draft as it was tried, held to the recipe
+check and committed with any template file copied in for it; it is refused for a draft that failed. A draft
+is discarded when what it was tried against changes (the recipe, the code of the step or of any step it
+reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
+the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
+`ai-proposed`, and stays so whoever keeps it. `try` and `keep` have no route, as `data run` has none (they
+run or commit a project's own code); `GET /api/data/drafts` lists drafts (`?recipe=`) and
+`DELETE /api/data/drafts/{draft}` discards one.
+
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,
 named as `run: steps/<file>.py:<function>`; `inputs` says where each of its data arguments comes from
@@ -1039,10 +1111,13 @@ Impact estimates are recorded as `toc-impact` (one per outcome, dataset and
 design) and list a caution for each validity check that fails or can't be
 made. Process tracing is recorded as `toc-process-trace`; tests are classified as
 hoop, smoking gun, doubly decisive or straw in the wind from their two
-probabilities. Each link's posterior comes with a word (`verdict`) from ICD 203's
-scale: almost no chance, very unlikely, unlikely, roughly even chance, likely,
-very likely or almost certain (the bands are in `latris foundations` and the
-theory-of-change help topic; REPORT-SURFACE.md → "The reader's form").
+probabilities. Each link's posterior comes with a word (`verdict`) from the project's
+scale of probability words (`probability_scale`; ICD 203's unless another was
+chosen: almost no chance, very unlikely, unlikely, roughly even chance, likely,
+very likely or almost certain), and none on the counts scale (the bands are in
+`latris foundations` and the theory-of-change help topic; REPORT-SURFACE.md →
+"The reader's form"). A report and the interpretation's claims word a recorded
+trace again on the project's scale as it is when they are made.
 
 ## FT (Fault Trees)
 

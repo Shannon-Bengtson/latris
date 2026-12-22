@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -226,7 +228,9 @@ def test_a_stored_output_that_is_gone_is_made_again(root: Path) -> None:
     from latris.repo import store
 
     before = _first(root)
-    store.path(root, before["grown"].stored_as).unlink()  # type: ignore[arg-type]
+    gone = store.path(root, before["grown"].stored_as)  # type: ignore[arg-type]
+    os.chmod(gone, stat.S_IRUSR | stat.S_IWUSR)  # a stored object is read-only, and Windows won't delete one
+    gone.unlink()
     outcome, _ = recipes.run("chain", root=root)
     assert outcome.reused == ["filled", "totals"]
     assert store.path(root, before["grown"].stored_as).is_file()  # type: ignore[arg-type]

@@ -1386,6 +1386,22 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The gate into Communicate is the handover check — before handing the model to a board: what's left, "
             "and how to fix each (exits 1 until clear).")
     ex.run(["gate", "communicate"], expect_fail=True)
+    ex.note("Three flags on sources point a person at what to look at, and refuse nothing: a link marked high "
+            "confidence whose sources are all news or web pages (a source with no type counts neither way), a "
+            "cited source with no year or no author, and a quote under eight words, as the agent's quote "
+            "above is. Here a web page with no author or year is cited on the first link, and the link is "
+            "marked high:")
+    ex.run(["ref", "add", "council2024", "--title", "Why our volunteers left (illustrative)", "--type", "webpage",
+            "--url", "https://example.org/council-volunteers"])
+    ex.run(["evidence", "add", "Workload per volunteer -> Volunteer burnout", "polarity", "council2024"])
+    ex.run(["attr", "set", "Workload per volunteer -> Volunteer burnout", "confidence", "high"])
+    ex.run(["gate", "communicate"], expect_fail=True)
+    ex.note("A study backing the link, or a lower confidence, clears the first flag; the source's year and "
+            "author, recorded with `ref edit`, the second. This one is taken back out:")
+    ex.run(["attr", "set", "Workload per volunteer -> Volunteer burnout", "confidence", "medium"])
+    ex.run(["evidence", "remove", "Workload per volunteer -> Volunteer burnout", "polarity", "council2024",
+            "--rationale", "A web page with no author: not a source for this link."])
+    ex.run(["ref", "remove", "council2024", "--rationale", "No longer cited."])
     ex.note("One item is the reason for the model type — the report's Modelling Approach says it. Record it "
             "(this also chooses the type if it isn't one yet), and that item leaves the list:")
     ex.run(["project", "choose", "cld", "--rationale", "Volunteer departures feed back on the workload of those who stay."])
@@ -1618,6 +1634,15 @@ def build_example(ex: WorkedExample) -> None:
         and [(payload := _ar_bn.get_result(run.id, root=ex.root)[1]) or {}][0].get("evidence")
         and "Respiratory Health" in [payload["labels"].get(k, k) for k in payload["evidence"]])
     ex.run(["results", "show", _diagnostic.id, "--reader"])
+    ex.note(
+        "The word beside each probability comes from the project's scale of probability words, ICD 203's "
+        "unless another is chosen; `latris foundations` lists the scales. On the IPCC's scale the same "
+        "result reads with the IPCC's words, and the numbers are the same: nothing is run again. The project "
+        "goes back to ICD 203's for the rest of the example."
+    )
+    ex.run(["project", "set", "probability_scale", "ipcc"])
+    ex.run(["results", "show", _diagnostic.id, "--reader"])
+    ex.run(["project", "update", "--probability-scale", "icd203"])
     ex.note(
         "Analyses also speak --json — one object an agent can read instead of a table. The hosted "
         "MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it."
@@ -2705,6 +2730,15 @@ def build_example(ex: WorkedExample) -> None:
             "fault, a single point of failure whose value an AI proposed and nobody has checked, carries the "
             "largest share: the first number to verify.")
     ex.run(["ft", "analyse"])
+    ex.note("Worded for someone who has to decide something, the same result gives the top event's chance as a "
+            "count with its percentage and a word, the likeliest ways it happens and each event's share of that "
+            "chance (`results show --reader`; the bow-tie's and the event tree's results read the same way, "
+            "their frequencies as counts over a round number of years).")
+    from latris.operations import analysis_results as _ar_ft
+
+    _ft_run = next(run for run, _hidden, _stale in _ar_ft.list_results(root=ft_root)
+                   if run.result_kind == "ft-analysis")
+    ex.run(["results", "show", _ft_run.id, "--reader"])
     ex.note("How sure is that probability? Give the uncertain values a range. Risk assessments usually state a "
             "lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault "
             "is known only to within a factor of ten.")
@@ -2933,8 +2967,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
             "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
-            "band, average each band, and set each person against their band (a branch and a join). Writing a "
-            "recipe by command comes later; this one is written through the library.")
+            "band, average each band, and set each person against their band (a branch and a join). This one is "
+            "written through the library, all at once; further on, one is built by command, a step at a time.")
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)
     (_steps_dir / "survey.py").write_text(
@@ -3082,6 +3116,59 @@ def build_example(ex: WorkedExample) -> None:
             "--json (and the route) gives the same numbers for an app to draw its own way.")
     _step_page = Path(_tempfile.gettempdir()) / "latris_demo_step.html"
     ex.run(["data", "view", "heart-rounded", "rounded", "--listed", "2", "--html", str(_step_page)])
+    ex.note("Nobody has to write a recipe's file by hand: it can be built by command, a change at a time, and "
+            "each change is checked as `data recipe check` checks a recipe, so wiring that doesn't fit a function "
+            "is refused before anything is written. Latris ships starter steps, templates; using one copies its "
+            "file into the project, so the project holds every line it runs.")
+    ex.run(["data", "template", "list"])
+    ex.run(["data", "template", "show", "set_cells"])
+    ex.run(["data", "recipe", "new", "heart-corrected"])
+    ex.run(["data", "recipe", "add-dataset", "heart-corrected", "survey"])
+    ex.run(["data", "step", "add", "heart-corrected", "bands", "--run", "steps/survey.py:banded",
+            "--input", "table=survey", "--set", "width=10"])
+    ex.run(["data", "step", "add", "heart-corrected", "means", "--run", "steps/survey.py:band_means",
+            "--input", "table=bands", "--set", "colum=Heart health"], expect_fail=True)
+    ex.note("A misspelt setting names no parameter of the function, so the step is refused and nothing is "
+            "written. Spelt right, it goes in.")
+    ex.run(["data", "step", "add", "heart-corrected", "means", "--run", "steps/survey.py:band_means",
+            "--input", "table=bands", "--set", "column=Heart health", "--key", "age_band"])
+    ex.note("A hand edit is a step: correcting a cell is a step with the correction and its reason, so it "
+            "survives a refreshed dataset and the report can say what was changed by hand, and why. The "
+            "set_cells template finds the row by its key, never its position.")
+    ex.run(["data", "step", "add", "heart-corrected", "corrected", "--template", "set_cells",
+            "--input", "table=means", "--set", "key=age_band", "--key", "age_band",
+            "--set", "edits=[{key: 20, column: band_mean, value: 55.0, rationale: 'An example of a hand "
+            "correction: the paper forms for the twenties give 55.0.'}]"])
+    ex.run(["data", "recipe", "output", "heart-corrected", "corrected"])
+    ex.run(["data", "step", "rename", "heart-corrected", "bands", "banded"])
+    ex.note("A step that other steps read can't be taken out until they read something else.")
+    ex.run(["data", "step", "remove", "heart-corrected", "means"], expect_fail=True)
+    ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
+            "Decades, as in heart-by-age."])
+    ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
+            "project's own.")
+    ex.run(["data", "step", "show", "heart-corrected", "corrected"])
+    ex.run(["data", "step", "show", "heart-corrected", "means"])
+    ex.run(["data", "recipe", "check", "heart-corrected"])
+    ex.run(["data", "run", "heart-corrected"])
+    ex.run(["data", "view", "heart-corrected", "corrected"])
+    ex.note("A step can be tried before it joins the recipe: a draft runs on its inputs, without changing the "
+            "recipe, and answers with what it made and changed and whether its checks held. Nothing of a try is "
+            "recorded or committed, and no report shows it. Here, bands five years wide instead of ten, tried "
+            "and thrown away.")
+    _out = ex.run(["data", "step", "try", "heart-corrected", "banded", "--replace", "banded", "--set", "width=5",
+                   "--sample", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "drafts"])
+    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("And a new step, rounding each band's corrected mean: tried, looked at, and kept as it was tried. A "
+            "draft is thrown away if the recipe, a step's code or the data changes before it is kept, so what is "
+            "kept is what was seen.")
+    _out = ex.run(["data", "step", "try", "heart-corrected", "rounded", "--run", "steps/rounding.py:whole",
+                   "--input", "table=corrected", "--set", "column=band_mean", "--key", "age_band",
+                   "--sample", "3", "--listed", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

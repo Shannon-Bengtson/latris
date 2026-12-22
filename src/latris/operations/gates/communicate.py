@@ -3,7 +3,10 @@
 Everything here is already in the project — this only gathers it: links
 nobody has sourced, citations nobody has checked against their source,
 cited sources with nothing on file showing they were read, checks resting
-on a quote that isn't in the source's stored text, findings no person has
+on a quote that isn't in the source's stored text, the source flags of
+``operations/evidence_flags.py`` (a high confidence on news or web sources
+alone, a cited source with no year or author, a quote too short to carry a
+claim), findings no person has
 checked, report sections without prose or with prose the model
 has outgrown, descriptions that contradict their link's polarity, and
 broken references between files (``checks/integrity``). Each item says how
@@ -178,6 +181,85 @@ def _unfound_quotes(project: _Project) -> list[GateItem]:
         examples=[f"{e.bibkey}: \"{e.quote[:60]}\"" for e in unfound[:5]],
         target_ids=_unique(e.target_id for e in unfound if e.target_id),
         bibkeys=_unique(e.bibkey for e in unfound),
+    )]
+
+
+def _high_confidence_on_web(project: _Project) -> list[GateItem]:
+    from latris.operations.evidence_flags import high_confidence_on_web
+    from latris.operations.interpret import element_names
+    from latris.operations.references import load_library
+    from latris.repo.yaml_io import load_model_or_default
+    from latris.schema import ConfidenceSet
+
+    confidence = {e.target_id: e.value for e in load_model_or_default(ConfidenceSet, project.paths.confidence_yaml)
+                  .entries if e.attribute == "confidence"}
+    refs = {r.bibkey: r for r in load_library(project.paths)[0].entries}
+    flagged = high_confidence_on_web(project.evidence.citations, confidence, refs,
+                                     {e.id for e in project.substrate.edges})
+    if not flagged:
+        return []
+    links = list(flagged)
+    names = dict(zip(links, element_names(project.substrate, links), strict=True))
+    n = len(flagged)
+    return [_item(
+        "high_confidence_on_web", n,
+        f"{n} link{'s are' if n != 1 else ' is'} marked high confidence on news or web sources alone",
+        fix="look for a study or report that backs each, or lower its confidence; a news quote is one "
+        "person's view",
+        command="`latris evidence add <link> polarity <key>`; `latris attr set <link> confidence medium`",
+        area="links",
+        examples=[f"{names[link]}: {', '.join(keys)}" for link, keys in list(flagged.items())[:5]],
+        target_ids=links,
+        bibkeys=_unique(k for keys in flagged.values() for k in keys),
+    )]
+
+
+def _undated_or_anonymous_sources(project: _Project) -> list[GateItem]:
+    from latris.operations.evidence_flags import missing
+    from latris.operations.references import load_library
+
+    cited = {e.bibkey for e in project.evidence.citations}
+    lacking = {r.bibkey: gap for r in load_library(project.paths)[0].entries
+               if r.bibkey in cited and (gap := missing(r))}
+    if not lacking:
+        return []
+    keys = sorted(lacking)
+    n = len(keys)
+    return [_item(
+        "sources_without_year_or_author", n,
+        f"{n} cited source{'s have' if n != 1 else ' has'} no year or no author recorded, so a reader can't "
+        "tell how old it is or whose it is",
+        fix="record each one's year and author from the source itself",
+        command="`latris ref edit <key> --year <year> --author \"Surname, Given\"`",
+        area="sources",
+        examples=[f"{k} (no {' or '.join(lacking[k])})" for k in keys[:5]],
+        target_ids=_unique(e.target_id for e in project.evidence.citations if e.bibkey in lacking and e.target_id),
+        bibkeys=keys,
+    )]
+
+
+def _short_quotes(project: _Project) -> list[GateItem]:
+    from latris.operations.evidence_flags import MIN_QUOTE_WORDS, short_quote
+    from latris.operations.interpret import element_names
+
+    short = [e for e in project.evidence.citations if short_quote(e)]
+    if not short:
+        return []
+    ids = [e.target_id for e in short if e.target_id]
+    names = dict(zip(ids, element_names(project.substrate, ids), strict=True))
+    n = len(short)
+    return [_item(
+        "short_quotes", n,
+        f"{n} check{'s rest' if n != 1 else ' rests'} on a quote of fewer than {MIN_QUOTE_WORDS} words, "
+        "which may be a fragment that doesn't carry the claim",
+        fix="check again with the sentence that says it, copied whole, keeping the reading the check "
+        "already records (supports, against or off-topic)",
+        command="`latris evidence check <link> polarity <key> supports|against|off-topic --quote \"...\" "
+        "-r \"...\"`",
+        area="sources",
+        examples=[f"{e.bibkey} on {names.get(e.target_id or '', 'the model')}: \"{e.quote}\"" for e in short[:5]],
+        target_ids=_unique(ids),
+        bibkeys=_unique(e.bibkey for e in short),
     )]
 
 
@@ -419,6 +501,9 @@ _CHECKS: tuple[Callable[[_Project], list[GateItem]], ...] = (
     _unchecked_citations,
     _unread_sources,
     _unfound_quotes,
+    _short_quotes,
+    _high_confidence_on_web,
+    _undated_or_anonymous_sources,
     _unapproved_findings,
     _findings_about_removed,
     _missing_prose,
