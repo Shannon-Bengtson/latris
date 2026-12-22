@@ -43,7 +43,7 @@ def root(tmp_path: Path, git_identity) -> Path:
     init_project(root, statement="Who works longest?")
     csv = tmp_path / "roster.csv"
     csv.write_text("id,team,hours\n1,red,40\n2,red,55\n3,blue,60\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
     recipe_edit.new_recipe("weekly", root=root)
     recipe_edit.add_dataset("weekly", "roster", root=root)
     return root
