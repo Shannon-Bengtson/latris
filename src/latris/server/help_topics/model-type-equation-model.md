@@ -19,6 +19,8 @@ A formula names other quantities by their label in lower case with underscores (
 
 **Valid ranges.** `--min` and `--max` state the range a value is good for, usually the range its source covered. Every analysis reports a value outside its range as an extrapolation. Nothing is clamped: you see the number and the warning together.
 
+`latris results show <run> --reader` words each result for someone who has to decide something: outputs rounded with their units, a sweep as how far an output moves across the input's range, and an uncertainty run as a range in words with the input that drives it.
+
 Each analysis below is recorded for the report with a chart, and goes out of date when a value, formula or range changes.
 
 ## Base-case analysis

@@ -19,6 +19,8 @@ A theory of change is a results chain: what an intervention does (**activities**
 
 A pathway is only as strong as its weakest link. The check also counts the assumptions stated for each link (`latris assumption add ... --target "A -> B"`) and flags *leaps*: links that skip two or more levels (an output straight to the impact), where the steps between are left unstated. The result is recorded, so the report's Results section shows it, and it goes out of date when sources, checks or assumptions change.
 
+`latris results show <run> --reader` words the pathway check for a reader: the best-supported pathway by name, and the links no source supports yet or whose sources nobody has checked.
+
 ## Base-case analysis (process tracing)
 
 _How far does the evidence support each link?_
@@ -62,7 +64,7 @@ With data on an outcome over time (`latris data add`), `latris toc impact` estim
   - For seasonal data, `--seasons 2 --period 12` adds two sine-cosine pairs over a year of monthly periods (at most period / 2 pairs).
 - **Difference-in-differences** (a comparison group): add `--group <column> --treated <value>` (repeat `--treated` for several). Rows are first averaged to one value per group per period, so a group with more rows doesn't count for more. It compares the treated group's change with the comparison group's, after checking whether their trends were already diverging before the start. With 20 or more groups the errors are clustered by group; with fewer, it says the interval is likely too narrow.
 
-Each check that fails or can't be made is listed as a caution with the result, and the result states what it assumes: for a time series, that nothing else changed at the same time; for difference-in-differences, that the groups would otherwise have moved in parallel. These are the designs' weak points and the data can only partly test them. The estimate is recorded and goes out of date when the dataset changes.
+Each check that fails or can't be made is listed as a caution with the result, and the result states what it assumes: for a time series, that nothing else changed at the same time; for difference-in-differences, that the groups would otherwise have moved in parallel. These are the designs' weak points and the data can only partly test them. The estimate is recorded and goes out of date when the dataset changes. `latris results show <run> --reader` gives the effect in words with its 95% range, whether that range includes no change, and each caution in plain words.
 
 ## Readiness
 
