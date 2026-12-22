@@ -16,7 +16,7 @@ Each heading has P(yes) (`latris et probability <heading> <p>`), and can have di
 
 ## Base-case analysis
 
-`latris et analyse` gives each sequence's probability (the product of its branch probabilities) and, with the initiating frequency, how often it happens per year; the totals per end state; and the dominant sequence behind each end state. Values on the dominant sequences that nobody has verified are flagged. The result is recorded for the report and goes out of date when the tree or a value changes.
+`latris et analyse` gives each sequence's probability (the product of its branch probabilities) and, with the initiating frequency, how often it happens per year; the totals per end state; and the dominant sequence behind each end state. Values on the dominant sequences that nobody has verified are flagged. The result is recorded for the report and goes out of date when the tree or a value changes. `latris results show <run> --reader` words a recorded result, this one or a Monte Carlo's, for someone who has to decide something: each end state as a count out of the times the initiating event happens, with its percentage and a word, and how often a year as a count over a round number of years ("about 7 times in 10,000 years"); a branch is named in words, never `P(… | …)`.
 
 ## Uncertainty analysis (Monte Carlo)
 

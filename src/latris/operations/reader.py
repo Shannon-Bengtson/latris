@@ -17,6 +17,10 @@ words never say more than the number does.
 - :func:`chance` — the count, its percentage and the scale's word together:
   "about 27 in 100 cases (27%, unlikely)".
 - :func:`points` — a difference between two probabilities in percentage points: "1.8 percentage points".
+- :func:`frequency` — how often something happens, as a count over a round number of years:
+  "about 5 times in 100 years"; "about 2.5 times a year" from once a year up.
+- :func:`out_of` — the round number of cases a probability is best counted out of (100, 1,000, …).
+- :func:`given` — a number someone set (a threshold), shown as they gave it, never rounded.
 
 **The scales are data.** Each :class:`Scale` holds its bands in whole percent, its definition, its
 reference, and how a number on a boundary or outside every band is worded. Adding one is one entry
@@ -497,3 +501,43 @@ def points(difference: float) -> str:
     if d == 0:
         return "no difference"
     return f"{_text(_to_figures(abs(d) * 100, FIGURES))} percentage points"
+
+
+def out_of(p: float) -> int:
+    """The round number of cases :func:`count` would count ``p`` out of: 100 where that says it closely
+    enough, otherwise 1,000 and so on up to a million."""
+    return _denominator(_probability(p))
+
+
+def frequency(per: float, unit: str = "year") -> str:
+    """How often something happens, ``per`` times a ``unit``, as a reader is shown it.
+
+    Less than once a ``unit``: a count over a round number of them, the smallest of :data:`DENOMINATORS`
+    whose count is within 5% of the frequency, "about" marking a rounded count: 0.048 a year is "about 5
+    times in 100 years", 0.0012 "about 12 times in 10,000 years"; below one in a million, "less than once
+    in 1,000,000 years". From once a ``unit`` up, the number at two significant figures: "about 2.5 times
+    a year". A frequency isn't a probability, so it gets no percentage and no word from a scale.
+    """
+    d = _decimal(per, "a frequency")
+    if d < 0:
+        raise ValueError(f"a frequency can't be negative, not {per!r}")
+    if d == 0:
+        return f"never, at the rates given (0 times a {unit})"
+    if d >= 1:
+        shown = _to_figures(d, FIGURES)
+        about = "" if shown == d else "about "
+        return f"{about}{'once' if shown == 1 else _text(shown.normalize()) + ' times'} a {unit}"
+    for denominator in DENOMINATORS:
+        c = (d * denominator).quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
+        if c >= 1 and abs(c / denominator - d) <= COUNT_TOLERANCE * d:
+            about = "" if c == d * denominator else "about "
+            times = "once" if c == 1 else f"{int(c):,} times"
+            return f"{about}{times} in {denominator:,} {unit}s"
+    return f"less than once in {DENOMINATORS[-1]:,} {unit}s"
+
+
+def given(value: float, units: str | None = None) -> str:
+    """A number someone set, such as a threshold, as they gave it: thousands separated, never rounded, so
+    the reader sees the very number that was asked about."""
+    text = _text(_decimal(value).normalize())
+    return unit_text.with_units(text, units) if units else text
