@@ -3947,7 +3947,7 @@ def build_example(ex: WorkedExample) -> None:
     from latris.operations.interpret import load_interpretation
     interp_store = load_interpretation(root=ex.root)
     if interp_store.sections:
-        ex.run(["interpret", "generate-prose", interp_store.sections[0].id, "--yes"])
+        ex.run(["interpret", "generate-prose", interp_store.sections[0].id])
     ex.note(
         "No AI key? An agent (or a person) can write a section from its claims: "
         "`interpret show` lists what the model supports, `interpret set-prose` saves the text."
