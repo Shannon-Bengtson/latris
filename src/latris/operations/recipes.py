@@ -19,9 +19,11 @@ ones by name (``operations/step_checks.py``) or a function under ``data/steps/``
 returns a list of problems. Each run records every check's result. A check that fails marks the output as
 failed: the run stops there, the record says which checks and why, and nothing reads the output.
 
-**Observed reads.** While a step's function runs the runner listens to Python's audit events
-(``operations/_observe.py``) and records what it saw the step open, start or connect to beyond what it was
-handed. Evidence, not a guarantee: DATA.md → "What a step read: observed, not guaranteed" says what isn't seen.
+**Observed reads, and the read rule.** While a step's function runs the runner listens to Python's audit
+events (``operations/_observe.py``) and records what it saw the step open, start or connect to beyond what it
+was handed; a step that opens a file to read, connects or starts a process is stopped there, and its run
+fails saying what to do instead (#395). Evidence, not a guarantee: DATA.md → "What a step read: observed, not
+guaranteed" says what isn't seen, and so isn't stopped.
 
 **What ran, and reuse.** Before a step runs, the runner works out its fingerprint: its data, settings,
 code and environment (``operations/step_identity.py``; DATA.md → "What ran: four identities"). When an
@@ -697,6 +699,13 @@ def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
     return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
 
 
+def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
+    """Where a registered dataset's bytes are: its object in the store."""
+    from latris.operations import datasets as dataset_ops
+
+    return store.path(paths.root, dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint)
+
+
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
     """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``)."""
     from latris.operations import data_access
@@ -805,6 +814,7 @@ class _Running:
     author: Any
     environment: Environment
     fresh: bool = False
+    record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
     earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
@@ -824,15 +834,36 @@ class _Running:
         return table.copy(deep=True), fingerprint
 
 
+class _Stopped(Exception):
+    """The step did what a step may not (``_observe.StepStopped``): its record's error is the reason alone."""
+
+
+def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
+    """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
+    table handed over lazily is read from its file as the step uses it). An earlier step's output is its
+    store object, and so is a dataset's bytes. Nothing else of the store or the project is."""
+    out: list[Path] = []
+    for source in step.inputs.values():
+        record = running.made.get(source)
+        if record is not None:
+            if record.stored_as is not None:
+                out.append(store.path(running.paths.root, record.stored_as))
+        elif source in running.recipe.datasets:
+            out.append(_dataset_file(running.paths, running.recipe.datasets[source]))
+    return tuple(out)
+
+
 def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
 ) -> StepRun:
-    """Run one step and append its record, whether it succeeded, raised or failed a check. *identity* is
-    what ``_identity`` worked out for it, when the caller has it already.
+    """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
+    failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
-    The runner listens for what the step reads only while its function runs: not while its inputs are
-    loaded, its output stored or its checks run."""
+    The runner listens for what the step reads only while its function runs: not while its module and its
+    inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
+    connects or starts a process is stopped there (DATA.md → "What a step read: observed, not guaranteed"):
+    its record's error says what it did and what to do instead, and the run stops."""
     started_at, started = now_utc(), _clock()
     record: dict[str, Any] = {"inputs": {}}
     known = identity or _code_and_environment(running, step)
@@ -845,11 +876,17 @@ def _run_step(
             tables[argument], record["inputs"][argument] = running.table(source)
         # Taken before the step has the tables: it may change them.
         facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
-        with _observe.listening(running.paths.root) as observed:
+        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
+                                store=running.paths.root / store.location()) as observed:
             try:
                 returned = _call(function, step, tables)
+            except Exception:
+                if observed.stopped is None:
+                    raise
             finally:
                 record["observed"] = observed()
+        if observed.stopped is not None:  # even when the step caught it and went on
+            raise _Stopped(observed.stopped)
         table = as_table(returned)
         fingerprint = table_fingerprint(table)
         record.update(
@@ -861,6 +898,8 @@ def _run_step(
         if failed:
             record.update(succeeded=False, error=f"{len(failed)} check{'' if len(failed) == 1 else 's'} failed "
                                                  f"on the output: {', '.join(failed)}")
+    except _Stopped as exc:
+        record.update(succeeded=False, error=str(exc))
     except Exception as exc:  # noqa: BLE001 - whatever a project's step raises is its run's error
         record.update(succeeded=False, error=f"{type(exc).__name__}: {exc}")
     run = StepRun(
@@ -868,7 +907,8 @@ def _run_step(
         recipe=running.recipe.name, recipe_commit=running.commit, params=dict(step.params),
         author=running.author, started_at=started_at, duration_seconds=round(_clock() - started, 3), **record,
     )
-    dump_jsonl_append(run, running.paths.data_runs_jsonl)
+    if running.record:
+        dump_jsonl_append(run, running.paths.data_runs_jsonl)
     return run
 
 

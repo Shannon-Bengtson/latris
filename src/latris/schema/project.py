@@ -8,6 +8,9 @@ from latris.schema._base import SchemaModel
 from latris.schema.thresholds import DecisionThreshold
 
 SCHEMA_VERSION = 9
+# The scale of probability words a project uses when it has chosen none (``operations/reader.py`` holds the
+# scales; its ``DEFAULT_SCALE`` is this).
+DEFAULT_PROBABILITY_SCALE = "icd203"
 
 
 class ProjectFoundation(SchemaModel):
@@ -32,8 +35,15 @@ class ProjectFoundation(SchemaModel):
     selected_model_types: list[str] = Field(default_factory=list)
     # The numbers the decision turns on (``schema/thresholds.py``); none for a project that records none.
     decision_thresholds: list[DecisionThreshold] = Field(default_factory=list)
+    # The published scale of probability words every reader-facing probability in the project is worded on,
+    # by its id in ``operations/reader.SCALES``: one per project, never mixed. The operations that set it
+    # refuse an id the registry doesn't hold.
+    probability_scale: str = DEFAULT_PROBABILITY_SCALE
 
     # Left out of ``project.yaml`` while empty (``repo/yaml_io.dump_model``): a project that records no
     # threshold is written exactly as before the field existed, so an earlier Latris still opens it.
     OMIT_WHEN_EMPTY: ClassVar[tuple[str, ...]] = ("decision_thresholds",)
+    # Left out while it holds its default, for the same reason: a project that chose no scale is written as
+    # before the field existed.
+    OMIT_WHEN_DEFAULT: ClassVar[tuple[str, ...]] = ("probability_scale",)
     schema_version: int = SCHEMA_VERSION

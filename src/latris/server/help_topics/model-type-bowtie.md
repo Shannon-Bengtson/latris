@@ -26,7 +26,7 @@ Give every threat a frequency per year (`latris bowtie frequency <threat> <f> --
 
 It also says where the frequency comes from: each threat's own contribution to the top event and to each consequence, and what the frequencies would be with no credit for the prevention barriers. If a consequence must stay below a frequency, set it (`latris bowtie target <consequence> <per year> --source …`): the analysis says whether the target is met, and if not, the failure probability one further independent layer would need (target ÷ result).
 
-The analysis is recorded for the report and goes out of date when the bow-tie or a value changes.
+The analysis is recorded for the report and goes out of date when the bow-tie or a value changes. `latris results show <run> --reader` words a recorded result, this one or a Monte Carlo's, for someone who has to decide something: each frequency as a count over a round number of years ("about 25 times in 10,000 years"), the lines that rest on one barrier or none, how much rests on the prevention barriers, and whether each target is met.
 
 ## Uncertainty analysis (Monte Carlo)
 

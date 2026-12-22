@@ -87,7 +87,7 @@ add stages or tracks.
 | Track | Id | What it acts on |
 |---|---|---|
 | AI assistance | `ai` | AI proposals and chains, and checkpoints |
-| Evidence | `evidence` | Sources, citations, source checks, extracts, provenance records |
+| References | `references` | Sources, citations, source checks, extracts, provenance records |
 | Data | `data` | Datasets themselves: upload, cleaning, versions |
 | Review and challenge | `review` | A person's judgment of the work: challenges, maturity, review packs, sign-offs |
 | Checks | `checks` | Whether the model is well-formed and ready to run |
@@ -124,7 +124,7 @@ rules below.
 **Track or stage**, by what the action acts on:
 
 1. An AI proposal, chain or checkpoint → AI assistance.
-2. A source, citation, source check or provenance record → Evidence.
+2. A source, citation, source check or provenance record → References.
 3. A dataset itself (not an analysis that reads one) → Data.
 4. A person's judgment of the work → Review and challenge.
 5. A check that the model is well-formed or ready to run → Checks.
@@ -279,7 +279,7 @@ Each placement follows from the rules.
 |---|---|
 | Composite | `build` (from a spec) |
 | AI assistance | `ai`, `checkpoint`, `completeness` |
-| Evidence | `evidence`, `ref`, `provenance`, and the provenance records: `assumption`, `decision`, `question`, `exclusion`, `session` |
+| References | `evidence`, `ref`, `provenance`, and the provenance records: `assumption`, `decision`, `question`, `exclusion`, `session` |
 | Data | `data` |
 | Review and challenge | `challenge`, `mature`, `signoff` |
 | Checks | `check` |
@@ -296,7 +296,7 @@ Each placement follows from the rules.
 
 `elicit` (expert elicitation, partly built) needs no place of its own: a
 session that sets values or ranges is Formalise, and its record of who said
-what is Evidence.
+what is References.
 
 ## Does planned work fit?
 

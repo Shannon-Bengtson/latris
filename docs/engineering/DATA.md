@@ -9,8 +9,9 @@ tables the recipe, built by command (`latris data step`), the runner and the rec
 step's checks and what the runner observed it read, and a table step's view (`latris data view`: its output, and
 what it changed where its key matches rows), and each step's fingerprint over its four identities, with a stored
 result reused when it matches; a failed check can't yet be accepted
-([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a read the runner sees is recorded, not yet
-refused. What it replaced is in "What this replaced". The order of work is
+([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed,
+connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read:
+observed, not guaranteed"). What it replaced is in "What this replaced". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -265,7 +266,9 @@ Python's audit hook sees some reads and not others. Measured:
 | How a step reads | Seen |
 |---|---|
 | `open()`, `pandas.read_csv`, `numpy.loadtxt`; starting a subprocess; a network connection | yes |
+| a `multiprocessing` pool started by forking or through a fork server (Linux's defaults), or on Windows | yes |
 | `pandas.read_parquet` (pyarrow); NetCDF through `h5netcdf` and `h5py`; a file read inside a child process | no |
+| a `multiprocessing` pool started with `spawn` on Linux or macOS (macOS's default) | no |
 
 (Not measured yet: dask's distributed workers, Zarr, shapefiles through `pyogrio`.) So a record
 states one of two things, and which:
@@ -284,21 +287,53 @@ The design makes the declared route the easy one: a step is handed loaded data a
 open a file. It is also the only one. **A step reads only what it is handed:** data comes in at the top
 of a recipe, under `datasets:`, and reaches a step as an argument (a large table lazily, so only the
 part a step uses is read). When the runner sees a step open a file for reading, connect to the network
-or start a process, it stops the run there and says what to add at the top. The runner listens only
-while the step's function runs, after its module and the imports at its top have loaded (so a library
-that starts a process as it loads doesn't count); a step's own chart function is held to the same
-rule. Allowed: the store objects of the step's own declared inputs, by their exact paths, read lazily;
-its code and imports; and what libraries read for themselves (the Python installation, its packages,
-the system's shared data). The rule catches what the runner sees, which is not every read (the table
-above). An isolated run adds a wall around the whole run: nothing from outside the recipe's data is
-there to read. Tracked in
-[#395](https://github.com/Shannon-Bengtson/latris/issues/395) and, for lazy tables,
-[#396](https://github.com/Shannon-Bengtson/latris/issues/396).
+or start a process, it stops the step on that call, so the file isn't read, the connection isn't made
+and the process doesn't start. The step's record fails with what it did and what to do instead (for
+a file: add it under `datasets:` at the top of the recipe and pass it in as an input), the steps after
+it don't run, and the steps before it keep their records. A step that catches the error is stopped all
+the same. There is no way to allow a read.
+
+The runner listens only while the step's function runs, after its module and the imports at its top
+have loaded (so a library that starts a process as it loads doesn't count); a step's own chart
+function is to be held to the same rule when it is built
+([#401](https://github.com/Shannon-Bengtson/latris/issues/401)). Allowed while it runs:
+
+- its code and the project files it imports: what the import system loads (told by who opened the
+  file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
+  the source of a loaded module of the project's steps folder read as text (a warning quoting a
+  line); a file there that no module was loaded from is data, and a read;
+- what libraries read for themselves: the Python installation and its packages, the system's
+  shared read-only data (time zones, public certificates, locale, file types; not the private keys
+  kept beside certificates), and the few device and kernel
+  files that say what the machine is (how many processors, how much memory, what the process may use;
+  `_PSEUDO` in `operations/_observe.py` names each). Not the rest of `/dev`, `/proc` and `/sys`: this
+  process's environment, say, is stopped like any other file;
+- the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
+  ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
+  object, and so is a dataset's bytes. Reading them isn't noted in the record either. Any other store
+  object, another dataset's among them, is stopped like any other file;
+- writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
+  files are a library's business. An open to empty a file that failed made nothing: reading the file
+  after is a read. Opening a file that was there to read and change it is a read.
+
+Opening a folder reads no data and isn't stopped. Looking a name up on the network is stopped like a
+connection: it asks the network, and the step gets the answer. A file opened to read by a relative name
+is stopped, whatever is at that name where the step runs: it may name a file in a folder the step
+opened (`os.open(name, dir_fd=…)`), and the event doesn't say which folder. The message names it by
+its file name alone. Not stopped: writing by a relative name, opening a folder (`O_DIRECTORY`), and
+Python's own folder walks (`os.fwalk`, and `shutil.rmtree` removing a temporary folder with folders in
+it), which open a folder by name to list or remove it. A scratch file to read back goes in a
+temporary folder, named in full. The rule catches what the runner sees, which is not every read (the table above): on a
+machine where the run isn't isolated, a read through a compiled library or inside a process started
+in a way the runner doesn't see gets past it. An isolated run adds a wall around the whole run: nothing
+from outside the recipe's data is there to read. The rule's arrival raised the runner's rules
+(`step_identity.RULES`), so a result stored before it is run again once.
 
 ### The record
 
 One per step, per run: the four identities; the output's fingerprint, type, shape and statistics; the
-checks; what the runner observed and whether the run was isolated; who ran it, where, when, for how
+checks; what the runner observed and whether the run was isolated; why it failed, when it did (a step the
+read rule stopped says what it did and what to do instead); who ran it, where, when, for how
 long. The record doesn't depend on Latris's runner having written it: another writer (an import from
 a notebook or a pipeline) writes the same record, saying what it could and couldn't establish. It
 follows OpenLineage where that fits.
@@ -373,6 +408,19 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 - **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
   the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
 - **The sample is the first rows**, in the table's order.
+
+**A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
+`data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
+the recipe check, runs the step on its inputs (the steps it reads reused when their stored output still
+matches, run otherwise) and answers with the view above and the step's checks. Nothing of it is recorded or
+committed and no report reads it: a draft is a file in `.graph-tooling/drafts/` on the machine that tried it.
+`data step keep <draft>` adds it as it was tried, and `data step discard <draft>` removes it. A draft carries
+the fingerprint of what it was tried against (the recipe, the code of the step and of every step it needs,
+and the datasets they read), and is discarded when that changes, so what is kept is what was seen. One an AI
+tried is `ai-proposed`, whoever keeps it. Trying and keeping run or commit the project's own code, so they
+have no route ("Where it runs"); listing and discarding drafts do. The whole input is the working extent
+until a recipe can name a smaller one. The names of the commands, their options and routes and the draft's
+file are as built, and are confirmed or changed at the pull request ("Decided since").
 
 ## Trust
 

@@ -53,6 +53,20 @@ latris data recipe output weekly shared
 
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 
+### Trying a step first
+
+To see what a step does before it joins the recipe, try it as a draft:
+
+```bash
+latris data step try weekly filled --template fill_value --input table=rain --set column=rain --set value=0
+latris data step try weekly filled --replace filled --set value=-1   # a new version of a step already there
+latris data step keep draft_01J…        # add it to the recipe as it was tried
+latris data step discard draft_01J…     # or throw it away
+latris data step drafts                 # the drafts waiting
+```
+
+`data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
+
 A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
 
 ## Checking a recipe
@@ -113,9 +127,11 @@ A check holds on every run; it doesn't show the step is right. For that, test th
 
 ## What Latris saw a step read
 
-A step is meant to read only what it is handed. While a step's function runs, Latris notes each file it opens, each process it starts and each network connection it makes, apart from code being loaded and Python's own files, and the record lists them under `observed`: a file with its path from the project's folder when it is inside it, or only its file name, marked `outside`, when it isn't (so no path of your machine goes into the committed record, and two outside files with one name look the same), and whether it was opened to read or to write, a process by its program, a connection by its address. `latris data run` prints them under the step.
+A step reads only what it is handed: its data comes in at the top of the recipe, under `datasets:`, and reaches it as an input. While a step's function runs, Latris stops it if it opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool included: where heavy work runs is the runner's choice, not the step's; dask's default threads are fine). The step fails with what it did and what to do instead, for example: "Step `anomaly` opened `extra.csv`. A step reads only what it is handed: add it under `datasets:` at the top of the recipe and pass it in as an input." The steps after it don't run, and the ones before it keep their records. There is no way to allow a read. Not stopped: the step's own code and what it imports, what libraries read for themselves (Python's own files and packages, time zones, certificates, locale), the files of its own inputs, writing files, and reading back a file the step made itself while it ran. A library that starts a process while it is imported at the top of a step's file is fine: Latris listens only once the function runs.
 
-This is what was seen, not everything the step read. Reads made through compiled libraries (a Parquet file through pyarrow, HDF5) and reads inside a process the step starts aren't seen, and the record says so. An empty list is evidence, not a guarantee. The record also has `isolated`, true only when whatever ran the recipe did so with nothing but the recipe's data present and no network; `latris data run` never sets it.
+While a step's function runs, Latris notes each file it opens, each process it starts and each network connection it makes, apart from code being loaded and Python's own files, and the record lists them under `observed`: a file with its path from the project's folder when it is inside it, or only its file name, marked `outside`, when it isn't (so no path of your machine goes into the committed record, and two outside files with one name look the same), and whether it was opened to read or to write, a process by its program, a connection by its address. `latris data run` prints them under the step.
+
+This is what was seen, not everything the step read. Reads made through compiled libraries (a Parquet file through pyarrow, HDF5) and reads inside a process started in a way Latris doesn't see aren't seen, so the rule above can't stop them, and the record says so. An empty list is evidence, not a guarantee. The record also has `isolated`, true only when whatever ran the recipe did so with nothing but the recipe's data present and no network; `latris data run` never sets it.
 
 ## Seeing what a step did
 

@@ -99,15 +99,20 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 `data/steps/`, into a graph; `operations/recipes.py` checks one and runs it. A function's ordinary
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
-is the one operation with `route=None` (`tests/test_operation_parity.py::NO_ROUTE`): don't give it, or
-anything else that executes a step, a route. Each step's output goes to the store as Parquet and a
+has `route=None` (`tests/test_operation_parity.py::NO_ROUTE`), as do `data step try` and `data step keep`
+(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. A draft
+step's run goes through the runner with `_Running.record` off, so it is appended nowhere; drafts live in
+`.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
 remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
-the hook only keeps the events, which the listener reads outside it, and it is never marked traceable
-(that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
+the hook keeps the events, which the listener reads outside it, and while a step runs it raises
+`StepStopped` on one the step may not make (a file opened to read, a connection, a process; DATA.md →
+"What a step read: observed, not guaranteed"), deciding with `_Listener.refusal`, which never raises and is tested on its own since
+nothing the hook calls is traced. The runner fails the step with the listener's `stopped` reason even when
+the step caught the error. The hook is never marked traceable (that deadlocks coverage on Python 3.14). A table's fingerprint is defined once, in
 `operations/_table_identity.py`: change it only with its rules' version (`RULES`), since recorded
 fingerprints stop matching. A step's own fingerprint (its data, settings, code and environment) is
 `operations/step_identity.py`: a run reuses a stored output only when it matches, so anything that would

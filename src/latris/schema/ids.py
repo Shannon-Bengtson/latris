@@ -52,6 +52,7 @@ IDKind = Literal[
     "recipe",
     "step",
     "data-run",
+    "draft",
     "threshold",
 ]
 

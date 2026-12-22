@@ -28,6 +28,7 @@ review-pack
 evidence-claims
 provenance-records
 origin-and-checking
+expert-elicitation
 challenges
 ai-assistance
 ai-checkpoints

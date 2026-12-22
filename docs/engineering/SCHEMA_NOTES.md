@@ -190,6 +190,31 @@ earlier Latris, which refuses the key it doesn't know; that is expected
 (see "Schema version": a new optional field doesn't raise the version,
 [#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
+### The scale of probability words
+
+`ProjectFoundation.probability_scale` names the published scale of
+probability words the project's readers are given (`operations/reader.SCALES`
+by its id: `latris foundations` lists them as `probability-words-<id>`), one
+per project and never mixed. It is `icd203` when nothing was chosen
+(`schema.project.DEFAULT_PROBABILITY_SCALE`). The schema holds it as text;
+the operations that set it (`project set probability_scale`, `project update
+--probability-scale`, a build spec's `context.probability_scale`) refuse an
+id the registry doesn't hold. A result is worded for a reader when it is
+read, so changing it changes the words and not the numbers, and nothing is
+run again. The one word that is stored is a process trace's `verdict`, kept
+in its recorded payload with the scale in force when it was run; the report
+and the interpretation's claims word that trace's posterior again on the
+project's scale when they read it (REPORT-SURFACE.md → "The reader's form").
+
+It is an addition to `project.yaml`, and the schema version is unchanged
+(see "Schema version",
+[#418](https://github.com/Shannon-Bengtson/latris/issues/418)): the key is
+written only while it holds something other than its default
+(`ProjectFoundation.OMIT_WHEN_DEFAULT`, applied by
+`repo/yaml_io.dump_model`), so a project that chose no scale is written
+exactly as before and an earlier Latris still opens it; one that chose
+another is not read by an earlier Latris, which refuses the key.
+
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris
 scenario rename` changes the name and nothing else, and the scenarios
@@ -461,6 +486,7 @@ or leaves out one it can.
 | Milestones | `MilestoneLog` | `.graph-tooling/milestones.yaml` |
 | The version a shared project opens on | *(an ID, one line)* | `.graph-tooling/preferred-version` |
 | Telemetry mirror (gitignored, never shared) | *(one event per line; see TELEMETRY.md)* | `.graph-tooling/telemetry.jsonl` |
+| Draft steps (never committed: the folder ignores itself; on the machine that tried them) | `DraftStep` (one file per draft: the step as tried, its run, what it was tried against; `operations/recipe_drafts.py`) | `.graph-tooling/drafts/<draft id>.yaml` |
 | The data store (gitignored; read and written by `repo/store.py` alone) | *(content-addressed objects, each named by its fingerprint; see DATA.md → "No data in git")* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | What git leaves out (written by `init`; see GIT_INTEGRATION.md) | *(text)* | `.gitignore` |
 

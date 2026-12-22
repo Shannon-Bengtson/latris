@@ -85,49 +85,60 @@ def test_a_report_cites_a_scale_only_when_it_shows_a_result_worded_with_it(empty
     assert scales() == ["probability-words-icd203"]
 
 
-def test_a_trace_recorded_with_the_old_words_brings_no_citation_for_them(empty_project_root, monkeypatch):
-    """A report shows a recorded trace with the words it was recorded with. One from before the scale
-    ("uncertain") is not worded by ICD 203, so the Methods section doesn't say it is; recorded again, it is."""
-    from latris.operations import edges, nodes, toc
-    from latris.operations import process_tracing as pt
-    from latris.operations.foundations import render_methods_section
-
-    root = empty_project_root
-    for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
-        nodes.add_node(label, kind="variable", root=root)
-        toc.set_level(label, level, root=root)
-    edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
-    pt.set_test("Mentoring -> Attainment", "grades rise", p_if_true=0.9, p_if_false=0.3, found=True, root=root)
-    with monkeypatch.context() as before:
-        before.setattr(pt, "verdict", lambda p: "uncertain")
-        pt.trace(root=root)
-    ids = lambda: [f.id for f in foundations_for_report(require_project(root))]  # noqa: E731
-    assert "toc-process-tracing" in ids()  # the method is cited
-    assert not [i for i in ids() if i.startswith("probability-words-")]  # the scale is not
-    assert "Directive 203" not in "\n".join(render_methods_section(require_project(root)))
-    pt.trace(root=root)
-    assert "probability-words-icd203" in ids()
-    assert "Directive 203" in "\n".join(render_methods_section(require_project(root)))
-
-
-def test_an_old_word_the_scale_also_uses_brings_no_citation_either(empty_project_root, monkeypatch):
-    """Four of the five words used before are words of ICD 203 too, for other numbers: 90% was "likely" and
-    is "very likely". The citation goes by the word and its number together, not by the word alone."""
+def _traced_project(root):
     from latris.operations import edges, nodes, toc
     from latris.operations import process_tracing as pt
 
-    root = empty_project_root
     for label, level in (("Mentoring", "activity"), ("Attainment", "impact")):
         nodes.add_node(label, kind="variable", root=root)
         toc.set_level(label, level, root=root)
     edges.add_edge("Mentoring", "Attainment", kind="causal", root=root)
     pt.set_prior("Mentoring -> Attainment", 0.9, root=root)
+
+
+def test_a_trace_recorded_with_other_words_is_shown_and_cited_with_the_projects_scale(empty_project_root,
+                                                                                     monkeypatch):
+    """A report words a recorded trace on the project's scale when it is made (#412), whatever words it was
+    recorded with: one from before the scale ("uncertain", or "likely" for 90%, which ICD 203 calls very
+    likely) is shown with ICD 203's word and cites it, without being run again."""
+    from latris.exporters.results import render_results
+    from latris.operations import process_tracing as pt
+    from latris.operations.foundations import render_methods_section
+
+    root = empty_project_root
+    _traced_project(root)
     with monkeypatch.context() as before:
-        before.setattr(pt, "verdict", lambda p: "likely")  # what 90% read on the bands used before
+        before.setattr(pt, "verdict", lambda p, scale=None: "likely")  # what 90% read on the bands used before
         payload, _ = pt.trace(root=root)
     assert payload["links"][0]["posterior"] == pytest.approx(0.9) and payload["links"][0]["verdict"] == "likely"
-    scales = lambda: [f.id for f in foundations_for_report(require_project(root))  # noqa: E731
-                      if f.id.startswith("probability-words-")]
-    assert scales() == []
+    paths = require_project(root)
+    shown = "\n".join(render_results(paths))
+    assert "| very likely |" in shown and "| likely |" not in shown
+    assert [f.id for f in foundations_for_report(paths) if f.id.startswith("probability-words-")] == [
+        "probability-words-icd203"]
+    assert "Directive 203" in "\n".join(render_methods_section(paths))
+
+
+def test_a_report_cites_the_scale_the_project_chose(empty_project_root):
+    """On the IPCC's scale the trace's word is the IPCC's and the report cites the IPCC's guidance, not ICD
+    203; on the counts scale there is no word, and no scale is cited for it (#412)."""
+    from latris.exporters.results import render_results
+    from latris.operations import process_tracing as pt
+    from latris.operations.foundations import render_methods_section
+    from latris.operations.project import set_foundation_field
+
+    root = empty_project_root
+    _traced_project(root)
     pt.trace(root=root)
-    assert scales() == ["probability-words-icd203"]
+    paths = require_project(root)
+    scales = lambda: [f.id for f in foundations_for_report(paths)  # noqa: E731
+                      if f.id.startswith("probability-words-")]
+    set_foundation_field("probability_scale", "ipcc", root=root)
+    assert scales() == ["probability-words-ipcc"]
+    methods = "\n".join(render_methods_section(paths))
+    assert "Mastrandrea" in methods and "Directive 203" not in methods
+    assert "| very likely |" in "\n".join(render_results(paths))  # 90% is very likely on the IPCC's scale too
+    set_foundation_field("probability_scale", "counts", root=root)
+    assert scales() == []
+    shown = "\n".join(render_results(paths))
+    assert "| 90% | — |" in shown and "very likely" not in shown

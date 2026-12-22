@@ -49,7 +49,9 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   process lifecycle for dev), `bump-version.sh` (version + tag),
   `health_report.py` (the weekly health check; see TESTING.md → "Weekly"),
   `library_coverage.py` (its "Library coverage" section: what the textbook
-  models check of what Latris can do),
+  models check of what Latris can do), `library_spot_check.py` (the week's
+  issue asking a person to compare two of the library's published values
+  with their sources; REPLICATIONS.md → "Spot-checks by a person"),
   `gen_cli_index.py` (regenerates CLI_REFERENCE.md's "Commands by stage and
   track" index; the places guard checks it), `gen_link_sourcing.py`
   (regenerates REPLICATIONS.md's link-sourcing table; a test checks it),
@@ -64,7 +66,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   issues an agent may take, the founder's approval of a task, and the
   `/ready` command; see "Open work lives in GitHub issues"),
   `nightly_batch.py` (the pieces the builders hand over, and where each
-  stands; see "The nightly batch").
+  stands; see "The nightly batch"), `tidy_branches.py` (run by
+  `branches.yml`, which the weekly health agent starts: it deletes the
+  branches of the four repos whose work is on the default branch or was
+  closed, and lists the old ones no rule covers; TESTING.md → "Weekly").
 - [`.claude/skills/`](./.claude/skills/) — the repeated recipes as skills an
   agent runs: `add-formalism`, `add-replication`, `add-cli-command`,
   `pr-ready` (the "Done means" check before a commit or pull request),
@@ -219,6 +224,22 @@ reopened when its time comes.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`agent:found`**: an agent filed it while doing other work.
+- **Builder tier**, exactly one on every task: `hard` or `standard`. The
+  scheduled builders come in two tiers: strong ones on the most capable
+  model and standard ones on the next, each told its tier in its scheduled
+  task's prompt. `hard` is for a task that needs the stronger model: a
+  schema change, security or a sandbox, a delicate change across repos;
+  everything else is `standard`. Whoever writes a task suggests its tier,
+  and a session with the founder asks them, or settles it and says so,
+  before approving: `propose` and `approve` refuse a task without one, and
+  `missing` names it; `/ready` labels a task without one `standard` and says
+  so (added 2026-12-21, at the founder's request). `issue_gate.py
+  candidates --tier strong` offers `hard` tasks first, then the rest;
+  `--tier standard` leaves them out, except a `priority` one nobody strong
+  has taken after `issue_gate.HARD_WAIT`, so the critical path doesn't stall
+  when the strong builders can't run. Adding it later doesn't undo an
+  approval made with `/ready` or a session's `approve`, which record the
+  task's text.
 - The private app repo adds `agent-blocked` (an agent's command was refused
   and it couldn't fix the cause) and its areas `ops`, `security` and
   `telemetry`.
@@ -269,9 +290,9 @@ line and `/ready`'s reply say what can start now and what waits its turn.
 call.** An agent or a session writes it from the one template (`python
 scripts/issue_gate.py template > task.md`, filled in) and opens it with
 `python scripts/issue_gate.py propose --repo OWNER/REPO --title "…"
---body-file task.md --label enhancement`. That opens the issue as `proposed`
-only when every heading has something real under it, it has one kind, and
-every issue under `## Waits on` can be read; otherwise it opens nothing and
+--body-file task.md --label enhancement --label standard`. That opens the
+issue as `proposed` only when every heading has something real under it, it
+has one kind and one builder tier, and every issue under `## Waits on` can be read; otherwise it opens nothing and
 says what to fix (`--check` says so without opening anything). A person
 uses the Task form, which asks for the same headings. After editing a
 task's text, run `issue_gate.py missing` on it.
@@ -326,7 +347,10 @@ evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.
 The weekly health report is run by a scheduled agent in its own session
 (`scripts/health_report.py`, re-running a failed section alone with
-`--only`), which reads it and opens issues for what needs doing; the
+`--only`), which reads it and opens issues for what needs doing, and right
+after the report opens the week's spot-check of the library's values
+(`scripts/library_spot_check.py open`; REPLICATIONS.md → "Spot-checks by a
+person"); the
 `health.yml` workflow is the fallback, started by hand, and writes the report
 to the open issue labelled `health-report` (TESTING.md → "Weekly").
 
@@ -338,7 +362,8 @@ is the test, for all four repos; the others point here and add their own.
 
 **A minor choice: make it, and say so.** A choice is minor when one later
 pull request could change it and nobody outside the repository would have to
-change anything of theirs: an internal name or where code lives; the wording
+change anything of theirs: an internal name or where code lives; a new
+public name that [NAMING.md](./docs/engineering/NAMING.md) settles; the wording
 or placement of something on a screen, in a report or in help; how something
 is tested; which of the options the issue itself offers; leaving a part for
 later. Take the cautious option. List each one in the hand-over (or the pull
@@ -352,9 +377,12 @@ significant when a release would commit people to it, or it would be hard to
 take back. Any of these is:
 
 - the format of a stored file, or the schema (people's projects are written
-  in it);
-- the name or meaning of a command, an option, a route, a response field or
-  the public Python API;
+  in it); naming a key the task has settled is stored follows NAMING.md;
+- the meaning of a command, an option, a route, a response field or the
+  public Python API; renaming or removing one people already have; and a
+  new name [NAMING.md](./docs/engineering/NAMING.md) doesn't settle. A new
+  name it does settle is minor: list it, with the names it follows
+  (founder's decision, 2026-12-21);
 - what a number means: a method, a formula, or a default that changes a
   result people already get;
 - a new dependency, or a raised floor on one;
@@ -437,7 +465,11 @@ the pull request and leave the test alone.
 
 ## The nightly batch
 
-The founder reads one pull request per repo each morning, not one per agent.
+The founder reads one pull request per repo at each sitting, not one per
+agent: the batch runs twice a day (the nightly batch at 3:37am Sydney time,
+read with the morning digest, and the afternoon batch at 3:07pm, read at
+about 5 to 6pm; added 2026-12-21), and each takes what is ready then. The
+afternoon batch's branch is `agent/batch-<date>-pm`.
 The builders (above) each build a piece on its branch and **hand it over**:
 a comment on the issue, written by `python scripts/nightly_batch.py handover`,
 that names the head of each of the piece's branches and says in plain words
@@ -665,7 +697,10 @@ publishes to PyPI. It starts three ways:
   is. Never a major. A Claude scheduled task, "Latris clock: release"
   (7:30am in the founder's time, after they has read the digest and merged),
   starts it with a plain `gh workflow run publish.yml`, so what they merge
-  is released, pinned in the app and deployed before the working day.
+  is released, pinned in the app and deployed before the working day. A
+  second task, "Latris clock: evening release" (6:43pm, after the founder
+  merges the afternoon batch; added 2026-12-21), starts the same run again,
+  so the afternoon's merge is released the same evening.
   GitHub's own scheduler starts this account's jobs hours late or not at
   all; the workflow's schedule (21:40 UTC, after the clock in summer and
   winter) stays as a second start. A run that finds nothing new stops at

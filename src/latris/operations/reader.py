@@ -17,10 +17,22 @@ words never say more than the number does.
 - :func:`chance` — the count, its percentage and the scale's word together:
   "about 27 in 100 cases (27%, unlikely)".
 - :func:`points` — a difference between two probabilities in percentage points: "1.8 percentage points".
+- :func:`frequency` — how often something happens, as a count over a round number of years:
+  "about 5 times in 100 years"; "about 2.5 times a year" from once a year up.
+- :func:`out_of` — the round number of cases a probability is best counted out of (100, 1,000, …).
+- :func:`given` — a number someone set (a threshold), shown as they gave it, never rounded.
 
 **The scales are data.** Each :class:`Scale` holds its bands in whole percent, its definition, its
 reference, and how a number on a boundary or outside every band is worded. Adding one is one entry
-in ``_SCALES``; the methods registry (``operations/foundations.py``) lists each from here.
+in ``_SCALES`` (and, when it brings words no other scale uses, those words in the trace API's ``Verdict``
+in ``operations/specs/toc.py``, which a test holds to this registry); the methods registry
+(``operations/foundations.py``) lists each from here.
+
+**A project words every probability on one scale.** Its choice is ``ProjectFoundation.probability_scale``
+(:data:`DEFAULT_SCALE` when nothing was chosen). A function given no scale uses the one in force:
+:func:`using` puts a project's in force for a block, and the places that word results for a project's reader
+(a result shown, the report's results, the interpretation's claims, process tracing) do so around their work,
+with :func:`for_project`. So a result is worded on the scale chosen when it is read, never when it was run.
 
 **A word is that of the percentage shown.** The band is looked up for the whole percent a reader sees
 (80.4% is shown as 80%, and worded as 80%), so the word and the number beside it can't disagree.
@@ -32,13 +44,20 @@ Nothing here knows a model type, and nothing calls an AI. docs/engineering/REPOR
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from latris.operations import units as unit_text
+from latris.schema.project import DEFAULT_PROBABILITY_SCALE
 
-DEFAULT_SCALE = "icd203"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+DEFAULT_SCALE = DEFAULT_PROBABILITY_SCALE  # "icd203": the scale of a project that has chosen none
 FIGURES = 2  # significant figures a reader is shown, unless an interval needs more
 MAX_FIGURES = 6  # never more than this, however narrow the interval
 # A count is given out of the smallest of these that is close enough to the probability.
@@ -163,12 +182,43 @@ _SCALES: tuple[Scale, ...] = (
 SCALES: dict[str, Scale] = {s.id: s for s in _SCALES}
 
 
-def scale(scale_id: str = DEFAULT_SCALE) -> Scale:
-    """The scale with this id; a ``ValueError`` naming the known ones otherwise."""
+def scale(scale_id: str | None = None) -> Scale:
+    """The scale with this id (the one in force when none is named); a ``ValueError`` naming the known ones
+    otherwise."""
+    scale_id = scale_id or current()
     try:
         return SCALES[scale_id]
     except KeyError:
         raise ValueError(f"unknown scale {scale_id!r}; the scales are: {', '.join(SCALES)}") from None
+
+
+_IN_FORCE: ContextVar[str | None] = ContextVar("probability_scale", default=None)
+
+
+def current() -> str:
+    """The id of the scale in force: the one :func:`using` set, else :data:`DEFAULT_SCALE`."""
+    return _IN_FORCE.get() or DEFAULT_SCALE
+
+
+@contextmanager
+def using(scale_id: str | None) -> Iterator[Scale]:
+    """Put a scale in force for the block (``None``: the default), so every function here given no scale
+    words with it. A scale the registry doesn't hold is refused before anything is worded."""
+    chosen = scale(scale_id or DEFAULT_SCALE)
+    token = _IN_FORCE.set(chosen.id)
+    try:
+        yield chosen
+    finally:
+        _IN_FORCE.reset(token)
+
+
+def for_project(root: Path | None = None) -> str:
+    """The scale a project words its probabilities on: its foundation's ``probability_scale``."""
+    from latris.repo.project import require_project
+    from latris.repo.yaml_io import load_model
+    from latris.schema import ProjectFoundation
+
+    return load_model(ProjectFoundation, require_project(root).project_yaml).probability_scale
 
 
 # ── numbers ──────────────────────────────────────────────────────────
@@ -261,8 +311,9 @@ def _toward_even(band: Band) -> float:
     return abs((band.low + band.high) / 2 - 50)
 
 
-def word(p: float, scale_id: str = DEFAULT_SCALE) -> str | None:
-    """The scale's word for ``p``, or ``None`` for a scale with no words (``counts``).
+def word(p: float, scale_id: str | None = None) -> str | None:
+    """The scale's word for ``p`` (the scale in force when none is named), or ``None`` for a scale with no
+    words (``counts``).
 
     The band is that of the whole percentage shown for ``p``. In more than one band, the scale's own
     rule picks (``Scale.pick``); outside every band, the nearest band's word.
@@ -279,7 +330,7 @@ def word(p: float, scale_id: str = DEFAULT_SCALE) -> str | None:
     return min(inside, key=_toward_even).word
 
 
-def worded(p: float, scale_id: str = DEFAULT_SCALE, *, group: str | None = None) -> str:
+def worded(p: float, scale_id: str | None = None, *, group: str | None = None) -> str:
     """A word beside the probability, always with the number: "likely (80%)". The ``counts`` scale has
     no word, so it gives the count and the percentage (:func:`count`), for ``group`` when one is named."""
     said = word(p, scale_id)
@@ -425,7 +476,7 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
             f"{_text(_to_figures(lo, figures))} and {_text(_to_figures(hi, figures))}")
 
 
-def chance(p: float, group: str | None = None, scale_id: str = DEFAULT_SCALE) -> str:
+def chance(p: float, group: str | None = None, scale_id: str | None = None) -> str:
     """A probability as a count with its group named, then its percentage and the scale's word:
     "about 27 in 100 cases (27%, unlikely)". The ``counts`` scale has no word, so it is :func:`count`'s.
     The word is that of the count's own percentage, so the two can't disagree."""
@@ -450,3 +501,43 @@ def points(difference: float) -> str:
     if d == 0:
         return "no difference"
     return f"{_text(_to_figures(abs(d) * 100, FIGURES))} percentage points"
+
+
+def out_of(p: float) -> int:
+    """The round number of cases :func:`count` would count ``p`` out of: 100 where that says it closely
+    enough, otherwise 1,000 and so on up to a million."""
+    return _denominator(_probability(p))
+
+
+def frequency(per: float, unit: str = "year") -> str:
+    """How often something happens, ``per`` times a ``unit``, as a reader is shown it.
+
+    Less than once a ``unit``: a count over a round number of them, the smallest of :data:`DENOMINATORS`
+    whose count is within 5% of the frequency, "about" marking a rounded count: 0.048 a year is "about 5
+    times in 100 years", 0.0012 "about 12 times in 10,000 years"; below one in a million, "less than once
+    in 1,000,000 years". From once a ``unit`` up, the number at two significant figures: "about 2.5 times
+    a year". A frequency isn't a probability, so it gets no percentage and no word from a scale.
+    """
+    d = _decimal(per, "a frequency")
+    if d < 0:
+        raise ValueError(f"a frequency can't be negative, not {per!r}")
+    if d == 0:
+        return f"never, at the rates given (0 times a {unit})"
+    if d >= 1:
+        shown = _to_figures(d, FIGURES)
+        about = "" if shown == d else "about "
+        return f"{about}{'once' if shown == 1 else _text(shown.normalize()) + ' times'} a {unit}"
+    for denominator in DENOMINATORS:
+        c = (d * denominator).quantize(Decimal(1), rounding=ROUND_HALF_EVEN)
+        if c >= 1 and abs(c / denominator - d) <= COUNT_TOLERANCE * d:
+            about = "" if c == d * denominator else "about "
+            times = "once" if c == 1 else f"{int(c):,} times"
+            return f"{about}{times} in {denominator:,} {unit}s"
+    return f"less than once in {DENOMINATORS[-1]:,} {unit}s"
+
+
+def given(value: float, units: str | None = None) -> str:
+    """A number someone set, such as a threshold, as they gave it: thousands separated, never rounded, so
+    the reader sees the very number that was asked about."""
+    text = _text(_decimal(value).normalize())
+    return unit_text.with_units(text, units) if units else text

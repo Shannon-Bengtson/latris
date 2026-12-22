@@ -73,6 +73,80 @@ def _gap_claims(p: dict[str, Any]) -> list[str]:
     return claims
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+_READER_ENDS = 6  # end states a reader is shown one by one, the likeliest first
+
+
+def _reader_end(p: dict[str, Any], d: dict[str, Any]) -> str:
+    """How often one end state comes about: out of the times the initiating event happens, and a year."""
+    from latris.operations import reader
+
+    said = f"{d['end_state']}: {reader.chance(d['probability'], 'cases of ' + p['initiator'])}"
+    if p["frequency"] and d.get("frequency") is not None:
+        said += f", which is {reader.frequency(d['frequency'])}"
+    return said + "."
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    if p["problems"]:
+        return "The event tree isn't complete yet, so nothing can be said about where its sequences end."
+    if not p["quantified"]:
+        return (f"{p['initiator']} can end in {p['counts']['end_state']} different ways; how likely each is isn't "
+                "worked out until every branch has a probability.")
+    likeliest = max(p["end_states"], key=lambda d: d["probability"])
+    said = (f"After {p['initiator']}, the likeliest end is {likeliest['end_state']}, in "
+            f"{reader.chance(likeliest['probability'], 'cases')}")
+    if p["frequency"]:
+        said += f"; {p['initiator']} itself is expected {reader.frequency(p['frequency']['per_year'])}"
+    return said + "."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    if p["problems"]:
+        return
+    initiator = p["initiator"]
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["quantified"]:
+        ends = sorted(p["end_states"], key=lambda d: -d["probability"])
+        shown = ends[:_READER_ENDS]
+        out["answer_to_question"].append(f"Where {initiator} ends, the likeliest first:")
+        out["answer_to_question"] += ["  - " + _reader_end(p, d) for d in shown]
+        if len(ends) > len(shown):
+            out["answer_to_question"].append("  - The other end states are rarer still.")
+        for d in shown:
+            path = _risk_mc.answers_words(d["dominant"]["text"])
+            if path:
+                out["implications"].append(
+                    f"{d['end_state']} comes mostly by the path where {path}: that is where to act to change how "
+                    "often it happens.")
+        on_top = sorted({h for d in p["end_states"] for r in p["sequences"] if r["n"] == d["dominant"]["n"]
+                         for h in r["unverified"]})
+        if on_top:
+            one = len(on_top) == 1
+            out["open_questions"].append(
+                f"How well {'is the chance' if one else 'are the chances'} at {_risk_mc.and_words(on_top)} known? "
+                f"Nobody has checked {'it' if one else 'them'}, and {'it lies' if one else 'they lie'} on the "
+                "likeliest path to an end.")
+        if p["frequency"] and p["frequency"]["weak"]:
+            out["open_questions"].append(
+                f"How often does {initiator} really happen? Nobody has checked the figure, and every yearly "
+                "figure here scales with it.")
+        if not p["frequency"]:
+            out["assumptions_limitations"].append(
+                f"These are out of the times {initiator} happens: with no figure for how often it happens, nothing "
+                "is said per year.")
+    if p["missing"]:
+        named = [_risk_mc.input_words(m) for m in p["missing"][:5]]
+        out["open_questions"].append(
+            f"What {'is' if len(named) == 1 else 'are'} {_risk_mc.and_words(named)}"
+            + (" and the other branches still without a probability" if len(p["missing"]) > 5 else "")
+            + f"? Without {'it' if len(named) == 1 else 'them'}, how likely each end is can't be worked out.")
+
+
 # section → (its claims, whether they need the tree quantified)
 _CLAIMS: dict[str, tuple[Callable[[dict[str, Any]], list[str]], bool]] = {
     "structure": (_structure_claims, False),
@@ -401,6 +475,7 @@ register(Formalism(
     sensitivity_fallback="Give every heading its probability to see which values move the result.",
     results=(ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['et-analysis']),
                         kind="et-analysis", title="Event tree: sequences and end states", render=_render,
+                        reader_summary=_reader_summary, reader_claims=_reader_claims,
                         analysis="et_analyse", run=_run, definition=_definition, charts=_charts,
                         chart_kinds=("et-endstates",)),
              _risk_mc.result_kind(

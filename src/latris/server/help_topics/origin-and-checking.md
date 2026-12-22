@@ -1,7 +1,7 @@
 ---
 title: Where a Thing Came From, and Who Has Checked It
 summary: The four facts every part of a model carries: how it came to be, what produced it, whether a person has checked it, and why.
-place: evidence
+place: references
 ---
 
 ## The same four facts, on everything

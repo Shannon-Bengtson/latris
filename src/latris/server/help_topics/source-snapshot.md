@@ -1,7 +1,7 @@
 ---
 title: Source Snapshots
 summary: A persistent fetched-content slot on each Reference, with metadata that the verifier audits against.
-place: evidence
+place: references
 ---
 
 ## What it is

@@ -111,6 +111,7 @@ NOT_TARGETS: dict[IDKind, str] = {
     "view": _PLUMBING,
     "recipe": "a file that wires steps together: its steps are what is reviewed and decided about",
     "data-run": "one run of a step: a fact of that run, kept on its record",
+    "draft": "a step tried before it joins its recipe: never committed; once kept, the step is the target",
     "interpret-section": "written interpretation: what it claims is a finding, and the finding is the target",
     "missing-var": "a suggestion not yet in the model",
     "story": _PLUMBING,

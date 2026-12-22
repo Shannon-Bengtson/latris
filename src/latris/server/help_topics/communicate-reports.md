@@ -26,6 +26,8 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 
 The **client** and **publication** packs are written for people outside the modelling work, and are grouped into parts in reading order: **Summary** (the answer, the model's size and the findings a person has checked; the client report's Summary starts with the opening described below), **The model** (the diagrams), **What the analysis shows** (current results, grouped by the kind of analysis in the order base-case, option comparison, uncertainty, sensitivity and so on, and the findings written up from them), **How confident we are** (confidence, contested links, what the person reviewed at each checkpoint of an AI-built model, assumptions and exclusions) and a **Technical appendix** (links, factors, evidence, methods and references). They show only what's ready for a reader: interpretation sections that have been written up (one section per heading, with a paragraph per model type), results computed on the model as it is now — with one line saying how many earlier ones there are — and approved findings. They leave out internal IDs, who recorded each assumption and when, and the change log. The review, workshop and audit packs keep everything.
 
+Every report words a probability on the project's scale of probability words, the one its Methods section cites (ICD 203's unless you chose another with `latris project set probability_scale <id>`; the project context topic has the choices). Changing the scale rewords the next report without running anything again.
+
 ### How the client report opens
 
 The **client** report is for the person deciding, so its Summary starts with four short parts, in this order, before the model's size and the findings:
