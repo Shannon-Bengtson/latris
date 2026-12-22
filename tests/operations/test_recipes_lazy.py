@@ -60,10 +60,9 @@ def opens_the_stored_copy(table, *, place):
     return table
 
 
-def opens_its_scan(table: ds.Dataset, *, other=""):
-    """Opens the file its scan reads, as Python sees it (pyarrow's own reads raise no event), then, when
-    given one, another file of the store."""
-    for place in [*table.files, *([other] if other else [])]:
+def opens_its_scan(table: ds.Dataset):
+    """Opens the file its scan reads, as Python sees it (pyarrow's own reads raise no event)."""
+    for place in table.files:
         with open(place, "rb") as handle:
             handle.read(4)
     return table.to_table().to_pandas()
@@ -551,29 +550,27 @@ def test_the_runner_does_not_see_a_lazy_step_reading_what_it_was_handed(root: Pa
                for seen in lazily["year"].observed.seen)
 
 
-def test_a_dataset_handed_lazily_may_open_its_own_copy_in_the_store_and_nothing_else(root: Path) -> None:
-    """#395's rule meets this piece: a dataset handed lazily is scanned from a copy the run put in the store,
-    and that copy is one of the step's own inputs; any other store object is still stopped."""
+def test_a_step_handed_a_dataset_lazily_may_not_open_the_store_copy_its_scan_reads(root: Path) -> None:
+    """#395's rule as written (DATA.md: a dataset's own file is its registered file) meets this piece: a
+    dataset handed lazily is scanned from a copy the run put in the store, and pyarrow's scan of it raises no
+    event, so a step that only scans runs; a step that opens that copy itself is stopped like any other
+    store object (#396's second review: allowing it would widen the rule, which isn't the piece's to do)."""
     _recipe(root, "own", [
-        {"name": "mine", "run": "steps/river.py:opens_its_scan", "inputs": {"table": "readings"}},
         {"name": "year", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
          "params": {"year": 2001}},
-    ], ["mine", "year"])
-    runs = _run(root, "own")
-    assert runs["mine"].succeeded, runs["mine"].error
-    other = store.path(root, runs["year"].stored_as)  # a store object that isn't the next step's input
-    _recipe(root, "other", [{"name": "theirs", "run": "steps/river.py:opens_its_scan",
-                             "inputs": {"table": "readings"}, "params": {"other": str(other)}}], ["theirs"])
-    outcome, _ = recipes.run("other", root=root)
-    [theirs] = outcome.runs
-    assert not theirs.succeeded
-    assert theirs.error.startswith("Step `theirs` opened a stored table that isn't one of its own inputs.")
+        {"name": "mine", "run": "steps/river.py:opens_its_scan", "inputs": {"table": "readings"}},
+    ], ["year", "mine"])
+    outcome, _ = recipes.run("own", root=root)
+    year, mine = outcome.runs
+    assert year.succeeded, year.error
+    assert not mine.succeeded
+    assert mine.error.startswith("Step `mine` opened a stored table that isn't one of its own inputs.")
 
 
 def test_a_step_handed_a_dataset_whole_may_not_open_the_copy_an_earlier_lazy_step_was_scanned_from(
         root: Path) -> None:
-    """#396's second review: the store copy is the lazy step's input, not the run's. A later step handed the
-    same dataset as a table is stopped if it opens that copy."""
+    """#396's second review: the store copy a lazy step was scanned from is no later step's input either. A
+    step handed the same dataset as a table is stopped if it opens that copy."""
     lazy = {"name": "first", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
             "params": {"year": 2001}}
     _recipe(root, "before", [lazy], ["first"])

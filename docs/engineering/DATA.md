@@ -301,8 +301,7 @@ function is to be held to the same rule when it is built
   process's environment, say, is stopped like any other file;
 - the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
   ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
-  object, a dataset its registered file, or, when the dataset is handed lazily, the copy of it the run put
-  in the store for the scan (below). Reading them isn't noted in the record either. Any other store
+  object, a dataset its registered file. Reading them isn't noted in the record either. Any other store
   object, or another dataset's file, is stopped like any other file;
 - writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
   files are a library's business. An open to empty a file that failed made nothing: reading the file
@@ -359,7 +358,9 @@ def one_year(table: ds.Dataset, *, year):
   their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
 - **A dataset** is still read from its committed file
   ([#363](https://github.com/Shannon-Bengtson/latris/issues/363)), so when a step asks for one lazily
-  its table is put in the store first, once a run, and scanned there. Until datasets live in the
+  its table is put in the store first, once a run, and scanned there. That copy isn't one of the
+  step's own files (above): the scan reads it through pyarrow, which the runner doesn't see, but a
+  step that opens the copy itself is stopped like any other store object. Until datasets live in the
   store, laziness saves the most on what a step reads from another step.
 - **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
   stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
