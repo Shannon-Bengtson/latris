@@ -241,9 +241,7 @@ def stages() -> list[Stage]:
 
 
 def structure() -> WorkflowStructure:
-    return WorkflowStructure(
-        stages=stages(), tracks=list(TRACKS), areas=[a.model_copy(deep=True) for a in AREAS]
-    )
+    return WorkflowStructure(stages=stages(), tracks=list(TRACKS), areas=[a.model_copy(deep=True) for a in AREAS])
 
 
 def stage(stage_id: str) -> Stage:
