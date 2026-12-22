@@ -9,6 +9,7 @@ from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 from latris.schema import ProjectFoundation
+from latris.schema.project import SCHEMA_VERSION
 
 
 def test_init_scaffolds_full_layout(tmp_path: Path, git_identity) -> None:
@@ -52,7 +53,7 @@ def test_init_scaffolds_full_layout(tmp_path: Path, git_identity) -> None:
     assert paths.elicitations_dir.is_dir()
     assert paths.data_datasets_yaml.is_file()
     assert paths.data_dir.is_dir()
-    assert paths.data_files_dir.is_dir()
+    assert not (paths.data_dir / "files").exists()  # data lives in the store, outside git
     assert paths.analysis_runs_jsonl.is_file()
     assert paths.analysis_dir.is_dir()
     assert paths.analysis_outputs_dir.is_dir()
@@ -68,7 +69,7 @@ def test_init_writes_correct_foundation(tmp_path: Path, git_identity) -> None:
     paths = ProjectPaths(root)
     loaded = load_model(ProjectFoundation, paths.project_yaml)
     assert loaded.statement == "Raise subscription price."
-    assert paths.version_file.read_text(encoding="utf-8").strip() == "8"
+    assert paths.version_file.read_text(encoding="utf-8").strip() == str(SCHEMA_VERSION)
 
 
 def test_init_creates_initial_commit(tmp_path: Path, git_identity: tuple[str, str]) -> None:

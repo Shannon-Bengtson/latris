@@ -297,7 +297,7 @@ class TestAddInput(TestCriterion):
     with_do: list[str] = Opt([], "--with-do", help="agreement: make a state so in the other type.")
     dataset: str | None = Opt(None, "--dataset", help="held-out-fit: the dataset the output is compared with. "
                                                       "implied-independence, refutation: the dataset it is "
-                                                      "tested in.")
+                                                      "tested in. Or a recipe's output (<recipe>/<output>).")
     time: str | None = Opt(None, "--time", help="held-out-fit: the dataset's time column, on the model's clock.")
     column: str | None = Opt(None, "--column", help="held-out-fit: the column to compare (named like the output "
                                                     "when left out).")
@@ -431,7 +431,8 @@ def add(inp: TestAddInput, ctx: OpContext) -> Done[TestView]:
 
 
 class TestAddImpliedInput(BaseModel):
-    dataset: str = Opt(..., "--dataset", help="The dataset they are tested in.")
+    dataset: str = Opt(..., "--dataset", help="The dataset they are tested in, or a recipe's output "
+                                                     "(<recipe>/<output>).")
     max: float | None = Opt(None, "--max", help="How large a partial correlation still counts as none.")
     dependence: Literal["linear", "rank"] | None = Opt(None, "--dependence", help="linear (default) or rank.")
     column_for: list[str] = Opt([], "--column-for", help="Which column holds a factor, 'factor=column'.")

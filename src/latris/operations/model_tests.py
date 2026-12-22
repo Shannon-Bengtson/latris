@@ -388,9 +388,8 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
     hash of the rows the split holds out."""
     if not data:
         return None
-    from latris.operations import datasets as data_ops
+    from latris.operations import data_access
     from latris.operations._resolve import resolve_entity
-    from latris.operations.estimation import _file_hash
     from latris.operations.test_kinds import data as data_kind
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
@@ -399,7 +398,7 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
     time, column = str(data.get("time") or "").strip(), str(data.get("column") or "").strip()
     if not data.get("dataset") or not (time or getattr(tester, "TIMELESS", False)):
         raise ValueError("a test against data names the dataset and its time column")
-    ds = data_ops.get_dataset(str(data["dataset"]), root=paths.root)
+    read = data_access.load(str(data["dataset"]), paths)
     entities = load_model(Substrate, paths.conceptual_yaml).entities
     target = _observation(paths, model_type, observe)
     after, fit = data.get("after"), [resolve_entity(name, entities).id for name in data.get("fit") or []]
@@ -409,7 +408,7 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
                          "held out, or --split), and the model is fitted on the other rows")
     sampled = design in ("holdout", "k-fold")
     setup = DataSetup(
-        dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), time=time,
+        dataset_id=read.ref, dataset_fingerprint=read.fingerprint, time=time,
         column=column or next(e.label for e in entities if e.id == target.target_id),
         also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
         where={str(k): str(v) for k, v in (data.get("where") or {}).items()},
@@ -430,10 +429,9 @@ def _independence(paths: ProjectPaths, observe: dict[str, Any],
                   said: dict[str, Any]) -> tuple[Observation, Independence]:
     """What an implied-independence test reads, from what a caller named: the two factors, the ones held
     fixed, the dataset as it is now and which of its columns holds each factor."""
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
     from latris.operations._resolve import resolve_entity
-    from latris.operations.estimation import _file_hash, _map_columns
+    from latris.operations.estimation import _map_columns
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
@@ -444,15 +442,15 @@ def _independence(paths: ProjectPaths, observe: dict[str, Any],
         raise ValueError("an implied-independence test names the dataset it is tested against")
     x, y = resolve_entity(str(observe["target"]), entities), resolve_entity(str(said["of"]), entities)
     given = [resolve_entity(str(name), entities) for name in said.get("given") or []]
-    ds = data_ops.get_dataset(str(said["dataset"]), root=paths.root)
+    read = data_access.load(str(said["dataset"]), paths)
     overrides = {resolve_entity(name, entities).id: col for name, col in (said.get("columns") or {}).items()}
-    columns = _map_columns(load_dataframe(paths.root / ds.location), [x, y, *given], overrides)
+    columns = _map_columns(read.table, [x, y, *given], overrides)
     missing = [e.label for e in (x, y, *given) if e.id not in columns]
     if missing:
         raise ValueError(f"the dataset has no column named like {', '.join(missing)}: say which column holds "
                          "each (factor=column)")
     return Observation(target_id=x.id), Independence(
-        dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location), of=y.id,
+        dataset_id=read.ref, dataset_fingerprint=read.fingerprint, of=y.id,
         given=[e.id for e in given], columns=columns, measure=said.get("measure") or "linear")
 
 

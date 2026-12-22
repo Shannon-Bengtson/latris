@@ -1,6 +1,6 @@
 # Fields inside typed responses that are still free-form (test_responses_are_typed.py, #191): Schema.field. Only shrinks.
 # Most are arbitrary by nature (an AI proposal or prompt inputs, token usage, an analysis's result, a finding's payload,
-# a dataset row). DataAction.params and Dataset.schema_info are stored fields, left as they are (#386).
+# a dataset row). Dataset.schema_info is a stored field, left as they are (#386).
 AIInteraction.prompt_inputs
 AIInteraction.token_usage
 AnalysisRun.hyperparameters
@@ -8,7 +8,6 @@ AnalysisRun.metrics
 Call.proposal
 Call.token_usage
 Comparison.result
-DataAction.params
 DataPage.rows
 Dataset.schema_info
 DeclaredAnalysis.analysis_schema

@@ -55,6 +55,7 @@ def record_run(
     hyperparameters: dict | None = None,
     seed: int | None = None,
     input_dataset_ids: list[str] | None = None,
+    input_fingerprints: dict[str, str] | None = None,
     target_view: str | None = None,
     output_summary: str = "",
     output_artifacts: list[str] | None = None,
@@ -73,8 +74,9 @@ def record_run(
     """Append a new :class:`AnalysisRun` to ``analysis/runs.jsonl``.
 
     ``author`` and ``input_model_commit`` are filled from git automatically. A run is ``computed``;
-    ``imported`` says it was computed elsewhere and recorded here. ``checked`` is a person's check of
-    the numbers, when the run is recorded with one.
+    ``imported`` says it was computed elsewhere and recorded here. ``input_fingerprints`` says what each
+    input was when the run read it (its reference → its fingerprint; ``operations/data_access.py``).
+    ``checked`` is a person's check of the numbers, when the run is recorded with one.
     Returns the record and the commit SHA (``None`` if ``commit=False``).
     """
     paths = require_project(root)
@@ -87,6 +89,7 @@ def record_run(
         hyperparameters=dict(hyperparameters or {}),
         seed=seed,
         input_dataset_ids=list(input_dataset_ids or []),
+        input_fingerprints=dict(input_fingerprints or {}),
         input_model_commit=_head_sha(paths.root),
         target_view=target_view,
         output_summary=output_summary,

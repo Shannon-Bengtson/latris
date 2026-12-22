@@ -58,6 +58,42 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             "hierarchy index leave them out.")
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _listed(names: list[str], most: int = 4) -> str:
+    if len(names) > most:
+        return ", ".join(names[:most]) + " and others"
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    drivers = [f["label"] for f in p["by_factor"] if f["role"] == "transmitter"]
+    driven = [f["label"] for f in p["by_factor"] if f["role"] == "receiver"]
+    parts = [f"The map has {reader.given(p['factors'])} factors joined by {reader.given(p['connections'])} links"]
+    parts.append(f"{_listed(drivers)} only {'drives' if len(drivers) == 1 else 'drive'} others" if drivers
+                 else "no factor only drives others")
+    parts.append(f"{_listed(driven)} {'is' if len(driven) == 1 else 'are'} only driven" if driven
+                 else "none is only driven")
+    return "; ".join(parts) + "."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    out["key_findings"].append(_reader_summary(p))
+    linked = [f for f in p["by_factor"] if f["centrality"] > 0]
+    if linked:
+        top = linked[0]
+        out["key_findings"].append(
+            f"{top['label']} is the most connected factor: the strengths of the links it sends and receives add up "
+            "to more than any other's.")
+    if p["unweighted"]:
+        out["assumptions_limitations"].append(
+            f"Some links have no strength given ({_listed(p['unweighted'], 3)}), so they count as links but add "
+            "nothing to how connected a factor is.")
+
+
 def _run(a: Any, root: Path) -> str:
     from latris.operations.fcm_indices import project_indices, record
 
@@ -78,5 +114,6 @@ register_analysis(Analysis(
                                     "complexity (receivers per transmitter), and each factor's outdegree, "
                                     "indegree, centrality and role (transmitter, receiver, ordinary)."),
                       kind="fcm-indices", title="Structure of the map", render=_render, analysis="fcm_indices",
-                      run=_run, definition=_definition, claims=_claims),
+                      run=_run, definition=_definition, claims=_claims,
+                      reader_summary=_reader_summary, reader_claims=_reader_claims),
 ))

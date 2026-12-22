@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import typing
+
 import pandas as pd
 
 TEMPLATE = "round_values"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -59,9 +63,9 @@ def _round(value: float, decimals: int, halves: str) -> float:
 def round_values(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: _Column | None = None,
     decimals: int = 2,
-    halves: str = "even",
+    halves: typing.Literal["even", "away"] = "even",
     into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
@@ -78,6 +82,14 @@ def round_values(
     - The result is a decimal column; a missing value stays missing, and infinity stays infinity.
     - The result replaces the column unless ``into`` names a new one (writing over another
       existing column is refused unless ``overwrite=True``). The column must hold numbers.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to round.
+    - ``decimals``: how many decimal places to keep; a negative number rounds to tens, hundreds and so on.
+    - ``halves``: where a value exactly half-way goes: to the ``even`` digit, or ``away`` from zero.
+    - ``into``: the name of the column the result goes in; the column itself is replaced when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

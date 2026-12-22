@@ -10,7 +10,7 @@ import pytest
 from latris.operations import analysis_runs as runs_ops
 from latris.operations import bn as bn_ops
 from latris.operations import bn_learn
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
@@ -46,7 +46,7 @@ def project(tmp_path: Path, git_identity):
     bn_ops.set_state_space("B", ["b0", "b1"], root=root)
     csv_path = tmp_path / "data.csv"
     _write_csv(csv_path)
-    ds, _ = upload_dataset(csv_path, name="obs", root=root)
+    ds, _ = add_dataset(csv_path, name="obs", root=root)
     return root, a.id, b.id, ds.id
 
 
@@ -150,7 +150,7 @@ def _spec_project(tmp_path: Path, rows: list[tuple[str, str]], header=("Rain", "
         w = csv.writer(f)
         w.writerow(header)
         w.writerows(rows)
-    upload_dataset(csv_path, name="weather", root=root)
+    add_dataset(csv_path, name="weather", root=root)
     return root
 
 

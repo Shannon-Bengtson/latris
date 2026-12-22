@@ -278,10 +278,12 @@ def tests(inp: NoInput, ctx: OpContext) -> TocJudgements:
 
 
 
-# The word beside a link's posterior: the seven of the reader's form's default scale, ICD 203
-# (operations/reader.py; tests/operations/test_process_tracing.py holds the two lists together).
+# The word beside a link's posterior, from the project's scale of probability words: every word of every
+# scale in the reader's form's registry, ICD 203's first, then the IPCC's it lacks (operations/reader.py;
+# tests/operations/test_process_tracing.py holds the two lists together). None on a scale with no words.
 Verdict = Literal["almost no chance", "very unlikely", "unlikely", "roughly even chance", "likely", "very likely",
-                  "almost certain"]
+                  "almost certain", "exceptionally unlikely", "extremely unlikely", "about as likely as not",
+                  "more likely than not", "extremely likely", "virtually certain"]
 
 
 class TraceTest(BaseModel):
@@ -316,7 +318,7 @@ class TraceLink(BaseModel):
     prior_source: str | None
     tests: list[TraceTest]
     posterior: float
-    verdict: Verdict
+    verdict: Verdict | None  # none on the counts scale, which has no words
     pending: list[TracePending]
 
 
@@ -371,7 +373,8 @@ def trace(inp: TocRecordInput, ctx: OpContext) -> Done[dict[str, Any]]:
 
 class TocImpactInput(BaseModel):
     outcome: str = Arg(help="The outcome or impact factor whose change to estimate.")
-    dataset: str = Opt(..., "--dataset", help="Registered dataset (`latris data add`).")
+    dataset: str = Opt(..., "--dataset", help="Registered dataset (`latris data add`), or a recipe's "
+                                                      "output (<recipe>/<output>).")
     time: str = Opt(..., "--time", help="The dataset's time column (numbers or dates).")
     at: str = Opt(..., "--at", help="The first period the intervention could affect (a number or date).")
     group: str | None = Opt(None, "--group", help="Difference-in-differences: the column saying which group each "

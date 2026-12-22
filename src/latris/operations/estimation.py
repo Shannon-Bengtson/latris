@@ -29,7 +29,6 @@ assumptions, and the report repeats them.
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import math
 from pathlib import Path
@@ -119,10 +118,6 @@ def choose_adjustment(treatment: str, outcome: str, edges, measured: set[str]) -
 
 
 # ── data ─────────────────────────────────────────────────────────────
-
-
-def _file_hash(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
 def _map_columns(df, entities, overrides: dict[str, str]) -> dict[str, str]:
@@ -307,8 +302,7 @@ def estimate(
     import pandas as pd
     import statsmodels
 
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
@@ -320,9 +314,8 @@ def estimate(
     if x == y:
         raise EstimationError("the treatment and the outcome are the same factor")
 
-    ds = data_ops.get_dataset(dataset, root=paths.root)
-    file = paths.root / ds.location
-    df = load_dataframe(file)
+    loaded = data_access.load(dataset, paths)
+    df = loaded.table
     overrides = {resolve_entity(k, substrate.entities).id: v for k, v in (columns or {}).items()}
     colmap = _map_columns(df, substrate.entities, overrides)
     measured = set(colmap)
@@ -367,7 +360,7 @@ def estimate(
     return {
         "treatment": labels[x], "outcome": labels[y],
         "treatment_id": x, "outcome_id": y,
-        "dataset": {"id": ds.id, "name": ds.name, "location": ds.location, "sha256": _file_hash(file)},
+        "dataset": loaded.described(),
         "columns": {labels[n]: colmap[n] for n in order},
         "coding": coding,
         "adjustment": [labels[n] for n in sorted(z, key=lambda n: labels[n])],

@@ -329,22 +329,6 @@ class ProjectPaths:
         """Where the data store's remote is named (a place, never a credential): committed."""
         return self.data_dir / "remote.yaml"
 
-    @property
-    def data_files_dir(self) -> Path:
-        return self.data_dir / "files"
-
-    @property
-    def data_versions_yaml(self) -> Path:
-        return self.data_dir / "versions.yaml"
-
-    @property
-    def data_actions_dir(self) -> Path:
-        return self.data_dir / "actions"
-
-    def data_action_log(self, dataset_id: str) -> Path:
-        """Per-dataset action log file."""
-        return self.data_actions_dir / f"{dataset_id}.yaml"
-
     # Recipes (docs/engineering/DATA.md → "The recipe"): one file per recipe, the step code beside them,
     # and the record of every step's run.
     @property
@@ -364,6 +348,16 @@ class ProjectPaths:
     def data_runs_jsonl(self) -> Path:
         """The record of every step's run, appended to and never edited (``operations/recipes.py``)."""
         return self.data_dir / "runs.jsonl"
+
+    @property
+    def data_drafts_dir(self) -> Path:
+        """Draft steps (``operations/recipe_drafts.py``): a step tried before it joins its recipe. Local to this
+        machine and never committed: the folder ignores itself."""
+        return self.state_dir / "drafts"
+
+    def data_draft(self, draft_id: str) -> Path:
+        """A draft step's file, named for its ID."""
+        return self.data_drafts_dir / f"{safe_filename_stem(draft_id)}.yaml"
 
     # Analysis
     @property
@@ -460,8 +454,6 @@ ALL_DIRS_TO_CREATE = (
     "reports_exports_dir",
     "communicate_dir",
     "data_dir",
-    "data_files_dir",
-    "data_actions_dir",
     "analysis_dir",
     "analysis_outputs_dir",
 )

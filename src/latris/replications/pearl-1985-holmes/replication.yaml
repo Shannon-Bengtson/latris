@@ -8,6 +8,7 @@ summary: >-
   number Pearl works out by hand.
 source:
   citation: "Pearl, J. (1985). Bayes decision methods. Technical Report CSD-850023, Cognitive Systems Laboratory, UCLA."
+  url: https://ftp.cs.ucla.edu/tech-report/198_-reports/850023.pdf
 checks:
 - id: alarm-burglary
   claim: "P(burglary | alarm sounds)"

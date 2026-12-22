@@ -8,6 +8,7 @@ summary: >-
   must agree with each.
 source:
   citation: "Pearl, J. (1985). Bayes decision methods. Technical Report CSD-850023, Cognitive Systems Laboratory, UCLA."
+  url: https://ftp.cs.ucla.edu/tech-report/198_-reports/850023.pdf
 checks:
 - id: given-x1
   claim: "x2 and x3 are independent given {x1}"

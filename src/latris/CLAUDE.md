@@ -35,7 +35,11 @@ All access to these concerns goes through exactly one file:
   objects outside git (docs/engineering/DATA.md → "No data in git"); nothing
   else reads or writes its folder (`tests/repo/test_store.py`). Its remote
   (`repo/store_remote.py`: a folder, or a URL through the optional `fsspec`)
-  reads and writes only the remote's place. Which objects a project needs is
+  reads and writes only the remote's place. A shared project whose remote is the
+  collaboration service's is opened with a short-lived credential the service
+  gives the signed-in member (`operations/data_remote_shared.open_for`, which
+  anything that opens a project's remote calls; never written anywhere).
+  Which objects a project needs is
   `operations/data_remote.needed_objects`, read from the current commit: a new
   kind of file that refers to stored objects adds one function to `REFERRERS`
   there (it is handed a `Committed`, never the working files), and `data push`,
@@ -78,7 +82,7 @@ rather than branching on its name in shared code — `test_no_type_branches.py`
 fails if you do, and `test_no_type_tables.py` if you key a table by it or default to it. Full list in ARCHITECTURE.md → "Adding a formalism".
 
 Every result kind and chat op declares its `step` in the workflow structure (`schema/workflow.py`: the
-stages, steps and tracks every surface groups by). Place it by the rules in
+stages, steps and tracks every surface groups by, and the areas that group stages and tracks). Place it by the rules in
 `docs/engineering/WORKFLOW_STRUCTURE.md`, never by its name; `tests/operations/test_workflow_declarations.py`
 pins the classification. Nothing else spells a stage or step name: read them from the registry.
 
@@ -99,8 +103,13 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 `data/steps/`, into a graph; `operations/recipes.py` checks one and runs it. A function's ordinary
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
-is the one operation with `route=None` (`tests/test_operation_parity.py::NO_ROUTE`): don't give it, or
-anything else that executes a step, a route. Each step's output goes to the store as Parquet and a
+has `route=None` (`tests/test_operation_parity.py::NO_ROUTE`), as do `data step try` and `data step keep`
+(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. A draft
+step's run goes through the runner with `_Running.record` off, so it is appended nowhere; drafts live in
+`.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. `data step
+propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) has the AI write a draft that has
+no run (`DraftStep.run` is None): it parses the model's code with `ast`, never imports it, so it has a route;
+`keep_step` refuses a draft nobody has tried. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
@@ -118,7 +127,24 @@ make the runner produce a different result raises its `RULES`. `operations/step_
 record and the stored tables and never loads a step's file, which is why it has a route. Counts,
 statistics and the lists of changes are over every row; only `TableSample` is a sample, and anything
 added to the view says which it is (`whole_table`, `sampled`). `exporters/step_view.py` draws the same
-view as one page and works nothing out. Design: `docs/engineering/DATA.md`.
+view as one page and works nothing out. A step template (`step_templates/`) describes its own settings
+for a form: `operations/_template_settings.py` reads each one's type from its annotation and its help and
+`(required)` from the docstring's `Settings:` list, and keeps no list beside the template; change a
+template's text and raise its `VERSION`. `operations/charts.py` is a table's charts (`data chart`): it
+boils a table down to exact counts, a thinned line or a fixed sample, says which, and builds a Plotly figure
+from those numbers alone, with no colours of its own beyond an input's grey; `chart_table` takes any table.
+Design: `docs/engineering/DATA.md`.
+
+## Datasets and the one loader
+
+A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
+registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
+same name are a new version with the earlier in `history`) and never changes the bytes. Everything that
+reads data, an analysis, a test or a view, reads it through `operations/data_access.py` (`load`), which
+takes a dataset or a recipe's output (`<recipe>/<output>`) and returns the table and the fingerprint it
+read; never build a path to a data file. A result records what it read: a payload's `dataset` is
+`Loaded.described()`, and `record_result` turns it into the run's `input_fingerprints`, which
+`analysis_results.is_stale` compares. Design: `docs/engineering/DATA.md`.
 
 ## Public Python API
 

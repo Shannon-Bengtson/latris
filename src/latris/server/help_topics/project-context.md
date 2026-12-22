@@ -29,6 +29,18 @@ Say where the number comes from the way you would for any value in the model, na
 
 A threshold with nothing attached is accepted. It is shown for what it is: the gate into Interpret lists it as having no source or reasoning, and the report says so beside it. The report states each threshold near its top, under "What the decision turns on", with what it rests on.
 
+Results are then read against each threshold. The model's base-case run (a simulation, a fault tree's analysis, …) says which side of the line the factor falls and by how much; an uncertainty analysis run without `--threshold` gives the share of its runs that meet each recorded threshold on one of its outputs; and the client report follows its answer with one sentence per threshold, such as "The decision turns on Fish stock above 30 kt at time 10: across the sampled runs, it holds in 86 in 100 runs (86%)." A threshold on a factor the model gives as a distribution of states (a Bayesian network) isn't stated this way. When you change a threshold or add one after running, the statements made against the old line are shown as out of date: run the analysis again.
+
+## The words beside a probability
+
+Wherever Latris words a probability for a reader ("very likely (84%)"), the word comes from a published scale, and a project uses one scale throughout, so a reader never meets two. It is ICD 203's unless you choose another:
+
+```bash
+latris project set probability_scale ipcc   # or: latris project update --probability-scale ipcc
+```
+
+`latris foundations` lists the scales (`probability-words-…`), each with its bands and its source: ICD 203's (the words US intelligence analysis is written in), the IPCC's (climate assessment) and counts, which gives no word, only the count and the percentage ("about 84 in 100 (84%)"). Choose the one your readers already know. Changing it changes the words, never the numbers, and nothing has to be run again; an interpretation already written with the old words shows as out of date, as it does whenever its claims change.
+
 Without Background filled in, AI prompts produce generic suggestions ("agricultural trends") instead of mechanistic ones ("phosphorus loading from catchment runoff"). Background is the difference between a textbook answer and a project answer.
 
 ## The scope contract (optional, high-leverage)

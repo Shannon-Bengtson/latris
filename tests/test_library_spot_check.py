@@ -204,6 +204,31 @@ def test_a_source_with_no_link_says_so():
     assert sc.source_link(NS(doi="10.1/x", url="https://e.org")) == "https://doi.org/10.1/x or https://e.org"
 
 
+def test_the_models_with_no_link_are_listed_in_the_librarys_order():
+    assert [m.id for m in sc.unlinked(_library())] == ["beta", "delta"]  # alpha has a DOI, gamma a URL
+    text = sc.unlinked_text(_library())
+    assert text.splitlines() == [
+        "2 library model(s) record no DOI or URL for their source:",
+        "- beta (1 published value(s)): Author (beta). A book.",
+        "- delta (0 published value(s)): Author (delta). A book.",
+    ]
+
+
+def test_a_library_where_every_model_has_a_link_says_so():
+    linked = [m for m in _library() if m.source.doi or m.source.url]
+    assert sc.unlinked(linked) == []
+    assert sc.unlinked_text(linked) == "Every library model records a DOI or a URL for its source."
+
+
+def test_the_real_librarys_unlinked_models_record_neither():
+    from latris.operations.replications import list_replications
+
+    models = list_replications()
+    found = sc.unlinked(models)
+    assert all(not m.source.doi and not m.source.url for m in found)
+    assert len(found) < len(models)
+
+
 def test_one_value_reads_as_one():
     body = sc.issue_body(sc.choose(_library(), count=1))
     assert "For the value below, open the source" in body and "## 2." not in body

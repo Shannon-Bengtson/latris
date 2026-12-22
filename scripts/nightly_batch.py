@@ -28,9 +28,10 @@ Before the batch takes a piece, the piece has its **second review** on its own: 
 ``/review`` on the issue once it has handed the piece over, and ``pr_review.py`` reviews the public
 branches the hand-over names and answers on the issue with a mark (``PIECE_REVIEW``). ``pieces`` reports
 it as ``review``: ``passed``, ``disputed`` (with its round), ``missing`` (the reviewer couldn't be
-reached), ``none`` (not asked, or asked about heads that have since been handed over anew), or
-``not-public`` (nothing in a public repository, or a latris-app issue's piece, whose reviews would run
-on that private repository's Actions minutes). The ``nightly-batch`` skill says which it takes.
+reached), ``answered`` (a piece gets one review: it had it on heads handed over before, and the newest
+hand-over is its builder's answer), ``none`` (never asked), or ``not-public`` (nothing in a public
+repository, or a latris-app issue's piece, whose reviews would run on that private repository's Actions
+minutes). The ``nightly-batch`` skill says which it takes.
 
 A piece may be **built on** other pieces that aren't merged yet, so a series doesn't wait a day
 between stages. Its hand-over then also names each piece it is built on, with the heads that piece
@@ -217,6 +218,11 @@ def status(issue: dict, comments: list[dict], heads_now: dict[str, tuple[str, st
     out.update(handover_bases(last_handover["body"]))
     out["founder"] = any(_founders(comment, owner) for comment in after)
     out.update(review_of(after, named, reviewable=reviewable))
+    if out["review"] == "none":  # a piece gets one review: once it has had it, a new hand-over is its answer
+        earlier = [found for comment in comments if (comment.get("user") or {}).get("login") == BOT
+                   and (found := piece_review(comment.get("body") or ""))]
+        if earlier:
+            out["review"], out["round"] = "answered", earlier[-1]["round"]
     if named != heads_now:
         moved = sorted(set(named) ^ set(heads_now) | {r for r in named.keys() & heads_now.keys()
                                                        if named[r] != heads_now[r]})

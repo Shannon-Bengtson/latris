@@ -41,12 +41,14 @@ class AnalysePayload(AsGiven):
 
 
 class DatasetUsed(BaseModel):
-    """The dataset a fit or estimate read: its ID, name, file and the file's hash."""
+    """What a fit or estimate read (``operations/data_access.py``): a dataset, or a recipe's output. ``id`` is
+    its reference (a dataset's ID, or ``<recipe ID>/<step ID>``), ``name`` how a person names it, ``location``
+    where it came from, and ``fingerprint`` what was read (``sha256:<64 hex>``)."""
 
     id: str
     name: str
     location: str
-    sha256: str
+    fingerprint: str
 
 
 class AnalyseInput(BaseModel):

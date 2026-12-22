@@ -43,6 +43,50 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     )
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _level(a: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    return reader.rounded(a["activation"])
+
+
+def _held(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    if not p["clamp"]:
+        return ""
+    return " with " + ", ".join(f"{k} held at {reader.given(v)}" for k, v in p["clamp"].items())
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    free = [a for a in p["activations"] if not a["clamped"]]
+    if not free:
+        return f"Every factor of the map is held{_held(p)}, so nothing is left to settle."
+    when = "Where the map settles" if p["converged"] else "Where the map stood when the run stopped"
+    if len(free) == 1:
+        return f"{when}{_held(p)}, {free[0]['label']} is at about {_level(free[0])} on a scale from 0 to 1."
+    high, low = free[0], free[-1]
+    return (f"{when}{_held(p)}, {high['label']} ends highest (about {_level(high)} on a scale from 0 to 1) and "
+            f"{low['label']} lowest (about {_level(low)}).")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    out["answer_to_question"].append(_reader_summary(p))
+    free = [a for a in p["activations"] if not a["clamped"]]
+    if len(free) > 2:
+        out["answer_to_question"].append(
+            "From highest to lowest: " + ", ".join(f"{a['label']} (about {_level(a)})" for a in free) + ".")
+    if not p["converged"]:
+        out["confidence_assessment"].append(
+            "The map never settled: these levels are where it stood when the run stopped, not where it ends, and "
+            "it may go round in a cycle.")
+    out["assumptions_limitations"].append(
+        "The levels run from 0 to 1 and are relative, not measured amounts: they say which factors end higher than "
+        "others, given the signs and strengths of the links, not by how much in the world.")
+
+
 def _run(a, root: Path) -> str:
     from latris.operations.analysis import fcm_steady_state, record_fcm
 
@@ -68,5 +112,6 @@ register_analysis(Analysis(
     model_type="fcm",
     result=ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS["fcm-inference"]),
                       kind="fcm-inference", title="Steady state", render=_render, analysis="fcm_infer",
-                      run=_run, definition=_definition, claims=_claims),
+                      run=_run, definition=_definition, claims=_claims,
+                      reader_summary=_reader_summary, reader_claims=_reader_claims),
 ))

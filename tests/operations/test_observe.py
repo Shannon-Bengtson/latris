@@ -139,7 +139,7 @@ def scratch(table):
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "inner" / "deeper").mkdir(parents=True)  # removing folders in it opens each by name
         (Path(folder) / "inner" / "deeper" / "part.csv").write_text("a,1", encoding="utf-8")
-        for _ in os.fwalk(folder):
+        for _ in (os.fwalk(folder) if hasattr(os, "fwalk") else os.walk(folder)):  # no os.fwalk on Windows
             pass
         place = Path(folder) / "scratch.csv"
         table.to_csv(place, index=False)
@@ -224,7 +224,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="How wet is each station?")
     csv = base / "rain.csv"
     csv.write_text(RAIN, encoding="utf-8")
-    datasets.upload_dataset(csv, name="rain", root=root)
+    datasets.add_dataset(csv, name="rain", root=root)
     paths = ProjectPaths(root)
     paths.data_steps_dir.mkdir(parents=True)
     (paths.data_steps_dir / "reach.py").write_text(STEPS, encoding="utf-8")
@@ -305,7 +305,14 @@ def test_opening_a_file_to_read_and_change_it_is_a_read(root: Path) -> None:
     assert not run.succeeded and run.error.startswith("Step `out` opened `data/extra.csv`.")
 
 
-def test_a_scratch_file_the_step_wrote_may_be_read_back(root: Path) -> None:
+@pytest.mark.parametrize("walk", ["fwalk", "walk"])
+def test_a_scratch_file_the_step_wrote_may_be_read_back(root: Path, walk: str, monkeypatch) -> None:
+    """``walk``: the step walks its folder with ``os.walk``, as it does on Windows, where there is no
+    ``os.fwalk`` (#441)."""
+    if walk == "walk":
+        monkeypatch.delattr(os, "fwalk", raising=False)
+    elif not hasattr(os, "fwalk"):
+        pytest.skip("no os.fwalk here")
     run = _run(root, "scratch")
     assert run.succeeded, run.error
 
@@ -460,18 +467,19 @@ def test_a_dataset_the_step_is_handed_may_be_opened_and_no_other(root: Path, tmp
     paths = ProjectPaths(root)
     other_csv = tmp_path / "snow.csv"
     other_csv.write_text("station,depth\nA,1\n", encoding="utf-8")
-    datasets.upload_dataset(other_csv, name="snow", root=root)
+    datasets.add_dataset(other_csv, name="snow", root=root)
     own = str(recipes._dataset_file(paths, "rain"))
     other = str(recipes._dataset_file(paths, "snow"))
-    # Handed `rain`, it opens `rain`'s own file (a table read lazily is read so): it runs, and nothing is noted.
+    assert own != other and ".graph-tooling/store/" in Path(own).as_posix()  # each is its object in the store
+    # Handed `rain`, it opens `rain`'s own object (a table read lazily is read so): it runs, and nothing is noted.
     run = _run(root, "opens_object", place=own)
     assert run.succeeded, run.error
     assert run.observed is not None and run.observed.seen == []
-    # Handed `rain`, it opens `snow`'s file, which the recipe doesn't hand it: stopped.
+    # Handed `rain`, it opens `snow`'s object, which the recipe doesn't hand it: stopped, as for any stored table.
     run = _run(root, "opens_object", place=other)
     assert not run.succeeded
-    shown = Path(other).relative_to(root).as_posix()
-    assert run.error == f"Step `out` opened `{shown}`. {TELLS} and pass it in as an input."
+    assert run.error == ("Step `out` opened a stored table that isn't one of its own inputs. A step reads only "
+                         "what it is handed: name the step or dataset it needs under the step's `inputs:`.")
 
 
 def test_a_step_may_read_its_own_source_but_not_data_named_as_code_beside_it(root: Path) -> None:
@@ -627,6 +635,56 @@ def test_events_are_read_as_what_they_say(tmp_path: Path) -> None:
     ]
 
 
+def test_a_process_started_on_windows_is_named_by_its_command_line(tmp_path: Path) -> None:
+    """On Windows ``subprocess.Popen``'s event names no program unless the caller gave ``executable``, and
+    its arguments are one command line (#441). Raised by hand, so every machine checks it."""
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("subprocess.Popen", None, r'"C:\Program Files\Python\python.exe" -c "secret"', None, None)
+        sys.audit("subprocess.Popen", None, r"C:\py\python.exe -c secret", None, None)
+        sys.audit("subprocess.Popen", r"C:\tools\given.exe", "given.exe --password secret", None, None)
+        sys.audit("subprocess.Popen", None, "", None, None)
+    assert [(s.kind, s.what) for s in observed().seen] == [
+        ("process", r"C:\Program Files\Python\python.exe"),
+        ("process", r"C:\py\python.exe"),
+        ("process", r"C:\tools\given.exe"),
+        ("process", "(a process)"),
+    ]
+
+
+def test_a_program_path_with_a_space_is_kept_whole_and_no_argument_comes_with_it(tmp_path: Path) -> None:
+    """A path argument is the program's path whatever it holds; a command line gives only its program,
+    even when its opening quote is never closed (#441's second review)."""
+    with _observe.listening(tmp_path) as observed:
+        sys.audit("subprocess.Popen", r"C:\Program Files\Python\python.exe", "python.exe -c secret", None, None)
+        sys.audit("subprocess.Popen", "/opt/my tools/run", ["/opt/my tools/run", "--token", "secret"], None, None)
+        sys.audit("os.exec", "/opt/other tools/go", ["go", "secret"], None)
+        sys.audit("os.system", '"/opt/quoted tools/sh" -c "echo secret"')
+        sys.audit("os.system", "'/opt/single quoted/sh' -c 'echo secret'")
+        sys.audit("os.system", '"unclosed.exe -c secret')
+        sys.audit("os.system", '"" secret')
+    seen = [(s.kind, s.what) for s in observed().seen]
+    assert seen == [
+        ("process", r"C:\Program Files\Python\python.exe"),
+        ("process", "/opt/my tools/run"),
+        ("process", "/opt/other tools/go"),
+        ("process", "/opt/quoted tools/sh"),
+        ("process", "/opt/single quoted/sh"),
+        ("process", "unclosed.exe"),
+        ("process", "(a process)"),  # an empty quoted program names none
+    ]
+    assert not [what for _, what in seen if "secret" in what]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux and macOS: Windows hands a command line (the test above)")
+def test_a_program_path_given_as_one_string_is_kept_whole(tmp_path: Path) -> None:
+    """``subprocess.Popen("/opt/my tools/run")`` names a program, not a command line: on Linux and macOS
+    Python's own event gives it first, whole, with the arguments as a list (#441's second review)."""
+    place = tmp_path / "my tools" / "run"
+    with _observe.listening(tmp_path) as observed, pytest.raises(OSError):
+        subprocess.Popen(str(place))  # no such program: the event comes first, then the error
+    assert [(s.kind, s.what) for s in observed().seen] == [("process", str(place))]
+
+
 def test_pythons_own_files_and_devices_are_not_reads(tmp_path: Path) -> None:
     import os
 
@@ -737,6 +795,9 @@ def test_what_a_step_may_not_do_is_stopped_on_the_event(tmp_path: Path) -> None:
         (("os.posix_spawn", "/usr/bin/convert", [], None), "(`convert`)"),
         (("os.spawn", 0, "/usr/bin/convert", [], None), "(`convert`)"),
         (("_winapi.CreateProcess", None, "convert.exe a.png", None), "(`convert.exe`)"),
+        # Windows's shape (#441): no program given, so it is the command line's first (quoted) part.
+        (("subprocess.Popen", None, '"C:/Program Files/Python/python.exe" -c "secret"', None, None), "(`python.exe`)"),
+        (("_winapi.CreateProcess", None, '"C:/Program Files/Python/python.exe" -c secret', None), "(`python.exe`)"),
         (("os.fork",), "started a copy of itself (a process pool, say)"),
         (("socket.connect", None, ("example.org", 443)), "connected to `example.org:443`"),
         (("socket.sendto", None, ("10.0.0.1", 53)), "connected to `10.0.0.1:53`"),
@@ -876,7 +937,8 @@ def test_systems_shared_data_is_not_stopped(tmp_path: Path) -> None:
     places = [Path(p) / "UTC" for p in zoneinfo.TZPATH]
     found = ssl.get_default_verify_paths()
     places += [Path(p) for p in (found.cafile, found.openssl_cafile) if p]
-    places += [Path("/etc/localtime"), Path("/usr/share/locale/locale.alias"), Path("/etc/mime.types")]
+    if os.name != "nt":  # the Unix places; on Windows a name like `\\etc\\localtime` has no drive, so isn't absolute
+        places += [Path("/etc/localtime"), Path("/usr/share/locale/locale.alias"), Path("/etc/mime.types")]
     with _stopping(tmp_path) as observed:
         for place in places:
             sys.audit("open", str(place), "r", os.O_RDONLY)

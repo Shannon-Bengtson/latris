@@ -150,7 +150,10 @@ def monte_carlo(model_type: str, *, runs: int = 2000, seed: int = 1234, sampling
     paths = require_project(root)
     prob = source.build(paths, {})
     cmd, what = source.hint
-    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output, thresholds=thresholds,
+    from latris.operations.threshold_results import default_thresholds
+
+    p = mc.run(prob, runs=runs, seed=seed, sampling=sampling, output=output,
+               thresholds=default_thresholds(thresholds, paths),
                no_ranges="no input has an uncertainty range yet; give some a distribution first "
                          f"(e.g. `latris {cmd} uncertainty <{what}> lognormal --median 1e-3 --error-factor 3`)")
     p.pop("evaluated")

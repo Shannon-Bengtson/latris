@@ -737,24 +737,12 @@ def _tornado_types() -> list[str]:
 
 SCALE_PREFIX = "probability-words-"
 
-# The result kinds whose words come from a scale, each with how to read out of its recorded payload every
-# probability and the word recorded beside it. Every one uses the reader's form's default scale until a
-# project can choose its own.
-_WORDS_OF_KIND: dict[str, Callable[[dict[str, Any]], list[tuple[Any, Any]]]] = {
-    "toc-process-trace": lambda payload: [(lk.get("posterior"), lk.get("verdict"))
-                                          for lk in payload.get("links") or []],
+# The result kinds whose report words a probability from a scale, each with how to read out of its recorded
+# payload every probability it words. The words are the project's scale's, given when the report is made
+# (``ProjectFoundation.probability_scale``), not those recorded with the result.
+_WORDED_IN_KIND: dict[str, Callable[[dict[str, Any]], list[Any]]] = {
+    "toc-process-trace": lambda payload: [lk.get("posterior") for lk in payload.get("links") or []],
 }
-
-
-def _worded_by(scale_id: str, worded: list[tuple[Any, Any]]) -> bool:
-    """Whether every recorded word is the one this scale gives its probability. The word alone isn't
-    enough: "likely" is a word of ICD 203 and was one of the bands used before it, for other numbers."""
-    from latris.operations import reader
-
-    try:
-        return bool(worded) and all(said == reader.word(p, scale_id) for p, said in worded)
-    except ValueError:  # a recorded probability that isn't one
-        return False
 
 
 def _scale_entries() -> tuple[Foundation, ...]:
@@ -769,17 +757,18 @@ def _scale_entries() -> tuple[Foundation, ...]:
                  for s in reader.SCALES.values())
 
 
-def _scales_shown(results: Iterable[Any]) -> set[str]:
-    """The ids of the scale entries a report showing these results relies on: a scale is cited only when
-    a shown result's every word is the one that scale gives the number beside it. A result recorded before
-    its kind took its words from a scale still shows the words it was recorded with, and brings no
-    citation for them."""
+def _scales_shown(results: Iterable[Any], scale_id: str) -> set[str]:
+    """The ids of the scale entries a report showing these results relies on: the project's scale
+    (``scale_id``), when a shown result is worded with it, and only when the scale has words (a report
+    shows no count for these kinds, so the counts scale is never cited for them)."""
     from latris.operations import reader
 
+    if not reader.scale(scale_id).bands:
+        return set()
     for res in results:
-        read = _WORDS_OF_KIND.get(res.run.result_kind)
-        if read and isinstance(res.payload, dict) and _worded_by(reader.DEFAULT_SCALE, read(res.payload)):
-            return {f"{SCALE_PREFIX}{reader.DEFAULT_SCALE}"}
+        read = _WORDED_IN_KIND.get(res.run.result_kind)
+        if read and isinstance(res.payload, dict) and read(res.payload):
+            return {f"{SCALE_PREFIX}{scale_id}"}
     return set()
 
 
@@ -886,7 +875,9 @@ def foundations_for_report(paths: ProjectPaths, *, model_type: str | None = None
 
     out: list[Foundation] = []
     seen: set[str] = set()
-    scales = _scales_shown(results)
+    from latris.operations import reader
+
+    scales = _scales_shown(results, reader.for_project(paths.root))
     for f in _resolved():
         if f.id.startswith(SCALE_PREFIX):
             include = f.id in scales

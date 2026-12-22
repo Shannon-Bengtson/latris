@@ -175,6 +175,30 @@ with it and what was argued about it stays. Removing the *factor* keeps the
 threshold (it is what the person said the decision turns on), and `check
 integrity` lists it (`threshold_factor_removed`, a warning).
 
+**Results read against them** (`operations/threshold_results.py`; the part
+that runs the model is `operations/threshold_base.py`). A
+model type's base-case result (its first result kind in the base-case step,
+or in the options step for a type with none: a simulation, a fault tree's
+analysis, a decision tree's) records, beside its numbers, the value the model
+gives each threshold's factor, read through the type's predictor with every
+input at its own value (at the threshold's time, or the end of the run), and
+whether that meets the threshold, by how much: `decision_thresholds` in the
+result, a row per threshold it answered, each with the threshold as it was.
+Its summary
+and its interpretation claims say so. A Monte Carlo or PSA given no
+`--threshold` asks every recorded threshold whose factor is one of its
+outputs; each row it answers carries the threshold as it was (`recorded`)
+and says it is the recorded one. A threshold on a factor the model gives as
+a distribution (a Bayesian network's states) or as no single value is left
+out. A "below" or "above" is strict: a value on the line doesn't meet it.
+Every statement keeps the threshold it was made against: when the
+threshold changes, or one is recorded that a current base-case result's
+model answers, the claims and the client report say the statement is out of date
+and to run the analysis again, never restate it. The client report follows
+its answer with one sentence per threshold: the share of the sampled runs
+that meet it, else the base case's side, in the reader's form. A project
+with no threshold records, claims and reports exactly what it did before.
+
 A build spec carries them both ways (`thresholds`: the factor by its label,
 the sources cited for the number, the origin and the check); an entry about
 one names it by its place, `thresholds[1]`. A threshold whose factor is gone
@@ -189,6 +213,31 @@ Latris still opens it. A project that does record one is not read by an
 earlier Latris, which refuses the key it doesn't know; that is expected
 (see "Schema version": a new optional field doesn't raise the version,
 [#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
+
+### The scale of probability words
+
+`ProjectFoundation.probability_scale` names the published scale of
+probability words the project's readers are given (`operations/reader.SCALES`
+by its id: `latris foundations` lists them as `probability-words-<id>`), one
+per project and never mixed. It is `icd203` when nothing was chosen
+(`schema.project.DEFAULT_PROBABILITY_SCALE`). The schema holds it as text;
+the operations that set it (`project set probability_scale`, `project update
+--probability-scale`, a build spec's `context.probability_scale`) refuse an
+id the registry doesn't hold. A result is worded for a reader when it is
+read, so changing it changes the words and not the numbers, and nothing is
+run again. The one word that is stored is a process trace's `verdict`, kept
+in its recorded payload with the scale in force when it was run; the report
+and the interpretation's claims word that trace's posterior again on the
+project's scale when they read it (REPORT-SURFACE.md → "The reader's form").
+
+It is an addition to `project.yaml`, and the schema version is unchanged
+(see "Schema version",
+[#418](https://github.com/Shannon-Bengtson/latris/issues/418)): the key is
+written only while it holds something other than its default
+(`ProjectFoundation.OMIT_WHEN_DEFAULT`, applied by
+`repo/yaml_io.dump_model`), so a project that chose no scale is written
+exactly as before and an earlier Latris still opens it; one that chose
+another is not read by an earlier Latris, which refuses the key.
 
 A saved scenario (`SDScenario`, `BNScenario`, `EquationScenario`) has an
 `id`. Saving a scenario again under its name keeps the ID; `latris
@@ -267,7 +316,19 @@ one that holds a field it doesn't know is refused there with an error about
 that field rather than "upgrade Latris"
 ([#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
 
-**Current: v8** (was v7). v8 is a hard break with nothing added
+**Current: v9** (was v8). v9 moves datasets into the data store
+([#363](https://github.com/Shannon-Bengtson/latris/issues/363); [`DATA.md`](DATA.md) → "What this
+replaced"), a hard break like the two before it: a `Dataset` is a registration of bytes in the store
+(`fingerprint`, `size`, `retrieved_at`, `location` as given, `reference_id`, `kind`, `format`, and the
+earlier bytes it has had in `history`), and its `storage_policy` is gone; `data/files/`, the action logs
+(`data/actions/`, `DataAction`, `DataActionLog`), the dataset versions (`data/versions.yaml`,
+`DatasetVersion`) and the ID kinds `data-action` and `data-version` are gone; an `AnalysisRun` records
+`input_fingerprints` (each input's reference → the fingerprint it read); and a test against data records
+the fingerprint it was written for (`dataset_fingerprint`, was `dataset_sha256`). A v8 project is refused
+at the door, with what to do; its data files are not carried over, so register them again in the new
+project (`latris data add`).
+
+v8 (was v7) is a hard break with nothing added
 ([#154](https://github.com/Shannon-Bengtson/latris/issues/154)): the readers kept for older records are
 gone, and the fields left optional only because older records lacked them are required. Since a project
 from an earlier schema is refused at the door, the schema reads one shape:
@@ -388,13 +449,11 @@ or leaves out one it can.
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` |
 | The data store's remote (a place, never a credential; see DATA.md → "No data in git") | `DataRemote` | `data/remote.yaml` |
-| Committed dataset files | *(arbitrary content)* | `data/files/<name>` |
-| Dataset action log | `DataActionLog` | `data/actions/{dataset_id}.yaml` |
-| Dataset versions | `DatasetVersionLibrary` | `data/versions.yaml` |
+| A dataset's bytes, a step's output | *(content-addressed objects, outside git)* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s; one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
 | Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read) | `data/runs.jsonl` |
-| Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`) | `analysis/runs.jsonl` |
+| Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`, `input_fingerprints`) | `analysis/runs.jsonl` |
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |
 | SD scenarios | `SDScenarioSet` | `views/parameters/sd-scenarios.yaml` |
@@ -451,6 +510,7 @@ or leaves out one it can.
 | Milestones | `MilestoneLog` | `.graph-tooling/milestones.yaml` |
 | The version a shared project opens on | *(an ID, one line)* | `.graph-tooling/preferred-version` |
 | Telemetry mirror (gitignored, never shared) | *(one event per line; see TELEMETRY.md)* | `.graph-tooling/telemetry.jsonl` |
+| Draft steps (never committed: the folder ignores itself; on the machine that tried them) | `DraftStep` (one file per draft: the step as tried, its run, what it was tried against; `operations/recipe_drafts.py`) | `.graph-tooling/drafts/<draft id>.yaml` |
 | The data store (gitignored; read and written by `repo/store.py` alone) | *(content-addressed objects, each named by its fingerprint; see DATA.md → "No data in git")* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | What git leaves out (written by `init`; see GIT_INTEGRATION.md) | *(text)* | `.gitignore` |
 
@@ -783,27 +843,30 @@ driving the CLI leaves no recorded call to point at.
 
 Two top-level concerns have their own files. **Both are built.**
 
-- **`Dataset`** (in `data/datasets.yaml`) — **built.** Structured input
-  that algorithms read. Includes `DatasetLibrary` (registration +
-  `ColumnSpec` metadata: name, dtype, role, description),
-  `DataActionLog` (per-dataset audit trail of all operations), and
-  `DatasetVersionLibrary` (named snapshots at git commits). 39 pandas
-  operations across 4 categories (cleaning, transform, feature
-  engineering, reshaping) via `operations/_data_engine.py`. Upload,
-  versioning with restore, column metadata editing, and preview/stats
-  all work end-to-end. GUI data view with `ColumnInspector`, `DataTable`,
-  `DataToolbar`.
+- **`Dataset`** (in `data/datasets.yaml`) — **built.** The data a
+  project starts from: a registration (`DatasetLibrary`; `ColumnSpec`
+  metadata: name, dtype, role, description) of bytes kept in the data
+  store, outside git (`repo/store.py`). It names them by `fingerprint`
+  and keeps the earlier ones in `history`; registering changed bytes
+  under the same name is a new version, and clears a person's check.
+  Nothing changes a dataset in place: data is prepared by a recipe's
+  steps (`schema/recipes.py`). Every reader, an analysis or a test, goes
+  through one loader (`operations/data_access.py`), which also reads a
+  recipe's output (`<recipe>/<output>`); missing bytes stop it with the
+  dataset, its fingerprint and where it came from, and bytes that don't
+  match their fingerprint are refused.
 - **`AnalysisRun`** (append-only in `analysis/runs.jsonl`) — **built.**
   Written by BN learning, queries and sensitivity, and every SD
   simulation, Monte Carlo, sensitivity and loop analysis; reports read the
   latest run of each `analysis_key` (`operations/analysis_results.py`). An algorithm execution recording purpose, algorithm, library
-  version, hyperparameters, seed, input dataset(s), input substrate
-  commit, outputs, metrics, and what was changed. Distinct from
+  version, hyperparameters, seed, input dataset(s) and the fingerprint of
+  each as it was read (the result is out of date once one differs), input
+  substrate commit, outputs, metrics, and what was changed. Distinct from
   `AIInteraction`, which is an LLM call.
 
 Full design in the DATA_AND_ANALYSIS design spec (held in the private design docs).
-What replaces this (datasets in a store outside git, recipes of steps, bindings to factors) is
-in [`DATA.md`](DATA.md).
+The data design (datasets in a store outside git, recipes of steps, bindings to factors) is
+[`DATA.md`](DATA.md).
 
 ## Quantitative parameters per view
 

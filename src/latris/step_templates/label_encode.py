@@ -5,13 +5,15 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "label_encode"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def label_encode(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: _Column | None = None,
     order: list | None = None,
     into: str | None = None,
     overwrite: bool = False,
@@ -24,6 +26,13 @@ def label_encode(
     missing value stays missing (it is not given -1). The result replaces the column unless
     ``into`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``).
+
+    Settings:
+
+    - ``column`` (required): the column to encode.
+    - ``order``: the values in the order to number them, as a list; sorted order when not given.
+    - ``into``: the name of the column the result goes in; the column itself is replaced when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

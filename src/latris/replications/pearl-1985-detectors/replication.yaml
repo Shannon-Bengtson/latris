@@ -8,6 +8,7 @@ summary: >-
   second detector's silence, which lowers the chance of a burglary from 30.5% to 8.14%.
 source:
   citation: "Pearl, J. (1985). Bayes decision methods. Technical Report CSD-850023, Cognitive Systems Laboratory, UCLA."
+  url: https://ftp.cs.ucla.edu/tech-report/198_-reports/850023.pdf
 checks:
 - id: high-no-burglary-malfunction
   claim: "P(no burglary, malfunction | detector 1 high)"

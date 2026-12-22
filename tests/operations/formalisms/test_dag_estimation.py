@@ -112,12 +112,8 @@ def test_run_needs_treatment_outcome_and_dataset(project):
         _kind().run(SimpleNamespace(treatment="Exercise", outcome="Heart health", dataset=None), project)
 
 
-def test_fingerprint_is_the_dataset_register_and_its_files(project, tmp_path):
+def test_fingerprint_is_the_dataset_register(project):
+    """The registration holds each dataset's fingerprint, so new bytes change what an estimate was made from;
+    no data file is fingerprinted (there are none in the project: the bytes are in the store)."""
     paths = ProjectPaths(project)
-    files = formalisms.fingerprint_files("dag", paths)
-    assert files[0] == paths.data_datasets_yaml and any(f.name == "survey.csv" for f in files)
-    bare = tmp_path / "bare"
-    init_project(bare, statement="No data yet")
-    bp = ProjectPaths(bare)
-    bp.data_files_dir.rmdir()  # empty in a new project; gone in one that never had data
-    assert [f for f in formalisms.fingerprint_files("dag", bp) if f.parent == bp.data_files_dir] == []
+    assert formalisms.fingerprint_files("dag", paths) == [paths.data_datasets_yaml]

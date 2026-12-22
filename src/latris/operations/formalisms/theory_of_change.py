@@ -110,6 +110,63 @@ def _render(p: dict[str, Any]) -> list[str]:
     return out
 
 
+# ── the pathways' reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+# A pathway or a link by its evidence, as a reader is told it: best first.
+_EVIDENCE_ORDER = ("checked", "cited", "untested", "contested")
+_PATHWAY_WORDS = {
+    "checked": "rests entirely on links that a source was read and found to support",
+    "cited": "has links whose sources nobody has checked yet",
+    "untested": "has links that no source supports yet",
+    "contested": "has a link that a source argues against",
+}
+
+
+def _reader_pathways(p: dict[str, Any]) -> str:
+    pws = p["pathways"]
+    if not pws:
+        return ("No pathway yet runs from an activity to the impact, so the theory doesn't yet say how the work "
+                "would reach its goal.")
+    best = min(pws, key=lambda x: _EVIDENCE_ORDER.index(x["status"]) if x["status"] in _EVIDENCE_ORDER else 9)
+    lead = "The best-supported pathway" if len(pws) > 1 else "The one pathway"
+    said = f"{lead}, {' → '.join(best['path'])}, {_PATHWAY_WORDS.get(best['status'], 'has links not yet checked')}."
+    if best["status"] != "checked":
+        said += " No pathway from activity to impact rests entirely on checked evidence yet."
+    return said
+
+
+def _reader_claims_pathways(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations.formalisms._risk_mc import and_words
+
+    out["answer_to_question"].append(_reader_pathways(p))
+    order = {s: i for i, s in enumerate(_EVIDENCE_ORDER)}
+    pws = sorted(p["pathways"], key=lambda x: order.get(x["status"], 9))
+    if len(pws) > 1:
+        out["answer_to_question"] += [f"{' → '.join(x['path'])} {_PATHWAY_WORDS.get(x['status'], '')}."
+                                      for x in pws[1:5]]
+    on = [lk for lk in p["links"] if lk["on_pathway"]]
+    contested = [lk["label"] for lk in on if lk["status"] == "contested"]
+    if contested:
+        out["confidence_assessment"].append(f"A source argues against {and_words(contested[:5])}.")
+    for lk in [lk for lk in on if lk["status"] == "untested"][:5]:
+        out["open_questions"].append(f"What shows that {lk['from']} leads to {lk['to']}? No source supports it yet.")
+    cited = [lk["label"] for lk in on if lk["status"] == "cited"]
+    if cited:
+        out["open_questions"].append(f"Do the sources really support {and_words(cited[:5])}? Nobody has checked "
+                                     f"{'it' if len(cited) == 1 else 'them'} yet.")
+    for name in p.get("unreached_impacts") or []:
+        out["open_questions"].append(f"How would the work reach {name}? No pathway leads to it.")
+    leaps = [lk["label"] for lk in on if lk["leap"]]
+    if leaps:
+        out["assumptions_limitations"].append(
+            f"Some links skip a level, leaving the steps between unstated: {and_words(leaps[:5])}.")
+    bare = [lk["label"] for lk in on if not lk["assumptions"]]
+    if bare:
+        out["assumptions_limitations"].append(
+            f"Nothing says why these steps should happen: {and_words(bare[:5])}"
+            + (", among others" if len(bare) > 5 else "") + ".")
+
+
 def _export(paths, labels: dict[str, str]):  # noqa: ANN001, ANN202
     """Theory-of-change levels as spec entries, inputs first."""
     from latris.operations import process_tracing as pt
@@ -219,6 +276,14 @@ def _pct(x: float) -> str:
     return f"{x:.0%}"
 
 
+def _verdict(lk: dict[str, Any]) -> str | None:
+    """A link's word, on the scale in force when the result is read (the project's), not the one it was
+    recorded with: changing the project's scale changes the words without re-running the trace."""
+    from latris.operations.process_tracing import verdict
+
+    return verdict(lk["posterior"])
+
+
 def _render_trace(p: dict[str, Any]) -> list[str]:
     from latris.exporters import md
     from latris.operations.process_tracing import describe
@@ -235,7 +300,7 @@ def _render_trace(p: dict[str, Any]) -> list[str]:
         done = [t for t in lk["tests"] if t["found"] is not None]
         tests = "; ".join(f"{t['test']} ({t['type']}, {'passed' if t['found'] else 'failed'}, ×{t['ratio']:.2g})"
                           for t in done) or "—"
-        rows.append([lk["link"], _pct(lk["prior"]), tests, _pct(lk["posterior"]), lk["verdict"]])
+        rows.append([lk["link"], _pct(lk["prior"]), tests, _pct(lk["posterior"]), _verdict(lk) or "—"])
     if rows:
         out += ["Each link: its prior, the tests carried out (type, result, and the factor each multiplied the "
                 "odds by) and the posterior.", ""]
@@ -269,8 +334,11 @@ def _claims_trace(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     for lk in p["links"]:
         done = [t for t in lk["tests"] if t["found"] is not None]
         if done:
+            said = _verdict(lk)
+            # "likely (73%, from 50% …)"; on a scale with no words, "73% (from 50% …)"
+            lead = f"{said} ({_pct(lk['posterior'])}, " if said else f"{_pct(lk['posterior'])} ("
             out["confidence_assessment"].append(
-                f"{lk['link']}: {lk['verdict']} ({_pct(lk['posterior'])}, from {_pct(lk['prior'])} before "
+                f"{lk['link']}: {lead}from {_pct(lk['prior'])} before "
                 f"{len(done)} test(s): " + ", ".join(f"{t['type']} {'passed' if t['found'] else 'failed'}"
                                                       for t in done) + ")."
             )
@@ -405,6 +473,7 @@ register(Formalism(
     results=(ResultKind(step="analyse.structural", tool=ChatTool(*_TOOLS['toc-pathways']),
                         kind="toc-pathways", title="Theory of change: pathways and their evidence", render=_render,
                         analysis="toc_check", run=_run, definition=_definition,
+                        reader_summary=_reader_pathways, reader_claims=_reader_claims_pathways,
                         charts=_charts_pathways, chart_kinds=("toc-evidence",)),
              ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['toc-process-trace']),
                         kind="toc-process-trace", title="Theory of change: process tracing", render=_render_trace,

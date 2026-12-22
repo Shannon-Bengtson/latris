@@ -9,6 +9,7 @@ summary: >-
   against the exact values instead.
 source:
   citation: "Korb, K. B. & Nicholson, A. E. (2011). Bayesian Artificial Intelligence (2nd ed.), §2.2-2.3. Chapman & Hall/CRC."
+  doi: 10.1201/b10391
 checks:
 - id: s30-none-pollution
   claim: "P(high pollution), smoking rate 30%"

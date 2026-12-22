@@ -8,6 +8,7 @@ summary: >-
   and the wet pavement shields slipperiness from everything before it.
 source:
   citation: "Pearl, J. (2009). Causality: Models, Reasoning, and Inference (2nd ed.), §1.2. Cambridge University Press. ISBN 978-0-521-89560-6."
+  doi: 10.1017/CBO9780511803161
 checks:
 - id: season-separates
   claim: "Rain and sprinkler are d-separated by the season"

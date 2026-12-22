@@ -19,6 +19,8 @@ A theory of change is a results chain: what an intervention does (**activities**
 
 A pathway is only as strong as its weakest link. The check also counts the assumptions stated for each link (`latris assumption add ... --target "A -> B"`) and flags *leaps*: links that skip two or more levels (an output straight to the impact), where the steps between are left unstated. The result is recorded, so the report's Results section shows it, and it goes out of date when sources, checks or assumptions change.
 
+`latris results show <run> --reader` words the pathway check for a reader: the best-supported pathway by name, and the links no source supports yet or whose sources nobody has checked.
+
 ## Base-case analysis (process tracing)
 
 _How far does the evidence support each link?_
@@ -36,7 +38,7 @@ Once you've looked, record the result (`--found` or `--not-found`). The test's t
 
 `latris toc trace` updates each link from its prior through the tests carried out (Bayes' rule in odds form), puts a word beside each link's posterior, gives each pathway a confidence (the product of its links, treating them as independent) and its weakest link, and ranks the tests still to run by how far they could move their link. It is recorded, so the report shows it and the interpretation's claims include it. `latris results show <run> --reader` words it for someone who has to decide something: each pathway's and link's chance as a count with its percentage and word ("about 9 in 100 cases (9%, very unlikely)"), how far the tests moved each link, and what the most informative test still to run would show. The numbers are judgements: write down why in `--notes`, cite where the evidence was found with `--source`, and mark them `--verified` once someone has reviewed them.
 
-**The word beside a posterior** (the Verdict column) comes from a published scale of probability words, always with the number it stands for. The scale is ICD 203's, the one US intelligence analysis is written in (Intelligence Community Directive 203, *Analytic Standards*, 2015):
+**The word beside a posterior** (the Verdict column) comes from a published scale of probability words, always with the number it stands for. It is the project's scale (see the project context topic): ICD 203's unless you chose another, the one US intelligence analysis is written in (Intelligence Community Directive 203, *Analytic Standards*, 2015):
 
 | Word | Posterior |
 |---|---|
@@ -48,7 +50,7 @@ Once you've looked, record the result (`--found` or `--not-found`). The test's t
 | very likely | 80–95% |
 | almost certain | 95–99% |
 
-Neighbouring bands share an edge; a posterior on one takes the word nearer an even chance, so 80% is *likely* and 20% is *unlikely*. Below 1% the word stays *almost no chance*, and above 99% *almost certain*. The word is that of the whole percentage shown, so the two never disagree. Earlier versions of Latris used five words of their own (with *uncertain* for everything from 25% to 75%); a trace recorded then keeps its old words until you run `latris toc trace` again, and the automatic check that recorded results reproduce reports the changed word until you do. The numbers are the same.
+Neighbouring bands share an edge; a posterior on one takes the word nearer an even chance, so 80% is *likely* and 20% is *unlikely*. Below 1% the word stays *almost no chance*, and above 99% *almost certain*. The word is that of the whole percentage shown, so the two never disagree. Earlier versions of Latris used five words of their own (with *uncertain* for everything from 25% to 75%); the trace's own record keeps its old words until you run `latris toc trace` again, and the automatic check that recorded results reproduce reports the changed word until you do, but the report and the interpretation word every recorded trace on the project's scale as it is now. The numbers are the same. On the IPCC's scale the words are the IPCC's (90% is *very likely*, 97% *extremely likely*); on the counts scale there is no word, only the number.
 
 ## Estimation from data (impact)
 
@@ -62,7 +64,7 @@ With data on an outcome over time (`latris data add`), `latris toc impact` estim
   - For seasonal data, `--seasons 2 --period 12` adds two sine-cosine pairs over a year of monthly periods (at most period / 2 pairs).
 - **Difference-in-differences** (a comparison group): add `--group <column> --treated <value>` (repeat `--treated` for several). Rows are first averaged to one value per group per period, so a group with more rows doesn't count for more. It compares the treated group's change with the comparison group's, after checking whether their trends were already diverging before the start. With 20 or more groups the errors are clustered by group; with fewer, it says the interval is likely too narrow.
 
-Each check that fails or can't be made is listed as a caution with the result, and the result states what it assumes: for a time series, that nothing else changed at the same time; for difference-in-differences, that the groups would otherwise have moved in parallel. These are the designs' weak points and the data can only partly test them. The estimate is recorded and goes out of date when the dataset changes.
+Each check that fails or can't be made is listed as a caution with the result, and the result states what it assumes: for a time series, that nothing else changed at the same time; for difference-in-differences, that the groups would otherwise have moved in parallel. These are the designs' weak points and the data can only partly test them. The estimate is recorded and goes out of date when the dataset changes. `latris results show <run> --reader` gives the effect in words with its 95% range, whether that range includes no change, and each caution in plain words.
 
 ## Readiness
 

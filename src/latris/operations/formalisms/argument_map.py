@@ -82,6 +82,105 @@ def _render(p: dict[str, Any]) -> list[str]:
     return out
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+# What a premise taken as given rests on, as a reader is told it.
+_READER_BASIS = {"checked": "a source that was checked", "cited": "a source nobody has checked yet",
+                 "none": "no source", "contested": "a source that argues against it",
+                 "accepted": "a person's word", "rejected": "a person setting it aside"}
+
+
+def _reader_list(names: list[str], most: int = 4) -> str:
+    from latris.operations.formalisms._risk_mc import and_words
+
+    quoted = [f"“{n}”" for n in names]
+    return and_words(quoted) if len(quoted) <= most else ", ".join(quoted[:most]) + ", among others"
+
+
+def _defeated_by(p: dict[str, Any], claim: str) -> list[str]:
+    """The objections that stand against ``claim``."""
+    return [o["objection"] for o in p["objections"] if o["against"] == claim and o["status"] == "in"]
+
+
+def _reader_reason(p: dict[str, Any], r: dict[str, Any]) -> str:
+    because = _reader_list(r["premises"])
+    if r["status"] == "holds":
+        return f"It follows from {because}, which {'holds' if len(r['premises']) == 1 else 'all hold'}."
+    out = [c["claim"] for c in p["claims"] if c["claim"] in r["premises"] and c["status"] == "out"]
+    if r["status"] != "fails" or not out:
+        unsettled = [c["claim"] for c in p["claims"] if c["claim"] in r["premises"] and c["status"] != "in"]
+        return (f"It would follow from {because}, but "
+                + (f"{_reader_list(unsettled)} {'isn' if len(unsettled) == 1 else 'aren'}'t settled."
+                   if unsettled else "that step isn't settled."))
+    why = "; ".join(f"“{c}” is defeated by {_reader_list(_defeated_by(p, c))}" if _defeated_by(p, c)
+                    else f"“{c}” is rejected" for c in out)
+    return f"The case that it follows from {because} doesn't hold: {why}."
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    if p["problems"]:
+        return "The argument map is incomplete, so it can't yet say whether its conclusion stands."
+    c = f"“{p['conclusion']}”"
+    if p["status"] == "in":
+        held = [r for r in p["reasons"] if r["claim"] == p["conclusion"] and r["status"] == "holds"]
+        because = f": it follows from {_reader_list(held[0]['premises'])}" if held else ""
+        return f"The conclusion {c} stands{because}."
+    if p["status"] == "out":
+        top = next(x for x in p["claims"] if x["claim"] == p["conclusion"])
+        direct = _defeated_by(p, p["conclusion"])
+        if top["basis"] == "rejected":
+            why = "a person rejected it"
+        elif direct:
+            why = f"it is defeated by {_reader_list(direct)}, which nothing in the map answers"
+        else:
+            why = "none of the reasons offered for it holds"
+        return f"The conclusion {c} doesn't stand: {why}."
+    open_ = [x["claim"] for x in p["claims"] if x["status"] not in ("in", "out") and x["claim"] != p["conclusion"]]
+    on = f": it depends on {_reader_list(open_)}, which the map leaves unsettled" if open_ else ""
+    return f"Whether the conclusion {c} stands can't be settled from the map{on}."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["problems"]:
+        return
+    if p.get("question"):
+        out["answer_to_question"].append(f"The question it answers: {p['question']}")
+    mine = [r for r in p["reasons"] if r["claim"] == p["conclusion"]]
+    first_held = next((r for r in mine if r["status"] == "holds"), None) if p["status"] == "in" else None
+    for r in mine:
+        if r is not first_held:  # the summary already gives the first reason that holds
+            out["answer_to_question"].append(_reader_reason(p, r))
+    for x in p["linchpins"]:
+        if x["basis"] == "rejected":
+            out["sensitivity"].append(f"It turns on a person setting aside the objection “{x['claim']}”, which "
+                                      "nothing in the map answers.")
+        else:
+            basis = _READER_BASIS.get(x["basis"], "no source")
+            out["sensitivity"].append(f"It turns on “{x['claim']}” (resting on {basis}): if that were given up, "
+                                      "the conclusion would no longer stand.")
+    if p["status"] == "in" and not p["linchpins"]:
+        out["sensitivity"].append("No single premise, given up, would stop the conclusion standing.")
+    for o in p["unanswered"]:
+        out["open_questions"].append(f"Can “{o['objection']}” be answered? It stands against “{o['against']}”, "
+                                     "and nothing in the map answers it.")
+    if p["status"] == "in":
+        unsourced = p["rests_on"].get("none", []) + p["rests_on"].get("cited", [])
+        if unsourced:
+            out["open_questions"].append(f"What source shows {_reader_list(unsourced)}? The conclusion rests on "
+                                         f"{'it' if len(unsourced) == 1 else 'them'}, and nobody has checked one.")
+        given = [f"“{c}” ({_READER_BASIS[k]})" for k, v in p["rests_on"].items() if k not in ("rejected",) for c in v]
+        if given:
+            from latris.operations.formalisms._risk_mc import and_words
+
+            out["assumptions_limitations"].append(
+                "The conclusion rests on these being taken as given: " + and_words(given[:6])
+                + (", among others" if len(given) > 6 else "") + ".")
+    if p["challenged"]:
+        out["open_questions"].append(f"Do these steps of the argument hold? Each is challenged and counts for "
+                                     f"nothing until that is settled: {_reader_list(p['challenged'])}.")
+
+
 def _decisive(root: Path, p: dict[str, Any]) -> list[dict[str, Any]]:
     """The unanswered objections whose answer would change the conclusion's status: with the objection
     defeated, the conclusion labels differently. One that only defeats a reason the conclusion can do without
@@ -305,7 +404,8 @@ register(Formalism(
     sensitivity_fallback="Link reasons and objections to the conclusion to see what it turns on.",
     results=(ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS["argument-analysis"]),
                         kind="argument-analysis", title="Argument map: does the conclusion stand?",
-                        render=_render, analysis="argument_analyse", run=_run, definition=_definition),),
+                        render=_render, analysis="argument_analyse", run=_run, definition=_definition,
+                        reader_summary=_reader_summary, reader_claims=_reader_claims),),
     # The evaluation reads each claim's citations (checked or not) and the open challenges on links.
     fingerprint_files=lambda paths: [paths.evidence_yaml, paths.challenges_yaml],
     spec_field="argument_map",

@@ -117,6 +117,8 @@ def test_surfaces_receive_steps_and_the_registry() -> None:
     ops = [o for t in surface["model_types"] for o in t["chat_ops"]]
     assert ops and all(o["step"] in wf.step_ids("formalise") for o in ops)
     assert build_capability_manifest()["workflow"]["tracks"][0]["id"] == "ai"
+    assert [a["id"] for a in build_capability_manifest()["workflow"]["areas"]] == list(wf.AREA_IDS)
+    assert [a["id"] for a in surface["workflow"]["areas"]] == list(wf.AREA_IDS)
 
 
 def test_link_attributes_declare_their_step() -> None:

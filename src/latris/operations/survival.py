@@ -258,19 +258,16 @@ def fit_survival(
     import numpy as np
     import scipy
 
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
-    from latris.operations.estimation import _file_hash
+    from latris.operations import data_access
 
     dists = list(distributions or DISTRIBUTIONS)
     unknown = [x for x in dists if x not in DISTRIBUTIONS]
     if unknown:
         raise SurvivalError(f"distribution {unknown[0]!r}: use {', '.join(DISTRIBUTIONS)}")
     paths = require_project(root)
-    ds = data_ops.get_dataset(dataset, root=paths.root)
-    file = paths.root / ds.location
+    loaded = data_access.load(dataset, paths)
     warnings: list[str] = []
-    t, d, g, groups, Z = _data(load_dataframe(file), time, event, group, reference, warnings)
+    t, d, g, groups, Z = _data(loaded.table, time, event, group, reference, warnings)
     if float(np.ptp(t)) == 0 and dists != ["exponential"]:  # one time for everybody: no shape to estimate
         if "exponential" not in dists:
             raise SurvivalError("every time in the data is the same, so a Weibull or Gompertz shape can't be "
@@ -305,7 +302,7 @@ def fit_survival(
             }
         by_group.append(row)
     return {
-        "dataset": {"id": ds.id, "name": ds.name, "location": ds.location, "sha256": _file_hash(file)},
+        "dataset": loaded.described(),
         "time": time, "event": event, "group": group, "groups": groups, "reference": groups[0],
         "n": int(len(t)), "events": int(d.sum()), "time_at_risk": float(t.sum()), "follow_up": horizon,
         "checkpoints": checkpoints,

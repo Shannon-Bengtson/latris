@@ -80,6 +80,73 @@ def _claims(paths, section: str) -> list[str]:
     return claims
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    if p["problems"]:
+        return "The fault tree isn't complete yet, so nothing can be said about how likely its top event is."
+    if p["error"]:
+        return f"The fault tree couldn't be worked through: {p['error']}"
+    if p["quantified"]:
+        return f"{p['top']} happens in {reader.chance(p['probability']['exact'], 'cases')}."
+    return (f"{p['top']} can come about in {p['cut_sets_total']} distinct ways; how likely it is isn't worked out "
+            "until every basic event has a probability.")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    if p["problems"] or p["error"]:
+        return
+    top = p["top"]
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["quantified"]:
+        for c in p["cut_sets"][:3]:
+            if c["probability"] is None:
+                continue
+            how = (f"{c['events'][0]} alone" if len(c["events"]) == 1
+                   else f"{_risk_mc.and_words(c['events'])} all together")
+            out["answer_to_question"].append(f"One way it happens, {how}: {reader.chance(c['probability'], 'cases')}.")
+    if p["single_points"]:
+        out["answer_to_question"].append(
+            f"Any one of these alone brings about {top}: {_risk_mc.and_words(p['single_points'])}.")
+        out["implications"].append(
+            f"A second, independent safeguard against {_risk_mc.and_words(p['single_points'])} would close a whole "
+            f"way {top} comes about." if len(p["single_points"]) == 1 else
+            f"A second, independent safeguard against any one of {_risk_mc.and_words(p['single_points'])} would "
+            f"close a whole way {top} comes about.")
+    important = [i for i in p["importance"][:3] if i["fussell_vesely"] > 0]
+    for i in important:
+        out["sensitivity"].append(
+            f"{i['event']} is part of the ways that make up {reader.percent(i['fussell_vesely'])} of the chance of "
+            f"{top}" + (": its probability hasn't been checked." if i["weak"] else "."))
+    if important:
+        first = important[0]
+        out["implications"].append(
+            f"Preventing {first['event']} would take away {reader.percent(first['fussell_vesely'])} of the chance "
+            f"of {top}.")
+    weak = [i["event"] for i in important if i["weak"]]
+    if weak:
+        out["open_questions"].append(
+            f"How well {'is the probability' if len(weak) == 1 else 'are the probabilities'} of "
+            f"{_risk_mc.and_words(weak)} known? Nobody has checked {'it' if len(weak) == 1 else 'them'}, and "
+            f"{'it matters' if len(weak) == 1 else 'they matter'} most to the chance of {top}.")
+    if p["missing_probabilities"]:
+        missing = p["missing_probabilities"]
+        named = (_risk_mc.and_words(missing) if len(missing) <= 5
+                 else ", ".join(missing[:5]) + " and the other basic events still without one")
+        out["open_questions"].append(
+            f"What {'is the probability' if len(missing) == 1 else 'are the probabilities'} of {named}? Without "
+            f"{'it' if len(missing) == 1 else 'them'}, how likely {top} is can't be worked out.")
+    if p["quantified"]:
+        out["assumptions_limitations"].append(
+            f"The chance of {top} assumes its basic events happen independently of one another: a cause they "
+            "share would make it higher.")
+
+
 def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return [("ft-importance", {})] if p.get("importance") else []
 
@@ -336,6 +403,7 @@ register(Formalism(
     results=(ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['ft-analysis']),
                         kind="ft-analysis", title="Fault tree: cut sets, probability and importance", render=_render,
                         analysis="ft_analyse", run=_run, definition=_definition, charts=_charts,
+                        reader_summary=_reader_summary, reader_claims=_reader_claims,
                         chart_kinds=("ft-importance",)),
              _risk_mc.result_kind(
                  "fault_tree", kind="ft-monte-carlo", analysis="ft_monte_carlo",
