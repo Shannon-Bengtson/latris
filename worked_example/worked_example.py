@@ -3161,6 +3161,26 @@ def build_example(ex: WorkedExample) -> None:
                    "--sample", "3", "--listed", "3"])
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
+    ex.note("A step can also be described and the AI asked to write it (mocked here). It uses one of Latris's "
+            "templates when one does the job, and otherwise writes a function in data/steps/; Latris reads the code "
+            "without running it, holds the step to the recipe check and keeps it as a draft, marked AI-proposed "
+            "and pointing at the AI call. Nothing has run it, so it can't be kept until a person has tried it.")
+    from latris.ai.proposals import ProposedStep
+
+    MockAdapter.shared().register_default(response_cls=ProposedStep, result=ChatResult(
+        parsed=ProposedStep(
+            function="from_band",
+            code=("def from_band(table, *, lowest=50):\n"
+                  "    \"\"\"The age bands from one band upward (50 unless set), the lower ones left out.\"\"\"\n"
+                  "    return table[table[\"age_band\"] >= lowest]\n"),
+            inputs=["table=rounded"], settings=["lowest=50"], key=["age_band"],
+            rationale="Keeps the bands of 50 and over, as asked; age_band holds each band's lower edge."),
+        raw="(mock step)", model_id="mock-model"))
+    _out = ex.run(["data", "step", "propose", "heart-corrected", "older", "--description",
+                   "Keep only the age bands of fifty and over", "--input", "table=rounded"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
+    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

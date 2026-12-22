@@ -731,9 +731,13 @@ def step_show(inp: StepInput, ctx: OpContext) -> StepDetail:
 
     recipe, step, code = recipe_edit.show_step(inp.recipe, inp.step, root=ctx.root)
     return StepDetail(recipe=recipe.name, step=_step_shown(recipe, step), origin=step.origin,
-                      checked=step.checked is not None, rationale=step.rationale,
-                      code=CodeShown(file=f"data/{step.file}", template=code.template, version=code.version,
-                                     status=code.status, sentence=code.sentence, edit=code.edit))  # type: ignore[arg-type]
+                      checked=step.checked is not None, rationale=step.rationale, code=_code_shown(step, code))
+
+
+def _code_shown(step: Any, code: Any) -> CodeShown:
+    """Where *step*'s code came from (``recipe_edit.code_origin``), as the answer gives it."""
+    return CodeShown(file=f"data/{step.file}", template=code.template, version=code.version,
+                     status=code.status, sentence=code.sentence, edit=code.edit)  # type: ignore[arg-type]
 
 
 # ── Draft steps (docs/engineering/DATA.md → "Seeing each step": "A draft step") ─────────────────────────
@@ -745,8 +749,10 @@ EXAMPLE_DRAFT = "draft_01J0000000000000000000DRAF"  # a draft of the parity fixt
 class DraftShown(_Shown):
     """A draft step: a step tried before it joins its recipe. ``step`` is the step as it was tried, and
     ``replaces`` the ID of the recipe's step it is a new version of (None: a new step). ``origin`` is who
-    proposed it (``ai-proposed`` when an AI agent tried it). ``succeeded`` is whether its run made an output
-    that every check held on; ``error`` says why not; ``checks`` is each check's result and ``observed`` what
+    proposed it (``ai-proposed`` when an AI agent tried it, or an AI wrote it). ``tried`` is whether anything
+    has run it: a draft an AI wrote from a description (`data step propose`) hasn't been, and its run's fields
+    are empty until a person tries it. ``succeeded`` is whether its run made an output that every check held
+    on; ``error`` says why not; ``checks`` is each check's result and ``observed`` what
     the runner saw it read beyond what it was handed (what was seen, not every read: `data run` says which
     reads aren't seen)."""
 
@@ -756,6 +762,7 @@ class DraftShown(_Shown):
     replaces: str | None
     origin: str
     tried_at: datetime
+    tried: bool
     succeeded: bool
     error: str | None
     output: str | None  # the fingerprint of its output table
@@ -786,11 +793,14 @@ def _draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
     except LookupError:  # its recipe is gone (a discarded draft's may be): the step alone
         recipe = Recipe(id=draft.recipe_id, name=draft.recipe, steps=[draft.step])
     run = draft.run
-    return DraftShown(id=draft.id, recipe=draft.recipe, replaces=draft.replaces, origin=draft.step.origin,
-                      step=_step_shown(recipe, draft.step),
-                      tried_at=draft.tried_at, succeeded=run.succeeded, error=run.error, output=run.output,
-                      rows=run.rows, checks=run.checks,
-                      observed=run.observed.seen if run.observed is not None else [])
+    shown = DraftShown(id=draft.id, recipe=draft.recipe, replaces=draft.replaces, origin=draft.step.origin,
+                       step=_step_shown(recipe, draft.step), tried_at=draft.tried_at, tried=run is not None,
+                       succeeded=False, error=None, output=None, rows=None, checks=[], observed=[])
+    if run is not None:
+        shown = shown.model_copy(update=dict(
+            succeeded=run.succeeded, error=run.error, output=run.output, rows=run.rows, checks=run.checks,
+            observed=run.observed.seen if run.observed is not None else []))
+    return shown
 
 
 class StepTryInput(BaseModel):
@@ -836,6 +846,54 @@ def step_try(inp: StepTryInput, ctx: OpContext) -> Done[DraftTried]:
         key=inp.key, rationale=inp.rationale, ai=_ai(ctx), sample=inp.sample, listed=inp.listed, root=ctx.root)
     return Done(DraftTried(draft=_draft_shown(tried.draft, ctx), view=tried.view, reused=tried.reused,
                            ran=tried.ran), None)
+
+
+class StepProposeInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    name: str = Arg(help="The new step's name, unique in the recipe.")
+    description: str = Opt(..., "--description", help="What the step should do, in your words.")
+    inputs: list[str] = Opt([], "--input", help="ARG=NAME: the function's data argument ARG reads the dataset or "
+                            "step NAME (repeatable); the model chooses the rest.")
+    model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
+
+
+class StepProposed(_Shown):
+    """What `data step propose` made: the draft (not tried: ``draft.tried`` is false), where its code came
+    from (``code``: a template's copy, or the file the model wrote), the model's ``rationale``, and the AI call
+    that wrote it (``interaction_id``, in ai/interactions.jsonl, and the ``model``). The draft's step is
+    ``ai-proposed`` and its ``source_id`` is the call."""
+
+    draft: DraftShown
+    code: CodeShown
+    rationale: str
+    interaction_id: str
+    model: str
+
+
+@operation("data.step.propose", cli="data step propose", route=("POST", DRAFTS), step=STEP, mutates=True,
+           output=StepProposed,
+           examples=[{"recipe": EXAMPLE_RECIPE, "name": "by_team", "description": "Sort the roster by team.",
+                      "inputs": ["table=roster"]}])
+def step_propose(inp: StepProposeInput, ctx: OpContext) -> Done[StepProposed]:
+    """Ask the project's AI model to write a step from a description, as a draft step.
+
+    The model uses a template Latris ships, with its settings, when one does the job, and otherwise writes a
+    function under data/steps/ that follows the step contract (data inputs as ordinary parameters, settings
+    keyword-only, a docstring a person can read). The answer is held to the recipe check, as `data step add`
+    is, and kept as a draft that is ai-proposed and points at the AI call (recorded in ai/interactions.jsonl).
+    Nothing runs: try it with `data step try`, then keep or discard it. An answer that can't be used leaves no
+    draft and no file, and says why."""
+    from latris.operations import recipe_edit, step_proposals
+
+    proposed = step_proposals.propose_step(inp.recipe, inp.name, inp.description,
+                                           inputs=recipe_edit.parse_pairs(inp.inputs, "input"), model=inp.model,
+                                           root=ctx.root)
+    from latris.repo.project import require_project
+
+    step = proposed.draft.step
+    code = _code_shown(step, recipe_edit.code_origin(require_project(ctx.root), step))
+    return Done(StepProposed(draft=_draft_shown(proposed.draft, ctx), code=code, rationale=step.rationale,
+                             interaction_id=proposed.interaction_id, model=proposed.model), None)
 
 
 class DraftInput(BaseModel):

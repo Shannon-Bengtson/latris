@@ -67,6 +67,14 @@ latris data step drafts                 # the drafts waiting
 
 `data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
 
+You can also describe a step and have the AI write it, as a draft:
+
+```bash
+latris data step propose weekly dry_days --description "Keep the days with no rain" --input table=rain
+```
+
+The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
+
 A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
 
 ## Checking a recipe

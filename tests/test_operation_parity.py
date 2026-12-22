@@ -608,6 +608,7 @@ def _mock_ai(root: Path) -> None:
         CompletenessGateResult,
         InterpretProseResult,
         NewConnectionsProposal,
+        ProposedStep,
     )
     from latris.ai.proposals._shared import DraftAssumption
     from latris.ai.proposals.model import EdgeProposal
@@ -621,6 +622,7 @@ def _mock_ai(root: Path) -> None:
         AssumptionsProposal(target_id=workload, assumptions=[DraftAssumption(statement="Hours are logged.")]),
         NewConnectionsProposal(proposals=[EdgeProposal(from_id=workload, to_id=drain, rationale="Mock.")]),
         CompletenessGateResult(coverage_ratio=1.0),
+        ProposedStep(template="sort_rows", settings=["by=[team]"], inputs=["table=roster"], rationale="Mock."),
     ]
     MockAdapter.reset_shared()
     for parsed in answers:

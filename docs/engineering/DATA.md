@@ -422,6 +422,15 @@ have no route ("Where it runs"); listing and discarding drafts do. The whole inp
 until a recipe can name a smaller one. The names of the commands, their options and routes and the draft's
 file are as built, and are confirmed or changed at the pull request ("Decided since").
 
+**An AI writes a draft from a description with `latris data step propose <recipe> <name> --description
+TEXT`** (`operations/step_proposals.py`; [AI_LAYER.md](AI_LAYER.md) → "Writing a data step"), for the person
+this is for first, who describes a step rather than writing it. The model is shown the step contract, the
+templates and what the recipe can read, with their columns; it answers with a template and its settings, or a
+function and its file. Latris reads the code without running it, holds the step to the recipe check and keeps
+it as a draft that is `ai-proposed` and points at the AI call, with no run: nothing runs until a person tries
+it, and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
+says why. It runs no project code, so it has a route.
+
 ## Trust
 
 Evidence about a step, in separate dimensions, because they are separate claims:

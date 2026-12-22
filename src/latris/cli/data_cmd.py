@@ -448,7 +448,8 @@ command(app, "data.view", human=_view)
 
 def _draft_line(d: Any) -> str:
     what = f"a new version of {escape(d.step.name)}" if d.replaces else f"new step {escape(d.step.name)}"
-    state = (f"[green]ran[/green]: {d.rows} rows" if d.succeeded else f"[red]failed[/red]: {escape(d.error or '')}")
+    state = ("[yellow]not tried[/yellow]" if not d.tried else f"[green]ran[/green]: {d.rows} rows" if d.succeeded
+             else f"[red]failed[/red]: {escape(d.error or '')}")
     return f"draft [bold]{d.id}[/bold] — {what} in {escape(d.recipe)} · {state} · {escape(d.origin)}"
 
 
@@ -478,6 +479,20 @@ def _tried(t: Any, sha: str | None) -> None:
                   f"[bold]latris data step keep {d.id}[/bold] · or discard it: latris data step discard {d.id}")
 
 
+def _proposed(p: Any, sha: str | None) -> None:
+    d = p.draft
+    console.print(_draft_line(d))
+    console.print(f"  {_step_line(d.step)}")
+    console.print(f"  code: {escape(p.code.file)}, {escape(p.code.sentence)}")
+    if p.rationale:
+        console.print(f"  why: {escape(p.rationale)}")
+    console.print(f"  [dim]written by {escape(p.model)}, call {p.interaction_id} (ai/interactions.jsonl)[/dim]")
+    console.print()
+    console.print("Nothing has run it. Read its code, then try it: [bold]latris data step try "
+                  f"{escape(d.recipe)} {escape(d.step.name)} --run {escape(d.step.run)} …[/bold] · or discard it: "
+                  f"latris data step discard {d.id}")
+
+
 def _kept(s: Any, sha: str | None) -> None:
     console.print(f"[green]kept[/green] {_step_line(s)}" + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
 
@@ -495,6 +510,7 @@ def _drafts(items: list[Any]) -> None:
 
 
 command(step_app, "data.step.try", human=_tried)
+command(step_app, "data.step.propose", human=_proposed)
 command(step_app, "data.step.keep", human=_kept)
 command(step_app, "data.step.discard", human=_discarded)
 command(step_app, "data.step.drafts", human=_drafts)

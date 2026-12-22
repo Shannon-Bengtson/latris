@@ -161,6 +161,10 @@ def _kitchen_sink_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         # not crash that branch.
         initialise_sections(root=root)
         refresh_all_claims(root=root)
+        # A data recipe, for ProposeStep (it reads no dataset, so no table library is needed).
+        from latris.operations import recipe_edit
+
+        recipe_edit.new_recipe("smoke", root=root)
 
         return root
 
@@ -285,6 +289,8 @@ def _synthesise_inputs(prompt_name: str, ids: dict[str, str]) -> dict[str, Any]:
         },
         # Element-scope (reference target).
         "SummarizeReference": {"bibkey": bibkey},
+        # Data: a step of a recipe written from a description.
+        "ProposeStep": {"recipe": "smoke", "name": "tidy", "description": "Drop the empty rows."},
         # Inline per-field AI.
         "FillProvenanceField": {
             "target_kind": "entity",
