@@ -147,6 +147,8 @@ def _draft(
         raise ValueError(f"it changed input {clash[0]!r}, which was given as {fixed[clash[0]]!r}")
     wiring = {**proposed_inputs, **fixed}
     params = recipe_edit.parse_settings(answer.settings)
+    template: recipe_edit.Template | None = None
+    text: str | None = None
     if answer.template:
         if answer.code or answer.function:
             raise ValueError(f"it gave both a template ({answer.template!r}) and code of its own")
@@ -154,8 +156,7 @@ def _draft(
             else None
         if template is None:
             raise ValueError(f"Latris ships no template {answer.template!r}")
-        run: str = f"steps/{template.name}.py:{template.function}"
-        text: str | None = None
+        run = f"steps/{template.name}.py:{template.function}"
     else:
         if not (answer.code and answer.code.strip()) or not answer.function:
             raise ValueError("it gave neither a template nor a function and its code")
@@ -168,9 +169,9 @@ def _draft(
     written: dict[str, str] = {}
     copied: list[Path] = []
     try:
-        if text is None:
+        if template is not None:
             copied = recipe_edit._template_file(paths, template)[1]
-        else:
+        elif text is not None:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text, encoding="utf-8", newline="\n")
             copied = [file]
