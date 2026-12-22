@@ -277,8 +277,9 @@ def test_each_decision_and_evidence_result_reads_for_a_reader(kind: str, decisio
 def test_the_examples_say_what_their_results_mean(decision_payloads: dict) -> None:
     said = {k: reader_for(k, p[0]) for k, p in decision_payloads.items()}
     assert said["dt-analysis"][0] == "The best first choice is License: on average it comes to 90 $k, against 80 $k for Launch."
-    assert ("The best choice changes if the chance that Demand is High, now 40%, rises above 42% (then Launch is "
-            "best).") in said["dt-analysis"][1]["sensitivity"]
+    assert ("The best choice changes if the chance that Demand is High, now 40 in 100 cases (40%, unlikely), "
+            "rises above about 42 in 100 cases (42%, unlikely), which makes Launch best."
+            in said["dt-analysis"][1]["sensitivity"])
     assert said["dt-psa"][0].endswith("comes out best in about 56 in 100 runs (56%, likely).")
     assert ("The best choice isn't settled: Launch comes out best in about 44 in 100 runs (44%, unlikely)."
             in said["dt-psa"][1]["confidence_assessment"])
@@ -500,6 +501,24 @@ def test_of_several_options_the_two_shown_are_told_apart(decision_payloads: dict
         payload["options"][0]["ev"], payload["options"][1]["ev"] = best_ev, other_ev
         summary, _ = reader_for("dt-analysis", payload)
         assert f"comes to {shown[0]}" in summary and f"against {shown[1]}" in summary, summary
+
+
+def test_a_decision_trees_thresholds_are_chances_in_full(decision_payloads: dict) -> None:
+    """#436's second review, round 3: the chance now and where the choice turns are each a count with its
+    group, its percentage and the scale's word, never a bare percentage."""
+    payload = json.loads(json.dumps(decision_payloads["dt-analysis"][0]))
+    x = payload["thresholds"][0]
+    best, other = payload["best"], next(o["option"] for o in payload["options"] if o["option"] != payload["best"])
+    payload["thresholds"] = [{**x, "p": 0.5, "down": {"p": 0.25, "option": other}, "up": {"p": 0.75, "option": other}},
+                             {**x, "p": 0.5, "down": None, "up": None}]
+    assert_reads_for_a_reader("dt-analysis", payload)
+    _, claims = reader_for("dt-analysis", payload)
+    both, never = claims["sensitivity"][-2:]
+    assert (f", now 50 in 100 cases (50%, {reader.word(0.5)}), falls below 25 in 100 cases (25%, {reader.word(0.25)}), "
+            f"which makes {other} best, or rises above 75 in 100 cases (75%, {reader.word(0.75)}), which makes {other} "
+            "best.") in both, both
+    assert never.endswith(f"would change the best choice (it is 50 in 100 cases (50%, {reader.word(0.5)}) now)."), never
+    assert best and not re.search(r"(?<!\()\b\d+%", both + never), "a bare percentage outside a chance's brackets"
 
 
 def test_a_count_is_said_in_full() -> None:

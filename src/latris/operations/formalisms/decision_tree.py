@@ -153,18 +153,20 @@ def _reader_summary(p: dict[str, Any]) -> str:
 
 
 def _reader_threshold_line(x: dict[str, Any]) -> str:
+    """A threshold claim in the reader's form: the chance now and the chance at which the best choice
+    changes, each as a count with its group, its percentage and the scale's word (``reader.chance``)."""
     from latris.operations import reader
     from latris.operations.formalisms._psa import reader_input
 
     name = reader_input(f"P({x['uncertainty']} = {x['state']})")
     moves = []
     if x["down"]:
-        moves.append(f"falls below {reader.percent(x['down']['p'])} (then {x['down']['option']} is best)")
+        moves.append(f"falls below {reader.chance(x['down']['p'], 'cases')}, which makes {x['down']['option']} best")
     if x["up"]:
-        moves.append(f"rises above {reader.percent(x['up']['p'])} (then {x['up']['option']} is best)")
+        moves.append(f"rises above {reader.chance(x['up']['p'], 'cases')}, which makes {x['up']['option']} best")
     if not moves:
-        return f"No value of {name} would change the best choice (it is {reader.percent(x['p'])} now)."
-    return f"The best choice changes if {name}, now {reader.percent(x['p'])}, {' or '.join(moves)}."
+        return f"No value of {name} would change the best choice (it is {reader.chance(x['p'], 'cases')} now)."
+    return f"The best choice changes if {name}, now {reader.chance(x['p'], 'cases')}, {', or '.join(moves)}."
 
 
 def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
