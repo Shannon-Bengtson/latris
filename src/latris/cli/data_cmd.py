@@ -504,14 +504,15 @@ command(app, "data.view", human=_view)
 
 def _grid_stats(title: str, variables: list[Any]) -> None:
     t = Table(show_header=True, header_style="bold")
-    for col in ("Variable", "Dimensions", "Type", "Units", "Cells", "Missing", "Min", "Max", "Mean", "Std"):
+    for col in ("Variable", "Units", "Cells", "Missing", "Min", "Max", "Mean", "Std"):
         t.add_column(col, overflow="fold")
     for v in variables:
-        t.add_row(escape(v.name), escape(", ".join(v.dimensions)), v.type, escape(v.units or "—"),
-                  *(_short(x) for x in (v.cells, v.missing, v.minimum, v.maximum)),
-                  _short(v.mean) + (" (area-weighted)" if v.area_weighted and v.mean is not None else ""),
-                  _short(v.std))
-    console.print(f"[bold]{escape(title)}[/bold] [green](every cell)[/green]")
+        t.add_row(escape(f"{v.name} ({', '.join(v.dimensions)}; {v.type})"), escape(v.units or "—"),
+                  *(_short(x) for x in (v.cells, v.missing, v.minimum, v.maximum, v.mean, v.std)))
+    weighted = [v.name for v in variables if v.area_weighted and v.mean is not None]
+    console.print(f"[bold]{escape(title)}[/bold] [green](every cell"
+                  + (f"; mean and std of {escape(', '.join(weighted))} weighted by cell area" if weighted else "")
+                  + ")[/green]")
     console.print(t)
 
 
