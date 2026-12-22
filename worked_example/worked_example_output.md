@@ -536,6 +536,67 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
         "description": "Everything that is not modelling: projects, access and sync, display and layout, reference and help."
       }
     ],
+    "areas": [
+      {
+        "id": "data",
+        "name": "Data",
+        "description": "Datasets themselves: upload, cleaning and versions.",
+        "stages": [],
+        "tracks": [
+          "data"
+        ]
+      },
+      {
+        "id": "references",
+        "name": "References",
+        "description": "Sources, citations, source checks, extracts and provenance records.",
+        "stages": [],
+        "tracks": [
+          "references"
+        ]
+      },
+      {
+        "id": "model",
+        "name": "Model",
+        "description": "The model itself: framed, built, formalised, analysed, tested and interpreted.",
+        "stages": [
+          "frame",
+          "build",
+          "formalise",
+          "analyse",
+          "test",
+          "interpret"
+        ],
+        "tracks": []
+      },
+      {
+        "id": "communicate",
+        "name": "Communicate",
+        "description": "The model handed to people who read it.",
+        "stages": [
+          "communicate"
+        ],
+        "tracks": []
+      },
+      {
+        "id": "use",
+        "name": "Use",
+        "description": "The model called by code.",
+        "stages": [
+          "use"
+        ],
+        "tracks": []
+      },
+      {
+        "id": "versions",
+        "name": "Versions and history",
+        "description": "Milestones, alternatives, undo and comparing versions.",
+        "stages": [],
+        "tracks": [
+          "versions"
+        ]
+      }
+    ],
     "composite": "composite"
   },
   "model_types": [

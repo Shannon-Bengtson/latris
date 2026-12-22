@@ -82,7 +82,7 @@ rather than branching on its name in shared code — `test_no_type_branches.py`
 fails if you do, and `test_no_type_tables.py` if you key a table by it or default to it. Full list in ARCHITECTURE.md → "Adding a formalism".
 
 Every result kind and chat op declares its `step` in the workflow structure (`schema/workflow.py`: the
-stages, steps and tracks every surface groups by). Place it by the rules in
+stages, steps and tracks every surface groups by, and the areas that group stages and tracks). Place it by the rules in
 `docs/engineering/WORKFLOW_STRUCTURE.md`, never by its name; `tests/operations/test_workflow_declarations.py`
 pins the classification. Nothing else spells a stage or step name: read them from the registry.
 

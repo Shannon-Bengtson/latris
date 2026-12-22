@@ -1,4 +1,4 @@
-# Workflow structure: stages, steps and tracks
+# Workflow structure: stages, steps, tracks and areas
 
 *Proposed 2026-11-27; built: the registry, the steps on analyses and edit
 operations ([#60](https://github.com/Shannon-Bengtson/latris/issues/60)), the
@@ -10,7 +10,8 @@ every command, route and help topic
 (`schema/workflow.py`) is the truth now; the "Why" below describes the state
 before it. The Test stage and the Checks track were added on 2026-12-04
 ([#148](https://github.com/Shannon-Bengtson/latris/issues/148); design in
-[MODEL_TESTING.md](MODEL_TESTING.md)).*
+[MODEL_TESTING.md](MODEL_TESTING.md)). Areas were added on 2026-12-23
+([#444](https://github.com/Shannon-Bengtson/latris/issues/444)).*
 
 One structure that every surface reads: the CLI, the server, reports, help,
 editors built on the server, and chat tools. Today the modelling stages are
@@ -101,6 +102,38 @@ integrity, the gates). Holding the model against a criterion and recording
 whether it held is the Test stage. Place ids are declared in code and not
 stored in projects, so the rename needs no migration; an app reading an
 older latris treats `validation` as `checks`.
+
+### Areas
+
+An **area** is a named grouping of stages, or of one track, in order: the
+parts of a project a person comes to it for (its data, its sources, the
+model, what is made from the model for readers, the model called from code,
+its versions). A surface that leads with those parts reads them from here
+(`WorkflowStructure.areas`, served by `GET /api/workflow` and `latris
+capabilities`) instead of inventing its own grouping and names.
+
+| Area | Id | Holds |
+|---|---|---|
+| Data | `data` | track `data` |
+| References | `references` | track `references` |
+| Model | `model` | stages `frame`, `build`, `formalise`, `analyse`, `test`, `interpret` |
+| Communicate | `communicate` | stage `communicate` |
+| Use | `use` | stage `use` |
+| Versions and history | `versions` | track `versions` |
+
+- An area holds stages, or one track, never both. Every stage is in exactly
+  one area, and an area keeps the stages' own order.
+- An area that holds one stage or one track takes that stage's or track's
+  name and description, read from it and not written twice.
+- The tracks that run across everything (`ai`, `review`, `checks`,
+  `project`) are in no area.
+- Areas change nothing about places: a command or route still sits at a
+  step, a stage, a track or composite, and its area follows from that
+  (`area_of(place)`: the area of a step, stage or track; none for a track in
+  no area and for composite).
+- Areas are registry only, never stored in a project. A surface may add
+  steps under a stage, but may not add an area or move a stage between
+  areas.
 
 A **checkpoint** is where an AI building a model stops and asks the person
 (`latris checkpoint show | record | skip | pace`), one per stage boundary.
