@@ -432,6 +432,7 @@ command(app, "data.view", human=_view)
 
 def _chart(c: Any) -> None:
     from latris.exporters.step_view import number
+    from latris.operations.charts import other_label
 
     chart = c.chart
     console.print(f"[bold]{chart.kind}[/bold] of {escape(', '.join(chart.columns))} — step {escape(c.step)} of "
@@ -455,7 +456,7 @@ def _chart(c: Any) -> None:
         for i, label in enumerate(labels):
             t.add_row(escape(label), *(str((s.counts or [])[i]) for s in chart.series))
         if chart.kind == "bar" and chart.folded:
-            t.add_row(f"other ({chart.folded} categories)", *(str(s.other) for s in chart.series))
+            t.add_row(other_label(chart.folded), *(str(s.other) for s in chart.series))
         t.add_row("[dim]missing[/dim]", *(str(s.missing) for s in chart.series))
         console.print(t)
     else:

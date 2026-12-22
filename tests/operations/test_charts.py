@@ -181,6 +181,31 @@ def test_values_with_the_same_text_are_counted_apart_and_named_with_their_kind()
     assert sum(counts.values()) == len(column)
 
 
+def test_every_bar_has_its_own_name_even_when_a_text_reads_like_another_name() -> None:
+    # The number 1, the text "1" and the text "1 (number)", which reads like the number's name with its kind.
+    column = pd.Series([1, "1", "1 (number)", "1 (number)"], dtype=object)
+    chart = charts.bar(pd.DataFrame({"v": column}), "v")
+    names = chart.categories or []
+    assert len(set(names)) == len(names) == 3
+    counts = dict(zip(names, chart.series[0].counts or [], strict=True))
+    assert counts["1 (number)"] == 1 and counts["1 (text)"] == 1 and counts["1 (number) (text)"] == 2
+    bars = _figure(chart)["data"][0]
+    assert bars["x"] == names and bars["y"] == chart.series[0].counts
+
+
+def test_a_category_named_like_other_doesnt_share_its_bar() -> None:
+    values = ["other (2 categories)"] * 5 + [f"c{i:02d}" for i in range(charts.MAX_BARS - 1) for _ in range(3)]
+    values += ["z1", "z2"]  # the two smallest: folded into "other"
+    chart = charts.bar(pd.DataFrame({"v": values}), "v")
+    assert chart.folded == 2 and chart.series[0].other == 2
+    names = chart.categories or []
+    assert "other (2 categories)" not in names and "other (2 categories) (text)" in names
+    bars = _figure(chart)["data"][0]
+    assert len(set(bars["x"])) == len(bars["x"]) == charts.MAX_BARS + 1
+    assert dict(zip(bars["x"], bars["y"], strict=True))["other (2 categories)"] == 2
+    assert dict(zip(bars["x"], bars["y"], strict=True))["other (2 categories) (text)"] == 5
+
+
 def test_input_and_output_bars_share_their_categories() -> None:
     before = pd.DataFrame({"kind": ["a"] * 5 + ["b"] * 3 + ["gone"] * 2})
     after = pd.DataFrame({"kind": ["a"] * 4 + ["b"] * 6 + ["new"]})
@@ -419,6 +444,31 @@ def test_a_line_merges_two_ordered_categories_that_agree(input_first: bool) -> N
     output, before = (large, small) if input_first else (small, large)
     chart, _ = charts.chart_table(output, ["band", "level"], kind="line", input=before)
     assert _figure(chart)["layout"]["xaxis"]["categoryarray"] == ["low", "medium", "high"]
+
+
+def test_a_line_against_ordered_numbers_draws_them_as_categories_in_their_order_with_every_one() -> None:
+    # Whole numbers as an ordered category, in an order that isn't theirs, and one (4) no row has.
+    band = pd.Categorical([3, 1, 2], categories=[3, 1, 2, 4], ordered=True)
+    chart, _ = charts.chart_table(pd.DataFrame({"band": band, "level": [1.0, 2.0, 3.0]}), ["band", "level"],
+                                  kind="line")
+    figure = _figure(chart)
+    axis = figure["layout"]["xaxis"]
+    assert axis["type"] == "category" and axis["categoryarray"] == ["3", "1", "2", "4"]
+    line, every = figure["data"]
+    assert line["x"] == ["3", "1", "2"] and line["y"] == [1.0, 2.0, 3.0]  # in the category's order
+    assert every["x"] == ["3", "1", "2", "4"] and every["showlegend"] is False  # every category on the axis
+    assert chart.series[0].x == [3, 1, 2]  # the numbers beside the figure keep their values
+    _figure_reads_back(chart)
+
+
+def test_a_line_against_an_ordered_category_with_no_numbers_still_lists_every_category() -> None:
+    band = pd.Categorical(["low", "high"], categories=["low", "medium", "high"], ordered=True)
+    chart, _ = charts.chart_table(pd.DataFrame({"band": band, "level": [np.nan, np.nan]}), ["band", "level"],
+                                  kind="line")
+    figure = _figure(chart)
+    assert chart.series[0].shown == 0 and figure["data"][0]["x"] == []
+    assert figure["data"][1]["x"] == ["low", "medium", "high"]
+    assert figure["layout"]["xaxis"]["categoryarray"] == ["low", "medium", "high"]
 
 
 def test_a_line_refuses_two_ordered_categories_that_disagree() -> None:

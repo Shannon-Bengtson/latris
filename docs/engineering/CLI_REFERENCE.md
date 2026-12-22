@@ -989,8 +989,8 @@ prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pi
 `/api/data/recipes/{recipe}/steps/{step}/chart`, which takes `columns`, `kind` and `input`) and `--json`
 prints what they answer. `data run` has a command and
 no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). Until
-datasets move into the store, a recipe reads a registered dataset from its committed file. Writing a
-recipe by command comes next; until then it is a file written by hand or by an agent.
+datasets move into the store, a recipe reads a registered dataset from its committed file. A recipe is
+written by hand, or built by command (above).
 
 ## FCM (Fuzzy Cognitive Maps)
 

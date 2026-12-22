@@ -211,13 +211,34 @@ def _category(value: Any) -> tuple[str, str]:
     return kind, str(_cell(value))
 
 
-def _labels(keys: list[tuple[str, str]], every: list[tuple[str, str]]) -> list[str]:
-    """Each category's name on the chart: its text, and its kind beside it when another value in the column
-    has the same text."""
+def other_label(folded: int) -> str:
+    """The name of a bar's "other" category, which holds the *folded* smaller categories."""
+    return f"other ({folded} categories)"
+
+
+def _labels(keys: list[tuple[str, str]], every: list[tuple[str, str]], reserved: Sequence[str] = ()) -> list[str]:
+    """Each category's name on the chart, every one different, and none of them a name in *reserved* (the
+    "other" category's): its text, and its kind beside it when another value in the column has the same text.
+    A name that is still taken (a text that reads like another value's name with its kind, or like "other")
+    gets its kind beside it, and then a number."""
     texts: dict[str, int] = {}
     for _, text in every:
         texts[text] = texts.get(text, 0) + 1
-    return [text if texts[text] == 1 else f"{text} ({kind})" for kind, text in keys]
+    first = [text if texts[text] == 1 else f"{text} ({kind})" for kind, text in keys]
+    taken: dict[str, int] = {name: 1 for name in reserved}
+    for label in first:
+        taken[label] = taken.get(label, 0) + 1
+    used = set(reserved)
+    out: list[str] = []
+    for (kind, text), label in zip(keys, first, strict=True):
+        if label == text and taken[label] > 1:  # a plain text that reads like another name: it says its kind
+            label = f"{text} ({kind})"
+        name, n = label, 2
+        while name in used:
+            name, n = f"{label} [{n}]", n + 1
+        used.add(name)
+        out.append(name)
+    return out
 
 
 def _finite(column: pd.Series) -> tuple[np.ndarray, int]:
@@ -297,7 +318,8 @@ def bar(output: pd.DataFrame, column: str, *, input: pd.DataFrame | None = None)
             "and the rest as one 'other'; a missing value is counted apart, and two values with the same text "
             "(a number and a text) are named with their kind")
     chart = Chart(kind="bar", columns=[column], how="exact", note=note + _left_out_words(series), rule=rule,
-                  categories=_labels(shown, order), folded=len(folded), series=series, figure="")
+                  categories=_labels(shown, order, [other_label(len(folded))] if folded else []),
+                  folded=len(folded), series=series, figure="")
     return _with_figure(chart)
 
 
@@ -588,14 +610,20 @@ def _figure(chart: Chart, x_order: list[str] | None = None) -> str:
             traces.append(go.Bar(x=centres, y=s.counts, width=widths, name=name, marker=grey,
                                  opacity=0.6 if together else None))
         elif chart.kind == "bar":
-            labels = [*(chart.categories or []), *([f"other ({chart.folded} categories)"] if chart.folded else [])]
+            labels = [*(chart.categories or []), *([other_label(chart.folded)] if chart.folded else [])]
             counts = [*(s.counts or []), *([s.other] if chart.folded else [])]
             traces.append(go.Bar(x=labels, y=counts, name=name, marker=grey))
         elif chart.kind == "line":
             label = f"{s.column} ({s.table})" if len({t.table for t in chart.series}) > 1 else s.column
-            traces.append(go.Scatter(x=s.x, y=s.y, mode="lines", name=label, line=grey))
+            # Against an ordered category the axis is the categories' names, as the axis lists them.
+            xs = s.x if x_order is None else [str(v) for v in s.x or []]
+            traces.append(go.Scatter(x=xs, y=s.y, mode="lines", name=label, line=grey))
         else:
             traces.append(go.Scatter(x=s.x, y=s.y, mode="markers", name=name, marker=grey))
+    if x_order is not None:
+        # Every category on the axis, in its order, though no point falls in it: an invisible trace holds them.
+        traces.append(go.Scatter(x=list(x_order), y=[None] * len(x_order), mode="markers", showlegend=False,
+                                 hoverinfo="skip", marker={"opacity": 0}, name="categories"))
     figure = go.Figure(traces)
     x_title, y_title = _axis_titles(chart)
     figure.update_layout(
@@ -610,7 +638,7 @@ def _figure(chart: Chart, x_order: list[str] | None = None) -> str:
     elif chart.kind == "bar" and together:
         figure.update_layout(barmode="group")
     if x_order is not None:
-        figure.update_xaxes(categoryorder="array", categoryarray=x_order)
+        figure.update_xaxes(type="category", categoryorder="array", categoryarray=x_order)
     return figure.to_json()
 
 
