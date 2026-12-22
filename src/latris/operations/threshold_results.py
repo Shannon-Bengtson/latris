@@ -197,7 +197,7 @@ def _against(t: DecisionThreshold, results: list[tuple[dict[str, Any], list[str]
         return _base_words(base)
     if outdated:
         return "the results were computed before the threshold was set as it is now, so run the analysis again"
-    return "no result computed so far says"
+    return "no current result is read against it yet"
 
 
 def _base_words(base: dict[str, Any]) -> str:

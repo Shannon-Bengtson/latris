@@ -17639,7 +17639,7 @@ _Last updated 5 Jan 2026, 16:00 UTC_
 
 Vehicle emissions are the main lever: policy reaches air quality, and through it respiratory health, mainly by changing emissions.
 
-The decision turns on Air Quality Index below 50 at time 5: the results were computed before the threshold was set as it is now, so run the analysis again. The decision turns on PM2.5 Load below 150 tonne at time 10: in the base case it holds: PM2.5 Load is 120 tonne, 30 tonne below the line.
+The decision turns on Air Quality Index below 50 at time 5: no current result is read against it yet. The decision turns on PM2.5 Load below 150 tonne at time 10: in the base case it holds: PM2.5 Load is 120 tonne, 30 tonne below the line.
 
 ### How sure we are
 
