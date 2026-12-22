@@ -137,7 +137,7 @@ what to do.
 
 | Guard | Rule |
 |-------|------|
-| `tests/server/test_routes_are_tested.py` | Every server route is named by some test. Only latris's own routes count: routes a plugin adds (`latris.server_plugins`) are tested where the plugin lives. |
+| `tests/server/test_routes_are_tested.py` | Every server route is named by some test. Only latris's own routes count: routes a plugin adds (`latris.server_plugins`) are tested where the plugin lives. The routes latris itself adds when a host supplies a runner for recipes aren't in a server with no plugin, so this guard doesn't see them: `tests/server/test_recipe_runner_routes.py` tests each, with `tests/testing/fake_runner.py` registered by a test plugin. |
 | `tests/test_worked_example_coverage.py` | Every CLI command appears in the worked example. |
 | `tests/operations/test_formalisms.py` | Every model type is complete: its plugin, spec field, analyses, foundations entry, help topic. |
 | `tests/test_no_type_branches.py`, `tests/operations/test_no_type_branches.py` | Shared code doesn't branch on a model type's name (the first scans the whole package outside each type's own modules; the second the shared layers — operations, exporters, server, ai, diff — with a wider pattern). Both take the type ids from the registry. |
