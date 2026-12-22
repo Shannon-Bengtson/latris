@@ -35,7 +35,11 @@ All access to these concerns goes through exactly one file:
   objects outside git (docs/engineering/DATA.md → "No data in git"); nothing
   else reads or writes its folder (`tests/repo/test_store.py`). Its remote
   (`repo/store_remote.py`: a folder, or a URL through the optional `fsspec`)
-  reads and writes only the remote's place. Which objects a project needs is
+  reads and writes only the remote's place. A shared project whose remote is the
+  collaboration service's is opened with a short-lived credential the service
+  gives the signed-in member (`operations/data_remote_shared.open_for`, which
+  anything that opens a project's remote calls; never written anywhere).
+  Which objects a project needs is
   `operations/data_remote.needed_objects`, read from the current commit: a new
   kind of file that refers to stored objects adds one function to `REFERRERS`
   there (it is handed a `Committed`, never the working files), and `data push`,

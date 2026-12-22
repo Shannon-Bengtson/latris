@@ -768,6 +768,17 @@ needs nothing more; a URL needs the `remote` extra (`pip install "latris[remote]
 file holds a place and never a credential: a URL with a user name, a password, a query or a fragment
 is refused, and keys come from the environment or the filesystem library's own configuration.
 
+**A shared project's data needs no key.** When a project is shared through the collaboration service
+(`latris sync share`, `latris sync clone`) and its remote is the place the service keeps its objects at
+(a URL that ends with the project's id), `data push` and `data pull` ask the service for a short-lived
+credential as the person signed in with `latris sync login`, use it, and ask again when it is about to
+lapse. There is nothing to configure and nothing is written: not to the project, not to disk, not into
+the environment. Not signed in, or signed in too long ago, the command fails and says to run `latris
+sync login`; signed in as someone who isn't a member of the project, it says to ask the project's
+owner. A remote the collaboration service doesn't run (any other folder or URL) keeps using the
+environment, signed in or not. The `remote` extra and the fsspec package for the place's kind of
+storage are needed as for any URL; a missing one is named in the error.
+
 `data push` and `data pull` copy the objects the current commit refers to: `push` the ones
 the remote lacks, `pull` the ones missing here. What is needed is read from the commit, never from the
 working files, so an edit that isn't committed sends no data anywhere. Each object is checked against its fingerprint as it

@@ -84,6 +84,20 @@ A project cloned without its data still opens, reads and reports. Only a run tha
 stops, naming what is missing and where it came from. Bytes that don't match their fingerprint are
 never used quietly.
 
+**A shared project's remote needs no key.** A project shared through the collaboration service can
+keep its objects with the service, at a place that ends with the project's id and is the same for
+every member. Nobody holds a key to it: `data push` and `data pull` ask the service, as the person
+`latris sync login` signed in, for a credential that reaches this project's objects only and lapses
+soon, hand it to the filesystem library, and ask again shortly before it lapses
+(`operations/data_remote_shared.py`, `repo/store_remote.RenewedRemote`). It is held in memory for
+the length of the command: never written to the project, to disk or into the environment, and kept
+out of every message. A remote is the service's when the project is shared (its id is in this copy's
+git configuration) and the last part of the place is that id, which is told without a network, so
+someone who isn't signed in is told to sign in, and someone who isn't a member to ask the project's
+owner. The service's answer names the place too, and its credential is used only for exactly that
+place. Every other remote is reached as before, with what the environment holds
+([#380](https://github.com/Shannon-Bengtson/latris/issues/380)).
+
 ## Datasets
 
 A dataset is the data a project starts from: a file or a folder registered with Latris. (A *source*
