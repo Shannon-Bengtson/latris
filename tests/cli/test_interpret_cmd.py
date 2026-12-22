@@ -254,7 +254,8 @@ def test_generate_prose_applies_the_completeness_gate_like_the_server(loop: Path
 def test_the_ai_commands_take_no_yes_option(loop: Path) -> None:
     """``--yes`` did nothing on these two (#446): it is gone, so passing it is an unknown option."""
     sec = _first(loop)
-    for args in (["interpret", "generate-prose", sec.id, "--yes"], ["interpret", "generate-all", "-y"]):
-        result = runner.invoke(app, args)
-        assert result.exit_code != 0
-        assert "No such option" in result.output, result.output
+    for command in (["interpret", "generate-prose", sec.id], ["interpret", "generate-all"]):
+        for flag in ("--yes", "-y"):
+            result = runner.invoke(app, [*command, flag])
+            assert result.exit_code != 0, (command, flag)
+            assert "No such option" in result.output, result.output
