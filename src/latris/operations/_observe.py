@@ -85,9 +85,18 @@ _SHARED = ("/etc/localtime", "/etc/timezone", "/usr/share/zoneinfo", "/usr/lib/z
            "/etc/ca-certificates", "/usr/share/ca-certificates", "/etc/apache2/mime.types", "/etc/httpd/mime.types",
            "/etc/httpd/conf/mime.types", "/usr/local/etc/mime.types", "/usr/local/etc/httpd/conf/mime.types")
 
-# Each audit event that starts a process, and where in its arguments the program is.
-_PROCESS_EVENTS = {"subprocess.Popen": 0, "os.system": 0, "os.exec": 0, "os.posix_spawn": 0, "os.spawn": 1,
-                   "os.startfile": 0, "_winapi.CreateProcess": 1}
+# Each audit event that starts a process, and where in its arguments the program is: the first of them that
+# names one. A ``PATH`` argument is the program's path, kept whole (it may have a space in it); a ``COMMAND``
+# is a command line, whose program is its first word, or its first quoted part (in double or single quotes). On
+# Linux and macOS ``subprocess.Popen`` always names its program first and hands a list. On Windows
+# ``subprocess.Popen`` names no program unless the caller gave ``executable``; its second argument is then
+# the command line, and ``_winapi.CreateProcess`` (which it calls there) is the same: the application name,
+# usually none, then the command line.
+_PATH, _COMMAND = "path", "command"
+_PROCESS_EVENTS: dict[str, tuple[tuple[int, str], ...]] = {
+    "subprocess.Popen": ((0, _PATH), (1, _COMMAND)), "os.system": ((0, _COMMAND),), "os.exec": ((0, _PATH),),
+    "os.posix_spawn": ((0, _PATH),), "os.spawn": ((1, _PATH),), "os.startfile": ((0, _PATH),),
+    "_winapi.CreateProcess": ((0, _PATH), (1, _COMMAND))}
 _FORK_EVENTS = ("os.fork", "os.forkpty")
 # Each that reaches for the network, and where its address is.
 # None: the host and port are its first two arguments. A step is stopped for every one of them: looking a
@@ -253,15 +262,32 @@ def _opened_to(mode: Any, flags: Any) -> str:
     return "write" if isinstance(mode, str) and any(letter in mode for letter in "wax+") else "read"
 
 
-def _program(value: Any) -> str | None:
+def _program(value: Any, given_as: str = _COMMAND) -> str | None:
     """The program a process event names, without its arguments: a command line can carry a password, and
-    the record is committed."""
+    the record is committed. *given_as* says whether *value* is a path (kept whole) or a command line; the
+    first item of an argument list is the program, whole."""
     if isinstance(value, list | tuple):
-        value = value[0] if value else None
+        value, given_as = (value[0] if value else None), _PATH
     text = _text(value)
     if not text or not text.strip():
         return None
-    return text.strip().split()[0]
+    text = text.strip()
+    if given_as == _PATH:
+        return text
+    if text[0] in "\"'":  # a quoted program with a space in it: "…" on Windows or in a shell, '…' in a shell
+        quoted, closed, _ = text[1:].partition(text[0])
+        if closed:
+            return quoted.strip() or None
+        text = text[1:]  # no closing quote: read as a plain command line, so no argument comes with it
+    words = text.split()
+    return words[0] if words else None
+
+
+def _started(event: str, args: tuple[Any, ...]) -> str | None:
+    """The program a process event (one of ``_PROCESS_EVENTS``) starts: the first of its arguments that names
+    one, or None."""
+    return next((found for index, given_as in _PROCESS_EVENTS[event] if len(args) > index
+                 for found in [_program(args[index], given_as)] if found), None)
 
 
 def _address(value: Any) -> str | None:
@@ -350,8 +376,7 @@ class _Listener:
                     "runner's choice, not the step's: do the work in the step itself (dask's default threads are "
                     "fine), without starting processes or a cluster.")
         if event in _PROCESS_EVENTS:
-            index = _PROCESS_EVENTS[event]
-            program = (_program(args[index]) if len(args) > index else None) or (_program(args[0]) if args else None)
+            program = _started(event, args)
             return (f"{step} started a process (`{Path(program).name if program else 'a process'}`), and what a "
                     "process reads can't be seen. Where heavy work runs is the runner's choice, not the step's: do "
                     "the work in the step itself (dask's default threads are fine), without starting processes or "
@@ -428,9 +453,7 @@ class _Listener:
                     mode, flags = (*args[1:3], None, None)[:2]
                     self._note("file", shown[0], _opened_to(mode, flags), outside=shown[1])
         elif event in _PROCESS_EVENTS:
-            index = _PROCESS_EVENTS[event]
-            program = _program(args[index]) if len(args) > index else None
-            self._note("process", program or "(a process)")
+            self._note("process", _started(event, args) or "(a process)")
         elif event in _FORK_EVENTS:
             self._note("process", "(a copy of this process)")
         elif event in _NETWORK_EVENTS:

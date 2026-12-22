@@ -63,6 +63,7 @@ _ACCEPTS_ANY_TEXT = {
     "version milestone",  # the milestone's name
     "version alternative",  # the alternative's name
     "data remote set",  # a folder's path: any name is one (it isn't opened until a push or a pull)
+    "data recipe new",  # the new recipe's name
 }
 
 

@@ -240,6 +240,21 @@ def _recipe(root: Path) -> None:
         {"name": "capped", "run": "steps/tidy.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 45},
          "key": ["row"]}])
     assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
+    _draft(root)
+
+
+def _draft(root: Path) -> None:
+    """A draft step of the recipe, with the ID the draft examples name (`data step keep`, `discard`)."""
+    from unittest import mock
+
+    from latris.operations import recipe_drafts
+    from latris.operations.specs.data import EXAMPLE_DRAFT, EXAMPLE_RECIPE
+    from latris.schema import new_id
+
+    with mock.patch.object(recipe_drafts, "new_id", lambda kind: EXAMPLE_DRAFT if kind == "draft" else new_id(kind)):
+        tried = recipe_drafts.try_step(EXAMPLE_RECIPE, "renumbered", run="steps/tidy.py:numbered",
+                                       inputs={"table": "sorted"}, root=root)
+    assert tried.draft.id == EXAMPLE_DRAFT and tried.draft.run.succeeded
 
 
 def _mock_network(monkeypatch) -> None:
@@ -551,6 +566,8 @@ NO_ROUTE = {
     "data.remote.set": "it names a folder or URL the machine will reach; whether a server does that for its callers is #403",
     "data.push": "the machine writes objects to a place the remote names; over the API that is #403's question",
     "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
+    "data.step.try": "runs the project's own step code, as data.run does",
+    "data.step.keep": "commits the step a try ran; it goes with trying one",
     "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
                 "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
 }

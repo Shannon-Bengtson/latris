@@ -190,3 +190,19 @@ def test_a_thing_seen_is_a_file_a_process_or_a_connection() -> None:
         Seen(kind="thought", what="x")
     with pytest.raises(ValidationError):
         Seen(kind="file", what="x", mode="append")
+
+
+def test_a_draft_step_round_trips_through_yaml(tmp_path: Path) -> None:
+    from latris.schema.recipes import DraftStep
+
+    step = Step(id=new_id("step"), name="capped", run="steps/mine.py:capped", inputs={"table": "long"},
+                params={"most": 50}, key=["id"], origin="ai-proposed")
+    run = StepRun(id=new_id("data-run"), step_id=step.id, step="capped", recipe_id=new_id("recipe"), recipe="r",
+                  recipe_commit="", succeeded=True, output=fingerprint_of(b"out"), rows=2,
+                  author=HumanActor(name="Ana"), duration_seconds=0.1)
+    draft = DraftStep(id=new_id("draft"), recipe_id=run.recipe_id, recipe="r", step=step, replaces=step.id,
+                      basis=fingerprint_of(b"basis"), copied=["steps/sort_rows.py"], run=run)
+    dump_model(draft, tmp_path / "draft.yaml")
+    assert load_model(DraftStep, tmp_path / "draft.yaml") == draft
+    with pytest.raises(ValueError):
+        DraftStep.model_validate({**draft.model_dump(), "id": new_id("step")})

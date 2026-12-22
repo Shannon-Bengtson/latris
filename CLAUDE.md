@@ -66,7 +66,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   issues an agent may take, the founder's approval of a task, and the
   `/ready` command; see "Open work lives in GitHub issues"),
   `nightly_batch.py` (the pieces the builders hand over, and where each
-  stands; see "The nightly batch").
+  stands; see "The nightly batch"), `tidy_branches.py` (run by
+  `branches.yml`, which the weekly health agent starts: it deletes the
+  branches of the four repos whose work is on the default branch or was
+  closed, and lists the old ones no rule covers; TESTING.md → "Weekly").
 - [`.claude/skills/`](./.claude/skills/) — the repeated recipes as skills an
   agent runs: `add-formalism`, `add-replication`, `add-cli-command`,
   `pr-ready` (the "Done means" check before a commit or pull request),

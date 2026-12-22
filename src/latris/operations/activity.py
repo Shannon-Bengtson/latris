@@ -36,6 +36,7 @@ _KIND_WORDS = {
     "recipe": "a recipe",
     "step": "a step",
     "data-run": "a step's run",
+    "draft": "a draft step",
     "story-beat": "a beat",
     "story-asset": "a picture",
     "person-input": "an answer",

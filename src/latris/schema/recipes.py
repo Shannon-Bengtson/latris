@@ -347,3 +347,30 @@ class StepRun(_Base):
     @classmethod
     def _of_a_recipe(cls, value: str) -> str:
         return validate_id(value, kind="recipe")
+
+
+class DraftStep(_Base):
+    """A step tried before it joins its recipe (DATA.md → "Seeing each step": "A draft step").
+
+    ``step`` is the step as it was tried: a new one, or one of the recipe's (``replaces`` is its ID) with new
+    settings or code. ``run`` is what it did, recorded here and nowhere else: a draft's run isn't appended to
+    ``data/runs.jsonl``. ``basis`` is the fingerprint of what it was tried against (the recipe, the code of the
+    step and of every step it needs, and the datasets they read): when that changes, the draft is discarded.
+    ``copied`` lists the files under ``data/`` copied in for it (a template's), which go with it when it is
+    discarded and are committed with it when it is kept. A draft is kept in ``.graph-tooling/drafts/``, on
+    this machine only, and never committed."""
+
+    id: str
+    recipe_id: str
+    recipe: str  # the recipe's name when it was tried
+    step: Step
+    replaces: str | None = None
+    basis: Fingerprint
+    copied: list[str] = Field(default_factory=list)
+    run: StepRun
+    tried_at: datetime = Field(default_factory=now_utc)
+
+    @field_validator("id")
+    @classmethod
+    def _draft_id(cls, value: str) -> str:
+        return validate_id(value, kind="draft")

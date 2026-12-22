@@ -142,7 +142,10 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 ## The recipe
 
 A recipe is a committed file that names each step, the function it runs, where each of its data
-inputs comes from, and its settings. The CLI, the chat and an app write it; nobody has to by hand.
+inputs comes from, and its settings. The CLI, the chat and an app write it; nobody has to by hand: the
+same operations (`operations/recipe_edit.py`; `latris data recipe new`, `data step add` and the rest,
+CLI_REFERENCE.md → "Recipes") build one a change at a time, each held to the recipe check before it is
+written, and none runs a step, so each has a route.
 
 ```yaml
 id: recipe_01J…
@@ -427,6 +430,19 @@ from any table (`chart_table`), so the same charts can serve a model's results l
 What it settles as built (the names of its options and of the parts of its answer, the bin rule, how a
 bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
 "Decided since" has it.
+
+**A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
+`data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
+the recipe check, runs the step on its inputs (the steps it reads reused when their stored output still
+matches, run otherwise) and answers with the view above and the step's checks. Nothing of it is recorded or
+committed and no report reads it: a draft is a file in `.graph-tooling/drafts/` on the machine that tried it.
+`data step keep <draft>` adds it as it was tried, and `data step discard <draft>` removes it. A draft carries
+the fingerprint of what it was tried against (the recipe, the code of the step and of every step it needs,
+and the datasets they read), and is discarded when that changes, so what is kept is what was seen. One an AI
+tried is `ai-proposed`, whoever keeps it. Trying and keeping run or commit the project's own code, so they
+have no route ("Where it runs"); listing and discarding drafts do. The whole input is the working extent
+until a recipe can name a smaller one. The names of the commands, their options and routes and the draft's
+file are as built, and are confirmed or changed at the pull request ("Decided since").
 
 ## Trust
 

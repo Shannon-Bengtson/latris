@@ -1037,7 +1037,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph. A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. `latris data chart <recipe> <step> <column>...` charts a step's output (`--input` beside its input, in grey, on the same bins or axes) as a Plotly figure in `--json`, with its numbers: one number a histogram, one category a bar, a time and numbers a line, two numbers a scatter (`--kind` for another); histogram and bar counts are over every row, a long line is thinned keeping peaks and dips, a large scatter is a fixed sample, and the chart says which. A record says what ran, not that it is right: test a step against a case with a known answer.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. A record says what ran, not that it is right: test a step against a case with a known answer.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -1048,7 +1048,7 @@ People rarely know which formalism fits their question. Guide the choice by the 
 - "How likely is each outcome, and what would change my mind?" → BN. Discrete states and probabilities; CPTs elicited, learned (`latris bn learn <dataset>`, or `bn.learn` in a build spec), or mixed.
 - "Which forces dominate, roughly?" → FCM. Signed, weighted links; steady-state tendencies.
 - "How will it behave over time if we intervene?" → SD. Stocks, flows, units, scenarios — the most commitment; sketch a CLD first when the structure is unclear, or go straight to SD with the equations in hand.
-- "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior with a word beside it from ICD 203's scale (almost no chance up to 5%, very unlikely to 20%, unlikely to 45%, roughly even chance to 55%, likely to 80%, very likely to 95%, almost certain above), each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
+- "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior with a word beside it from the project's scale of probability words (ICD 203's unless another is chosen with `latris project set probability_scale <id>`: almost no chance up to 5%, very unlikely to 20%, unlikely to 45%, roughly even chance to 55%, likely to 80%, very likely to 95%, almost certain above), each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
 - "What combinations of failures cause this, and how likely is it?" → Fault Tree. `latris ft event <factor> top_event|intermediate_event|basic_event|undeveloped_event`, link inputs to the event they feed (`edge add <input> <event> --kind logical`), `ft gate <event> and|or|vote --k K`, `ft probability <event> <p> --source <where>`; `ft analyse` gives minimal cut sets, single points of failure, the exact top-event probability and importance (Fussell–Vesely, Birnbaum, RAW), flagging important values nobody has verified. Assumes independent basic events. How sure: `range set <event> --median 1e-3 --error-factor 3` on uncertain probabilities, then `analyse uncertainty` (percentiles, mean vs point estimate, which ranges drive the spread; the same pair serves bow-ties and event trees).
 - "What stands between this hazard and harm, and where is it thin?" → Bow-Tie. `latris bowtie element <factor> hazard|top_event|threat|consequence|barrier|escalation_factor`; draw lines with ordinary links (threat → barrier → … → top event → barrier → … → consequence; escalation factor → control → barrier it degrades); `bowtie barrier <b> --type --status --owner --pfd --source`, `bowtie frequency <threat> <per year>`, `bowtie target <consequence> <per year>`; `bowtie analyse` flags lines with no or one effective barrier, shared barriers, uncontrolled escalation and unowned barriers, and with the numbers gives LOPA frequencies, each threat's contribution, the frequencies without the prevention barriers, and whether each target is met (if not, the failure probability a further layer would need).
 - "Once this happens, how does it play out, and how often does it end badly?" → Event Tree. `latris et element <factor> initiating_event|functional_event|end_state`, `et order <heading> …`, `et sequence <end state> "Heading=yes" "Heading=no" …` for each path (the tree must be complete; `check structure --type event_tree`), `et probability <heading> <p_yes> [--given "Heading=no"]`, `et frequency <initiator> <per year>`; `et analyse` gives each sequence's probability and frequency, end-state totals and the dominant sequences.
@@ -2001,14 +2001,22 @@ _The gate into Communicate is the handover check — before handing the model to
 ### `latris gate communicate`
 
 ```
-● interpret → communicate: Not ready to share yet: 4 things to do.
+● interpret → communicate: Not ready to share yet: 5 things to do.
    1. 2 of 3 links have no source
         · Volunteer burnout → Volunteer departures
         · Recognition → Volunteer departures
       fix: cite a source for each, mark one true by definition, or record it as 
 an assumption — `latris evidence add <link> polarity <key>`; `latris attr set 
 <link> confidence by-definition`
-   2. 9 of 10 report sections have no prose (readers see raw claims)
+   2. 1 check rests on a quote of fewer than 8 words, which may be a fragment 
+that doesn't carry the claim
+        · smith2021 on Workload per volunteer → Volunteer burnout: "hours per 
+volunteer predicted emotional exhaustion"
+      fix: check again with the sentence that says it, copied whole, keeping the
+reading the check already records (supports, against or off-topic) — `latris 
+evidence check <link> polarity <key> supports|against|off-topic --quote "..." -r
+"..."`
+   3. 9 of 10 report sections have no prose (readers see raw claims)
         · Key Findings
         · Sensitivity & Robustness
         · Assumptions & Limitations
@@ -2017,17 +2025,119 @@ an assumption — `latris evidence add <link> polarity <key>`; `latris attr set
         · … and 4 more
       fix: write each one from its claims — `latris interpret show <section>`, 
 then `latris interpret set-prose <section> "..." --by ai`
-   3. 1 report section was written before the model last changed, and the claims
+   4. 1 report section was written before the model last changed, and the claims
 behind it have changed
         · Structural Summary
       fix: refresh the claims, then rewrite each section from them — `latris 
 interpret refresh-claims`, then `latris interpret show <section>` and rewrite it
 with `latris interpret set-prose`
-   4. no reason recorded for choosing 1 model type (the report's Modelling 
+   5. no reason recorded for choosing 1 model type (the report's Modelling 
 Approach section)
         · Causal Loop Diagram
       fix: say why each model type suits the question — `latris project choose 
 <type> --rationale "..."`
+```
+
+_Three flags on sources point a person at what to look at, and refuse nothing: a link marked high confidence whose sources are all news or web pages (a source with no type counts neither way), a cited source with no year or no author, and a quote under eight words, as the agent's quote above is. Here a web page with no author or year is cited on the first link, and the link is marked high:_
+
+### `latris ref add council2024 --title Why our volunteers left (illustrative) --type webpage --url https://example.org/council-volunteers`
+
+```
+added reference council2024 · commit 3a9adf6aa1
+```
+
+### `latris evidence add Workload per volunteer -> Volunteer burnout polarity council2024`
+
+```
+attached council2024 → edge_01KE6Q9JG6…/polarity · commit e75c4936f0
+```
+
+### `latris attr set Workload per volunteer -> Volunteer burnout confidence high`
+
+```
+set confidence on edge_01KE6Q9JG6J88WW4MJMHJTGDQS · commit 8d0765276a
+```
+
+### `latris gate communicate`
+
+```
+● interpret → communicate: Not ready to share yet: 9 things to do.
+   1. 2 of 3 links have no source
+        · Volunteer burnout → Volunteer departures
+        · Recognition → Volunteer departures
+      fix: cite a source for each, mark one true by definition, or record it as 
+an assumption — `latris evidence add <link> polarity <key>`; `latris attr set 
+<link> confidence by-definition`
+   2. 1 of 2 citations hasn't been checked against their source
+        · council2024 on Workload per volunteer → Volunteer burnout
+      fix: read each source and say whether it supports the link, argues against
+it, or is off topic — `latris evidence check <link> polarity <key> 
+supports|against|off-topic --rationale "..."`
+   3. 1 cited source has nothing on file showing it was read, or that its DOI or
+URL leads to it
+        · council2024
+      fix: save the passage you read, or fetch the source; correct a wrong DOI 
+or URL, or drop a source you can't use — `latris ref snapshot <key> --url 
+<where> --kind abstract --extract "..."`; `latris ref fetch <key>`; `latris ref 
+edit`; `latris ref remove`
+   4. 1 check rests on a quote of fewer than 8 words, which may be a fragment 
+that doesn't carry the claim
+        · smith2021 on Workload per volunteer → Volunteer burnout: "hours per 
+volunteer predicted emotional exhaustion"
+      fix: check again with the sentence that says it, copied whole, keeping the
+reading the check already records (supports, against or off-topic) — `latris 
+evidence check <link> polarity <key> supports|against|off-topic --quote "..." -r
+"..."`
+   5. 1 link is marked high confidence on news or web sources alone
+        · Workload per volunteer → Volunteer burnout: smith2021, council2024
+      fix: look for a study or report that backs each, or lower its confidence; 
+a news quote is one person's view — `latris evidence add <link> polarity <key>`;
+`latris attr set <link> confidence medium`
+   6. 1 cited source has no year or no author recorded, so a reader can't tell 
+how old it is or whose it is
+        · council2024 (no year or author)
+      fix: record each one's year and author from the source itself — `latris 
+ref edit <key> --year <year> --author "Surname, Given"`
+   7. 9 of 10 report sections have no prose (readers see raw claims)
+        · Key Findings
+        · Sensitivity & Robustness
+        · Assumptions & Limitations
+        · Evidence Gaps
+        · Evidence Coverage
+        · … and 4 more
+      fix: write each one from its claims — `latris interpret show <section>`, 
+then `latris interpret set-prose <section> "..." --by ai`
+   8. 1 report section was written before the model last changed, and the claims
+behind it have changed
+        · Structural Summary
+      fix: refresh the claims, then rewrite each section from them — `latris 
+interpret refresh-claims`, then `latris interpret show <section>` and rewrite it
+with `latris interpret set-prose`
+   9. no reason recorded for choosing 1 model type (the report's Modelling 
+Approach section)
+        · Causal Loop Diagram
+      fix: say why each model type suits the question — `latris project choose 
+<type> --rationale "..."`
+```
+
+_A study backing the link, or a lower confidence, clears the first flag; the source's year and author, recorded with `ref edit`, the second. This one is taken back out:_
+
+### `latris attr set Workload per volunteer -> Volunteer burnout confidence medium`
+
+```
+set confidence on edge_01KE6Q9JG6J88WW4MJMHJTGDQS · commit f97b762a43
+```
+
+### `latris evidence remove Workload per volunteer -> Volunteer burnout polarity council2024 --rationale A web page with no author: not a source for this link.`
+
+```
+removed evidence_01KE6Q9JHM3JDV7DEWQZ2G95RH · commit eca95db8cf
+```
+
+### `latris ref remove council2024 --rationale No longer cited.`
+
+```
+removed reference council2024 · commit 976d146c15
 ```
 
 _One item is the reason for the model type — the report's Modelling Approach says it. Record it (this also chooses the type if it isn't one yet), and that item leaves the list:_
@@ -2052,7 +2162,7 @@ _The context opens the report — who it's for, the situation, and the person's 
 ### `latris --json project show`
 
 ```
-{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
+{"result": {"name": "volunteers", "statement": "Why are volunteers leaving?", "background": "The program lost a third of its volunteers since 2023; the board is deciding on a paid coordinator.", "boundary": "", "exclusions": "", "predictions": "Rostering changes after the merger pushed people out.", "coverage_dimensions": "", "granularity_level": "", "audience": "The program's board", "selected_model_types": ["cld"], "decision_thresholds": [], "probability_scale": "icd203", "schema_version": 8, "created": "2026-01-05T09:20:00+00:00", "updated": "2026-01-05T09:20:00+00:00"}}
 ```
 
 
@@ -2767,6 +2877,37 @@ in 100 (about 1.1 times as likely).
 - Where Respiratory Health is poor, Vehicle Emissions is high in about 66 in 100
 cases like this (66%, likely). Knowing this takes it from 50 in 100 to about 66 
 in 100 (about 1.3 times as likely).
+```
+
+_The word beside each probability comes from the project's scale of probability words, ICD 203's unless another is chosen; `latris foundations` lists the scales. On the IPCC's scale the same result reads with the IPCC's words, and the numbers are the same: nothing is run again. The project goes back to ICD 203's for the rest of the example._
+
+### `latris project set probability_scale ipcc`
+
+```
+set (f6903ee7ab) · model types: cld, dag
+```
+
+### `latris results show analysis-run_01KE6SJT836MCKBEYD509ESVD9 --reader`
+
+```
+bn-query · analysis-run_01KE6SJT836MCKBEYD509ESVD9
+Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+
+Answer to question
+- Where Respiratory Health is poor, Transport Policy is lax in about 68 in 100 
+cases like this (68%, likely). Knowing this takes it from 60 in 100 to about 68 
+in 100 (about 1.1 times as likely).
+- Where Respiratory Health is poor, Vehicle Emissions is high in about 66 in 100
+cases like this (66%, about as likely as not). Knowing this takes it from 50 in 
+100 to about 66 in 100 (about 1.3 times as likely).
+```
+
+### `latris project update --probability-scale icd203`
+
+```
+updated (13edd542e7) · model types: cld, dag
 ```
 
 _Analyses also speak --json — one object an agent can read instead of a table. The hosted MCP server's named tools (query_bn, find_loops, simulate_sd, run_fcm, ...) are built on it._
@@ -8390,6 +8531,47 @@ min-cut upper bound 0.0012
 recorded · commit 296935ad4d
 ```
 
+_Worded for someone who has to decide something, the same result gives the top event's chance as a count with its percentage and a word, the likeliest ways it happens and each event's share of that chance (`results show --reader`; the bow-tie's and the event tree's results read the same way, their frequencies as counts over a round number of years)._
+
+### `latris results show analysis-run_01KE76QYTS5P74QKHVGP4WSQHX --reader`
+
+```
+ft-analysis · analysis-run_01KE76QYTS5P74QKHVGP4WSQHX
+Loss of cooling happens in about 12 in 10,000 cases (0.12%, almost no chance).
+
+Answer to question
+- Loss of cooling happens in about 12 in 10,000 cases (0.12%, almost no chance).
+- One way it happens, Control fault alone: 5 in 10,000 cases (0.05%, almost no 
+chance).
+- One way it happens, Pump A mechanical failure and Pump B mechanical failure 
+all together: 4 in 10,000 cases (0.04%, almost no chance).
+- One way it happens, Supply 1 fails and Supply 2 fails all together: 1 in 
+10,000 cases (0.01%, almost no chance).
+- Any one of these alone brings about Loss of cooling: Control fault.
+
+Implications
+- A second, independent safeguard against Control fault would close a whole way 
+Loss of cooling comes about.
+- Preventing Control fault would take away 42% of the chance of Loss of cooling.
+
+Sensitivity
+- Control fault is part of the ways that make up 42% of the chance of Loss of 
+cooling: its probability hasn't been checked.
+- Pump B mechanical failure is part of the ways that make up 33% of the chance 
+of Loss of cooling: its probability hasn't been checked.
+- Pump A mechanical failure is part of the ways that make up 33% of the chance 
+of Loss of cooling.
+
+Open questions
+- How well are the probabilities of Control fault and Pump B mechanical failure 
+known? Nobody has checked them, and they matter most to the chance of Loss of 
+cooling.
+
+Assumptions limitations
+- The chance of Loss of cooling assumes its basic events happen independently of
+one another: a cause they share would make it higher.
+```
+
 _How sure is that probability? Give the uncertain values a range. Risk assessments usually state a lognormal by its median and error factor (95th percentile ÷ median): the AI-proposed control fault is known only to within a factor of ten._
 
 ### `latris range set --type fault_tree Control fault --median 0.0005 --error-factor 10 --rationale AI-proposed point value; no data yet`
@@ -9969,7 +10151,7 @@ query or fragment, and keep keys in the environment or the filesystem library's
 own configuration
 ```
 
-_A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here three steps over the survey: put each person in an age band, average each band, and set each person against their band (a branch and a join). Writing a recipe by command comes later; this one is written through the library._
+_A recipe prepares data with steps of the project's own code. A step is a plain Python function under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its keyword-only parameters are settings. Here three steps over the survey: put each person in an age band, average each band, and set each person against their band (a branch and a join). This one is written through the library, all at once; further on, one is built by command, a step at a time._
 
 ### `latris data recipe list`
 
@@ -10347,75 +10529,482 @@ Output — 6 rows, 2 columns (every row) sha256:0ad351e20b4a…
 └──────────┴───────────┘
 ```
 
-_A chart shows what a step made. The kind follows from the columns named: one number gives a histogram, a category a bar, a time and numbers a line, two numbers a scatter. With --input the step's input is drawn beside its output on the same bins, in grey. Counts are over every row; the chart says when a line is thinned or a scatter sampled. --json gives it as a Plotly figure, for an app to draw._
+_Nobody has to write a recipe's file by hand: it can be built by command, a change at a time, and each change is checked as `data recipe check` checks a recipe, so wiring that doesn't fit a function is refused before anything is written. Latris ships starter steps, templates; using one copies its file into the project, so the project holds every line it runs._
 
-### `latris data chart heart-by-age banded Age --input`
-
-```
-histogram of Age — step banded of heart-by-age, run 
-data-run_01KE78EWMP9NWGYT9KSB5X11MP · input table beside it
-Exact: counts over every row
-┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
-┃ Bin                ┃ Rows (input) ┃ Rows (output) ┃
-┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
-│ 20.2 to 24.7923    │           86 │            86 │
-│ 24.7923 to 29.3846 │           77 │            77 │
-│ 29.3846 to 33.9769 │           81 │            81 │
-│ 33.9769 to 38.5692 │           73 │            73 │
-│ 38.5692 to 43.1615 │           77 │            77 │
-│ 43.1615 to 47.7538 │           75 │            75 │
-│ 47.7538 to 52.3462 │           72 │            72 │
-│ 52.3462 to 56.9385 │           78 │            78 │
-│ 56.9385 to 61.5308 │           78 │            78 │
-│ 61.5308 to 66.1231 │           84 │            84 │
-│ 66.1231 to 70.7154 │           72 │            72 │
-│ 70.7154 to 75.3077 │           73 │            73 │
-│ 75.3077 to 79.9    │           74 │            74 │
-│ missing            │            0 │             0 │
-└────────────────────┴──────────────┴───────────────┘
-The figure is Plotly's JSON, in --json.
-```
-
-### `latris data chart heart-by-age banded age_band --kind bar`
+### `latris data template list`
 
 ```
-bar of age_band — step banded of heart-by-age, run 
-data-run_01KE78EWMP9NWGYT9KSB5X11MP
-suggested for these columns: histogram
-Exact: counts over every row
-┏━━━━━━━━━━┳━━━━━━┓
-┃ Category ┃ Rows ┃
-┡━━━━━━━━━━╇━━━━━━┩
-│ 30       │  174 │
-│ 60       │  173 │
-│ 20       │  171 │
-│ 50       │  170 │
-│ 40       │  157 │
-│ 70       │  155 │
-│ missing  │    0 │
-└──────────┴──────┘
-The figure is Plotly's JSON, in --json.
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Template        ┃ Version ┃ What it does                                     ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ add_rows        │ 1       │ Add ``rows`` at the end of the table, in the     │
+│                 │         │ order given.                                     │
+│ aggregate       │ 1       │ Work out ``statistic`` of ``column`` within each │
+│                 │         │ group of rows sharing the values of ``by``.      │
+│ bin_values      │ 1       │ Add a column saying which bin each value of      │
+│                 │         │ ``column`` falls in.                             │
+│ cast_column     │ 1       │ Change the type of ``column`` to ``to``, value   │
+│                 │         │ by value, in place of the old column.            │
+│ change_case     │ 1       │ Write each text value of ``column`` in lower or  │
+│                 │         │ upper case.                                      │
+│ clip            │ 1       │ Raise every value of ``column`` below ``lower``  │
+│                 │         │ to ``lower``, and lower every value above        │
+│                 │         │ ``upper`` to ``upper``.                          │
+│ cumulative_sum  │ 1       │ Add a column holding the running total of        │
+│                 │         │ ``column`` within each group, in the order of    │
+│                 │         │ ``order``.                                       │
+│ date_parts      │ 1       │ Add a column for each part of the dates in       │
+│                 │         │ ``column``: ``<column>_<part>``.                 │
+│ deduplicate     │ 1       │ Remove rows that repeat another row.             │
+│ difference      │ 1       │ Add a column holding, for each row, ``column``'s │
+│                 │         │ value minus its value ``periods`` steps earlier. │
+│ fill_missing    │ 1       │ Fill each missing value of ``column`` with the   │
+│                 │         │ nearest value present before it (or after it) in │
+│                 │         │ its group.                                       │
+│ fill_value      │ 1       │ Put ``value`` in every cell of ``column`` that   │
+│                 │         │ is missing, and leave the other cells alone.     │
+│ filter_rows     │ 1       │ Keep the rows whose ``column`` passes ``test``   │
+│                 │         │ against ``value``; drop the rest.                │
+│ label_encode    │ 1       │ Replace each value of ``column`` with a whole    │
+│                 │         │ number standing for it: 0 for the first value, 1 │
+│                 │         │ for the next, and so on.                         │
+│ lag             │ 1       │ Add a column holding, for each row, ``column``'s │
+│                 │         │ value ``periods`` steps earlier in its group.    │
+│ log             │ 1       │ Add a column holding the logarithm of each value │
+│                 │         │ of ``column``.                                   │
+│ melt            │ 1       │ Turn each of ``columns`` into rows: for every    │
+│                 │         │ row of the table, one row per column, holding    │
+│                 │         │ the ``keep`` columns, the column's name (in      │
+│                 │         │ ``name_column``) and its value (in               │
+│                 │         │ ``value_column``).                               │
+│ normalise       │ 1       │ Scale ``column`` so its lowest value is 0 and    │
+│                 │         │ its highest is 1: (x - min) / (max - min).       │
+│ one_hot         │ 1       │ Replace ``column`` with one column per value it  │
+│                 │         │ holds, 1 in the rows holding that value and 0    │
+│                 │         │ elsewhere: ``<prefix>_<value>``, the prefix      │
+│                 │         │ being the column's name when not given.          │
+│ percent_change  │ 1       │ Add a column holding each row's change from      │
+│                 │         │ ``periods`` steps earlier, as a fraction of the  │
+│                 │         │ earlier value.                                   │
+│ pivot           │ 1       │ Turn rows into columns: one row per value of     │
+│                 │         │ ``index``, and one column per value of           │
+│                 │         │ ``columns`` holding ``values`` from the row that │
+│                 │         │ had it.                                          │
+│ rank            │ 1       │ Replace each value of ``column`` with its rank,  │
+│                 │         │ 1 for the lowest (the highest when               │
+│                 │         │ ``descending``).                                 │
+│ ratio           │ 1       │ Add a column holding ``numerator`` divided by    │
+│                 │         │ ``denominator``, row by row.                     │
+│ remove_columns  │ 1       │ Remove the named columns, keeping the others in  │
+│                 │         │ their order.                                     │
+│ remove_missing  │ 1       │ Remove the rows that have missing values,        │
+│                 │         │ keeping the others in their order.               │
+│ remove_outliers │ 1       │ Remove the rows whose ``column`` is an outlier,  │
+│                 │         │ keeping the others in their order.               │
+│ remove_rows     │ 1       │ Remove the rows whose ``key`` columns hold one   │
+│                 │         │ of ``keys``, keeping the rest in their order.    │
+│ rename_columns  │ 1       │ Rename columns, each old name to its new one,    │
+│                 │         │ keeping the columns' order and values.           │
+│ reorder_columns │ 1       │ Return the table with its columns in the order   │
+│                 │         │ ``columns`` gives.                               │
+│ replace_values  │ 1       │ In ``column``, replace each value that equals a  │
+│                 │         │ key of ``replacements`` with that key's value.   │
+│ rolling         │ 1       │ Add a column holding a statistic of ``column``   │
+│                 │         │ over each row and the ``window - 1`` steps       │
+│                 │         │ before it.                                       │
+│ round_values    │ 1       │ Round each value of ``column`` to ``decimals``   │
+│                 │         │ places (a negative number rounds to tens,        │
+│                 │         │ hundreds and so on).                             │
+│ set_cells       │ 1       │ Change cells by hand.                            │
+│ sort_rows       │ 1       │ Put the rows in order of ``by`` (one column, or  │
+│                 │         │ several, the first deciding first).              │
+│ split_string    │ 1       │ Split each text value of ``column`` at           │
+│                 │         │ ``delimiter`` and put the parts in new columns   │
+│                 │         │ ``<column>_0``, ``<column>_1`` and so on, added  │
+│                 │         │ at the end of the table.                         │
+│ standardise     │ 1       │ Replace each value of ``column`` with its        │
+│                 │         │ z-score: (x - mean) / standard deviation.        │
+│ trim            │ 1       │ Remove spaces, tabs and line breaks from the     │
+│                 │         │ start and end of each text value in ``columns``. │
+└─────────────────┴─────────┴──────────────────────────────────────────────────┘
 ```
 
-### `latris data chart heart-by-age banded Age Heart health`
+### `latris data template show set_cells`
 
 ```
-scatter of Age, Heart health — step banded of heart-by-age, run 
-data-run_01KE78EWMP9NWGYT9KSB5X11MP
-Exact: every row
-  Heart health against Age: 1,000 of 1,000 points drawn · 0 rows left out
-The figure is Plotly's JSON, in --json.
+set_cells, version 1 — runs set_cells
+  data inputs: table
+  setting key: default None
+  setting edits: default None
+  setting rationale: default None
+
+Change cells by hand. Each edit is ``{"key": ..., "column": ..., "value": ..., "rationale": ...}``:
+in the row whose ``key`` columns hold ``key``, set ``column`` to ``value``, for ``rationale``.
+
+``key`` names the column that tells rows apart (or a list of them; then an edit's key is a list
+of values, one per column). A row is found by its key, never by its position, so an edit still
+finds its row after rows are added, removed or sorted before it. Choices made:
+
+- An edit whose key matches no row, or more than one, is refused.
+- A value that doesn't fit the column's type is refused: a whole number for a whole-number
+  column, a number for a decimal one, true or false for a true/false one, a date (or text that
+  reads as one) for a date one, one of the categories for a category one, and text for a column
+  of text. A missing value (``None``, NaN, ``pd.NA`` or ``pd.NaT``) fits any column and makes the
+  cell missing; a whole-number or true/false column then becomes one that can hold missing
+  values.
+- Every edit needs a rationale, a text that isn't empty: the recipe keeps it with the edit. An
+  edit may leave its own out when ``rationale`` gives one for all the edits; an edit's own
+  rationale is kept in place of that one.
+- A key column can't be edited (its value is how the edit finds the row), and two edits of one
+  cell are refused. An unknown column is refused.
 ```
 
-### `latris data chart heart-rounded means age_band band_mean --kind line`
+### `latris data recipe new heart-corrected`
 
 ```
-line of age_band, band_mean — step means of heart-rounded, run 
-data-run_01KE78EWNFF7Q1Z22X70271JDW
-suggested for these columns: scatter
-Exact: every point
-  band_mean: 6 of 6 points drawn · 0 rows left out
-The figure is Plotly's JSON, in --json.
+heart-corrected — 0 steps
+outputs: none · recipe_01KE78EWNJBRH4CQXC5G5RJA0H
+commit 3dd8d5d021
+```
+
+### `latris data recipe add-dataset heart-corrected survey`
+
+```
+heart-corrected — 0 steps
+  dataset survey: survey dataset_01KE78EWM7XVFCPHABZJE2J6EM
+outputs: none · recipe_01KE78EWNJBRH4CQXC5G5RJA0H
+commit ae9e348548
+```
+
+### `latris data step add heart-corrected bands --run steps/survey.py:banded --input table=survey --set width=10`
+
+```
+bands runs steps/survey.py:banded · reads table←survey · settings width=10 · 
+commit 351ef3d271
+```
+
+### `latris data step add heart-corrected means --run steps/survey.py:band_means --input table=bands --set colum=Heart health`
+
+```
+error: recipe 'heart-corrected' can't run:
+  - step 'means': setting 'colum' names no parameter of band_means() in 
+data/steps/survey.py; its settings are: column
+  - step 'means': band_means() in data/steps/survey.py needs the setting 
+'column'; add it under params, or give the parameter a default
+```
+
+_A misspelt setting names no parameter of the function, so the step is refused and nothing is written. Spelt right, it goes in._
+
+### `latris data step add heart-corrected means --run steps/survey.py:band_means --input table=bands --set column=Heart health --key age_band`
+
+```
+means runs steps/survey.py:band_means · reads table←bands · settings 
+column=Heart health · commit 205f071e7a
+```
+
+_A hand edit is a step: correcting a cell is a step with the correction and its reason, so it survives a refreshed dataset and the report can say what was changed by hand, and why. The set_cells template finds the row by its key, never its position._
+
+### `latris data step add heart-corrected corrected --template set_cells --input table=means --set key=age_band --key age_band --set edits=[{key: 20, column: band_mean, value: 55.0, rationale: 'An example of a hand correction: the paper forms for the twenties give 55.0.'}]`
+
+```
+corrected runs steps/set_cells.py:set_cells · reads table←means · settings 
+key=age_band, edits=[{'key': 20, 'column': 'band_mean', 'value': 55.0, 
+'rationale': 'An example of a hand correction: the paper forms for the twenties 
+give 55.0.'}] · commit 63ed8bba05
+```
+
+### `latris data recipe output heart-corrected corrected`
+
+```
+heart-corrected — 3 steps
+  dataset survey: survey dataset_01KE78EWM7XVFCPHABZJE2J6EM
+1. bands — steps/survey.py:banded
+     table ← dataset survey
+     width = 10
+2. means — steps/survey.py:band_means
+     table ← step bands
+     column = 'Heart health'
+     key: age_band
+3. corrected (output) — steps/set_cells.py:set_cells
+     table ← step means
+     key = 'age_band'
+     edits = [{'key': 20, 'column': 'band_mean', 'value': 55.0, 'rationale': 'An
+example of a hand correction: the paper forms for the twenties give 55.0.'}]
+     key: age_band
+outputs: corrected · recipe_01KE78EWNJBRH4CQXC5G5RJA0H
+commit 2eaf4e7b70
+```
+
+### `latris data step rename heart-corrected bands banded`
+
+```
+banded runs steps/survey.py:banded · reads table←survey · settings width=10 · 
+commit abf356ad23
+```
+
+_A step that other steps read can't be taken out until they read something else._
+
+### `latris data step remove heart-corrected means`
+
+```
+error: step 'means' is read by 'corrected': change what they read (data step set
+… --input) or remove them first
+```
+
+### `latris data step set heart-corrected banded --set width=10 --rationale Decades, as in heart-by-age.`
+
+```
+banded runs steps/survey.py:banded · reads table←survey · settings width=10 · 
+commit 247acaffd1
+```
+
+_Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the project's own._
+
+### `latris data step show heart-corrected corrected`
+
+```
+corrected runs steps/set_cells.py:set_cells · reads table←means · settings 
+key=age_band, edits=[{'key': 20, 'column': 'band_mean', 'value': 55.0, 
+'rationale': 'An example of a hand correction: the paper forms for the twenties 
+give 55.0.'}] · output — in heart-corrected
+  code: data/steps/set_cells.py, from template `set_cells`, version 1, 
+unmodified
+  written: human-direct, unchecked
+```
+
+### `latris data step show heart-corrected means`
+
+```
+means runs steps/survey.py:band_means · reads table←banded · settings 
+column=Heart health — in heart-corrected
+  code: data/steps/survey.py, the project's own code, from no template
+  written: human-direct, unchecked
+```
+
+### `latris data recipe check heart-corrected`
+
+```
+ok — heart-corrected: 3 steps fit their functions
+```
+
+### `latris data run heart-corrected`
+
+```
+ran banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · 0.001s
+ran means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · 0.001s
+ran corrected: 6 rows, 2 columns · sha256:4e02a8ece2fb… · 0.001s
+done heart-corrected: corrected stored · commit 0c0354a87e
+```
+
+### `latris data view heart-corrected corrected`
+
+```
+corrected of heart-corrected — run data-run_01KE78EWNW8DNS5M24V9993BDG, 
+2026-01-05T14:20:00.059000+00:00
+Rows of the input (table) and of the output are matched by age_band; every count
+is over the whole table.
+What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 1 of 6 
+cells changed
+Largest changes (every row)
+┏━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━┓
+┃ age_band ┃ Column    ┃ Before ┃ After ┃ Difference ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━┩
+│ 20       │ band_mean │ 52.6   │ 55    │ 2.4        │
+└──────────┴───────────┴────────┴───────┴────────────┘
+Columns, before → after (every row)
+┏━━━━━━━━━━━┳━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ Column    ┃     ┃ Cells changed ┃ Missing ┃ Min  ┃ Max       ┃ Mean      ┃
+┡━━━━━━━━━━━╇━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ age_band  │ key │ 0             │ 0       │ 20   │ 70        │ 45        │
+│ band_mean │     │ 1             │ 0       │ 17.6 │ 52.6 → 55 │ 35 → 35.4 │
+└───────────┴─────┴───────────────┴─────────┴──────┴───────────┴───────────┘
+Input table (from step means) — 6 rows, 2 columns (every row) 
+sha256:ac494cbb4ba3…
+┏━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━┓
+┃ Column    ┃ Type    ┃ Missing ┃ Distinct ┃ Min  ┃ Max  ┃ Mean ┃ Spread ┃
+┡━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━┩
+│ age_band  │ int64   │ 0       │ 6        │ 20   │ 70   │ 45   │ 18.71  │
+│ band_mean │ float64 │ 0       │ 6        │ 17.6 │ 52.6 │ 35   │ 13.16  │
+└───────────┴─────────┴─────────┴──────────┴──────┴──────┴──────┴────────┘
+  rows (every row): every row (6)
+┏━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ age_band ┃ band_mean ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━┩
+│ 20       │ 52.6      │
+│ 30       │ 45.6      │
+│ 40       │ 38.7      │
+│ 50       │ 31.1      │
+│ 60       │ 24.4      │
+│ 70       │ 17.6      │
+└──────────┴───────────┘
+Output — 6 rows, 2 columns (every row) sha256:4e02a8ece2fb…
+┏━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━┳━━━━━┳━━━━━━┳━━━━━━━━┓
+┃ Column    ┃ Type    ┃ Missing ┃ Distinct ┃ Min  ┃ Max ┃ Mean ┃ Spread ┃
+┡━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━╇━━━━━╇━━━━━━╇━━━━━━━━┩
+│ age_band  │ int64   │ 0       │ 6        │ 20   │ 70  │ 45   │ 18.71  │
+│ band_mean │ float64 │ 0       │ 6        │ 17.6 │ 55  │ 35.4 │ 13.82  │
+└───────────┴─────────┴─────────┴──────────┴──────┴─────┴──────┴────────┘
+  rows (every row): every row (6)
+┏━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ age_band ┃ band_mean ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━┩
+│ 20       │ 55        │
+│ 30       │ 45.6      │
+│ 40       │ 38.7      │
+│ 50       │ 31.1      │
+│ 60       │ 24.4      │
+│ 70       │ 17.6      │
+└──────────┴───────────┘
+```
+
+_A step can be tried before it joins the recipe: a draft runs on its inputs, without changing the recipe, and answers with what it made and changed and whether its checks held. Nothing of a try is recorded or committed, and no report shows it. Here, bands five years wide instead of ten, tried and thrown away._
+
+### `latris data step try heart-corrected banded --replace banded --set width=5 --sample 3`
+
+```
+draft draft_01KE78EWNZ938KZQRT5M4H0Q9F — a new version of banded in 
+heart-corrected · ran: 1000 rows · human-direct
+  banded runs steps/survey.py:banded · reads table←survey · settings width=5
+
+banded of heart-corrected — run data-run_01KE78EWNYXQ5T09K7A870P8YY, 
+2026-01-05T14:20:00.061000+00:00
+Step 'banded' has no key, so nothing says which row of the input is which row of
+the output: they are side by side, and this is not a view of what changed. Give 
+the step a key (the columns that identify a row) to see rows added, rows removed
+and cells changed.
+Input table (from dataset survey) — 1000 rows, 4 columns (every row) 
+sha256:4b078817bcc3…
+┏━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+┃ Column       ┃ Type    ┃ Missing ┃ Distinct ┃ Min   ┃ Max   ┃ Mean  ┃ Spread ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+│ Age          │ float64 │ 0       │ 479      │ 20.2  │ 79.9  │ 49.65 │ 17.34  │
+│ exercise_hou │ float64 │ 0       │ 559      │ -0.11 │ 10.42 │ 5.028 │ 2.047  │
+│ rs           │         │         │          │       │       │       │        │
+│ Heart health │ float64 │ 0       │ 406      │ 7.9   │ 61.4  │ 35.22 │ 12.48  │
+│ Grip         │ float64 │ 0       │ 269      │ 28.6  │ 62.6  │ 45.15 │ 6.584  │
+│ strength     │         │         │          │       │       │       │        │
+└──────────────┴─────────┴─────────┴──────────┴───────┴───────┴───────┴────────┘
+  rows (a sample): the first 3 of 1000 rows, in the table's order
+┏━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Age  ┃ exercise_hours ┃ Heart health ┃ Grip strength ┃
+┡━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ 57.5 │ 2.68           │ 27.9         │ 33.6          │
+│ 73.8 │ 2.59           │ 16.1         │ 31.4          │
+│ 66.5 │ 3.84           │ 24.4         │ 41.1          │
+└──────┴────────────────┴──────────────┴───────────────┘
+Output — 1000 rows, 5 columns (every row) sha256:7c7fbb173fe8…
+┏━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+┃ Column       ┃ Type    ┃ Missing ┃ Distinct ┃ Min   ┃ Max   ┃ Mean  ┃ Spread ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+│ Age          │ float64 │ 0       │ 479      │ 20.2  │ 79.9  │ 49.65 │ 17.34  │
+│ exercise_hou │ float64 │ 0       │ 559      │ -0.11 │ 10.42 │ 5.028 │ 2.047  │
+│ rs           │         │         │          │       │       │       │        │
+│ Heart health │ float64 │ 0       │ 406      │ 7.9   │ 61.4  │ 35.22 │ 12.48  │
+│ Grip         │ float64 │ 0       │ 269      │ 28.6  │ 62.6  │ 45.15 │ 6.584  │
+│ strength     │         │         │          │       │       │       │        │
+│ age_band     │ int64   │ 0       │ 12       │ 20    │ 75    │ 47.21 │ 17.32  │
+└──────────────┴─────────┴─────────┴──────────┴───────┴───────┴───────┴────────┘
+  rows (a sample): the first 3 of 1000 rows, in the table's order
+┏━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━┓
+┃ Age  ┃ exercise_hours ┃ Heart health ┃ Grip strength ┃ age_band ┃
+┡━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━┩
+│ 57.5 │ 2.68           │ 27.9         │ 33.6          │ 55       │
+│ 73.8 │ 2.59           │ 16.1         │ 31.4          │ 70       │
+│ 66.5 │ 3.84           │ 24.4         │ 41.1          │ 65       │
+└──────┴────────────────┴──────────────┴───────────────┴──────────┘
+
+Nothing is recorded or committed. Keep it: latris data step keep 
+draft_01KE78EWNZ938KZQRT5M4H0Q9F · or discard it: latris data step discard 
+draft_01KE78EWNZ938KZQRT5M4H0Q9F
+```
+
+### `latris data step drafts`
+
+```
+draft draft_01KE78EWNZ938KZQRT5M4H0Q9F — a new version of banded in 
+heart-corrected · ran: 1000 rows · human-direct
+```
+
+### `latris data step discard draft_01KE78EWNZ938KZQRT5M4H0Q9F`
+
+```
+discarded draft draft_01KE78EWNZ938KZQRT5M4H0Q9F (banded in heart-corrected)
+```
+
+_And a new step, rounding each band's corrected mean: tried, looked at, and kept as it was tried. A draft is thrown away if the recipe, a step's code or the data changes before it is kept, so what is kept is what was seen._
+
+### `latris data step try heart-corrected rounded --run steps/rounding.py:whole --input table=corrected --set column=band_mean --key age_band --sample 3 --listed 3`
+
+```
+draft draft_01KE78EWP41VNCYYNVJFZACSNX — new step rounded in heart-corrected · 
+ran: 6 rows · human-direct
+  rounded runs steps/rounding.py:whole · reads table←corrected · settings 
+column=band_mean
+  what it reads: banded reused; means reused; corrected reused
+
+rounded of heart-corrected — run data-run_01KE78EWP3PYKWCCZMFXZVS7XY, 
+2026-01-05T14:20:00.066000+00:00
+Rows of the input (table) and of the output are matched by age_band; every count
+is over the whole table.
+What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 5 of 6 
+cells changed
+Largest changes (every row)
+┏━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━┓
+┃ age_band ┃ Column    ┃ Before ┃ After ┃ Difference ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━┩
+│ 30       │ band_mean │ 45.6   │ 46    │ 0.4        │
+│ 60       │ band_mean │ 24.4   │ 24    │ -0.4       │
+│ 70       │ band_mean │ 17.6   │ 18    │ 0.4        │
+└──────────┴───────────┴────────┴───────┴────────────┘
+Columns, before → after (every row)
+┏━━━━━━━━━━━┳━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━┳━━━━━┳━━━━━━━━━━━━━┓
+┃ Column    ┃     ┃ Cells changed ┃ Missing ┃ Min       ┃ Max ┃ Mean        ┃
+┡━━━━━━━━━━━╇━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━╇━━━━━╇━━━━━━━━━━━━━┩
+│ age_band  │ key │ 0             │ 0       │ 20        │ 70  │ 45          │
+│ band_mean │     │ 5             │ 0       │ 17.6 → 18 │ 55  │ 35.4 → 35.5 │
+└───────────┴─────┴───────────────┴─────────┴───────────┴─────┴─────────────┘
+Input table (from step corrected) — 6 rows, 2 columns (every row) 
+sha256:4e02a8ece2fb…
+┏━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━┳━━━━━┳━━━━━━┳━━━━━━━━┓
+┃ Column    ┃ Type    ┃ Missing ┃ Distinct ┃ Min  ┃ Max ┃ Mean ┃ Spread ┃
+┡━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━╇━━━━━╇━━━━━━╇━━━━━━━━┩
+│ age_band  │ int64   │ 0       │ 6        │ 20   │ 70  │ 45   │ 18.71  │
+│ band_mean │ float64 │ 0       │ 6        │ 17.6 │ 55  │ 35.4 │ 13.82  │
+└───────────┴─────────┴─────────┴──────────┴──────┴─────┴──────┴────────┘
+  rows (a sample): the first 3 of 6 rows, in the table's order
+┏━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ age_band ┃ band_mean ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━┩
+│ 20       │ 55        │
+│ 30       │ 45.6      │
+│ 40       │ 38.7      │
+└──────────┴───────────┘
+Output — 6 rows, 2 columns (every row) sha256:d0f3ad5cd24b…
+┏━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━┳━━━━━┳━━━━━━┳━━━━━━━━┓
+┃ Column    ┃ Type    ┃ Missing ┃ Distinct ┃ Min ┃ Max ┃ Mean ┃ Spread ┃
+┡━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━╇━━━━━╇━━━━━━╇━━━━━━━━┩
+│ age_band  │ int64   │ 0       │ 6        │ 20  │ 70  │ 45   │ 18.71  │
+│ band_mean │ float64 │ 0       │ 6        │ 18  │ 55  │ 35.5 │ 13.87  │
+└───────────┴─────────┴─────────┴──────────┴─────┴─────┴──────┴────────┘
+  rows (a sample): the first 3 of 6 rows, in the table's order
+┏━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ age_band ┃ band_mean ┃
+┡━━━━━━━━━━╇━━━━━━━━━━━┩
+│ 20       │ 55        │
+│ 30       │ 46        │
+│ 40       │ 39        │
+└──────────┴───────────┘
+
+Nothing is recorded or committed. Keep it: latris data step keep 
+draft_01KE78EWP41VNCYYNVJFZACSNX · or discard it: latris data step discard 
+draft_01KE78EWP41VNCYYNVJFZACSNX
+```
+
+### `latris data step keep draft_01KE78EWP41VNCYYNVJFZACSNX`
+
+```
+kept rounded runs steps/rounding.py:whole · reads table←corrected · settings 
+column=band_mean · commit dbc8d865f4
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`
@@ -10568,18 +11157,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWNM19T4WSA7JV446C40 · commit
+recorded, not yet checked · run analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8 · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWNM19T4WSA7JV446C40
+analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWNM19T4WSA7JV446C40`
+### `latris mature review analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8`
 
 ```
-checked analysis-run_01KE78EWNM19T4WSA7JV446C40 · commit e85aa1e8fc
+checked analysis-run_01KE78EWP8JCNXZ1MSSWZND2A8 · commit c8fea9e4b7
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -10603,7 +11192,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWNW8DNS5M24V9993BDG · 
+assumptions_limitations (dag) · interpret-section_01KE78EWPG161QSQTGZBVFV2W3 · 
 state=claims_only
 
 Claims
@@ -10624,14 +11213,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWPAP8755RW8HSPPF83N) · commit 
+added variable Grip strength (node_01KE78EWPY3VFQ94BV78GR76V2) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWPBNV6TBPFAJ3XQQRKP (causal) · commit fc12750662
+added edge edge_01KE78EWPZ61GPPP8DRHK9T3A6 (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -10649,7 +11238,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWPCT2V0F5NRTBFTFJMY
+correlation at most 0.1 in size  test_01KE78EWQ0G3MW6A1R54370KXT
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -10657,7 +11246,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWPCT2V0F5NRTBFTFJMY`
+test_01KE78EWQ0G3MW6A1R54370KXT`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -10676,7 +11265,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWPG161QSQTGZBVFV2W3
+partial rank correlation at most 0.1 in size  test_01KE78EWQ4VMD6B253P2CGKR81
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -10692,32 +11281,32 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWPJD5888SFEVKTRTJ12
+health vanishes  test_01KE78EWQ6MQ50T6GBVZYZY6PY
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWPJD5888SFEVKTRTJ12`
+test_01KE78EWQ6MQ50T6GBVZYZY6PY`
 ```
 
 ### `latris test run`
 
 ```
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWPCT2V0F5NRTBFTFJMY
+correlation at most 0.1 in size  test_01KE78EWQ0G3MW6A1R54370KXT
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWPG161QSQTGZBVFV2W3
+test_01KE78EWQ4VMD6B253P2CGKR81
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWPJD5888SFEVKTRTJ12
+Heart health vanishes  test_01KE78EWQ6MQ50T6GBVZYZY6PY
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -10730,19 +11319,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWPT63KHKD3ZJ1V0535Z) · commit 6732b4744a
+added variable Income (node_01KE78EWQEE689BG6R493827KG) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWPVR45P3C7SYZBGS16M (causal) · commit b263d5e3a7
+added edge edge_01KE78EWQF7NY81Z65XJKK9H5M (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWPWBS40Z321Z3NVW5W4 (causal) · commit 190f70fc86
+added edge edge_01KE78EWQG7G1KM19ERKRWSG8H (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`
@@ -16436,8 +17025,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   posteriors, and ranks tests still to run by how far they could move their
   link. Probabilities are kept open (strictly between 0 and 1), so no single
   test settles a link outright. Each posterior carries a word from a
-  published scale of probability words, ICD 203's (below, "Numbers worded
-  for a reader"), in place of the five bands of Latris's own it used before.
+  published scale of probability words, the project's (ICD 203's unless it
+  chose another; below, "Numbers worded for a reader"), in place of the five
+  bands of Latris's own it used before.
 - **Impact.** `latris toc impact` estimates the change in an outcome from a
   registered dataset. Without a comparison group it is an interrupted time
   series: segmented regression (Wagner et al. 2002; Bernal, Cummins &
@@ -16534,7 +17124,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   insufficient extract); an AI's check must quote the source and the quote is
   looked up in the text Latris holds (`latris ref snapshot`) — a paraphrase
   is refused; every check records who made it and the source's access tier
-  (title, abstract, extract, full text). Contested links keep sources for and
+  (title, abstract, extract, full text). Before sharing, the gate into
+  Communicate flags, without refusing anything, a high confidence resting on
+  news or web sources alone, a cited source with no year or author, and a
+  quote under eight words. Contested links keep sources for and
   against on the same link and report both. Challenges are an adversarial
   review log with a conversation and a terminal state.
 - **Limits.** The evidence layer borrows Toulmin's vocabulary for every
@@ -16549,7 +17142,9 @@ A result is first written for someone checking the analysis. What a reader
 who has to decide something is shown comes from one module of deterministic
 code (`latris.operations.reader`), never from a prompt, so prose written from
 a result can only repeat what the result supports. Process tracing's word
-beside a posterior uses it today; the reports do not yet.
+beside a posterior and a result's reader's form (`latris results show
+--reader`) use it, on the scale the project chose; a report words process
+tracing with it, and doesn't yet show the reader's form of other results.
 
 - **Counts beside percentages.** A probability is given as a count out of a
   round number of cases with the group named, beside the percentage ("about
@@ -16579,6 +17174,11 @@ beside a posterior uses it today; the reports do not yet.
     where two are equally narrow); read that way, *more likely than not* is
     never chosen.
   - *Counts*: no word at all, only the count and the percentage.
+
+  A project uses one scale for everything it words for a reader, never
+  mixed (`latris project set probability_scale <id>`). The words are given
+  when a result is read, so changing the scale changes them and not the
+  numbers.
 - **Limits.** A word is that of the whole percentage shown, so 80.4% is
   worded as 80% is. The words are a convention for communicating a number,
   not a judgement about it: the IPCC pairs its likelihood terms with a
@@ -17616,7 +18216,7 @@ _Every citation below: quote found in the stored text._
 
 - Vehicle Emissions / **description** (attached by an AI · from the source's title · not yet checked against the source) — _Comprehensive review of emission-AQ causal pathways._
 
-#### 2024, *Wind dispersal and local air quality (illustrative source)*
+#### 2024, *Wind dispersal and local air quality (illustrative source)* — _no author recorded_
 
 - Vehicle Emissions → Air Quality Index / **polarity** — **against** (attached by a person · from the source's title · not yet checked against the source) — _Strong winds can decouple local emissions from local AQI._
 
