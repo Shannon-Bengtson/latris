@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations import provenance as _entries
+from latris.operations import step_review
 from latris.operations.maturity import Ladder, thing_at
 from latris.operations.origins import resolve_origin_record
 from latris.operations.targets import name_of, names, resolve
@@ -31,6 +32,7 @@ from latris.schema import ENTRY_KINDS, Entry, Evidence, Signoff
 from latris.schema.ids import id_timestamp
 from latris.schema.origins import ORIGIN_WORDS, OriginRecord
 from latris.schema.provenance import entry_kind
+from latris.schema.recipes import Step
 from latris.schema.references import ReferenceLibrary, source_name
 
 _VERDICT_WORDS = {
@@ -253,6 +255,8 @@ class _Project:
             out.origin = thing.origin
             out.origin_words = ORIGIN_WORDS[thing.origin]
             out.checked = check_words(thing.checked)
+            if isinstance(thing, Step):  # how it was reviewed, and whether the review still covers it
+                out.checked = step_review.words(self.paths, thing, out.checked)
             out.rung = self.ladder.rung(thing)
             out.rationale = thing.rationale
             out.produced_by = resolve_origin_record(thing.source_id, root=self.paths.root)
