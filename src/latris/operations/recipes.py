@@ -709,9 +709,14 @@ def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
 
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
     """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
+    return _table_in(_dataset_file(paths, dataset_id))
+
+
+def _table_in(file: Path) -> pd.DataFrame:
+    """The table a dataset's *file* holds."""
     from latris.operations._data_engine import load_dataframe
 
-    return as_table(load_dataframe(_dataset_file(paths, dataset_id)))
+    return as_table(load_dataframe(file))
 
 
 def _finite(value: Any) -> float | None:
@@ -785,7 +790,7 @@ def _fingerprint_of(running: _Running, source: str) -> str:
         assert output is not None
         return output
     if source not in running.datasets:
-        table = _dataset_table(running.paths, running.recipe.datasets[source])
+        table = running.dataset_table(source)
         running.datasets[source] = (table, table_fingerprint(table))
     return running.datasets[source][1]
 
@@ -820,6 +825,21 @@ class _Running:
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
+    # Local name → the file holding that dataset, when the run isn't in a project: a run request's inputs
+    # (``operations/recipe_runner.py``). None: each dataset is the project's registered one.
+    dataset_files: Mapping[str, Path] | None = None
+
+    def dataset_file(self, source: str) -> Path:
+        """The file of the dataset the recipe calls *source*."""
+        if self.dataset_files is not None:
+            return self.dataset_files[source]
+        return _dataset_file(self.paths, self.recipe.datasets[source])
+
+    def dataset_table(self, source: str) -> pd.DataFrame:
+        """The table of the dataset the recipe calls *source*, read from its file."""
+        if self.dataset_files is not None:
+            return _table_in(self.dataset_files[source])
+        return _dataset_table(self.paths, self.recipe.datasets[source])
 
     def table(self, source: str) -> tuple[pd.DataFrame, str]:
         """What *source* (a dataset's local name or a finished step's) gives a step: a table of the step's
@@ -829,7 +849,7 @@ class _Running:
             assert record.stored_as is not None and record.output is not None
             return _from_store(self.paths.root, record.stored_as), record.output
         if source not in self.datasets:
-            table = _dataset_table(self.paths, self.recipe.datasets[source])
+            table = self.dataset_table(source)
             self.datasets[source] = (table, table_fingerprint(table))
         table, fingerprint = self.datasets[source]
         return table.copy(deep=True), fingerprint
@@ -851,7 +871,7 @@ def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
             if record.stored_as is not None:
                 out.append(store.path(running.paths.root, record.stored_as))
         elif source in running.recipe.datasets:
-            out.append(_dataset_file(running.paths, running.recipe.datasets[source]))
+            out.append(running.dataset_file(source))
     return tuple(out)
 
 

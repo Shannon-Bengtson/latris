@@ -1,0 +1,174 @@
+"""A runner the host supplies, and the routes that exist only when one is (docs/engineering/DATA.md →
+"Where it runs").
+
+No route of Latris's own runs a project's step code. A server plugin (``latris.server_plugins``) that has
+somewhere isolated to run a recipe registers a runner (``operations/recipe_runner.Runner``)::
+
+    from latris.server.recipe_runner import register_runner
+
+    def register(app):
+        register_runner(app, MyRunner())
+
+Only then does the server have these routes. They hand the run to the runner and never run a step
+themselves:
+
+- ``POST /api/data/recipes/{recipe}/run``: run a recipe, as ``latris data run`` does;
+- ``POST /api/data/recipes/{recipe}/steps/{name}/try``: try a draft step, as ``latris data step try`` does;
+- ``GET /api/data/runs/{run_id}``: where the run stands and, once it has finished, what it made;
+- ``POST /api/data/runs/{run_id}/cancel``: stop it.
+
+The first two answer at once with the run's id. The third takes a finished run's results the first time it
+is asked after the run ends: they are checked before anything is stored
+(``operations/recipe_runner.accept``), under the project's write lock.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, FastAPI, Request
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from latris.operations import recipe_edit, recipe_runner, write_lock
+from latris.operations.recipe_runner import Runner
+from latris.operations.spec import OpContext
+from latris.operations.specs.data import DraftTried, RecipeRun, _draft_shown
+from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
+from latris.schema.hosted_runs import RunStateName, SubmittedRun
+from latris.server.deps import Root
+from latris.server.routes._envelope import Response
+
+PLACE = "data"
+
+router = APIRouter(prefix="/api/data", tags=["data"])
+
+
+class HostedRun(Response):
+    """A run handed to the host's runner. ``kind`` is ``run`` (a run of the recipe) or ``try`` (a draft step
+    tried). ``state`` is ``queued`` (``place`` is its place in the queue, when the runner says), ``running``
+    (``step`` is the step at work, when it says), ``finished``, ``failed`` (``error`` says why: the run
+    couldn't be carried out, or its results were refused) or ``cancelled``.
+
+    Once a run of a recipe has finished, ``result`` is what `data run` answers; once a try has, ``tried`` is
+    what `data step try` answers. ``isolated`` is whether the runner ran it with nothing but the recipe's
+    declared data present and no network: the whole run, not each step apart from the others."""
+
+    run_id: str
+    recipe: str
+    kind: Literal["run", "try"]
+    state: RunStateName
+    place: int | None
+    step: str | None
+    error: str | None
+    isolated: bool
+    result: RecipeRun | None
+    tried: DraftTried | None
+
+
+class RunBody(BaseModel):
+    output: str | None = Field(None, description="Run only what this output needs (default: every output).")
+
+
+class TryBody(BaseModel):
+    """The options of `data step try`, under the same names."""
+
+    replace: str | None = None
+    template: str | None = None
+    run: str | None = None
+    inputs: list[str] = Field(default_factory=list, description="ARG=NAME, one for each data argument.")
+    settings: list[str] = Field(default_factory=list, description="KEY=VALUE, each read as YAML reads a value.")
+    key: list[str] | None = None
+    rationale: str | None = None
+    sample: int = Field(SAMPLE_ROWS, ge=0, le=MOST)
+    listed: int = Field(LISTED, ge=0, le=MOST)
+
+
+def _runner(request: Request) -> Runner:
+    return request.app.state.recipe_runner  # type: ignore[no-any-return]
+
+
+def _shown(run: SubmittedRun, root: Root) -> HostedRun:
+    result = tried = None
+    if run.state == "finished" and run.settled:
+        if run.kind == "run":
+            result = RecipeRun(recipe=run.request.recipe.name, succeeded=all(r.succeeded for r in run.steps),
+                               steps=run.steps, outputs=run.outputs, reused=[])
+        elif run.draft is not None:
+            tried = DraftTried(draft=_draft_shown(run.draft, OpContext(root=root, surface="server")),
+                               view=None if run.view is None else StepView.model_validate(run.view),
+                               reused=[], ran=run.ran)
+    return HostedRun(run_id=run.run_id, recipe=run.request.recipe.name, kind=run.kind, state=run.state,
+                     place=run.place, step=run.step, error=run.error, isolated=run.isolated, result=result,
+                     tried=tried)
+
+
+def _started(runner: Runner, run: SubmittedRun, root: Root) -> HostedRun:
+    """A run just handed over, with what the runner says of it now when it will say (its place in the
+    queue); ``queued`` when it won't."""
+    try:
+        run = recipe_runner.follow(runner, run.run_id, root)
+    except recipe_runner.RunnerError:
+        pass
+    return _shown(run, root)
+
+
+@router.post("/recipes/{recipe}/run")
+def run_recipe(recipe: str, root: Root, request: Request, body: RunBody | None = None) -> HostedRun:
+    """Run a recipe where the host runs them, as `data run` does on a person's own machine: the answer is
+    the run's id at once, and `GET /api/data/runs/{run_id}` then says where it stands. Every step runs (a
+    stored result isn't reused). Refused before anything is handed over when the recipe's wiring doesn't
+    fit its functions."""
+    runner = _runner(request)
+    run = recipe_runner.start_run(runner, recipe, output=body.output if body else None, root=root)
+    return _started(runner, run, root)
+
+
+@router.post("/recipes/{recipe}/steps/{name}/try")
+def try_step(recipe: str, name: str, root: Root, request: Request, body: TryBody | None = None) -> HostedRun:
+    """Try a draft step where the host runs them, as `data step try` does on a person's own machine: the
+    answer is the run's id at once. The recipe isn't changed, and nothing of a try is recorded or
+    committed."""
+    runner = _runner(request)
+    body = body or TryBody()
+    run = recipe_runner.start_try(
+        runner, recipe, name, replace=body.replace, template=body.template, run=body.run,
+        inputs=recipe_edit.parse_pairs(body.inputs, "input"), params=recipe_edit.parse_settings(body.settings),
+        key=body.key, rationale=body.rationale, sample=body.sample, listed=body.listed, root=root)
+    return _started(runner, run, root)
+
+
+async def _settled(runner: Runner, run: SubmittedRun, root: Root) -> SubmittedRun:
+    """*run*, its results taken when the runner has finished it and they haven't been: one writer at a time."""
+    if run.state == "finished" and not run.settled:
+        async with write_lock.hold(root):
+            run = await run_in_threadpool(recipe_runner.settle, runner, run.run_id, root)
+    return run
+
+
+@router.get("/runs/{run_id}")
+async def show_run(run_id: str, root: Root, request: Request) -> HostedRun:
+    """Where a run handed to the host's runner stands, and what it made once it has finished. The first
+    time it is asked after the run ends, the results are checked and stored: a recipe's run is recorded and
+    committed as `data run` records one, a try leaves a draft. Results that don't hold to what was asked
+    for are refused whole, and the run is then ``failed``. A run is forgotten a day after it ends."""
+    runner = _runner(request)
+    run = await run_in_threadpool(recipe_runner.follow, runner, run_id, root)
+    return _shown(await _settled(runner, run, root), root)
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: str, root: Root, request: Request) -> HostedRun:
+    """Stop a run that hasn't finished. One that had already ended stays as it ended."""
+    runner = _runner(request)
+    run = await run_in_threadpool(recipe_runner.cancel, runner, run_id, root)
+    return _shown(await _settled(runner, run, root), root)
+
+
+def register_runner(app: FastAPI, runner: Runner) -> None:
+    """Give the server a runner for recipes, and with it the routes above. For a server plugin to call,
+    once: a second runner is refused, since a run is followed through the runner it was handed to."""
+    if getattr(app.state, "recipe_runner", None) is not None:
+        raise RuntimeError("this server already has a runner for recipes: a plugin registers one, once")
+    app.state.recipe_runner = runner
+    app.include_router(router)
