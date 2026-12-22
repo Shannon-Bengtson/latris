@@ -15,7 +15,7 @@ from latris.cli.app import app
 from latris.operations import edges as edge_ops
 from latris.operations import model_tests, test_kinds
 from latris.operations import nodes as node_ops
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.operations.test_kinds import independence as kind
@@ -54,7 +54,7 @@ def built(tmp_path_factory) -> Path:
             edge_ops.add_edge(a, b, kind="causal", root=root)
         csv = root.parent / "survey.csv"
         _data().to_csv(csv, index=False)
-        upload_dataset(csv, name="survey", root=root)
+        add_dataset(csv, name="survey", root=root)
     return root
 
 
@@ -189,9 +189,9 @@ def test_a_changed_dataset_or_structure_makes_the_run_inconclusive(heart: Path) 
     other = _add(heart, "Sleep", "Heart health", ["Age", "Exercise"])
     from latris.operations import datasets as data_ops
 
-    location = heart / data_ops.get_dataset("survey", root=heart).location
-    _data(300, seed=2).to_csv(location, index=False) if location.suffix == ".csv" else \
-        _data(300, seed=2).to_parquet(location)
+    changed = heart.parent / "survey-changed.csv"
+    _data(300, seed=2).to_csv(changed, index=False)
+    data_ops.add_dataset(changed, name="survey", root=heart)  # a new version of the dataset
     run = _run(heart, other)
     assert run.outcome == "inconclusive" and "dataset has changed" in run.detail
 

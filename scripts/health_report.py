@@ -320,6 +320,14 @@ def layering(rep: Report) -> None:
     rep.note("Layering contracts", f"{result.group(1).rstrip('.')}; {ignored} exception(s)")
 
 
+# Left out of the Python duplication measure: the step templates are copied into a project and import
+# nothing of Latris, so each repeats what the others hold on purpose (docs/engineering/DATA.md →
+# "Templates"); counted, they would hide real duplication elsewhere. The app's copy of this script
+# measures a tree with no such folder, so the pattern matches nothing there.
+PYTHON_DUPLICATION_IGNORE = "**/step_templates/**"
+TYPESCRIPT_DUPLICATION_IGNORE = "**/generated/**,**/*.test.*,**/__tests__/**"
+
+
 def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
     if not have("npx"):
         return
@@ -334,7 +342,8 @@ def duplication(rep: Report, label: str, src: str, ignore: str = "") -> None:
             rep.add(f"- {label}: _jscpd didn't run_")
             return
         total = json.loads(report.read_text(encoding="utf-8"))["statistics"]["total"]
-    rep.add(f"- {label} (`{src}`): {total['percentage']}% duplicated, {total['clones']} clones")
+    left_out = f", leaving out {', '.join(f'`{g}`' for g in ignore.split(','))}" if ignore else ""
+    rep.add(f"- {label} (`{src}`{left_out}): {total['percentage']}% duplicated, {total['clones']} clones")
     rep.note(f"Duplication ({label})", f"{total['percentage']}%")
 
 
@@ -883,9 +892,9 @@ def main() -> int:
     def dup() -> None:
         rep.section("Duplication (jscpd, 70 tokens and over)")
         for s in args.src:
-            duplication(rep, "Python", s)
+            duplication(rep, "Python", s, PYTHON_DUPLICATION_IGNORE)
         if args.js_src:
-            duplication(rep, "TypeScript", args.js_src, "**/generated/**,**/*.test.*,**/__tests__/**")
+            duplication(rep, "TypeScript", args.js_src, TYPESCRIPT_DUPLICATION_IGNORE)
 
     # (name, what it needs that wasn't given, or "" when it can run, the section)
     ci = "" if args.ci_workflow and args.repo else "--ci-workflow and --repo"

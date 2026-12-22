@@ -1,8 +1,8 @@
 """Datasets, the data store, recipes and running one (``latris data …``, ``/api/datasets``, ``/api/data``).
 
 Registering one is ``latris data add <file>`` on the command line and an upload in the app
-(``server/routes/datasets.py``): a file on the caller's machine is not an input a route can take. The data
-workspace's cleaning and reshaping routes are there too.
+(``server/routes/datasets.py``): a file on the caller's machine is not an input a route can take. A page of a
+dataset's rows and a column's statistics are there too, read from the store.
 """
 
 from __future__ import annotations
@@ -10,8 +10,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
 
+from latris.operations.charts import ChartKind, StepChart
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema import Dataset, StepRun
@@ -53,7 +54,7 @@ def show(inp: DatasetInput, ctx: OpContext) -> Dataset:
 @operation("data.remove", cli="data remove", route=("DELETE", f"{BASE}/{{dataset}}"), step=STEP, mutates=True,
            output=Dataset, examples=[{"dataset": "roster"}])
 def remove(inp: DatasetInput, ctx: OpContext) -> Done[Dataset]:
-    """Remove a dataset, its action log and its versions, and the evidence that cites it or is about it."""
+    """Remove a dataset's registration, and the evidence that cites it or is about it. Its bytes stay in the store."""
     from latris.operations import datasets
 
     ds, sha = datasets.remove_dataset(inp.dataset, root=ctx.root)
@@ -484,6 +485,40 @@ def view(inp: ViewInput, ctx: OpContext) -> StepView:
     return shown
 
 
+# ── Charting a step (docs/engineering/DATA.md → "Seeing each step") ─────────────────────────────────────
+
+EXAMPLE_CHART_COLUMN = "hours"  # a numeric column of the parity fixture's roster: a histogram
+
+
+class ChartInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    step: str = Arg(help="Step name or ID.")
+    columns: list[str] = Arg(help="The columns to chart: one for a histogram or a bar; a time (or another "
+                             "ordered column) and one or more numbers for a line; two numbers for a scatter.")
+    kind: ChartKind | None = Opt(None, "--kind", help="histogram | bar | line | scatter (default: the one "
+                                 "suggested for the columns' types).")
+    input: bool = Opt(False, "--input", help="Draw the step's input beside its output, on the same bins, "
+                      "categories or axes (a step that reads one table).")
+
+
+@operation("data.chart", cli="data chart", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/chart"), step=STEP,
+           output=StepChart, examples=[{"recipe": EXAMPLE_RECIPE, "step": EXAMPLE_KEYED_STEP,
+                                        "columns": [EXAMPLE_CHART_COLUMN], "input": True}])
+def chart(inp: ChartInput, ctx: OpContext) -> StepChart:
+    """Chart columns of what a step made in its newest successful run, as a Plotly figure with its numbers.
+
+    One number gives a histogram, one category a bar, a time and numbers a line, two numbers a scatter;
+    --kind asks for another where it fits. Histogram and bar counts are over every row (exact); a line of
+    more than 2,000 points a series is thinned, keeping each stretch's lowest and highest points; a scatter
+    of more than 5,000 rows is a reproducible sample. The figure says which. With --input, the step's input
+    is drawn beside its output in grey, on the same bins, categories or axes. The figure is Plotly's JSON,
+    with no colours of its own: an app shows it. Reads the run's record and the stored tables; runs no step."""
+    from latris.operations import charts
+
+    return charts.chart_step(inp.recipe, inp.step, inp.columns, kind=inp.kind, with_input=inp.input,
+                             root=ctx.root)
+
+
 # ── Building a recipe by command (docs/engineering/DATA.md → "The recipe", "Templates") ─────────────────
 
 TEMPLATES = "/api/data/templates"
@@ -497,27 +532,56 @@ def _ai(ctx: OpContext) -> bool:
 
 
 class TemplateSetting(_Shown):
-    """A setting of a template: its name, its default as Python writes it (None when it must be given)."""
+    """A setting of a template, described precisely enough to draw a field for it: its ``type`` (one of
+    ``operations/_template_settings.SETTING_TYPES``; ``value`` is anything YAML can write), whether it must
+    be given, its ``default`` (left out when it must be given), its ``choices`` (for a ``choice``, left out
+    otherwise) and a line of ``help``. All of it is read from the template's signature and docstring."""
+
+    # ``default`` and ``choices`` are left out where they don't apply, so the API description mustn't call
+    # them always sent.
+    model_config = ConfigDict(json_schema_serialization_defaults_required=False)
 
     name: str
-    default: str | None
+    type: Literal["column", "columns", "integer", "number", "text", "boolean", "choice", "value"]
     required: bool
+    default: Setting = None
+    choices: list[str | int] | None = None
+    help: str
+
+    @model_serializer(mode="wrap")
+    def _without_what_does_not_apply(self, handler: SerializerFunctionWrapHandler):  # no return type: keeps the schema
+        data = handler(self)
+        if self.required:
+            data.pop("default", None)
+        if self.choices is None:
+            data.pop("choices", None)
+        return data
+
+
+def _template_settings(template: Any) -> list[TemplateSetting]:
+    return [TemplateSetting(name=s.name, type=s.type, required=s.required, default=s.default, choices=s.choices,
+                            help=s.help) for s in template.settings]
 
 
 class TemplateLine(_Shown):
-    """A template in the list: its name, version and what it does, in a sentence."""
+    """A template in the list: its name, version and what it does, in a sentence, the tables it reads and
+    its settings."""
 
     name: str
     version: int
     summary: str
+    inputs: list[str]
+    settings: list[TemplateSetting]
 
 
 class TemplateShown(_Shown):
-    """A template: its name and version, the function a step runs, its data inputs (ordinary parameters),
-    its settings (keyword-only) and its docstring, which says every choice it makes."""
+    """A template: its name and version, what it does in a sentence, the function a step runs, its data
+    inputs (ordinary parameters), its settings (keyword-only) and its docstring, which says every choice it
+    makes."""
 
     name: str
     version: int
+    summary: str
     function: str
     inputs: list[str]
     settings: list[TemplateSetting]
@@ -531,22 +595,27 @@ class TemplateInput(BaseModel):
 @operation("data.template.list", cli="data template list", route=("GET", TEMPLATES), step=STEP,
            output=list[TemplateLine], examples=[{}])
 def template_list(inp: NoInput, ctx: OpContext) -> list[TemplateLine]:
-    """List the step templates Latris ships: starter steps a recipe can use, each copied into the project."""
+    """List the step templates Latris ships: starter steps a recipe can use, each copied into the project.
+
+    Each comes with the tables it reads and its settings, described precisely enough to draw a form."""
     from latris.operations import recipe_edit
 
-    return [TemplateLine(name=t.name, version=t.version, summary=t.summary) for t in recipe_edit.list_templates()]
+    return [TemplateLine(name=t.name, version=t.version, summary=t.summary, inputs=t.inputs,
+                         settings=_template_settings(t)) for t in recipe_edit.list_templates()]
 
 
 @operation("data.template.show", cli="data template show", route=("GET", f"{TEMPLATES}/{{template}}"), step=STEP,
            output=TemplateShown, examples=[{"template": EXAMPLE_TEMPLATE}])
 def template_show(inp: TemplateInput, ctx: OpContext) -> TemplateShown:
-    """Show a template: its docstring, its data inputs and settings, and its version."""
+    """Show a template: its docstring, its data inputs and settings, and its version.
+
+    Each setting has a type (column, columns, integer, number, text, boolean, choice, or value for anything
+    YAML can write), whether it is required, its default, its choices and a line of help."""
     from latris.operations import recipe_edit
 
     t = recipe_edit.get_template(inp.template)
-    return TemplateShown(name=t.name, version=t.version, function=t.function, inputs=t.inputs, doc=t.doc,
-                         settings=[TemplateSetting(name=s.name, default=s.default, required=s.required)
-                                   for s in t.settings])
+    return TemplateShown(name=t.name, version=t.version, summary=t.summary, function=t.function, inputs=t.inputs,
+                         doc=t.doc, settings=_template_settings(t))
 
 
 class NewRecipeInput(BaseModel):
@@ -731,9 +800,13 @@ def step_show(inp: StepInput, ctx: OpContext) -> StepDetail:
 
     recipe, step, code = recipe_edit.show_step(inp.recipe, inp.step, root=ctx.root)
     return StepDetail(recipe=recipe.name, step=_step_shown(recipe, step), origin=step.origin,
-                      checked=step.checked is not None, rationale=step.rationale,
-                      code=CodeShown(file=f"data/{step.file}", template=code.template, version=code.version,
-                                     status=code.status, sentence=code.sentence, edit=code.edit))  # type: ignore[arg-type]
+                      checked=step.checked is not None, rationale=step.rationale, code=_code_shown(step, code))
+
+
+def _code_shown(step: Any, code: Any) -> CodeShown:
+    """Where *step*'s code came from (``recipe_edit.code_origin``), as the answer gives it."""
+    return CodeShown(file=f"data/{step.file}", template=code.template, version=code.version,
+                     status=code.status, sentence=code.sentence, edit=code.edit)  # type: ignore[arg-type]
 
 
 # ── Draft steps (docs/engineering/DATA.md → "Seeing each step": "A draft step") ─────────────────────────
@@ -745,8 +818,10 @@ EXAMPLE_DRAFT = "draft_01J0000000000000000000DRAF"  # a draft of the parity fixt
 class DraftShown(_Shown):
     """A draft step: a step tried before it joins its recipe. ``step`` is the step as it was tried, and
     ``replaces`` the ID of the recipe's step it is a new version of (None: a new step). ``origin`` is who
-    proposed it (``ai-proposed`` when an AI agent tried it). ``succeeded`` is whether its run made an output
-    that every check held on; ``error`` says why not; ``checks`` is each check's result and ``observed`` what
+    proposed it (``ai-proposed`` when an AI agent tried it, or an AI wrote it). ``tried`` is whether anything
+    has run it: a draft an AI wrote from a description (`data step propose`) hasn't been, and its run's fields
+    are empty until a person tries it. ``succeeded`` is whether its run made an output that every check held
+    on; ``error`` says why not; ``checks`` is each check's result and ``observed`` what
     the runner saw it read beyond what it was handed (what was seen, not every read: `data run` says which
     reads aren't seen)."""
 
@@ -756,6 +831,7 @@ class DraftShown(_Shown):
     replaces: str | None
     origin: str
     tried_at: datetime
+    tried: bool
     succeeded: bool
     error: str | None
     output: str | None  # the fingerprint of its output table
@@ -786,11 +862,14 @@ def _draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
     except LookupError:  # its recipe is gone (a discarded draft's may be): the step alone
         recipe = Recipe(id=draft.recipe_id, name=draft.recipe, steps=[draft.step])
     run = draft.run
-    return DraftShown(id=draft.id, recipe=draft.recipe, replaces=draft.replaces, origin=draft.step.origin,
-                      step=_step_shown(recipe, draft.step),
-                      tried_at=draft.tried_at, succeeded=run.succeeded, error=run.error, output=run.output,
-                      rows=run.rows, checks=run.checks,
-                      observed=run.observed.seen if run.observed is not None else [])
+    shown = DraftShown(id=draft.id, recipe=draft.recipe, replaces=draft.replaces, origin=draft.step.origin,
+                       step=_step_shown(recipe, draft.step), tried_at=draft.tried_at, tried=run is not None,
+                       succeeded=False, error=None, output=None, rows=None, checks=[], observed=[])
+    if run is not None:
+        shown = shown.model_copy(update=dict(
+            succeeded=run.succeeded, error=run.error, output=run.output, rows=run.rows, checks=run.checks,
+            observed=run.observed.seen if run.observed is not None else []))
+    return shown
 
 
 class StepTryInput(BaseModel):
@@ -836,6 +915,54 @@ def step_try(inp: StepTryInput, ctx: OpContext) -> Done[DraftTried]:
         key=inp.key, rationale=inp.rationale, ai=_ai(ctx), sample=inp.sample, listed=inp.listed, root=ctx.root)
     return Done(DraftTried(draft=_draft_shown(tried.draft, ctx), view=tried.view, reused=tried.reused,
                            ran=tried.ran), None)
+
+
+class StepProposeInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    name: str = Arg(help="The new step's name, unique in the recipe.")
+    description: str = Opt(..., "--description", help="What the step should do, in your words.")
+    inputs: list[str] = Opt([], "--input", help="ARG=NAME: the function's data argument ARG reads the dataset or "
+                            "step NAME (repeatable); the model chooses the rest.")
+    model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
+
+
+class StepProposed(_Shown):
+    """What `data step propose` made: the draft (not tried: ``draft.tried`` is false), where its code came
+    from (``code``: a template's copy, or the file the model wrote), the model's ``rationale``, and the AI call
+    that wrote it (``interaction_id``, in ai/interactions.jsonl, and the ``model``). The draft's step is
+    ``ai-proposed`` and its ``source_id`` is the call."""
+
+    draft: DraftShown
+    code: CodeShown
+    rationale: str
+    interaction_id: str
+    model: str
+
+
+@operation("data.step.propose", cli="data step propose", route=("POST", DRAFTS), step=STEP, mutates=True,
+           output=StepProposed,
+           examples=[{"recipe": EXAMPLE_RECIPE, "name": "by_team", "description": "Sort the roster by team.",
+                      "inputs": ["table=roster"]}])
+def step_propose(inp: StepProposeInput, ctx: OpContext) -> Done[StepProposed]:
+    """Ask the project's AI model to write a step from a description, as a draft step.
+
+    The model uses a template Latris ships, with its settings, when one does the job, and otherwise writes a
+    function under data/steps/ that follows the step contract (data inputs as ordinary parameters, settings
+    keyword-only, a docstring a person can read). The answer is held to the recipe check, as `data step add`
+    is, and kept as a draft that is ai-proposed and points at the AI call (recorded in ai/interactions.jsonl).
+    Nothing runs: try it with `data step try`, then keep or discard it. An answer that can't be used leaves no
+    draft and no file, and says why."""
+    from latris.operations import recipe_edit, step_proposals
+
+    proposed = step_proposals.propose_step(inp.recipe, inp.name, inp.description,
+                                           inputs=recipe_edit.parse_pairs(inp.inputs, "input"), model=inp.model,
+                                           root=ctx.root)
+    from latris.repo.project import require_project
+
+    step = proposed.draft.step
+    code = _code_shown(step, recipe_edit.code_origin(require_project(ctx.root), step))
+    return Done(StepProposed(draft=_draft_shown(proposed.draft, ctx), code=code, rationale=step.rationale,
+                             interaction_id=proposed.interaction_id, model=proposed.model), None)
 
 
 class DraftInput(BaseModel):

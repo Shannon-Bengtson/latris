@@ -1671,7 +1671,7 @@ def build_example(ex: WorkedExample) -> None:
     import csv as _csv
     import tempfile as _tempfile
 
-    from latris.operations.datasets import upload_dataset as _upload_dataset
+    from latris.operations.datasets import add_dataset as _add_dataset
 
     _tp, _gi, _ve = ["lax", "strict"], ["low", "high"], ["low", "high"]
     _aqi, _rh = ["good", "moderate", "poor"], ["good", "poor"]
@@ -1689,7 +1689,7 @@ def build_example(ex: WorkedExample) -> None:
         _w.writerow(["Transport Policy", "Green Infrastructure", "Vehicle Emissions",
                      "Air Quality Index", "Respiratory Health"])
         _w.writerows(_rows)
-    _upload_dataset(_csv_path, name="monitoring", description="Synthetic monitoring records.",
+    _add_dataset(_csv_path, name="monitoring", description="Synthetic monitoring records.",
                     root=ex.root)
     ex.note(
         "A monitoring dataset whose columns match the node labels is registered "
@@ -2028,6 +2028,22 @@ def build_example(ex: WorkedExample) -> None:
             "share that meet it, with its Monte Carlo error.")
     ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5",
             "--threshold", "PM2.5 Load < 150 tonne", "--threshold", "PM2.5 Load > 100 at 5"])
+    ex.note("Worded for someone who has to decide something, the same runs give each range in words, what drives "
+            "its spread named without a statistic, and each threshold as a count of runs (`results show "
+            "--reader`; every model type's results and the shared analyses read this way).")
+    from latris.operations import analysis_results as _ar_sd
+
+    _sd_mc = next(run for run, _hidden, _stale in _ar_sd.list_results(root=ex.root)  # newest first
+                  if run.result_kind == "sd-monte-carlo")
+    ex.run(["results", "show", _sd_mc.id, "--reader"])
+    ex.note("A decision threshold recorded on the project is read against without being asked: the base run "
+            "says which side of it the load falls and by how much, and an uncertainty analysis given no "
+            "`--threshold` gives the share of its runs that meet it, marked as the recorded one. The client "
+            "report follows its answer with the same statement.")
+    ex.run(["threshold", "add", "PM2.5 Load", "below", "150", "--units", "tonne", "--time", "10",
+            "--description", "The load the health team treats as safe, ten years on."])
+    ex.run(["sd", "simulate", *_sd_run, "--saveper", "1"])
+    ex.run(["analyse", "uncertainty", "--type", "sd", "--runs", "100", *_sd_settings, "--set", "saveper=0.5"])
 
     # ── 7.13 SD sensitivity ───────────────────────────────────────────
     ex.section(
@@ -2940,23 +2956,35 @@ def build_example(ex: WorkedExample) -> None:
     _survey = Path(_tempfile.gettempdir()) / "latris_demo_survey.csv"
     _pd.DataFrame({"Age": _age.round(1), "exercise_hours": _ex.round(2), "Heart health": _heart.round(1),
                    "Grip strength": _grip.round(1)}).to_csv(_survey, index=False)
-    ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey."])
+    ex.note("Registering a dataset puts its bytes in the project's data store, outside git, named by their "
+            "fingerprint; what is committed is its registration: the fingerprint, the size, when and from where "
+            "it was retrieved, and its columns. Git never holds the data.")
+    ex.run(["data", "add", str(_survey), "--name", "survey", "--description", "Synthetic health survey.",
+            "--location", "https://example.org/health-survey.csv"])
     ex.run(["data", "show", "survey"])
+    ex.note("The same bytes again change nothing.")
+    ex.run(["data", "add", str(_survey), "--name", "survey"])
     ex.run(["data", "add", str(_survey), "--name", "survey-copy"])
-    ex.note("Registered twice by mistake: the copy is removed (the file stays in the project's history).")
+    ex.note("Changed bytes under a name already registered are a new version of that dataset: a new "
+            "fingerprint, with the earlier one kept in its history.")
+    _survey_cut = Path(_tempfile.gettempdir()) / "latris_demo_survey_cut.csv"
+    _survey_cut.write_text("\n".join(_survey.read_text(encoding="utf-8").splitlines()[:501]) + "\n",
+                           encoding="utf-8", newline="")
+    ex.run(["data", "add", str(_survey_cut), "--name", "survey-copy"])
+    ex.note("Registered by mistake: the copy is removed (its bytes stay in the store, where a recorded run may "
+            "have read them).")
     ex.run(["data", "remove", "survey-copy"])
     ex.run(["data", "list"])
-    ex.note("The data store is where data will live outside git: each object named by the fingerprint of its "
-            "content, in a folder the project's .gitignore leaves out. Nothing puts objects in it yet; these "
-            "say what it holds and re-hash every object against its name.")
+    ex.note("The data store: each object named by the fingerprint of its content, in a folder the project's "
+            ".gitignore leaves out. These say what it holds and re-hash every object against its name.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "store", "verify"])
     ex.note("With data outside git, a project cloned elsewhere has its files and none of its data, so the store "
             "has a remote: a folder, or a URL a filesystem library reaches. Its name is committed with the "
             "project. Push copies to it every object the current commit refers to that it lacks; pull fetches the ones "
             "missing here. Each object is checked against its fingerprint as it arrives, and one that fails is "
-            "refused and never kept. No recipe has run yet, so nothing refers to a stored object and there is "
-            "nothing to copy; after the recipes below, there is.")
+            "refused and never kept. So far the commit refers to the survey's bytes (its registration names "
+            "them, the removed copy's no longer counts); after the recipes below, their outputs too.")
     ex.run(["data", "remote", "set", "../clean-air-data"])
     ex.run(["data", "remote", "show"])
     ex.run(["data", "push"])
@@ -3058,7 +3086,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The tables are now objects in the store, outside git; the records are committed.")
     ex.run(["data", "store", "verify"])
     ex.note("Each committed run record names the object its step's output is stored as, so the project now "
-            "needs those objects: status lists them, and push copies them to the remote, where a clone pulls "
+            "needs those objects as well as the dataset's bytes: status lists them, and push copies them to the remote, where a clone pulls "
             "them from. A step that failed stored nothing and needs nothing.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "push"])
@@ -3096,6 +3124,14 @@ def build_example(ex: WorkedExample) -> None:
             "--json (and the route) gives the same numbers for an app to draw its own way.")
     _step_page = Path(_tempfile.gettempdir()) / "latris_demo_step.html"
     ex.run(["data", "view", "heart-rounded", "rounded", "--listed", "2", "--html", str(_step_page)])
+    ex.note("A chart shows what a step made. The kind follows from the columns named: one number gives a "
+            "histogram, a category a bar, a time and numbers a line, two numbers a scatter. With --input the step's "
+            "input is drawn beside its output on the same bins, in grey. Counts are over every row; the chart says "
+            "when a line is thinned or a scatter sampled. --json gives it as a Plotly figure, for an app to draw.")
+    ex.run(["data", "chart", "heart-by-age", "banded", "Age", "--input"])
+    ex.run(["data", "chart", "heart-by-age", "banded", "age_band", "--kind", "bar"])
+    ex.run(["data", "chart", "heart-by-age", "banded", "Age", "Heart health"])
+    ex.run(["data", "chart", "heart-rounded", "means", "age_band", "band_mean", "--kind", "line"])
     ex.note("Nobody has to write a recipe's file by hand: it can be built by command, a change at a time, and "
             "each change is checked as `data recipe check` checks a recipe, so wiring that doesn't fit a function "
             "is refused before anything is written. Latris ships starter steps, templates; using one copies its "
@@ -3149,6 +3185,26 @@ def build_example(ex: WorkedExample) -> None:
                    "--sample", "3", "--listed", "3"])
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
+    ex.note("A step can also be described and the AI asked to write it (mocked here). It uses one of Latris's "
+            "templates when one does the job, and otherwise writes a function in data/steps/; Latris reads the code "
+            "without running it, holds the step to the recipe check and keeps it as a draft, marked AI-proposed "
+            "and pointing at the AI call. Nothing has run it, so it can't be kept until a person has tried it.")
+    from latris.ai.proposals import ProposedStep
+
+    MockAdapter.shared().register_default(response_cls=ProposedStep, result=ChatResult(
+        parsed=ProposedStep(
+            function="from_band",
+            code=("def from_band(table, *, lowest=50):\n"
+                  "    \"\"\"The age bands from one band upward (50 unless set), the lower ones left out.\"\"\"\n"
+                  "    return table[table[\"age_band\"] >= lowest]\n"),
+            inputs=["table=rounded"], settings=["lowest=50"], key=["age_band"],
+            rationale="Keeps the bands of 50 and over, as asked; age_band holds each band's lower edge."),
+        raw="(mock step)", model_id="mock-model"))
+    _out = ex.run(["data", "step", "propose", "heart-corrected", "older", "--description",
+                   "Keep only the age bands of fifty and over", "--input", "table=rounded"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
+    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")
@@ -3158,6 +3214,10 @@ def build_example(ex: WorkedExample) -> None:
             "estimated.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours", "--no-adjust", "--no-record"], expect_fail=True)
+    ex.note("An analysis reads a recipe's output wherever it reads a dataset, named <recipe>/<output>: here the "
+            "survey with each person's age band beside them, from the newest successful run of heart-by-age.")
+    ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "heart-by-age/relative",
+            "--column", "Exercise=exercise_hours", "--no-record"])
     ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "
             "--se model gives those, recorded beside the robust estimate.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
@@ -3257,6 +3317,13 @@ def build_example(ex: WorkedExample) -> None:
             "site would shift it. The analysis ranks the sites, names the one no weights could make best, and "
             "says how far each weight would have to move before the choice changes.")
     ex.run(["mcda", "analyse"])
+    ex.note("For the board: the same ranking worded for a reader, the first site and how far ahead it is, the "
+            "criteria its lead rests on and the smallest change of weight that would change the choice.")
+    from latris.operations import analysis_results as _ar_mcda
+
+    _mcda_run = next(run for run, _hidden, _stale in _ar_mcda.list_results(root=mcda_root)
+                     if run.result_kind == "mcda-analysis")
+    ex.run(["results", "show", _mcda_run.id, "--reader"])
     ex.note("Which option comes out on top can be held as a test: here, that the model keeps choosing North "
             "Park. If a later change to a weight or a score reverses the choice, the test fails and says which "
             "site the model chooses instead.")

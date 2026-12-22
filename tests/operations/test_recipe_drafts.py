@@ -26,7 +26,7 @@ def root(tmp_path: Path, git_identity) -> Path:
     init_project(root, statement="Who works longest?")
     csv = tmp_path / "roster.csv"
     csv.write_text("id,team,hours\n1,red,40\n2,red,55\n3,blue,60\n", encoding="utf-8")
-    datasets.upload_dataset(csv, name="roster", root=root)
+    datasets.add_dataset(csv, name="roster", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "mine.py").write_text(
@@ -164,8 +164,12 @@ def test_a_draft_is_discarded_when_what_it_was_tried_against_changes(root: Path,
     else:
         from latris.operations import datasets
 
-        dataset = datasets.get_dataset("roster", root=root)
-        (root / dataset.location).write_text("id,team,hours\n1,red,41\n", encoding="utf-8")
+        before = datasets.get_dataset("roster", root=root).fingerprint
+        newer = tmp_path / "newer" / "roster.csv"  # nothing edits a dataset in place: new bytes are a new version
+        newer.parent.mkdir()
+        newer.write_text("id,team,hours\n1,red,41\n", encoding="utf-8")
+        datasets.add_dataset(newer, name="roster", root=root)
+        assert datasets.get_dataset("roster", root=root).fingerprint != before
     assert recipe_drafts.list_drafts(root=root) == []
     with pytest.raises(ValueError, match="changed since, so it is discarded"):
         recipe_drafts.keep_step(tried.draft.id, root=root)

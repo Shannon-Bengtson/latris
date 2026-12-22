@@ -1656,7 +1656,7 @@ class SpecCarriedResult(_Spec):
     purpose: str = "other"
     algorithm: str = ""
     library_version: str = ""
-    datasets: list[dict[str, str]] = Field(default_factory=list)  # each dataset it read: name, sha256
+    datasets: list[dict[str, str]] = Field(default_factory=list)  # each dataset it read: name, fingerprint
     payload: dict[str, Any]
 
 

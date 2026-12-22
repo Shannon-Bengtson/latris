@@ -80,7 +80,7 @@ def build_example(name: str, root: Path) -> Path:
     init_project(root, statement=ex.question, name=name)
     update_selected_models(list(ex.model_types), root=root)
     for ds_name, file in ex.datasets.items():
-        datasets.upload_dataset(EXAMPLES_DIR / file, name=ds_name, root=root)
+        datasets.add_dataset(EXAMPLES_DIR / file, name=ds_name, root=root)
     built = build_from_spec(load_spec(example_spec_text(name)), root=root)
     if built.notes:
         raise ValueError(f"example {name!r}: " + "; ".join(built.notes))
@@ -153,10 +153,8 @@ def build_full_report(root: Path) -> Path:
     elicitation.start_session("shelf", "Ada Field", ["Sam Okoro", "Lin Wei"], [(node.id, "description")],
                               held_at=date(2026, 3, 9), root=root)
 
-    dataset, _ = datasets.upload_dataset(EXAMPLES_DIR / "survey.csv", name="Resident survey",
-                                         description="Self-reported symptoms.", root=root)
-    column = dataset.columns[0].name
-    datasets.apply_operation(dataset.id, "rename_column", {"column": column, "new_name": f"{column}_id"}, root=root)
+    datasets.add_dataset(EXAMPLES_DIR / "survey.csv", name="Resident survey", description="Self-reported symptoms.",
+                         root=root)
 
     for statement, category, rung in FULL_REPORT_FINDINGS:
         finding, _ = record_new_finding(statement, category, "cld", detail=f"Why: {statement}", root=root)

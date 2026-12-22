@@ -327,6 +327,37 @@ def project_id(*, root: Path | None = None) -> str | None:
     return git.get_config(paths.root, SYNC_PROJECT_ID_KEY)
 
 
+NOT_SIGNED_IN = (
+    "this project's data is kept by the collaboration service, which gives each signed-in member of the "
+    "project a short-lived credential for it: sign in with `latris sync login`"
+)
+NOT_A_MEMBER = (
+    "the collaboration service gave no credential for this project's data: the account signed in here "
+    "isn't a member of the project. Ask the project's owner to add you"
+)
+
+
+def data_credential(remote_project_id: str) -> dict:
+    """Ask the collaboration service for a short-lived credential for the project's data objects, as the
+    person signed in here (``operations/data_remote_shared.py`` reads the answer and uses it).
+
+    Nothing of the answer is written anywhere. Raises ``SyncError`` saying which of the two it is when
+    nobody is signed in (or the sign-in has lapsed) and when the account isn't a member of the project."""
+    if not credentials.get_server_url() or not credentials.get_session_token():
+        raise SyncError(NOT_SIGNED_IN)
+    client = _client()
+    try:
+        return client.data_credential(remote_project_id)
+    except SyncClientError as exc:
+        if exc.status_code == 401:
+            raise SyncError(NOT_SIGNED_IN) from exc
+        if exc.status_code == 403:
+            raise SyncError(NOT_A_MEMBER) from exc
+        raise SyncError(f"the collaboration service gave no credential for this project's data: {exc}") from exc
+    finally:
+        client.close()
+
+
 def report_url(*, root: Path | None = None) -> str | None:
     """The hosted report link for this project, if sharing is on.
 

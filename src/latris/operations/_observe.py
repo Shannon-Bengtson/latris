@@ -181,7 +181,8 @@ def _install() -> None:
 
 
 def is_listening() -> bool:
-    """Whether a listener is set now (none is, outside ``listening``)."""
+    """Whether a listener is set now (none is, outside ``listening``). For tests: it is how they see that
+    the listener was cleared, whatever the block did; ``listening`` itself reads the name directly."""
     return _listener is not None
 
 

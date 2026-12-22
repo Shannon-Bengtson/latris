@@ -308,6 +308,23 @@ def _render_questions(parsed: p.QuestionsProposal) -> str:
     return "\n".join(lines)
 
 
+def _render_proposed_step(parsed: p.ProposedStep) -> str:
+    if parsed.template:
+        what = f"template {parsed.template}" + (f" with {', '.join(parsed.settings)}" if parsed.settings else "")
+    else:
+        what = f"a function of its own, {parsed.function or '(unnamed)'}"
+    lines = [f"Proposed step: {what}"]
+    if parsed.inputs:
+        lines.append("  reads: " + ", ".join(parsed.inputs))
+    if parsed.key:
+        lines.append("  key: " + ", ".join(parsed.key))
+    if parsed.rationale:
+        lines.append(f"  why: {parsed.rationale}")
+    if parsed.code:
+        lines += ["", parsed.code.rstrip()]
+    return "\n".join(lines)
+
+
 RENDERERS: dict[str, callable] = {
     "ExplainThisElement": _render_explanation,
     "ChallengeThisConnection": _render_challenge,
@@ -328,6 +345,7 @@ RENDERERS: dict[str, callable] = {
     "ExpandBibliography": _render_expand_bibliography,
     "CrossReferenceCheck": _render_cross_reference_check,
     "SummarizeReference": _render_reference_relevance,
+    "ProposeStep": _render_proposed_step,
     "GenerateAssumptions": _render_assumptions,
     "SuggestDecisions": _render_decisions,
     "SuggestExclusions": _render_exclusions,

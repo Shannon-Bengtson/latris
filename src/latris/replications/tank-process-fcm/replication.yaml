@@ -8,6 +8,7 @@ summary: >-
   rule in which each concept keeps its own previous value, to the published equilibrium.
 source:
   citation: "Papageorgiou, E. & Groumpos, P. (2004). A Weight Adaptation Method for Fuzzy Cognitive Maps to a Process Control Problem. In Bubak, M. et al. (eds), Computational Science - ICCS 2004, LNCS 3037, pp. 515-522. Springer. The map is from Stylios, C. D. & Groumpos, P. P. (2000). Fuzzy Cognitive Maps in Modeling Supervisory Control Systems. Journal of Intelligent & Fuzzy Systems 8(2), 83-98."
+  doi: 10.1007/978-3-540-24687-9_65
 checks:
 - id: c2
   claim: "Liquid height in tank 2 (C2) at equilibrium: 0.733"

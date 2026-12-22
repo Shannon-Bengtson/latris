@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import typing
+
 import pandas as pd
 
 TEMPLATE = "remove_outliers"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -29,10 +33,10 @@ _QUANTILE_METHODS = ("linear", "lower", "higher", "midpoint", "nearest")
 def remove_outliers(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
-    method: str = "iqr",
+    column: _Column | None = None,
+    method: typing.Literal["iqr", "zscore"] = "iqr",
     factor: float = 1.5,
-    quantile_method: str = "linear",
+    quantile_method: typing.Literal["linear", "lower", "higher", "midpoint", "nearest"] = "linear",
     threshold: float = 3.0,
     ddof: int = 1,
 ) -> pd.DataFrame:
@@ -53,6 +57,17 @@ def remove_outliers(
     Choices made: the mean, percentiles and standard deviation are of the values that aren't
     missing; a row whose value is missing is kept. The column must hold numbers. The rows kept stay
     in their order, with their index.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to look for outliers in.
+    - ``method``: what an outlier is: beyond the quartile fences (``iqr``), or far from the mean in standard
+      deviations (``zscore``).
+    - ``factor``: for ``iqr``: how many interquartile ranges beyond a quartile the fence stands.
+    - ``quantile_method``: for ``iqr``: how a percentile falling between two values is read.
+    - ``threshold``: for ``zscore``: how many standard deviations from the mean an outlier is.
+    - ``ddof``: for ``zscore``: the standard deviation divides by n minus this: 1 for a sample, 0 for a
+      population.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

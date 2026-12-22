@@ -13,6 +13,7 @@ from pydantic import Field
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, Provenanced, ProvenanceOrigin
+from latris.schema.fingerprint import Fingerprint
 
 
 class _Base(SchemaModel):
@@ -45,7 +46,10 @@ class AnalysisRun(Provenanced):
     library_version: str
     hyperparameters: dict = Field(default_factory=dict)
     seed: int | None = None
-    input_dataset_ids: list[str] = Field(default_factory=list)
+    input_dataset_ids: list[str] = Field(default_factory=list)  # dataset IDs, or recipe outputs' references
+    # What each input was when the run read it: its reference → its fingerprint (a dataset's bytes, a
+    # recipe output's table). The result is out of date once an input's current fingerprint differs.
+    input_fingerprints: dict[str, Fingerprint] = Field(default_factory=dict)
     input_model_commit: str = ""
     target_view: str | None = None
     output_summary: str = ""

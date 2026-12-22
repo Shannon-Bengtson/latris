@@ -32,7 +32,6 @@ EXPECTED_TOP_KEYS = {
     "findings",
     "interpretation",
     "datasets",
-    "versions",
     "lineage",
     "maturity",
 }

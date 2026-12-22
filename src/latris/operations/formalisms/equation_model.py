@@ -187,6 +187,174 @@ def _claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             "is a lower bound on the real uncertainty.")
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _about(value: float, text: str) -> str:
+    """"about " when the number shown isn't the number itself."""
+    try:
+        shown = float(text.split(" ")[0].replace(",", ""))
+    except ValueError:
+        return "about "
+    return "" if shown == value else "about "
+
+
+def _reader_outputs(p: dict[str, Any]) -> list[tuple[str, float, float]]:
+    """Each output with the lowest and highest value it takes across the arms, so its values are rounded
+    alike and two arms that differ never read the same."""
+    return [(o, min(a["values"][o] for a in p["arms"]), max(a["values"][o] for a in p["arms"]))
+            for o in p["outputs"]]
+
+
+def _reader_value(p: dict[str, Any], arm: dict[str, Any], output: str, low: float, high: float) -> str:
+    from latris.operations import reader
+
+    v = arm["values"][output]
+    text = reader.rounded(v, low=low, high=high, units=p["units"].get(output) or None)
+    return f"{_about(v, text)}{text}"
+
+
+def _reader_evaluation(p: dict[str, Any]) -> str:
+    from latris.operations.formalisms._risk_mc import and_words
+
+    if p["problems"] or not p["outputs"]:
+        return "The equation model is incomplete, so it gives no result yet."
+    ref = p["arms"][0]
+    said = and_words([f"{o} is {_reader_value(p, ref, o, lo, hi)}" for o, lo, hi in _reader_outputs(p)])
+    return f"At the model's own values, {said}."
+
+
+def _reader_claims_evaluation(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+    from latris.operations.formalisms._risk_mc import and_words
+
+    out["answer_to_question"].append(_reader_evaluation(p))
+    if p["problems"] or not p["outputs"]:
+        return
+    outputs = _reader_outputs(p)
+    first, lo, hi = outputs[0]
+    for arm in p["arms"][1:]:
+        changes = and_words([f"{c['quantity']} set to {reader.given(c['value'], c['units'] or None)}"
+                             for c in arm["changes"]])
+        out["answer_to_question"].append(
+            f"Under {arm['name']}{f' ({changes})' if changes else ''}, {first} is "
+            f"{_reader_value(p, arm, first, lo, hi)}, against {_reader_value(p, p['arms'][0], first, lo, hi)} at "
+            "the model's own values.")
+    outside = sorted({(o["quantity"], a["name"]) for a in p["arms"] for o in a["outside"]})
+    if outside:
+        out["assumptions_limitations"].append(
+            "Some values go beyond the range their sources cover, so the results there are extrapolations: "
+            + and_words([f"{q} under {arm}" for q, arm in outside[:4]]) + ".")
+    if p["unverified"]:
+        out["open_questions"].append(
+            "Are these right? Nobody has checked them against a source yet: "
+            + (and_words(p["unverified"]) if len(p["unverified"]) <= 6 else
+               ", ".join(p["unverified"][:6]) + ", among others") + ".")
+
+
+_RISES = {"increasing": "rises", "decreasing": "falls", "flat": "stays", "mixed": "goes"}
+
+
+def _reader_sweep(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    ys = p["series"][p["target"]]
+    good = [(x, y) for x, y in zip(p["x"], ys, strict=False) if y is not None]
+    if not good:
+        return f"{p['target']} can't be worked out anywhere over the range of {p['input']} tried."
+    lo, hi = min(y for _, y in good), max(y for _, y in good)
+    units = p["target_units"] or None
+    start, end = good[0][1], good[-1][1]
+    first = reader.rounded(start, low=lo, high=hi)
+    last = reader.rounded(end, low=lo, high=hi, units=units)
+    lo_x = p["low"] if good[0][0] == p["x"][0] else good[0][0]
+    hi_x = p["high"] if good[-1][0] == p["x"][-1] else good[-1][0]
+    x_units = p["input_units"] or None
+
+    def shown(x: float, units: str | None = None) -> str:  # a value someone set is shown as they gave it
+        if x in (p["low"], p["high"]):
+            return reader.given(x, units)
+        return reader.rounded(x, low=min(p["low"], p["high"]), high=max(p["low"], p["high"]), units=units)
+
+    across = f"as {p['input']} goes from {shown(lo_x)} to {shown(hi_x, x_units)}"
+    if p["shape"] == "flat":
+        return f"{p['target']} stays at {_about(start, last)}{last} {across}."
+    said = f"{p['target']} {_RISES.get(p['shape'], 'goes')} from {_about(start, first)}{first} to {last} {across}"
+    if p["shape"] == "mixed":
+        peak = reader.rounded(hi, low=lo, high=hi, units=units)
+        said += f", reaching its highest, {_about(hi, peak)}{peak}, on the way"
+    return said + "."
+
+
+def _reader_claims_sweep(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    out["sensitivity"].append(_reader_sweep(p))
+    e = p["elasticity"]
+    if e:
+        size = reader.rounded(abs(e))
+        out["sensitivity"].append(
+            f"Near the model's own value of {p['input']}, each 1% more {p['input']} gives {_about(abs(e), size)}"
+            f"{size}% {'more' if e > 0 else 'less'} {p['target']}.")
+    if p["extrapolated"]:
+        out["assumptions_limitations"].append(
+            f"Part of this goes beyond the values of {p['input']} its sources cover, so that part of the curve is "
+            "an extrapolation.")
+    if p["failed"]:
+        out["assumptions_limitations"].append(
+            f"For some values of {p['input']}, {p['target']} can't be worked out at all.")
+
+
+_BELOW = {"<": "below", "<=": "at or below", ">": "above", ">=": "at or above"}
+
+
+def _reader_monte_carlo(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    main = next(o for o in p["outputs"] if o["output"] == p["primary"])
+    central = main["point"] if main["p5"] <= main["point"] <= main["p95"] else main["p50"]
+    return (f"{p['primary']}, allowing for the uncertain values: "
+            f"{reader.spread(central, main['p5'], main['p95'], level=0.9, units=main['units'] or None)}.")
+
+
+def _reader_claims_monte_carlo(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+    from latris.operations.formalisms._risk_mc import and_words
+
+    line = _reader_monte_carlo(p)
+    out["sensitivity"].append(line)
+    out["confidence_assessment"].append(line)
+    for row in p.get("thresholds") or []:
+        said = (f"{row['output']} stays {_BELOW.get(row['op'], row['op'])} "
+                f"{reader.given(row['value'], row.get('units') or None)} in {reader.count(row['share'], 'runs')}.")
+        out["answer_to_question"].append(said)
+        out["confidence_assessment"].append(said)
+    top = next((d for d in p["drivers"] if d["spearman"] is not None and abs(d["spearman"]) >= 0.3), None)
+    if top:
+        way = "higher" if top["spearman"] > 0 else "lower"
+        out["sensitivity"].append(f"The spread comes mostly from {top['input']}: the higher it is, the {way} "
+                                  f"{p['primary']}.")
+    weak = [d["input"] for d in p["drivers"][:3] if d["weak"] and d["spearman"] and abs(d["spearman"]) >= 0.3]
+    if weak:
+        out["open_questions"].append(
+            (f"How well is {weak[0]} known? Nobody has checked its range" if len(weak) == 1 else
+             f"How well are these known: {and_words(weak)}? Nobody has checked their ranges")
+            + f", and {'it drives' if len(weak) == 1 else 'they drive'} most of the uncertainty in {p['primary']}.")
+    beyond = [d["input"] for d in p["drivers"] if d["outside_valid"] > 0]
+    if beyond:
+        out["assumptions_limitations"].append(
+            f"The range given for {and_words(beyond)} reaches beyond the values its sources cover, so some runs "
+            "are extrapolations.")
+    if p["fixed"]:
+        out["assumptions_limitations"].append(
+            "Some values are taken as exact, with no range given ("
+            + (and_words(p["fixed"]) if len(p["fixed"]) <= 6 else ", ".join(p["fixed"][:6]) + ", among others")
+            + "), so the real uncertainty is wider than shown.")
+    if p["evaluated"] < p["runs"]:
+        out["assumptions_limitations"].append(
+            "Some runs couldn't be worked out with the values drawn and are left out of the range.")
+
+
 # ── claims from the model itself ─────────────────────────────────────
 
 
@@ -424,10 +592,11 @@ def _run_monte_carlo(a, root: Path) -> str:
 
 
 def _def_monte_carlo(p: dict[str, Any]):
+    from latris.operations.threshold_results import asked_texts
     from latris.schema.build_spec import make_analysis
 
     return make_analysis(kind="eq_monte_carlo", runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
-                         target=p["primary"], thresholds=[t["asked"] for t in p.get("thresholds") or []])
+                         target=p["primary"], thresholds=asked_texts(p))
 
 
 # How a chat assistant runs each analysis (latris-app generates the tool from the manifest).
@@ -502,16 +671,19 @@ register(Formalism(
         ResultKind(step="analyse.base_case",
                    tool=ChatTool(*_TOOLS["eq-evaluation"]), kind="eq-evaluation", title="Equation model: results",
                    render=_render_evaluation, analysis="eq_evaluate", run=_run_evaluate, definition=_def_evaluate,
-                   claims=_claims_evaluation, charts=_charts_evaluation, chart_kinds=("eq-scenarios",)),
+                   claims=_claims_evaluation, charts=_charts_evaluation, chart_kinds=("eq-scenarios",),
+                   reader_summary=_reader_evaluation, reader_claims=_reader_claims_evaluation),
         ResultKind(step="analyse.sensitivity",
                    tool=ChatTool(*_TOOLS["eq-sweep"]), kind="eq-sweep", title="Equation model: response to an input",
                    render=_render_sweep, analysis="eq_sweep", run=_run_sweep, definition=_def_sweep,
                    claims=_claims_sweep, charts=lambda p: [("eq-response", {})], chart_kinds=("eq-response",),
+                   reader_summary=_reader_sweep, reader_claims=_reader_claims_sweep,
                    subtitle=lambda p: f"{p['target']} against {p['input']}", methods=("sweep",)),
         ResultKind(step="analyse.uncertainty", tool=ChatTool(*_TOOLS["eq-monte-carlo"]), kind="eq-monte-carlo",
                    title="Equation model: uncertainty (Monte Carlo)", render=_render_monte_carlo,
                    analysis="eq_monte_carlo", run=_run_monte_carlo, definition=_def_monte_carlo,
-                   claims=_claims_monte_carlo, charts=lambda p: [("mc-strip", {})], chart_kinds=("mc-strip",)),
+                   claims=_claims_monte_carlo, charts=lambda p: [("mc-strip", {})], chart_kinds=("mc-strip",),
+                   reader_summary=_reader_monte_carlo, reader_claims=_reader_claims_monte_carlo),
     ),
     scope_noun="equation model",
     source_label="Equations",

@@ -390,7 +390,8 @@ analyse_op("markov", "markov", model_type="markov", output=MarkovAnalysis,
 
 
 class MarkovFitSurvivalInput(BaseModel):
-    dataset: str = Arg(help="Registered dataset (`latris data add`): one row per person.")
+    dataset: str = Arg(help="Registered dataset (`latris data add`), or a recipe's output (<recipe>/<output>): "
+                                    "one row per person.")
     time: str = Opt(..., "--time", help="Time to the event or to censoring, in the model's time units.")
     event: str = Opt(..., "--event", help="1 if the event happened, 0 if censored.")
     group: str | None = Opt(None, "--group", help="A group column: each group gets a hazard ratio.")

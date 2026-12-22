@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import typing
+
 import pandas as pd
 
 TEMPLATE = "deduplicate"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def deduplicate(
     table: pd.DataFrame,
     *,
-    columns: list[str] | None = None,
-    keep: str = "first",
+    columns: list[_Column] | None = None,
+    keep: typing.Literal["first", "last", "none"] = "first",
 ) -> pd.DataFrame:
     """Remove rows that repeat another row.
 
@@ -23,6 +27,11 @@ def deduplicate(
       removes the later ones; ``keep="last"`` keeps the last; ``keep="none"`` removes every row that
       has a repeat.
     - The rows kept stay in their order, with their index.
+
+    Settings:
+
+    - ``columns``: the columns two rows must agree in to repeat each other; every column when not given.
+    - ``keep``: which of a set of repeats to keep: the ``first``, the ``last``, or ``none`` of them.
     """
     if keep not in ("first", "last", "none"):
         raise ValueError(f"keep must be 'first', 'last' or 'none', not {keep!r}.")

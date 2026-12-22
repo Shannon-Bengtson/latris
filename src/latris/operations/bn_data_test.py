@@ -29,8 +29,7 @@ TIMELESS = True  # a row is a case, not a time
 def _cases(paths: ProjectPaths, data: DataSetup) -> tuple[Any, dict[str, list[str]], dict[str, list[str]], Any]:
     """The dataset as cases (a column per factor, by ID), the parents and states of each factor, and the
     dataset as it is stored (for a column that isn't a factor)."""
-    from latris.operations import datasets as data_ops
-    from latris.operations._data_engine import load_dataframe
+    from latris.operations import data_access
 
     substrate = load_model(Substrate, paths.conceptual_yaml)
     nodes, parents = bn_ops.network_structure(paths, substrate)
@@ -41,9 +40,9 @@ def _cases(paths: ProjectPaths, data: DataSetup) -> tuple[Any, dict[str, list[st
     missing = sorted(labels.get(n, n) for n in nodes if n not in states)
     if missing:
         raise ValueError(f"set the states of {', '.join(missing)} before testing the network against data")
-    ds = data_ops.get_dataset(data.dataset_id, root=paths.root)
-    df, _, _ = bn_learn._load_mapped_dataframe(paths, substrate, ds, nodes, states)
-    return df, {n: list(parents.get(n, [])) for n in nodes}, states, load_dataframe(paths.root / ds.location)
+    stored = data_access.load(data.dataset_id, paths).table
+    df, _, _ = bn_learn._load_mapped_dataframe(substrate, stored.copy(), nodes, states)
+    return df, {n: list(parents.get(n, [])) for n in nodes}, states, stored
 
 
 def observations(paths: ProjectPaths, data: DataSetup, target_id: str) -> Observed:

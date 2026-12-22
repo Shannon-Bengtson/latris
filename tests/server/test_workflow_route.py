@@ -26,3 +26,13 @@ def test_analyses_carry_their_step(empty_project_root):
     assert steps["ft-analysis"] == "analyse.base_case"
     assert steps["ft-monte-carlo"] == "analyse.uncertainty"
     assert steps["ft-gsa"] == "analyse.sensitivity"
+
+
+def test_workflow_serves_the_areas_in_order(empty_project_root):
+    c = TestClient(create_app(project_root=empty_project_root))
+    areas = c.get("/api/workflow").json()["areas"]
+    assert [a["id"] for a in areas] == ["data", "references", "model", "communicate", "use", "versions"]
+    model = next(a for a in areas if a["id"] == "model")
+    assert model["stages"] == ["frame", "build", "formalise", "analyse", "test", "interpret"]
+    assert model["tracks"] == []
+    assert next(a for a in areas if a["id"] == "versions")["name"] == "Versions and history"

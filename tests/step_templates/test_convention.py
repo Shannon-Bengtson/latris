@@ -38,7 +38,8 @@ def test_a_template_stands_alone(name: str):
         if isinstance(n, (ast.Import, ast.ImportFrom))
         for a in (n.names if isinstance(n, ast.Import) else [n])
     }
-    assert imported <= {"__future__", "numbers", "pandas"}, f"{name} imports {imported}: pandas only"
+    # pandas, and of Python's own library only what a signature or a number test needs
+    assert imported <= {"__future__", "numbers", "typing", "pandas"}, f"{name} imports {imported}: pandas only"
 
 
 @pytest.mark.parametrize("name", NAMES)

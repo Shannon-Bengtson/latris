@@ -5,10 +5,14 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "rename_columns"
-VERSION = 1
+VERSION = 2
 
 
-def rename_columns(table: pd.DataFrame, *, names: dict[str, str] | None = None) -> pd.DataFrame:
+def rename_columns(
+    table: pd.DataFrame,
+    *,
+    names: dict[str, str] | None = None,
+) -> pd.DataFrame:
     """Rename columns, each old name to its new one, keeping the columns' order and values.
 
     ``names`` maps each column's current name to its new name. Choices made:
@@ -17,6 +21,10 @@ def rename_columns(table: pd.DataFrame, *, names: dict[str, str] | None = None) 
     - A new name that is already a column not being renamed, or that two columns would both take, is
       refused: a table can't hold two columns of one name.
     - A column renamed to its own name is allowed and changes nothing.
+
+    Settings:
+
+    - ``names`` (required): a mapping of each column's current name to its new name.
     """
     if names is None:
         raise ValueError("Give names: a mapping of each column's current name to its new name.")

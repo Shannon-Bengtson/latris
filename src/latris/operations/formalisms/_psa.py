@@ -117,10 +117,11 @@ def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: 
                                   thresholds=a.thresholds or None, root=root), root=root)[1]
 
     def definition(p: dict[str, Any]):
+        from latris.operations.threshold_results import asked_texts
         from latris.schema.build_spec import make_analysis
 
         return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"], sampling=p["sampling"],
-                             thresholds=[t["asked"] for t in p.get("thresholds") or []])
+                             thresholds=asked_texts(p))
 
     return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title,
                       render=lambda p: _render(p, parts), analysis=analysis, run=run, definition=definition,

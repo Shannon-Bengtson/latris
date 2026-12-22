@@ -1,11 +1,18 @@
 # Data — design
 
 *Status: agreed direction (2026-12-16), built in the stages at the end of this page, each with its
-issues. Built so far: the store, and for tables the recipe, the runner and the record of each step's run
-(`latris data recipe`, `latris data run`), with a step's checks and what the runner observed it read, and a
-table step's view (`latris data view`: its output, and what it changed where its key matches rows), and
-each step's fingerprint over its four identities, with a stored result reused when it matches; a failed
-check can't yet be accepted ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed, connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read: observed, not guaranteed"). What it replaces is in "What this replaces". The order of work is
+issues. Built so far: the store, with every dataset's bytes in it and its registration in git, and a remote that a
+project's objects are pushed to and pulled from (`latris data push`, `pull`); one loader that
+every analysis and test reads data through (`operations/data_access.py`), a dataset or a recipe's output; and for
+tables the recipe, built by command (`latris data step`), the runner and the record of each step's run
+(`latris data recipe`, `latris data run`), with a
+step's checks and what the runner observed it read, and a table step's view (`latris data view`: its output, and
+what it changed where its key matches rows), and each step's fingerprint over its four identities, with a stored
+result reused when it matches; a failed check
+stops the run until the step or the check changes, with no way for a person to accept it (decided in
+[#421](https://github.com/Shannon-Bengtson/latris/issues/421)), and a step that opens a file it wasn't handed,
+connects or starts a process is stopped when the runner sees it (not every read is seen: "What a step read:
+observed, not guaranteed"). What it replaced is in "What this replaced". The order of work is
 [#373](https://github.com/Shannon-Bengtson/latris/issues/373).*
 
 ## The position
@@ -67,7 +74,7 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   (`repo/store_remote.py`; that a part may be left on the kinds of place whose move isn't one step,
   rather than removed, was decided in [#425](https://github.com/Shannon-Bengtson/latris/issues/425)). "The objects a commit refers to" is one function,
   `operations/data_remote.needed_objects`, which each kind of file that names stored objects extends
-  (today the step run records, each naming its output's object; datasets' registrations next);
+  (the step run records, each naming its output's object, and the datasets' registrations, each naming its bytes and the earlier ones in its history);
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
@@ -77,6 +84,20 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
 A project cloned without its data still opens, reads and reports. Only a run that needs missing bytes
 stops, naming what is missing and where it came from. Bytes that don't match their fingerprint are
 never used quietly.
+
+**A shared project's remote needs no key.** A project shared through the collaboration service can
+keep its objects with the service, at a place that ends with the project's id and is the same for
+every member. Nobody holds a key to it: `data push` and `data pull` ask the service, as the person
+`latris sync login` signed in, for a credential that reaches this project's objects only and lapses
+soon, hand it to the filesystem library, and ask again shortly before it lapses
+(`operations/data_remote_shared.py`, `repo/store_remote.RenewedRemote`). It is held in memory for
+the length of the command: never written to the project, to disk or into the environment, and kept
+out of every message. A remote is the service's when the project is shared (its id is in this copy's
+git configuration) and the last part of the place is that id, which is told without a network, so
+someone who isn't signed in is told to sign in, and someone who isn't a member to ask the project's
+owner. The service's answer names the place too, and its credential is used only for exactly that
+place. Every other remote is reached as before, with what the environment holds
+([#380](https://github.com/Shannon-Bengtson/latris/issues/380)).
 
 ## Datasets
 
@@ -123,12 +144,13 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 
 - **A check** is a condition on every run's output: nothing became missing, the units are as stated,
   every date found its climatology day, no row was duplicated by a join. A failed check stops the
-  step's output being used without a person's say. A step lists its checks in its recipe entry: a
+  step's output being used. A step lists its checks in its recipe entry: a
   built-in one by name with its settings (`no-new-missing`, `rows-unchanged`, `key-unique`,
   `columns-present`, `in-range`), or a function under `data/steps/` that takes the output and returns a
   list of problems. A run records each check's result. A failed check marks the output as failed: the
-  steps downstream don't run and nothing reads it, until the step or the check changes, or a person
-  accepts the failure as a decision about that run.
+  steps downstream don't run and nothing reads it, until the step or the check changes. A person can't
+  accept a failure as a decision about that run: the founder settled that it stays as built
+  ([#421](https://github.com/Shannon-Bengtson/latris/issues/421)).
 - **A test** is the Test stage applied to a step ([MODEL_TESTING.md](MODEL_TESTING.md)): what to
   give the step, what to read from its output, and a criterion that holds or doesn't. The same kinds
   apply, because a step, like a model, turns inputs into outputs: `direction` and `monotonic` (more
@@ -304,8 +326,8 @@ function is to be held to the same rule when it is built
   process's environment, say, is stopped like any other file;
 - the files of the step's own declared inputs, by their exact paths, for a table handed over lazily
   ([#396](https://github.com/Shannon-Bengtson/latris/issues/396)): an earlier step's output is its store
-  object, a dataset its registered file. Reading them isn't noted in the record either. Any other store
-  object, or another dataset's file, is stopped like any other file;
+  object, and so is a dataset's bytes. Reading them isn't noted in the record either. Any other store
+  object, another dataset's among them, is stopped like any other file;
 - writing, and reading back a file the step itself made (created, or emptied) while it ran: scratch
   files are a library's business. An open to empty a file that failed made nothing: reading the file
   after is a read. Opening a file that was there to read and change it is a read.
@@ -360,7 +382,7 @@ Views go by data type, not by operation.
 
 | Type | The output | What changed, where rows, cells or features can be matched |
 |---|---|---|
-| Table | rows, columns, each column's statistics | rows added and removed, cells changed, statistics before and after |
+| Table | rows, columns, each column's statistics; charts (histogram, bar, line, scatter) | rows added and removed, cells changed, statistics before and after; input and output charted on the same bins, categories or axes |
 | Grid | a map at a chosen time, a time series at a chosen cell, statistics (weighted by cell area on a latitude–longitude grid) | before, after and difference maps |
 | Shapes | a map with the attribute table | features added, removed or changed |
 
@@ -403,6 +425,34 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
   the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
 - **The sample is the first rows**, in the table's order.
 
+**Charts are `latris data chart <recipe> <step> <column>...`** (`operations/charts.py`; the route
+`GET /api/data/recipes/{recipe}/steps/{step}/chart`), from the same record and stored tables, running
+nothing. A chart is **Plotly**'s: the library boils a table down to the numbers a chart needs and builds a
+Plotly figure from those numbers alone, kept as Plotly's JSON, which an app shows with Plotly's browser
+library (zoom, pan, hover, selection, hiding a series, a picture to download). The format is one, made
+from any table (`chart_table`), so the same charts can serve a model's results later.
+
+- **Four kinds**, suggested from the columns' types: a number, a histogram (counts over every row, on
+  edges by one stated rule); a category, a bar (counts over every row, the 30 largest and the rest as one
+  "other"); a time and numbers, a line (thinned beyond 2,000 points a series by keeping each stretch's
+  lowest and highest point, so peaks and dips survive); two numbers, a scatter (every row up to 5,000,
+  otherwise a sample that is the same each time). Another kind can be asked for where it fits: a line
+  against a number, or against an ordered category in its order. Beside its input, a line's two sides must
+  draw against the same kind of column, and two ordered categories must agree on their order: one axis is
+  merged from both, or the chart is refused.
+- **Exact, thinned and sampled are kept apart** here too: histogram and bar counts are over every row,
+  and the figure carries a note saying which it is. The numbers travel beside the figure, so the command
+  line and the chat read the same ones.
+- **Input and output together** are summarised on the same bin edges, categories and axes and drawn in
+  one figure, the input in grey, so they can be compared honestly.
+- **Colours are an app's.** A figure carries no look of its own (an empty template) beyond the input's
+  grey: it is data, not a picture, so colours and layout can change without recomputing anything. A
+  table carries no units yet, so axes are titled with column names.
+
+What it settles as built (the names of its options and of the parts of its answer, the bin rule, how a
+bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
+"Decided since" has it.
+
 **A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
 `data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
 the recipe check, runs the step on its inputs (the steps it reads reused when their stored output still
@@ -415,6 +465,15 @@ tried is `ai-proposed`, whoever keeps it. Trying and keeping run or commit the p
 have no route ("Where it runs"); listing and discarding drafts do. The whole input is the working extent
 until a recipe can name a smaller one. The names of the commands, their options and routes and the draft's
 file are as built, and are confirmed or changed at the pull request ("Decided since").
+
+**An AI writes a draft from a description with `latris data step propose <recipe> <name> --description
+TEXT`** (`operations/step_proposals.py`; [AI_LAYER.md](AI_LAYER.md) → "Writing a data step"), for the person
+this is for first, who describes a step rather than writing it. The model is shown the step contract, the
+templates and what the recipe can read, with their columns; it answers with a template and its settings, or a
+function and its file. Latris reads the code without running it, holds the step to the recipe check and keeps
+it as a draft that is `ai-proposed` and points at the AI call, with no run: nothing runs until a person tries
+it, and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
+says why. It runs no project code, so it has a route.
 
 ## Trust
 
@@ -475,6 +534,19 @@ more than a thousandth of the step, so a missing step is a gap however large the
 too large beside the step for floating-point numbers to tell steps apart are refused. Steps are taken
 at full width (float64, int64) whatever number type the column has.
 
+**A template describes its settings itself**, precisely enough for a screen to offer it as a form with
+no code per template (`latris data template list` and `show`, and their routes). Each setting's annotation
+is its type: `_Column` (the file's own name for `str`) is a column of the table the step reads and
+`list[_Column]` several, `typing.Literal[...]` a choice among the values it lists, `bool`, `int`, `float` and `str`
+a true-or-false, a whole number, a number and a text; a list, a mapping, `object`, or a setting that takes
+one of two kinds is a `value`, anything YAML can write. The docstring ends with a `Settings:` list, one
+item per setting, which gives its line of help and says `(required)` where it must be given.
+`operations/_template_settings.py` reads both and keeps no list of its own; a setting whose annotation is
+none of these, or that has no item, fails `tests/step_templates/test_settings.py`, which also holds
+`(required)` and each choice to the template's code. A template's text changing raises its `VERSION`,
+whether or not its behaviour changed: a project's copy is compared with the shipped text, and a copy of
+the earlier text must read as another version, not as edited by the project.
+
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
 over regions, a lag by place and time.
@@ -489,27 +561,38 @@ each carries its rationale. Their settings use the library's words (`into` with 
 `rationale`, `statistic`, `remove_`; the package's docstring lists them). A derived column has no
 template: it is a step someone writes.
 
-## What this replaces
+## What this replaced
 
-Today's data system (`schema/datasets.py`, `data_actions.py`, `data_versions.py`,
-`operations/datasets.py`, `_data_engine.py`, `server/routes/datasets.py`) holds CSV and TSV files
-committed to git, a set of operations that rewrite the file in place, an action log that describes
-itself as "informational, not a replay mechanism", and versions that are git commits. All data
-handling moves to the one system above, and this goes:
+The data system before schema version 9 held CSV and TSV files committed to git (`data/files/`), a set
+of operations that rewrote a file in place, an action log that described itself as "informational, not a
+replay mechanism" (`data/actions/`), and versions that were git commits (`data/versions.yaml`), with routes
+to apply an operation, read the log, and make or restore a version. All data handling moved to the one
+system above (#363), and that went:
 
-- **Datasets** keep their name and move into the store. Data leaves git.
-- **The operations** become template steps. Those that depend on order (`lag_lead`, `difference`,
-  `rolling_window`, `pct_change`, `cumulative_sum`) work on row order today, neither sorting by time
-  nor grouping by place, so in a table of stations by date one station's first lag is the previous
-  station's last value. As templates they take the column to order by and the column to group by, and
-  say what they do at a gap.
-- **Edits in place, the action log, and restore by checkout** go: a recipe is the definition, undo is
-  removing a step, a version is a fingerprint.
-- **The operations become commands.** Today only `data add`, `list`, `show` and `remove` are; the
-  rest are routes an app calls, so an agent or the CLI can't prepare data at all.
+- **Datasets** kept their name and moved into the store. Data left git: a dataset is a registration
+  (`data/datasets.yaml`: its fingerprint, size, when it was retrieved, where it came from, the reference
+  it is cited by, its columns, and the earlier fingerprints it has had), its bytes a store object.
+- **The operations** became template steps ([#356](https://github.com/Shannon-Bengtson/latris/issues/356),
+  [#357](https://github.com/Shannon-Bengtson/latris/issues/357)). Those that depend on order (`lag_lead`,
+  `difference`, `rolling_window`, `pct_change`, `cumulative_sum`) worked on row order, neither sorting by
+  time nor grouping by place, so in a table of stations by date one station's first lag was the previous
+  station's last value. As templates they take the column to order by and the column to group by, and say
+  what they do at a gap. The derived-column expression is a step someone writes.
+- **Edits in place, the action log, and restore by checkout** went: a recipe is the definition, undo is
+  removing a step, a version is a fingerprint. A page of a dataset's rows and a column's statistics stayed,
+  read from the store.
+- **The operations became commands**: a recipe is built and run from the command line
+  ([#360](https://github.com/Shannon-Bengtson/latris/issues/360)), where before only `data add`, `list`,
+  `show` and `remove` were commands and the rest were routes an app called.
+- **Every reader goes through one loader** (`operations/data_access.py`): effect estimation, BN learning,
+  SD calibration, survival fitting, impact and the tests against data no longer build a path to a data
+  file, and each can name a recipe's output (`<recipe>/<output>`) wherever it names a dataset. A result
+  records the fingerprint of each input it read, and reads as out of date once an input's current
+  fingerprint differs.
 
-This is a breaking change to stored projects, accepted: the schema migration removes the old data
-files and says so. No attempt is made to turn an old action log into a recipe.
+This was a breaking change to stored projects, accepted: a project saved before schema version 9 is
+refused at the door with what to do (SCHEMA_NOTES.md → "Schema version"). No attempt is made to turn an
+old action log into a recipe.
 
 ## Stages
 
@@ -531,7 +614,7 @@ into the worked example and its help topic with it.
 - **The store is Latris's own**: small, content-addressed, over the filesystem, with remotes through
   a filesystem library. The on-disk format stays ours (SCHEMA_NOTES.md → "On-disk format is ours, by
   design").
-- **Dependencies are optional extras**: `pyarrow` with the data extra; a filesystem library for
+- **Dependencies are optional extras**: `pyarrow` and `plotly` (for charts) with the data extra; a filesystem library for
   remotes; `xarray` with its readers for grids; `geopandas` with its readers for shapes.
 - **The stored formats and command names** are written into each issue and confirmed, or changed, at
   its pull request.

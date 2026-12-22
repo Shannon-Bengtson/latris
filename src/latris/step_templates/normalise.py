@@ -5,7 +5,9 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "normalise"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -32,7 +34,11 @@ def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) ->
 
 
 def normalise(
-    table: pd.DataFrame, *, column: str | None = None, into: str | None = None, overwrite: bool = False
+    table: pd.DataFrame,
+    *,
+    column: _Column | None = None,
+    into: str | None = None,
+    overwrite: bool = False,
 ) -> pd.DataFrame:
     """Scale ``column`` so its lowest value is 0 and its highest is 1: (x - min) / (max - min).
 
@@ -40,6 +46,12 @@ def normalise(
     another existing column is refused unless ``overwrite=True``). The lowest and highest are of the
     values that aren't missing, and a missing value stays missing. A column whose values are all the
     same has no range: every value becomes 0. The column must hold numbers.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to scale to between 0 and 1.
+    - ``into``: the name of the column the result goes in; the column itself is replaced when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

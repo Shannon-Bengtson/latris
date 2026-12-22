@@ -12,7 +12,7 @@ from latris.operations import edges as edge_ops
 from latris.operations import estimation as est
 from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 
 TRUE_EFFECT = 2.0
@@ -39,7 +39,7 @@ def _build_project(base: Path):
         edge_ops.add_edge(a, b, kind="causal", root=root)
     csv = base / "survey.csv"
     _data().to_csv(csv, index=False)
-    upload_dataset(csv, name="survey", root=root)
+    add_dataset(csv, name="survey", root=root)
     return root
 
 
@@ -148,7 +148,7 @@ def test_missing_rows_dropped_and_warned(project, tmp_path):
     df.loc[:9, "Age"] = np.nan
     csv = tmp_path / "gappy.csv"
     df.to_csv(csv, index=False)
-    upload_dataset(csv, name="gappy", root=project)
+    add_dataset(csv, name="gappy", root=project)
     p = est.estimate("Exercise", "Heart health", "gappy", columns=COLS, root=project)
     assert p["dropped"] == 10 and p["n"] == 190 and any("dropped" in w for w in p["warnings"])
 
@@ -164,7 +164,7 @@ def test_refusals_before_fitting(project):
 def _upload(project, tmp_path, df, name):
     csv = tmp_path / f"{name}.csv"
     df.to_csv(csv, index=False)
-    upload_dataset(csv, name=name, root=project)
+    add_dataset(csv, name=name, root=project)
 
 
 def test_too_few_complete_rows(project, tmp_path):
@@ -224,11 +224,19 @@ def test_record_report_claims_and_stale_on_data_change(project):
     assert any("Adjusting for Age moved the estimate" in c for c in answer)
     limits = extract_claims("assumptions_limitations", "dag", root=project)
     assert any("causal only if the DAG leaves out no common cause" in c for c in limits)
-    f = ProjectPaths(project).data_files_dir / "survey.csv"
-    f.write_text(f.read_text(encoding="utf-8").replace("\n", "\n", 1) + "", encoding="utf-8")
-    with f.open("a", encoding="utf-8") as h:
-        h.write("50,5,60,no,smoker\n")
+    from latris.operations import datasets
+    from latris.repo import store
+
+    was = store.path(project, datasets.get_dataset("survey", root=project).fingerprint).read_text(encoding="utf-8")
+    changed = project.parent / "survey-changed.csv"
+    changed.write_text(was + "50,5,60,no,smoker\n", encoding="utf-8")
+    datasets.add_dataset(changed, name="survey", root=project)  # a new version of the dataset
     assert report_results(model_types=["dag"], root=project)[0].stale
+    from latris.operations.data_access import current_fingerprint
+
+    [(ref, read)] = report_results(model_types=["dag"], root=project)[0].run.input_fingerprints.items()
+    assert current_fingerprint(ref, project) != read  # what it read is no longer the dataset's bytes
+
 
 
 def test_cli_data_and_estimate(project, tmp_path):

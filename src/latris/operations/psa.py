@@ -297,9 +297,13 @@ def run(model_type: str, *, runs: int | None = None, seed: int | None = None, sa
         thresholds: list[str] | None = None, root: Path | None = None) -> dict[str, Any]:
     """The type's PSA. ``thresholds`` ("Output < value [units]") adds the share of the runs in which one of the
     type's per-run results meets each (:func:`threshold_rows`)."""
+    from latris.operations.threshold_results import default_thresholds
+    from latris.repo.project import require_project
+
     kw: dict[str, Any] = {"seed": 1234 if seed is None else seed, "sampling": sampling or "lhs", "root": root}
-    if thresholds:
-        kw["thresholds"] = thresholds
+    asked = default_thresholds(thresholds, require_project(root))
+    if asked:
+        kw["thresholds"] = asked
     if runs is not None:
         kw["runs"] = runs
     return psa_source(model_type).psa(**kw)

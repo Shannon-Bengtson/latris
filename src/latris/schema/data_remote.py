@@ -5,7 +5,8 @@ One committed file, ``data/remote.yaml``, holding one field: the place. A place 
 from the project's root when it is relative) or a URL a filesystem library can reach. It is never a
 credential: a URL with a user name, a password, a query or a fragment is refused, since those are where a
 key or a token is written (``CLAUDE.md`` → "No secrets on disk"). Credentials come from the environment or
-the filesystem library's own configuration.
+the filesystem library's own configuration, or, for a shared project whose remote is the collaboration
+service's, from the service, for the length of a command (``operations/data_remote_shared.py``).
 """
 
 from __future__ import annotations
