@@ -20,13 +20,33 @@ def _prose_is_stale(section, paths: ProjectPaths) -> bool:
     return section.is_stale(current)
 
 
-def _threshold_sentences(paths: ProjectPaths, model_type: str | None) -> list[str]:
-    from latris.operations.threshold_results import sentences
+def _threshold_sentences(paths: ProjectPaths, model_type: str | None, wanted: bool = True) -> list[str]:
+    """Where the current results stand against each decision threshold, one sentence each, for a reader's
+    answer (``operations/threshold_results.sentences``); nothing when not ``wanted`` or there is none."""
+    from latris.operations.analysis_results import base_kind, report_results
+    from latris.operations.threshold_base import unrecorded_factors
+    from latris.operations.threshold_results import sentences, thresholds
 
     try:
-        return [md_escape(line) for line in sentences(paths, model_type)]
+        if not wanted or not thresholds(paths):
+            return []
+        current = [r for r in report_results(model_types=[model_type] if model_type else None, root=paths.root)
+                   if not r.stale and r.payload]
+        said = sentences(paths, [(r.payload, unrecorded_factors(
+            paths, r.run.result_kind == base_kind(r.run.target_view or ""), r.run.target_view or "", r.payload))
+            for r in current])
     except Exception:  # noqa: BLE001 — a report never fails over a statement against a threshold
         return []
+    return [" ".join(md_escape(line) for line in said), ""] if said else []
+
+
+def _after_answer(section_type: str, pending: list[str]) -> list[str]:
+    """The threshold sentences once, after the answer: handed over and emptied the first time it is asked."""
+    if section_type != "answer_to_question":
+        return []
+    lines = list(pending)
+    pending.clear()
+    return lines
 
 
 def render_interpretation(
@@ -71,7 +91,7 @@ def render_interpretation(
     for s in scoped_sections:
         by_type.setdefault(s.section_type, []).append(s)
 
-    thresholds_said = False
+    pending = _threshold_sentences(paths, model_type, answer_first)
     for section_type in section_order:
         for s in by_type.get(section_type, []):
             try:
@@ -94,7 +114,6 @@ def render_interpretation(
             out.append("")
 
             stale = _prose_is_stale(s, paths)
-            said_thresholds = answer_first and section_type == "answer_to_question" and not thresholds_said
             if s.prose:
                 # Prose is already Markdown — render verbatim, indented
                 # paragraphs preserved.
@@ -112,13 +131,8 @@ def render_interpretation(
             else:
                 out.append("_Not yet populated._")
                 out.append("")
-            if said_thresholds:
-                # A reader's report follows its answer with where the results stand against each decision
-                # threshold, once (``operations/threshold_results.sentences``).
-                thresholds_said = True
-                lines = _threshold_sentences(paths, model_type)
-                if lines:
-                    out += [" ".join(lines), ""]
+            # A reader's report follows its answer with where the results stand against each threshold.
+            out += _after_answer(section_type, pending)
 
             # Reader packs: the prose already says it; the claims list is
             # only shown where no prose has been written yet.
@@ -190,8 +204,7 @@ def _opening(opening: tuple[tuple[str, str, str], ...], by_type: dict[str, list]
         sections = by_type.get(section_type)
         lead += _written_up(sections, paths) if sections else [f"_{unwritten}_", ""]
         if section_type == "answer_to_question":
-            said = _threshold_sentences(paths, model_type)
-            lead += [" ".join(said), ""] if said else []
+            lead += _threshold_sentences(paths, model_type)
         if how_sure and section_type == _HOW_SURE:
             lead += [how_sure, ""]
     return lead

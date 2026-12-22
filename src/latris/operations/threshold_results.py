@@ -22,7 +22,6 @@ A project with no threshold records nothing here, and its results are as they we
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from latris.repo.layout import ProjectPaths
@@ -93,81 +92,6 @@ def recorded_note(row: dict[str, Any]) -> str:
 # ── the base case ────────────────────────────────────────────────────
 
 
-def base_kind(model_type: str) -> str | None:
-    """The result kind that is ``model_type``'s base case: its first in the base-case step, or for a type
-    whose main analysis compares options (a decision tree, a Markov model), its first there. None for a
-    type with neither."""
-    from latris.operations import formalisms
-
-    kinds = [r for r in formalisms.result_kinds() if formalisms.kind_model_types().get(r.kind) == model_type]
-    for step in ("analyse.base_case", "analyse.options"):
-        for r in kinds:
-            if r.step == step:
-                return r.kind
-    return None
-
-
-def _measured(predictor: Any, t: DecisionThreshold) -> tuple[Any, float] | None:
-    """The base-case value the model gives the threshold's factor, and the output it was read from; None
-    when the model doesn't give the factor a single value (a factor it doesn't compute, a distribution)."""
-    from latris.schema.contract import ContractOutput
-
-    for c in predictor.outputs():
-        if c.target_id != t.factor_id or "value" not in c.kinds:
-            continue
-        if c.needs_metric:
-            if t.time is not None and c.time_range and not c.time_range[0] <= t.time <= c.time_range[1]:
-                return None
-            metric = "final" if t.time is None else f"at:{t.time!r}"
-        else:
-            if t.time is not None:  # a model with no clock can't give a value at a time
-                return None
-            metric = None
-        out = ContractOutput(name="threshold", target_id=c.target_id, cell=c.cell, kind="value", metric=metric)
-        value = predictor.run({}, {}, [out]).outputs["threshold"]
-        if not isinstance(value, int | float) or not math.isfinite(value):
-            return None
-        return c, float(value)
-    return None
-
-
-def base_rows(paths: ProjectPaths, model_type: str) -> dict[str, Any] | None:
-    """Each recorded threshold the base case of ``model_type`` gives a value for, with its side and margin;
-    ``factors``: the factors the model gives a single value, so a threshold added on one of them later is
-    known to be unanswered. None when the project has no threshold, or the type has no predictor or can't
-    run yet."""
-    from latris.operations import contract
-    from latris.operations._thresholds import _labels, words
-
-    found = thresholds(paths)
-    if not found or model_type not in contract.predictor_types():
-        return None
-    try:
-        predictor = contract.predictor_for(model_type, paths)
-        if predictor.problems:
-            return None
-        factors = sorted({c.target_id for c in predictor.outputs() if "value" in c.kinds})
-    except Exception:  # noqa: BLE001 — a half-built model states nothing against a threshold
-        return None
-    labels = _labels(paths)
-    rows = []
-    for t in found:
-        try:
-            got = _measured(predictor, t)
-            if got is None:
-                continue
-            c, value = got
-            own = c.units or ""
-            line = contract.convert(t.value, t.units or own, own) if t.units and own else t.value
-        except Exception:  # noqa: BLE001 — a run that fails, or units that don't convert: no statement
-            continue
-        met = value > line if t.direction == "above" else value < line
-        rows.append({"threshold": snapshot(t), "statement": words(t, labels.get(t.factor_id)),
-                     "label": labels.get(t.factor_id, c.label), "value": value, "line": line, "units": own,
-                     "time_units": c.time_units or "", "met": met, "margin": abs(value - line)})
-    return {"factors": factors, "rows": rows}
-
-
 def describe_base(row: dict[str, Any]) -> str:
     """'In the base case, Fish stock at time 10 is 42 kt, 12 kt above the decision threshold (Fish stock
     above 30 kt at time 10): it meets it.'"""
@@ -186,21 +110,6 @@ def describe_base(row: dict[str, Any]) -> str:
     value = with_units(f"{row['value']:.4g}", row["units"])
     return (f"In the base case, {row['label']}{at} is {value}, {where} "
             f"({row['statement']}): {verdict}")
-
-
-def attach_base(payload: dict[str, Any], kind: str, model_type: str, paths: ProjectPaths, summary: str) -> str:
-    """Add ``decision_thresholds`` to a base-case result about to be recorded, and return its summary with a
-    sentence per threshold added. Nothing changes for another kind, or a project with no threshold the model
-    gives a value for."""
-    if kind != base_kind(model_type) or "decision_thresholds" in payload:
-        return summary
-    found = base_rows(paths, model_type)
-    if not found or not found["rows"]:
-        return summary
-    payload["decision_thresholds"] = found
-    said = summary.rstrip()
-    said = said if not said or said.endswith((".", "!", "?")) else said + "."
-    return " ".join([said, *(describe_base(row) + "." for row in found["rows"])]).strip()
 
 
 # ── whether a statement still holds ──────────────────────────────────
@@ -238,24 +147,12 @@ def sort_rows(rows: list[dict[str, Any]], factors: list[str] | None, paths: Proj
     return current, stale
 
 
-def value_factors(paths: ProjectPaths, model_type: str) -> list[str]:
-    """The factors ``model_type``'s model gives a single value (none when it has no predictor or can't run)."""
-    from latris.operations import contract
-
-    if model_type not in contract.predictor_types():
-        return []
-    try:
-        predictor = contract.predictor_for(model_type, paths)
-        return [] if predictor.problems else sorted({c.target_id for c in predictor.outputs() if "value" in c.kinds})
-    except Exception:  # noqa: BLE001 — a half-built model gives no value
-        return []
-
-
-def current_payload(payload: dict[str, Any], paths: ProjectPaths, kind: str = "",
-                    model_type: str = "") -> tuple[dict[str, Any], list[str]]:
+def current_payload(payload: dict[str, Any], paths: ProjectPaths,
+                    covers: list[str] | None = None) -> tuple[dict[str, Any], list[str]]:
     """``payload`` with only the statements against thresholds that still hold, and a sentence for each that
-    is out of date. A base-case result (``kind`` is ``model_type``'s :func:`base_kind`) computed before a
-    threshold on one of its factors was recorded says so too. A payload with none is returned as it is."""
+    is out of date. ``covers``: for a base-case result recorded while the project had no threshold the model
+    gave a value, the factors it gives one (``threshold_base.unrecorded_factors``), so a threshold recorded on
+    one of them since is said to be unanswered. A payload with none is returned as it is."""
     notes: list[str] = []
     out = payload
     base = payload.get("decision_thresholds")
@@ -263,10 +160,8 @@ def current_payload(payload: dict[str, Any], paths: ProjectPaths, kind: str = ""
         rows, stale = sort_rows(base.get("rows") or [], base.get("factors"), paths, what=BASE)
         out = {**out, "decision_thresholds": {**base, "rows": rows}}
         notes += stale
-    elif kind and model_type and kind == base_kind(model_type) and thresholds(paths):
-        # Recorded while the project had no threshold the model gave a value: the result is current (the
-        # model hasn't changed), so the factors it gives a value are those the model gives now.
-        notes += sort_rows([], value_factors(paths, model_type), paths, what=BASE)[1]
+    elif covers:
+        notes += sort_rows([], covers, paths, what=BASE)[1]
     asked = payload.get("thresholds")
     if isinstance(asked, list) and any(isinstance(r, dict) and r.get("recorded") for r in asked):
         rows, stale = sort_rows(asked, None, paths, key="recorded", what="the sampled runs")
@@ -286,15 +181,17 @@ def claims(payload: dict[str, Any], out: dict[str, list[str]]) -> None:
 # ── the report's sentence per threshold ──────────────────────────────
 
 
-def _against(t: DecisionThreshold, results: list[Any], paths: ProjectPaths) -> str:
-    """What the current results say about one threshold, in the reader's form (``operations/reader.py``)."""
+def _against(t: DecisionThreshold, results: list[tuple[dict[str, Any], list[str]]]) -> str:
+    """What the current results say about one threshold, in the reader's form (``operations/reader.py``).
+    ``results``: each current result's payload, with the factors it covers when it recorded no statement
+    (``threshold_base.unrecorded_factors``)."""
     from latris.operations import reader
 
     then = snapshot(t)
     outdated = False
     base = None
-    for r in results:
-        asked = r.payload.get("thresholds")
+    for payload, covers in results:
+        asked = payload.get("thresholds")
         for row in asked if isinstance(asked, list) else []:
             if isinstance(row, dict) and (row.get("recorded") or {}).get("id") == t.id:
                 if not _same(row["recorded"], then):
@@ -302,49 +199,44 @@ def _against(t: DecisionThreshold, results: list[Any], paths: ProjectPaths) -> s
                     continue
                 share = row["met"] / row["runs"] if row.get("runs") else row.get("share", 0.0)
                 return f"across the sampled runs, it holds in {reader.count(share, 'runs')}"
-        found = r.payload.get("decision_thresholds") or {}
-        for row in found.get("rows") or []:
-            if row["threshold"]["id"] != t.id:
-                continue
-            if _same(row["threshold"], then):
+        found = payload.get("decision_thresholds") or {}
+        rows = found.get("rows") or []
+        for row in rows:
+            if row["threshold"]["id"] == t.id and _same(row["threshold"], then):
                 base = base or row
-            else:
+            elif row["threshold"]["id"] == t.id:
                 outdated = True
-        if found:
-            factors = found.get("factors") or []
-        else:  # a base case recorded while the project had no threshold it gave a value
-            model_type = r.run.target_view or ""
-            factors = value_factors(paths, model_type) if r.run.result_kind == base_kind(model_type) else []
-        if t.factor_id in factors and not any(row["threshold"]["id"] == t.id for row in found.get("rows") or []):
+        factors = (found.get("factors") or []) if found else covers
+        if t.factor_id in factors and not any(row["threshold"]["id"] == t.id for row in rows):
             outdated = True
     if base is not None:
-        value = reader.rounded(base["value"], units=base["units"] or None)
-        verdict = "it holds" if base["met"] else "it does not hold"
-        if base["margin"] == 0:
-            return f"in the base case {verdict}: {base['label']} is {value}, exactly at the line"
-        side = "above" if base["value"] > base["line"] else "below"
-        margin = reader.rounded(base["margin"], units=base["units"] or None)
-        return f"in the base case {verdict}: {base['label']} is {value}, {margin} {side} the line"
+        return _base_words(base)
     if outdated:
         return "the results were computed before the threshold was set as it is now, so run the analysis again"
     return "no result computed so far says"
 
 
-def sentences(paths: ProjectPaths, model_type: str | None = None) -> list[str]:
+def _base_words(base: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    value = reader.rounded(base["value"], units=base["units"] or None)
+    verdict = "it holds" if base["met"] else "it does not hold"
+    if base["margin"] == 0:
+        return f"in the base case {verdict}: {base['label']} is {value}, exactly at the line"
+    side = "above" if base["value"] > base["line"] else "below"
+    margin = reader.rounded(base["margin"], units=base["units"] or None)
+    return f"in the base case {verdict}: {base['label']} is {value}, {margin} {side} the line"
+
+
+def sentences(paths: ProjectPaths, results: list[tuple[dict[str, Any], list[str]]]) -> list[str]:
     """One sentence per decision threshold for a reader, stating it and the current results against it: the
-    share of the sampled runs that meet it, else the base case's side. Empty for a project with none."""
+    share of the sampled runs that meet it, else the base case's side. ``results`` as :func:`_against` takes
+    them. Empty for a project with none."""
     from latris.operations._thresholds import _labels, words
-    from latris.operations.analysis_results import report_results
 
     found = thresholds(paths)
     if not found:
         return []
     labels = _labels(paths)
-    results = [r for r in report_results(model_types=[model_type] if model_type else None, root=paths.root)
-               if not r.stale and r.payload]
-    out = []
-    for t in found:
-        if t.factor_id not in labels:
-            continue
-        out.append(f"The decision turns on {words(t, labels[t.factor_id])}: {_against(t, results, paths)}.")
-    return out
+    return [f"The decision turns on {words(t, labels[t.factor_id])}: {_against(t, results)}."
+            for t in found if t.factor_id in labels]

@@ -175,7 +175,8 @@ with it and what was argued about it stays. Removing the *factor* keeps the
 threshold (it is what the person said the decision turns on), and `check
 integrity` lists it (`threshold_factor_removed`, a warning).
 
-**Results read against them** (`operations/threshold_results.py`). A
+**Results read against them** (`operations/threshold_results.py`; the part
+that runs the model is `operations/threshold_base.py`). A
 model type's base-case result (its first result kind in the base-case step,
 or in the options step for a type with none: a simulation, a fault tree's
 analysis, a decision tree's) records, beside its numbers, the value the model

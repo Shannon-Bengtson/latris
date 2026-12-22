@@ -73,6 +73,18 @@ _DEFAULT_LIMIT = 4
 KIND_MODEL_TYPE = {r.kind: r.model_type for r in result_surfaces()}
 
 
+def base_kind(model_type: str) -> str | None:
+    """The result kind that is ``model_type``'s base case, which a decision threshold is read against
+    (``operations/threshold_base.py``): its first in the base-case step, or for a type whose main analysis
+    compares options (a decision tree, a Markov model), its first there. None for a type with neither."""
+    kinds = [r for r in formalisms.result_kinds() if formalisms.kind_model_types().get(r.kind) == model_type]
+    for step in ("analyse.base_case", "analyse.options"):
+        for r in kinds:
+            if r.step == step:
+                return r.kind
+    return None
+
+
 # ── fingerprints ─────────────────────────────────────────────────────
 
 
@@ -304,10 +316,10 @@ def record_result(
     Returns (commit_sha, run).
     """
     paths = require_project(root)
-    if not imported:  # a base-case result says where it stands against each decision threshold
-        from latris.operations.threshold_results import attach_base
+    if not imported and kind == base_kind(model_type):  # it says where it stands against each threshold
+        from latris.operations.threshold_base import attach_base
 
-        summary = attach_base(payload, kind, model_type, paths, summary)
+        summary = attach_base(payload, model_type, paths, summary)
     if _COMPUTING.get():
         raise Computed(kind, key, payload)
     run_id = new_id("analysis-run")

@@ -201,19 +201,21 @@ def claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[st
 def _claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[str]]:
     from collections import defaultdict
 
-    from latris.operations.analysis_results import report_results
+    from latris.operations.analysis_results import base_kind, report_results
 
     out: dict[str, list[str]] = defaultdict(list)
     results = [r for r in report_results(model_types=[model_type], root=paths.root) if not r.stale]
     if not results:
         return out
     from latris.operations import threshold_results
+    from latris.operations.threshold_base import unrecorded_factors
 
     for r in results:
         kind = r.run.result_kind
         # A statement against a decision threshold changed or added since is said to be out of date, never
         # restated (``operations/threshold_results.py``).
-        p, outdated = threshold_results.current_payload(r.payload, paths, kind, model_type)
+        p, outdated = threshold_results.current_payload(
+            r.payload, paths, unrecorded_factors(paths, kind == base_kind(model_type), model_type, r.payload))
         try:
             from latris.operations import formalisms
 
