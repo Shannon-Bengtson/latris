@@ -67,6 +67,44 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
             "can differ at another power.")
 
 
+# What each class is, for a reader: (one factor, several), in the order the reader's form names them.
+_READER = {
+    "influential": ("drives the map: it acts on much and is acted on by little",
+                    "drive the map: they act on much and are acted on by little"),
+    "relay": ("passes change on: it acts on much and is acted on by much, so a change there comes back",
+              "pass change on: they act on much and are acted on by much, so a change there comes back"),
+    "dependent": ("is where the map's effects arrive: acted on by much, it acts on little",
+                  "are where the map's effects arrive: acted on by much, they act on little"),
+    "autonomous": ("is only loosely tied to the rest", "are only loosely tied to the rest"),
+}
+_ORDER = ("influential", "relay", "dependent", "autonomous")
+
+
+def _said(p: dict[str, Any], cls: str) -> str:
+    from latris.operations.formalisms._risk_mc import and_words
+
+    names = [r["label"] for r in p["by_factor"] if r["class"] == cls]
+    named = f"{', '.join(names[:3])} and others ({len(names)} in all)" if len(names) > 4 else and_words(names)
+    return f"{named} {_READER[cls][len(names) > 1]}."
+
+
+def _reader_line(p: dict[str, Any]) -> str:
+    first = next((c for c in _ORDER[:3] if p["classes"][c]), None)
+    if first is None:
+        return f"All {p['factors']} factors are only loosely tied to one another: none drives the rest."
+    return _said(p, first)
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    out["key_findings"].append(_reader_line(p))
+    first = next((c for c in _ORDER[:3] if p["classes"][c]), None)
+    if first is not None:
+        out["key_findings"] += [_said(p, c) for c in _ORDER if c != first and p["classes"][c]]
+    if p["settled"] is False:
+        out["assumptions_limitations"].append(
+            "Which of these groups a factor falls in can still change as longer chains of links are counted.")
+
+
 def _kind(model_type: str) -> ResultKind:
     from latris.operations import influence
     from latris.schema.model_types import get_model_type
@@ -87,6 +125,7 @@ def _kind(model_type: str) -> ResultKind:
                                                                _TOOL.format(what=what.lower())),
                       kind=kind, title=f"{what}: influence and dependence", render=_render, analysis=analysis,
                       run=run, definition=definition, claims=_claims,
+                      reader_summary=_reader_line, reader_claims=_reader_claims,
                       charts=lambda p: [("influence-plane", {})], chart_kinds=("influence-plane",))
 
 

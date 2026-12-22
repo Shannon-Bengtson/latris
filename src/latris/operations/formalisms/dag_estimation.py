@@ -69,6 +69,87 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["open_questions"].append(f"Estimate of {p['treatment']} → {p['outcome']}: {w}.")
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _names(names: list[str], most: int = 3) -> str:
+    """Factor names in a sentence: "A, B and C"; past ``most``, the first ones "and others"."""
+    if len(names) > most:
+        return ", ".join(names[:most]) + " and others"
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _per(p: dict[str, Any]) -> str:
+    """What one step of the treatment is: its two levels when it was coded 0/1, otherwise one unit."""
+    coded = (p.get("coding") or {}).get(p["treatment"])
+    if coded:
+        return f"with {p['treatment']} {coded['1']} rather than {coded['0']}"
+    return f"for each unit more of {p['treatment']} (for a yes-or-no factor, with it rather than without)"
+
+
+def _reader_estimate(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    e = p["effect"]
+    allowing = f", after allowing for {_names(p['adjustment'])}" if p["adjustment"] else ""
+    if p["model"] == "logistic":
+        lo, hi = e["or_ci_low"], e["or_ci_high"]
+        odds = reader.rounded(e["odds_ratio"], low=min(lo, e["odds_ratio"]), high=max(hi, e["odds_ratio"]))
+        ends = f"{reader.rounded(lo, low=lo, high=hi)} to {reader.rounded(hi, low=lo, high=hi)}"
+        return (f"The odds of {p['outcome']} are about {odds} times as high {_per(p)}{allowing}; the 95% interval "
+                f"runs from {ends} times.")
+    lo, hi = e["ci_low"], e["ci_high"]
+    way = "higher" if e["estimate"] >= 0 else "lower"
+    size = reader.rounded(abs(e["estimate"]), low=min(abs(lo), abs(hi), abs(e["estimate"])),
+                          high=max(abs(lo), abs(hi), abs(e["estimate"])))
+    ends = f"{reader.rounded(lo, low=lo, high=hi)} to {reader.rounded(hi, low=lo, high=hi)}"
+    return f"{p['outcome']} is about {size} {way} {_per(p)}{allowing}; the 95% interval runs from {ends}."
+
+
+def _reader_warning(p: dict[str, Any], warning: str) -> str:
+    from latris.operations import reader
+
+    if warning.endswith("rows dropped for missing values"):
+        return (f"{p.get('dropped') or 'Some'} records were left out because a value was missing; the estimate uses "
+                f"the other {reader.rounded(p['n'])} or so. Would those records change it?")
+    if warning.startswith("only ") and "treatment group" in warning:
+        return (f"One group of {p['treatment']} has very few records, so the estimate could move a lot with a few "
+                "more. Is there more data?")
+    if "rows per coefficient" in warning:
+        return ("There are few records for each thing the model has to estimate, so the estimate is unstable. "
+                "Is there more data, or can fewer factors be allowed for?")
+    return f"About the estimate of {p['treatment']} on {p['outcome']}: {warning}."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    out["answer_to_question"].append(_reader_estimate(p))
+    e, u = p["effect"], p["unadjusted"]
+    if p["adjustment"] and abs(u["estimate"]) > 0 and abs((e["estimate"] - u["estimate"]) / u["estimate"]) >= 0.1:
+        allowing = f"Without allowing for {_names(p['adjustment'])}"
+        not_it = f"so part of the plain comparison isn't the effect of {p['treatment']}"
+        if p["model"] == "logistic":
+            before, after = reader.rounded(u["odds_ratio"]), reader.rounded(e["odds_ratio"])
+            out["answer_to_question"].append(
+                f"{allowing}, the odds look about {before} times as high, rather than {after}, {not_it}.")
+        else:
+            before, after = reader.rounded(u["estimate"]), reader.rounded(e["estimate"])
+            out["answer_to_question"].append(
+                f"{allowing}, the difference looks like about {before} rather than {after}, {not_it}.")
+    if e["ci_low"] <= 0 <= e["ci_high"]:
+        out["confidence_assessment"].append(
+            f"The data are consistent with {p['treatment']} making no difference to {p['outcome']}: the 95% "
+            "interval includes no effect.")
+    form = "straight-line" if p["model"] == "linear" else "chosen"
+    out["assumptions_limitations"].append(
+        f"This is what {p['treatment']} does to {p['outcome']} only if nothing that drives both is missing from the "
+        f"diagram, the model's {form} form fits the data, and everyone could have had either level of "
+        f"{p['treatment']}.")
+    for w in p["warnings"]:
+        out["open_questions"].append(_reader_warning(p, w))
+
+
 def _run(a, root: Path) -> str:
     from latris.operations import estimation
 
@@ -111,6 +192,7 @@ register_analysis(Analysis(
     result=ResultKind(step="analyse.estimation", tool=ChatTool(*_TOOLS['dag-estimate']),
                       kind="dag-estimate", title="Effect estimate", render=_render, analysis="dag_estimate",
                       run=_run, definition=_definition, claims=_claims, charts=_charts,
+                      reader_summary=_reader_estimate, reader_claims=_reader_claims,
                       chart_kinds=("estimate-forest",), needs_dataset=True),
     fingerprint_files=_fingerprint,
 ))
@@ -163,6 +245,36 @@ def _ext_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["open_questions"].append(f"External estimate of {p['treatment']} → {p['outcome']}: {w}.")
 
 
+def _reader_external(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    measure = f" {p['measure']}" if p.get("measure") else ""
+    by = f"by {p['estimator']}" + (" in " + p["software"] if p.get("software") else "")
+    if p.get("ci_low") is not None and p.get("ci_high") is not None:
+        lo, hi = p["ci_low"], p["ci_high"]
+        est = reader.rounded(p["estimate"], low=min(lo, p["estimate"]), high=max(hi, p["estimate"]))
+        ends = f"{reader.rounded(lo, low=lo, high=hi)} to {reader.rounded(hi, low=lo, high=hi)}"
+        return (f"Estimated outside Latris ({by}), {p['treatment']} changes {p['outcome']} by about {est}{measure}; "
+                f"the 95% interval runs from {ends}.")
+    return (f"Estimated outside Latris ({by}), {p['treatment']} changes {p['outcome']} by about "
+            f"{reader.rounded(p['estimate'])}{measure}; no interval was given.")
+
+
+def _reader_ext_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    out["answer_to_question"].append(_reader_external(p))
+    own = p.get("latris_estimate")
+    if own and own.get("ci_low") is not None and not own["ci_low"] <= p["estimate"] <= own["ci_high"]:
+        lo, hi = own["ci_low"], own["ci_high"]
+        out["confidence_assessment"].append(
+            f"Latris's own estimate comes to about {reader.rounded(own['estimate'], low=lo, high=hi)} (95% interval "
+            f"{reader.rounded(lo, low=lo, high=hi)} to {reader.rounded(hi, low=lo, high=hi)}), so the two methods "
+            "disagree: find out why before relying on either.")
+    for w in p.get("warnings") or []:
+        out["open_questions"].append(f"About the outside estimate of {p['treatment']} on {p['outcome']}: {w}.")
+
+
 def _ext_run(a, root: Path) -> str:
     from latris.operations.estimation_brief import record_external
 
@@ -197,5 +309,5 @@ register_analysis(Analysis(
     result=ResultKind(step="analyse.estimation", tool=ChatTool(*_TOOLS['dag-external-estimate']),
                       kind="dag-external-estimate", title="External effect estimate", render=_ext_render,
                       analysis="dag_external_estimate", run=_ext_run, definition=_ext_definition,
-                      claims=_ext_claims),
+                      claims=_ext_claims, reader_summary=_reader_external, reader_claims=_reader_ext_claims),
 ))
