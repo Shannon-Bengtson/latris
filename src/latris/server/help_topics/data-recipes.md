@@ -33,6 +33,28 @@ outputs: [filled]
 
 A step has a name of its own in the recipe, so one function can serve several steps. The file needs nothing from Latris and runs without it. It can import another file beside it in `data/steps/`; don't give a file or folder there the name of a module Python already has (`json.py`, `statistics.py`), or the recipe is refused until it is renamed.
 
+## Building a recipe
+
+Nobody has to write the YAML by hand. Start a recipe, let it read a dataset, add steps and say which results it keeps:
+
+```bash
+latris data recipe new weekly
+latris data recipe add-dataset weekly rain
+latris data template list                  # the starter steps Latris ships
+latris data template show fill_value       # what one does, its settings and its version
+latris data step add weekly filled --template fill_value --input table=rain --set column=rain --set value=0
+latris data step add weekly shared --run steps/rain.py:share --input table=filled
+latris data recipe output weekly shared
+```
+
+`--template` copies the template's file into `data/steps/`, so the project holds every line it runs and a later Latris can't change it underneath; edit the copy if it doesn't do quite what you need. `--run` wires in a function already there. `--input ARG=NAME` says what each data argument reads (a dataset's name in the recipe, or another step's), and `--set KEY=VALUE` gives a setting, read as YAML reads a value: `3` is a number, `[station, day]` a list, and a value holding `: ` goes in quotes.
+
+`latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
+
+`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
+
+A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
+
 ## Checking a recipe
 
 `latris data recipe check <recipe>` says whether the recipe can run, without running anything. It lists every problem at once and says what to change: an input or a setting that names no parameter of the function, a required one that is given nothing, a name that refers to no dataset or step, a step name used twice, steps that feed each other in a circle, a check whose settings or function don't fit. `latris data recipe list` shows the recipes, and `latris data recipe show <recipe>` a recipe's steps in the order they run, with what each reads.
@@ -119,6 +141,5 @@ A table's fingerprint is worked out from its column names, types and values, in 
 
 ## What a record does and doesn't say
 
-A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. A step's fingerprint doesn't cover its code or the installed packages yet, and results are not reused from the store: every run computes every step it needs.
-
-Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Writing a recipe by command comes later; for now it is a file written by hand or by an agent. Datasets are still read from their committed files.
+A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. 
+Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Building one is not: the commands below edit files and run nothing, so the app can build a recipe too. Datasets are still read from their committed files.

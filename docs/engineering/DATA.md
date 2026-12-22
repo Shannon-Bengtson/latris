@@ -142,7 +142,10 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
 ## The recipe
 
 A recipe is a committed file that names each step, the function it runs, where each of its data
-inputs comes from, and its settings. The CLI, the chat and an app write it; nobody has to by hand.
+inputs comes from, and its settings. The CLI, the chat and an app write it; nobody has to by hand: the
+same operations (`operations/recipe_edit.py`; `latris data recipe new`, `data step add` and the rest,
+CLI_REFERENCE.md → "Recipes") build one a change at a time, each held to the recipe check before it is
+written, and none runs a step, so each has a route.
 
 ```yaml
 id: recipe_01J…

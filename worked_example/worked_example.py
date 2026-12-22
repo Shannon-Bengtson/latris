@@ -2933,8 +2933,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
             "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
-            "band, average each band, and set each person against their band (a branch and a join). Writing a "
-            "recipe by command comes later; this one is written through the library.")
+            "band, average each band, and set each person against their band (a branch and a join). This one is "
+            "written through the library, all at once; further on, one is built by command, a step at a time.")
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)
     (_steps_dir / "survey.py").write_text(
@@ -3062,6 +3062,42 @@ def build_example(ex: WorkedExample) -> None:
             "--json (and the route) gives the same numbers for an app to draw its own way.")
     _step_page = Path(_tempfile.gettempdir()) / "latris_demo_step.html"
     ex.run(["data", "view", "heart-rounded", "rounded", "--listed", "2", "--html", str(_step_page)])
+    ex.note("Nobody has to write a recipe's file by hand: it can be built by command, a change at a time, and "
+            "each change is checked as `data recipe check` checks a recipe, so wiring that doesn't fit a function "
+            "is refused before anything is written. Latris ships starter steps, templates; using one copies its "
+            "file into the project, so the project holds every line it runs.")
+    ex.run(["data", "template", "list"])
+    ex.run(["data", "template", "show", "set_cells"])
+    ex.run(["data", "recipe", "new", "heart-corrected"])
+    ex.run(["data", "recipe", "add-dataset", "heart-corrected", "survey"])
+    ex.run(["data", "step", "add", "heart-corrected", "bands", "--run", "steps/survey.py:banded",
+            "--input", "table=survey", "--set", "width=10"])
+    ex.run(["data", "step", "add", "heart-corrected", "means", "--run", "steps/survey.py:band_means",
+            "--input", "table=bands", "--set", "colum=Heart health"], expect_fail=True)
+    ex.note("A misspelt setting names no parameter of the function, so the step is refused and nothing is "
+            "written. Spelt right, it goes in.")
+    ex.run(["data", "step", "add", "heart-corrected", "means", "--run", "steps/survey.py:band_means",
+            "--input", "table=bands", "--set", "column=Heart health", "--key", "age_band"])
+    ex.note("A hand edit is a step: correcting a cell is a step with the correction and its reason, so it "
+            "survives a refreshed dataset and the report can say what was changed by hand, and why. The "
+            "set_cells template finds the row by its key, never its position.")
+    ex.run(["data", "step", "add", "heart-corrected", "corrected", "--template", "set_cells",
+            "--input", "table=means", "--set", "key=age_band", "--key", "age_band",
+            "--set", "edits=[{key: 20, column: band_mean, value: 55.0, rationale: 'An example of a hand "
+            "correction: the paper forms for the twenties give 55.0.'}]"])
+    ex.run(["data", "recipe", "output", "heart-corrected", "corrected"])
+    ex.run(["data", "step", "rename", "heart-corrected", "bands", "banded"])
+    ex.note("A step that other steps read can't be taken out until they read something else.")
+    ex.run(["data", "step", "remove", "heart-corrected", "means"], expect_fail=True)
+    ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
+            "Decades, as in heart-by-age."])
+    ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
+            "project's own.")
+    ex.run(["data", "step", "show", "heart-corrected", "corrected"])
+    ex.run(["data", "step", "show", "heart-corrected", "means"])
+    ex.run(["data", "recipe", "check", "heart-corrected"])
+    ex.run(["data", "run", "heart-corrected"])
+    ex.run(["data", "view", "heart-corrected", "corrected"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe check`, `data recipe list`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data store status`, `data store verify`, `data view` |
+| *Data* (track) | `data add`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -774,6 +774,42 @@ latris data recipe check <recipe>    # whether it can run, running nothing; exit
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 ```
+
+Building one, so nobody writes a recipe's YAML by hand:
+
+```bash
+latris data template list            # the starter steps Latris ships: name, version, what each does
+latris data template show <template> # its docstring, data inputs, settings and version
+latris data recipe new <name>        # an empty recipe: no datasets, steps or outputs
+latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
+latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT]
+latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
+latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
+latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
+latris data step show <recipe> <step>                # what it reads, who wrote it, and where its code came from
+```
+
+`--template` copies the template's file into `data/steps/` when no file of that name is there (one that
+is, edited or not, is used as it is), so the project holds every line it runs; `--run` names a function
+already there (`steps/clean.py:tidy`, or `clean.py:tidy`). `--set` reads each value as YAML reads one:
+`periods=3` is a number, `by=[station, day]` a list, `x='3'` the text 3, `x=` (nothing) null, and a value
+holding `: ` must be quoted. Every change is held to what `data recipe check` holds a recipe to before it
+is written, and refused, writing nothing, while the check finds anything wrong with the recipe as it would
+be (bar naming no outputs yet, which is how every recipe starts); a step and a dataset of one recipe never
+share a name, in any case. Each commits like any other change. Changing a step (or the name of a step it
+reads) clears a person's check of it; a step an AI agent adds or changes is also `ai-proposed`, and the
+commit carries `Provenance: ai-proposed`. None runs a step: each has a route (`GET /api/data/templates`,
+`GET /api/data/templates/{template}`, `POST /api/data/recipes`, `POST /api/data/recipes/{recipe}/datasets`,
+`POST /api/data/recipes/{recipe}/outputs/{step}`, `POST /api/data/recipes/{recipe}/steps`,
+`GET`, `PATCH` and `DELETE /api/data/recipes/{recipe}/steps/{step}`, and
+`POST /api/data/recipes/{recipe}/steps/{step}/rename`). `data step show` gives the step's `code`: its
+`file`, the `template` it is a copy of, the `version`, a `status` (`unmodified`, `edited` with the `edit`
+as a diff from the template's text, `other-version` when the file is of another version of the template
+than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
+version 1, unmodified"); line endings don't count as an edit. A hand edit is a step too: `set_cells`,
+`add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,

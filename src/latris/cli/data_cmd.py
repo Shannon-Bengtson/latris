@@ -252,6 +252,78 @@ command(recipe_app, "data.recipe.check", human=_recipe_check)
 command(app, "data.run", human=_ran)
 
 
+# ---------- building a recipe ----------
+
+template_app = typer.Typer(help="Step templates: starter steps Latris ships, copied into a project when used.",
+                           no_args_is_help=True)
+app.add_typer(template_app, name="template")
+step_app = typer.Typer(help="A recipe's steps: add, change, rename, remove or show one.", no_args_is_help=True)
+app.add_typer(step_app, name="step")
+
+
+def _templates(items: list[Any]) -> None:
+    t = Table(show_header=True, header_style="bold")
+    for col in ("Template", "Version", "What it does"):
+        t.add_column(col, overflow="fold")
+    for x in items:
+        t.add_row(escape(x.name), str(x.version), escape(x.summary))
+    console.print(t)
+
+
+def _template(x: Any) -> None:
+    console.print(f"[bold]{escape(x.name)}[/bold], version {x.version} — runs {escape(x.function)}")
+    console.print(f"  data inputs: {escape(', '.join(x.inputs) or 'none')}")
+    for s in x.settings:
+        console.print(f"  setting {escape(s.name)}: " + ("[yellow]required[/yellow]" if s.required
+                                                         else f"default {escape(str(s.default))}"))
+    console.print()
+    console.print(escape(x.doc), soft_wrap=True)  # the docstring's own line breaks, not the terminal's
+
+
+def _changed_recipe(r: Any, sha: str | None) -> None:
+    _recipe(r)
+    if sha:
+        console.print(f"commit [cyan]{sha[:10]}[/cyan]")
+
+
+def _step_line(s: Any) -> str:
+    reads = ", ".join(f"{r.argument}←{r.source}" for r in s.reads) or "nothing"
+    params = ", ".join(f"{k}={v}" for k, v in s.params.items())
+    return (f"[bold]{escape(s.name)}[/bold] runs {escape(s.run)} · reads {escape(reads)}"
+            + (f" · settings {escape(params)}" if params else "") + (" · output" if s.output else ""))
+
+
+def _changed_step(s: Any, sha: str | None) -> None:
+    console.print(_step_line(s) + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+
+
+def _removed_step(s: Any, sha: str | None) -> None:
+    console.print(f"[green]removed[/green] step {escape(s.name)}"
+                  + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+
+
+def _step_detail(d: Any) -> None:
+    console.print(f"{_step_line(d.step)} — in {escape(d.recipe)}")
+    console.print(f"  code: {escape(d.code.file)}, {escape(d.code.sentence)}")
+    console.print(f"  written: {escape(d.origin)}, " + ("checked by a person" if d.checked else "unchecked"))
+    if d.rationale:
+        console.print(f"  why: {escape(d.rationale)}")
+    if d.code.edit:
+        console.print(d.code.edit.rstrip("\n"), markup=False, highlight=False)
+
+
+command(template_app, "data.template.list", human=_templates)
+command(template_app, "data.template.show", human=_template)
+command(recipe_app, "data.recipe.new", human=_changed_recipe)
+command(recipe_app, "data.recipe.add-dataset", human=_changed_recipe)
+command(recipe_app, "data.recipe.output", human=_changed_recipe)
+command(step_app, "data.step.add", human=_changed_step)
+command(step_app, "data.step.set", human=_changed_step)
+command(step_app, "data.step.rename", human=_changed_step)
+command(step_app, "data.step.remove", human=_removed_step)
+command(step_app, "data.step.show", human=_step_detail)
+
+
 # ---------- seeing a step ----------
 
 
