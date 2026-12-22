@@ -327,3 +327,15 @@ class CompletenessGateInputs(_In):
             "gate uses them to identify variables required by those claims."
         ),
     )
+
+
+class ProposeStepInputs(_In):
+    """Input shape for ProposeStep: a step of a data recipe, written from a description (#383)."""
+
+    recipe: str = Field(..., description="The recipe the step is for: its name or ID.")
+    name: str = Field(..., description="The new step's name, unique in the recipe.")
+    description: str = Field(..., min_length=1, description="What the step should do, in a person's words.")
+    inputs: dict[str, str] = Field(
+        default_factory=dict,
+        description="What the step's data arguments read, when the person said: {argument: dataset or step name}.",
+    )

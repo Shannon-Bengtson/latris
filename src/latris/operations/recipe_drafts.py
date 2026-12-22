@@ -102,8 +102,18 @@ def _remove(paths: ProjectPaths, draft: DraftStep) -> None:
     used = {step.file for recipe in recipes.list_recipes(paths.root) for step in recipe.steps}
     used |= {d.step.file for d in _all(paths) if d.id != draft.id}
     for file in draft.copied:
-        if file not in used and _unedited_copy(paths, file):
+        mine = _unedited_copy(paths, file) if file not in draft.written else _unedited_written(paths, draft, file)
+        if file not in used and mine:
             (paths.data_dir / file).unlink(missing_ok=True)
+
+
+def _unedited_written(paths: ProjectPaths, draft: DraftStep, file: str) -> bool:
+    """Whether ``data/<file>``, written for *draft* by a proposal (its code), is still as it was written."""
+    try:
+        text = (paths.data_dir / file).read_text(encoding="utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return draft.written[file] == "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _unedited_copy(paths: ProjectPaths, file: str) -> bool:
@@ -318,6 +328,10 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
         _remove(paths, draft)
         raise ValueError(f"draft {draft.id} ({draft.step.name} in {draft.recipe}) was tried against a recipe, "
                          "code or data that has changed since, so it is discarded: try it again")
+    if draft.run is None:
+        raise ValueError(f"draft {draft.id} ({draft.step.name}) hasn't been tried: nothing has run it. Try it "
+                         f"first (latris data step try {draft.recipe} {draft.step.name} --run {draft.step.run} "
+                         + _try_options(draft.step) + "), or discard it")
     if not draft.run.succeeded:
         raise ValueError(f"draft {draft.id} ({draft.step.name}) failed when it was tried ({draft.run.error}): "
                          "change it and try it again, or discard it")
@@ -332,6 +346,15 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
                             files=_template_files(paths, draft))
     paths.data_draft(draft.id).unlink(missing_ok=True)
     return draft, draft.step, sha
+
+
+def _try_options(step: Step) -> str:
+    """The ``--input`` and ``--set`` options that give a try *step*'s wiring and settings."""
+    import json
+    import shlex
+
+    return " ".join([*(f"--input {shlex.quote(f'{a}={s}')}" for a, s in step.inputs.items()),
+                     *(f"--set {shlex.quote(f'{k}={json.dumps(v)}')}" for k, v in step.params.items())])
 
 
 def _template_files(paths: ProjectPaths, draft: DraftStep) -> list[Path]:

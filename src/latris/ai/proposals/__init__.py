@@ -48,6 +48,7 @@ from latris.ai.proposals.configure import (  # noqa: F401
     AttributeSuggestion,
     AttributeSuggestionsResult,
 )
+from latris.ai.proposals.data import ProposedStep  # noqa: F401
 from latris.ai.proposals.elements import (  # noqa: F401
     ChallengeProposal,
     CitationsProposal,

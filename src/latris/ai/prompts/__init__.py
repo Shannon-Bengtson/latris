@@ -16,6 +16,7 @@ from latris.ai import proposals as _proposals
 from latris.ai.prompts import (
     compose,
     configure,
+    data,
     evidence,
     fields,
     interpret,
@@ -106,6 +107,7 @@ _RAW_LIBRARY: dict[str, PromptSpec] = {
     **interpret.PROMPTS,
     **compose.PROMPTS,
     **configure.PROMPTS,
+    **data.PROMPTS,
     **fields.PROMPTS,
     **evidence.PROMPTS,
     **interrogation.PROMPTS,
@@ -149,6 +151,8 @@ _RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     "SuggestEdgePolarities": _proposals.AttributeSuggestionsResult,
     # Model-approach recommendation (Formalise → Model selection)
     "RecommendApproach": _proposals.ApproachRecommendationResult,
+    # Data: a recipe's step written from a description (#383)
+    "ProposeStep": _proposals.ProposedStep,
     # Inline per-field AI
     "FillProvenanceField": _proposals.FillFieldProposal,
     # Reference workflow — foundational vs network-aware
@@ -193,6 +197,8 @@ _OP_TEMPERATURE: dict[str, float] = {
     # Drafting multiple distinct framings is mildly generative — keep a little
     # warmth so the framings differ, but below the default.
     "DraftConceptualModel": 0.2,
+    # Code and settings: cool, so the same description gives the same step.
+    "ProposeStep": 0.1,
 }
 
 
@@ -225,6 +231,9 @@ _READ_ONLY = {
     # RecommendApproach is read-only: the user accepts a recommendation, which
     # records the decision via its own route — the call never mutates.
     "RecommendApproach",
+    # ProposeStep is read-only: its answer is checked and made a draft step by
+    # operations/step_proposals.py, never applied as a proposal.
+    "ProposeStep",
     # AttackThisModel, ScopeCheck, IdentifyResearchGaps, ScanEvidenceGaps,
     # and CrossReferenceCheck are now hybrid: their Result classes have
     # apply() methods that produce bounded provenance mutations

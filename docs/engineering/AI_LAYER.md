@@ -450,7 +450,7 @@ record and its approval.
 
 ## What's been built since M10
 
-All 45 built-in prompts are now wired with response models and callable
+Every built-in prompt is wired with a response model and callable
 end-to-end, organised into categories:
 
 **Core prompts (original M8–M15 + GUI):**
@@ -514,6 +514,9 @@ foundational citations for the model's subject area.
 **Evidence-gap prompt** (1): `ScanEvidenceGaps` — scan the model for
 attributes lacking adequate evidence coverage.
 
+**Data prompt** (1): `ProposeStep` — write one step of a data recipe from
+a description, as a draft step (below, "Writing a data step").
+
 **Prompts from plugins.** A server plugin (`latris.server_plugins`) can
 bring its own prompts with `latris.ai.registry.register_prompt` (spec,
 response model, context builder, optional renderer, mode). A registered
@@ -527,12 +530,50 @@ with. The Latris app's Story feature registers its prompts this way.
 **Note:** `ScopeCheck` checks both the modelling question *and* the
 model boundary. The context builder feeds both into the prompt.
 
-**GUI integration:** All 45 built-in prompts are accessible through the AI panel
-in the inspector. Mutation prompts use the two-step preview/approve
+**GUI integration:** The built-in prompts about the model are accessible through the AI panel
+in the inspector (`ProposeStep` is asked by `data step propose`, below). Mutation prompts use the two-step preview/approve
 workflow (`AIProposalOverlay`). Read-only prompts display results in
 `AIResultDisplay`. An `AIActivityLog` in the bottom third of the right
 sidebar shows full interaction history with timestamps, costs, and
 approval status.
+
+## Writing a data step
+
+`latris data step propose <recipe> <name> --description TEXT [--input
+ARG=NAME…]` (and `POST /api/data/drafts`) asks the configured model to
+write one step of a recipe, the same way for every client
+(`operations/step_proposals.py`). The prompt is the built-in `ProposeStep`,
+read-only: its answer (`ProposedStep`) is never applied as a proposal. The
+operation checks it and makes it a draft step (docs/engineering/DATA.md →
+"A draft step"):
+
+- **What the model sees**: the project block, the step contract (data inputs
+  as ordinary parameters, settings keyword-only, one table returned, nothing
+  read that it isn't handed, a docstring a person can read), every template
+  Latris ships with its summary and settings, what the recipe can read (its
+  datasets with their columns and types; its steps with their columns from
+  their newest successful run) and the inputs the person fixed. It is asked
+  to prefer a template.
+- **What it answers**: a template's name and settings (`KEY=VALUE`, as
+  `--set` takes them), or a function's name and its whole file; the inputs as
+  `ARG=NAME`; a key; a rationale.
+- **What Latris does with it**: a template's file is copied in as
+  `data step add --template` copies it; code is parsed (never imported or
+  run) and must define the function, and goes to `data/steps/<name>.py`
+  (`<name>_2.py` and on when that is taken: a proposal never writes over a
+  file). The step is held to the recipe check, as every change is, and kept
+  as a draft whose step is `ai-proposed` with `source_id` the call's
+  interaction. The draft has no run: `data step try` runs it, and `data step
+  keep` refuses a draft nobody has tried, saying how to try it. Discarding
+  the draft takes out a file the proposal wrote unless it has been edited
+  since.
+- **An answer that can't be used** (neither a template nor code, a template
+  Latris doesn't ship, a file that isn't Python or lacks the function,
+  wiring the recipe check refuses, an input the person fixed changed) leaves
+  no draft and no file, and the error says why. The call stays in
+  `ai/interactions.jsonl`, marked `rejected` with that reason.
+
+The command runs no project code, so it has a route, unlike `data step try`.
 
 ## What's NOT yet built
 
