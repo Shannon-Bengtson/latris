@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "ratio"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -26,10 +30,10 @@ def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
 def ratio(
     table: pd.DataFrame,
     *,
-    numerator: str | None = None,
-    denominator: str | None = None,
+    numerator: Column | None = None,
+    denominator: Column | None = None,
     into: str | None = None,
-    zero: str = "refuse",
+    zero: Literal["refuse", "missing", "infinite"] = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column holding ``numerator`` divided by ``denominator``, row by row.
@@ -42,6 +46,15 @@ def ratio(
     - A row missing either value has a missing result.
     - The new column is ``into``, ``<numerator>_over_<denominator>`` when not given; writing over
       an existing column is refused unless ``overwrite=True``. Both columns must hold numbers.
+
+    Settings:
+
+    - ``numerator`` (required): the column to divide.
+    - ``denominator`` (required): the column to divide by.
+    - ``into``: the name of the column the result goes in; ``<numerator>_over_<denominator>`` when not given.
+    - ``zero``: what division by zero gives: ``refuse`` it, naming the rows, a ``missing`` result, or an
+      ``infinite`` one.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if numerator is None:
         raise ValueError("Give numerator: the column to divide.")

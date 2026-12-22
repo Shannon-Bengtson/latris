@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "sort_rows"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def sort_rows(
     table: pd.DataFrame,
     *,
-    by: str | list[str] | None = None,
+    by: Column | list[Column] | None = None,
     descending: bool | list[bool] = False,
-    missing: str = "last",
+    missing: Literal["first", "last"] = "last",
 ) -> pd.DataFrame:
     """Put the rows in order of ``by`` (one column, or several, the first deciding first).
 
@@ -22,6 +26,13 @@ def sort_rows(
     - Rows that tie keep the order they had (a stable sort), so sorting twice gives the same table.
     - Missing values go last unless ``missing="first"``.
     - Each row keeps its index, so the index shows where it was.
+
+    Settings:
+
+    - ``by`` (required): the column to sort by, or several, the first deciding first.
+    - ``descending``: true to sort from the highest value down; one true or false for every column, or a list of
+      one per column.
+    - ``missing``: where the rows with no value go.
     """
     if by is None:
         raise ValueError("Give by: the column (or list of columns) to use.")

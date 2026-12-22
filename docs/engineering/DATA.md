@@ -475,6 +475,19 @@ more than a thousandth of the step, so a missing step is a gap however large the
 too large beside the step for floating-point numbers to tell steps apart are refused. Steps are taken
 at full width (float64, int64) whatever number type the column has.
 
+**A template describes its settings itself**, precisely enough for a screen to offer it as a form with
+no code per template (`latris data template list` and `show`, and their routes). Each setting's annotation
+is its type: `Column` (the file's own name for `str`) is a column of the table the step reads and
+`list[Column]` several, `Literal[...]` a choice among the values it lists, `bool`, `int`, `float` and `str`
+a true-or-false, a whole number, a number and a text; a list, a mapping, `object`, or a setting that takes
+one of two kinds is a `value`, anything YAML can write. The docstring ends with a `Settings:` list, one
+item per setting, which gives its line of help and says `(required)` where it must be given.
+`operations/_template_settings.py` reads both and keeps no list of its own; a setting whose annotation is
+none of these, or that has no item, fails `tests/step_templates/test_settings.py`, which also holds
+`(required)` and each choice to the template's code. A template's text changing raises its `VERSION`,
+whether or not its behaviour changed: a project's copy is compared with the shipped text, and a copy of
+the earlier text must read as another version, not as edited by the project.
+
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
 over regions, a lag by place and time.

@@ -5,13 +5,15 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "split_string"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def split_string(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: Column | None = None,
     delimiter: str = ",",
     max_splits: int | None = None,
     overwrite: bool = False,
@@ -28,6 +30,13 @@ def split_string(
       missing values in the rest. Parts aren't trimmed of spaces (that is ``trim``).
     - A missing value gives missing parts. A value that isn't text is refused (cast it first).
     - ``column`` is kept. A new column that already exists is refused unless ``overwrite=True``.
+
+    Settings:
+
+    - ``column`` (required): the column of text to split.
+    - ``delimiter``: the text to split at, matched as written.
+    - ``max_splits``: the most splits to make, counted from the left; every split when not given.
+    - ``overwrite``: true to write over a column that already has a new column's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

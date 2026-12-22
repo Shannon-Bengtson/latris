@@ -5,15 +5,25 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "reorder_columns"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
-def reorder_columns(table: pd.DataFrame, *, columns: list[str] | None = None) -> pd.DataFrame:
+def reorder_columns(
+    table: pd.DataFrame,
+    *,
+    columns: list[Column] | None = None,
+) -> pd.DataFrame:
     """Return the table with its columns in the order ``columns`` gives.
 
     Choices made: ``columns`` must name every column exactly once. A column left out is refused rather
     than removed (removing is ``remove_columns``), and a name that isn't a column, or named twice, is
     refused. The rows and their values are unchanged.
+
+    Settings:
+
+    - ``columns`` (required): every column's name, as a list in the order wanted.
     """
     if columns is None:
         raise ValueError("Give columns: a list of column names.")

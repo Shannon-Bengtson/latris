@@ -5,7 +5,9 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "remove_rows"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
@@ -46,7 +48,7 @@ def _same(a: object, b: object) -> bool:
 def remove_rows(
     table: pd.DataFrame,
     *,
-    key: str | list[str] | None = None,
+    key: Column | list[Column] | None = None,
     keys: list[object] | None = None,
     rationale: str | None = None,
 ) -> pd.DataFrame:
@@ -58,6 +60,12 @@ def remove_rows(
     - A key that matches no row, or more than one, is refused, and so is a key given twice.
     - ``rationale``, a text that isn't empty, says why the rows were removed; the recipe keeps it.
     - The rows kept stay in their order, with their index.
+
+    Settings:
+
+    - ``key`` (required): the column, or columns, that tell rows apart.
+    - ``keys`` (required): the keys of the rows to remove, as a list.
+    - ``rationale`` (required): why the rows were removed, as text; the recipe keeps it.
     """
     if key is None:
         raise ValueError("Give key: the column (or list of columns) that tells rows apart.")

@@ -2,18 +2,32 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "change_case"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
-def change_case(table: pd.DataFrame, *, column: str | None = None, case: str | None = None) -> pd.DataFrame:
+def change_case(
+    table: pd.DataFrame,
+    *,
+    column: Column | None = None,
+    case: Literal["lower", "upper"] | None = None,
+) -> pd.DataFrame:
     """Write each text value of ``column`` in lower or upper case.
 
     Choices made: only text values change; a number, a date or a missing value is left as it is (it
     is never turned into text). Case follows Python's ``str.lower`` and ``str.upper``, so "ß" in
     upper case is "SS".
+
+    Settings:
+
+    - ``column`` (required): the column of text to change.
+    - ``case`` (required): the case to write each text value in.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

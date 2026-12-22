@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "bin_values"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -34,10 +38,10 @@ def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) ->
 def bin_values(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: Column | None = None,
     bins: int | list[float] = 5,
     labels: list[str] | None = None,
-    closed: str = "right",
+    closed: Literal["right", "left"] = "right",
     into: str | None = None,
     overwrite: bool = False,
 ) -> pd.DataFrame:
@@ -58,6 +62,15 @@ def bin_values(
       missing.
     - The new column is ``into``, ``<column>_bin`` when not given; writing over another existing
       column is refused unless ``overwrite=True``. The column must hold numbers.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to put in bins.
+    - ``bins``: a number of bins of equal width, or a list of the bins' edges, rising.
+    - ``labels``: a name for each bin, as a list; the bins are numbered from 0 when not given.
+    - ``closed``: which edge a bin includes: its upper one (``right``) or its lower one (``left``).
+    - ``into``: the name of the column the result goes in; ``<column>_bin`` when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

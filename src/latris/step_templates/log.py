@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "log"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -34,10 +38,10 @@ def _check_into(table: pd.DataFrame, into: str, column: str, overwrite: bool) ->
 def log(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: Column | None = None,
     base: str | float = "e",
     into: str | None = None,
-    nonpositive: str = "refuse",
+    nonpositive: Literal["refuse", "missing"] = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column holding the logarithm of each value of ``column``.
@@ -51,6 +55,15 @@ def log(
     - A value of 0 or below has no logarithm: it is refused, naming the values, unless
       ``nonpositive="missing"``, which makes its result missing. A missing value stays missing.
     - The column must hold numbers.
+
+    Settings:
+
+    - ``column`` (required): the column of numbers.
+    - ``base``: ``e`` for the natural logarithm, or a number above 0 other than 1, such as 10 or 2.
+    - ``into``: the name of the column the result goes in; ``<column>_log`` when not given.
+    - ``nonpositive``: what to do with a value of 0 or below, which has no logarithm: ``refuse`` it, or make its
+      result ``missing``.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

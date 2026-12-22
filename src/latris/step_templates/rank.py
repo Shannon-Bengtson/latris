@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "rank"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -37,8 +41,8 @@ _METHODS = ("average", "min", "max", "first", "dense")
 def rank(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
-    method: str = "average",
+    column: Column | None = None,
+    method: Literal["average", "min", "max", "first", "dense"] = "average",
     descending: bool = False,
     into: str | None = None,
     overwrite: bool = False,
@@ -52,6 +56,14 @@ def rank(
     missing; ``average`` gives decimals, the others whole numbers. The result replaces the column
     unless ``into`` names a new one (writing over another existing column is refused unless
     ``overwrite=True``). The column must hold numbers (rank text after encoding it).
+
+    Settings:
+
+    - ``column`` (required): the column of numbers to rank.
+    - ``method``: the rank tied values get.
+    - ``descending``: true to give rank 1 to the highest value, not the lowest.
+    - ``into``: the name of the column the result goes in; the column itself is replaced when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

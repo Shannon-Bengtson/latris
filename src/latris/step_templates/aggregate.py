@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "aggregate"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def _numbers(table: pd.DataFrame, column: str) -> pd.Series:
@@ -29,10 +33,10 @@ _STATISTICS = ("mean", "sum", "min", "max", "median", "count", "std", "var")
 def aggregate(
     table: pd.DataFrame,
     *,
-    by: str | list[str] | None = None,
-    column: str | None = None,
-    statistic: str = "mean",
-    shape: str = "rows",
+    by: Column | list[Column] | None = None,
+    column: Column | None = None,
+    statistic: Literal["mean", "sum", "min", "max", "median", "count", "std", "var"] = "mean",
+    shape: Literal["rows", "groups"] = "rows",
     ddof: int = 1,
     into: str | None = None,
     overwrite: bool = False,
@@ -52,6 +56,17 @@ def aggregate(
     - The result's column is ``into``, ``<column>_<statistic>_by_<by>`` (by joined with _) under "rows"
       and ``<column>_<statistic>`` under "groups" when not given; under "rows", writing over an existing
       column is refused unless ``overwrite=True``.
+
+    Settings:
+
+    - ``by`` (required): the column, or columns, whose values name each group.
+    - ``column`` (required): the column to summarise.
+    - ``statistic``: the summary to work out for each group.
+    - ``shape``: ``rows`` adds the group's result to every row; ``groups`` returns one row per group.
+    - ``ddof``: ``std`` and ``var`` divide by n minus this: 1 for a sample, 0 for a population.
+    - ``into``: the name of the column the result goes in; a name made from the column, the statistic and the
+      groups when not given.
+    - ``overwrite``: true to write over another column that already has the result's name.
     """
     if by is None:
         raise ValueError("Give by: the column (or list of columns) to use.")

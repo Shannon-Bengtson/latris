@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "pivot"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 _STATISTICS = ("mean", "sum", "min", "max", "first", "last", "count")
@@ -14,10 +18,10 @@ _STATISTICS = ("mean", "sum", "min", "max", "first", "last", "count")
 def pivot(
     table: pd.DataFrame,
     *,
-    index: str | list[str] | None = None,
-    columns: str | None = None,
-    values: str | list[str] | None = None,
-    statistic: str | None = None,
+    index: Column | list[Column] | None = None,
+    columns: Column | None = None,
+    values: Column | list[Column] | None = None,
+    statistic: Literal["mean", "sum", "min", "max", "first", "last", "count"] | None = None,
 ) -> pd.DataFrame:
     """Turn rows into columns: one row per value of ``index``, and one column per value of
     ``columns`` holding ``values`` from the row that had it.
@@ -37,6 +41,13 @@ def pivot(
     - A new column is named by its ``columns`` value, as text; with several ``values`` columns,
       ``<value>_<columns value>``. A name that clashes with an ``index`` column is refused.
     - A missing value in ``index`` or ``columns`` is refused: it names no row or column.
+
+    Settings:
+
+    - ``index`` (required): the column, or columns, whose values become the rows.
+    - ``columns`` (required): the column whose values become the new columns.
+    - ``values`` (required): the column, or columns, whose values fill the new columns.
+    - ``statistic``: how to combine several rows that land in one cell; they are refused when not given.
     """
     if index is None:
         raise ValueError("Give index: the column (or columns) whose values become the rows.")

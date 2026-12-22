@@ -41,7 +41,7 @@ Nobody has to write the YAML by hand. Start a recipe, let it read a dataset, add
 latris data recipe new weekly
 latris data recipe add-dataset weekly rain
 latris data template list                  # the starter steps Latris ships
-latris data template show fill_value       # what one does, its settings and its version
+latris data template show fill_value       # what one does, its version, and each setting: its type, default and what to give
 latris data step add weekly filled --template fill_value --input table=rain --set column=rain --set value=0
 latris data step add weekly shared --run steps/rain.py:share --input table=filled
 latris data recipe output weekly shared

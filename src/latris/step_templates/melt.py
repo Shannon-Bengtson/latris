@@ -5,14 +5,16 @@ from __future__ import annotations
 import pandas as pd
 
 TEMPLATE = "melt"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 
 def melt(
     table: pd.DataFrame,
     *,
-    keep: list[str] | None = None,
-    columns: list[str] | None = None,
+    keep: list[Column] | None = None,
+    columns: list[Column] | None = None,
     name_column: str = "variable",
     value_column: str = "value",
 ) -> pd.DataFrame:
@@ -24,6 +26,13 @@ def melt(
     one column first; this keeps each row's values together). Missing values are kept as rows. The
     rows are numbered from 0 (a reshaped table's rows aren't the input's). A ``name_column`` or
     ``value_column`` that is also a ``keep`` column is refused.
+
+    Settings:
+
+    - ``keep`` (required): the columns to keep on every row, as a list (it may be empty).
+    - ``columns``: the columns to turn into rows; every column not in ``keep`` when not given.
+    - ``name_column``: the name of the new column holding each value's old column name.
+    - ``value_column``: the name of the new column holding the values.
     """
     if keep is None:
         raise ValueError("Give keep: a list of the columns to keep on every row (it may be empty).")

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import pandas as pd
 
 TEMPLATE = "cast_column"
-VERSION = 1
+VERSION = 2
+
+Column = str  # a setting that names a column of the table
 
 _TRUE = {"true", "yes", "1"}
 _FALSE = {"false", "no", "0"}
@@ -56,9 +60,9 @@ def _convert(series: pd.Series, to: str, date_format: str | None) -> pd.Series:
 def cast_column(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
-    to: str | None = None,
-    invalid: str = "refuse",
+    column: Column | None = None,
+    to: Literal["text", "integer", "decimal", "boolean", "date", "category"] | None = None,
+    invalid: Literal["refuse", "missing"] = "refuse",
     date_format: str | None = None,
 ) -> pd.DataFrame:
     """Change the type of ``column`` to ``to``, value by value, in place of the old column.
@@ -79,6 +83,15 @@ def cast_column(
       can't tell) unless ``date_format`` gives one format for all. A column of plain numbers is
       refused unless ``date_format`` says how to read them (each number is then read as its
       digits), since pandas would read them as nanoseconds since 1970.
+
+    Settings:
+
+    - ``column`` (required): the column whose type to change.
+    - ``to`` (required): the type to change it to.
+    - ``invalid``: what to do with a value that can't become the type: ``refuse`` it, naming the rows, or make
+      it ``missing``.
+    - ``date_format``: one format every date is written in, such as ``%Y%m%d``; each value is read on its own
+      when not given.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")
