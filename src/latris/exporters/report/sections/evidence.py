@@ -190,6 +190,15 @@ def section_datasets(rep: ReportContext) -> None:
                 )
         rep.out.append("")
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
+        recorded_about(rep, _steps(rep), "step", "What is recorded about each step of a recipe")
+
+
+def _steps(rep: ReportContext) -> list:
+    """Every step of every recipe: a step's review, the reason for it and what has been said about it sit
+    with the data it prepares."""
+    from latris.operations import recipes
+
+    return [step for recipe in recipes.list_recipes(rep.paths.root) for step in recipe.steps]
 
 
 def _render_contested(evidence, challenges, labels: dict[str, str], references) -> list[str]:

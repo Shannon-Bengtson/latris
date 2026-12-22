@@ -77,16 +77,20 @@ THRESHOLD = TargetKind(
     name="threshold", id_kind="threshold", words="a decision threshold", attributes=("description", "value"),
 )
 
+# A step of a recipe (DATA.md → "Trust"), named ``<recipe>/<step>``. ``definition`` is what the step does: its
+# code, settings, docstring, checks and key, which a review of it covers. ``output`` is the table it gives:
+# a recipe's output has no ID of its own, so it is addressed as its step's output, as the choice of a
+# model type is addressed as an attribute of the project (PROVENANCE.md → "One address").
+STEP = TargetKind(name="step", id_kind="step", words="a step of a recipe", attributes=("definition", "output"))
+
 TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
-    THRESHOLD,
+    THRESHOLD, STEP,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):
 # each needs its provenance shown where the thing is shown before entries may be written about it.
-NOT_YET_TARGETS: dict[IDKind, str] = {
-    "step": "a step of a recipe (DATA.md → \"Trust\"): reviewed, decided about and challenged once #366 lands",
-}
+NOT_YET_TARGETS: dict[IDKind, str] = {}
 
 _ENTRY = "an entry: entries are about parts of the model, never about each other"
 _ORIGIN = "a record of what produced a thing (a `source_id` points at it), not a part of the model"

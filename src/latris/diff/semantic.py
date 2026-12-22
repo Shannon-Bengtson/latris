@@ -593,6 +593,56 @@ def _diff_references(
     return events
 
 
+def _step_name(recipe: Any, step: Any) -> str:
+    return f"{recipe.name}/{step.name}"
+
+
+def _diff_recipe(old: Any, new: Any, path: str) -> list[SemanticEvent]:
+    """A recipe's file: each step added, removed or changed, naming what of it changed, and what happened
+    to a person's check of it. A change to a step's code is a change to its file under ``data/steps/``."""
+    old_steps = {s.id: s for s in (old.steps if old else [])}
+    new_steps = {s.id: s for s in (new.steps if new else [])}
+    events: list[SemanticEvent] = []
+    for step_id, step in new_steps.items():
+        if step_id not in old_steps:
+            events.append(SemanticEvent("step_added", f"Added step {_step_name(new, step)} ({step.run})", path,
+                                        target_id=step_id))
+    for step_id, step in old_steps.items():
+        if step_id not in new_steps:
+            events.append(SemanticEvent("step_removed", f"Removed step {_step_name(old, step)}", path,
+                                        target_id=step_id))
+    parts = {"name": "its name", "run": "the function it runs", "inputs": "what it reads", "params": "its settings",
+             "key": "its key", "checks": "its checks", "keep": "whether its result is kept",
+             "rationale": "the reason for it", "origin": "its origin"}
+    for step_id in old_steps.keys() & new_steps.keys():
+        was, now = old_steps[step_id], new_steps[step_id]
+        changed = [words for field_, words in parts.items() if getattr(was, field_) != getattr(now, field_)]
+        if changed:
+            events.append(SemanticEvent("step_changed", f"Changed step {_step_name(new, now)}: {', '.join(changed)}",
+                                        path, target_id=step_id, details={"changed": changed}))
+        if was.checked != now.checked:
+            events.append(SemanticEvent("step_check_changed", f"Step {_step_name(new, now)}: "
+                                        f"{_check_words(now.checked)}", path, target_id=step_id))
+    was_out, now_out = set(old.outputs if old else []), set(new.outputs if new else [])
+    if new is not None and was_out != now_out:
+        events.append(SemanticEvent("recipe_outputs_changed",
+                                    f"Recipe {new.name}: outputs are now {', '.join(new.outputs) or 'none'}", path))
+    return events
+
+
+def _differ_for(
+    path: str, registry: dict[str, tuple[type[BaseModel], Callable]],
+) -> tuple[type[BaseModel], Callable] | None:
+    """The model and differ for a changed file: one of the registry's, or a recipe's (one file each)."""
+    if path in registry:
+        return registry[path]
+    if path.startswith(_RECIPES) and path.endswith(".yaml"):
+        from latris.schema.recipes import Recipe
+
+        return Recipe, _diff_recipe
+    return None
+
+
 # ---------- registry ----------
 
 def _rel(attr: str) -> str:
@@ -622,6 +672,8 @@ DIFF_REGISTRY: list[tuple[str, type[BaseModel], Callable]] = [
 
 
 # ---------- engine ----------
+
+_RECIPES = _rel("data_recipes_dir") + "/"  # each recipe is a file of its own under it
 
 # Not changes to the model: latris's own bookkeeping (versions, checkpoints) and generated exports.
 _NOT_THE_MODEL = (f"{STATE_DIR_NAME}/", _rel("reports_dir") + "/")
@@ -741,8 +793,9 @@ def _diff_commits(root: Path, base: str, head: str) -> list[SemanticEvent]:
     for status, path in _changed_files_between(root, base, head):
         if not _is_model_file(path):
             continue
-        if path in registry:
-            cls, fn = registry[path]
+        differ = _differ_for(path, registry)
+        if differ is not None:
+            cls, fn = differ
             old = None if status == "A" else _load_at(root, base, path, cls)
             new = None if status == "D" else _load_at(root, head, path, cls)
             events.extend(fn(old, new, path))
@@ -774,8 +827,9 @@ def _diff_working_tree(root: Path) -> list[SemanticEvent]:
     for status, path in _working_tree_changes(root):
         if not _is_model_file(path):
             continue
-        if path in registry:
-            cls, fn = registry[path]
+        differ = _differ_for(path, registry)
+        if differ is not None:
+            cls, fn = differ
             is_new = status in ("A", "?", "??")
             old = None if is_new else _load_at(root, "HEAD", path, cls)
             new = _load_at(root, None, path, cls)
