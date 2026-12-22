@@ -2001,14 +2001,22 @@ _The gate into Communicate is the handover check — before handing the model to
 ### `latris gate communicate`
 
 ```
-● interpret → communicate: Not ready to share yet: 4 things to do.
+● interpret → communicate: Not ready to share yet: 5 things to do.
    1. 2 of 3 links have no source
         · Volunteer burnout → Volunteer departures
         · Recognition → Volunteer departures
       fix: cite a source for each, mark one true by definition, or record it as 
 an assumption — `latris evidence add <link> polarity <key>`; `latris attr set 
 <link> confidence by-definition`
-   2. 9 of 10 report sections have no prose (readers see raw claims)
+   2. 1 check rests on a quote of fewer than 8 words, which may be a fragment 
+that doesn't carry the claim
+        · smith2021 on Workload per volunteer → Volunteer burnout: "hours per 
+volunteer predicted emotional exhaustion"
+      fix: check again with the sentence that says it, copied whole, keeping the
+reading the check already records (supports, against or off-topic) — `latris 
+evidence check <link> polarity <key> supports|against|off-topic --quote "..." -r
+"..."`
+   3. 9 of 10 report sections have no prose (readers see raw claims)
         · Key Findings
         · Sensitivity & Robustness
         · Assumptions & Limitations
@@ -2017,17 +2025,119 @@ an assumption — `latris evidence add <link> polarity <key>`; `latris attr set
         · … and 4 more
       fix: write each one from its claims — `latris interpret show <section>`, 
 then `latris interpret set-prose <section> "..." --by ai`
-   3. 1 report section was written before the model last changed, and the claims
+   4. 1 report section was written before the model last changed, and the claims
 behind it have changed
         · Structural Summary
       fix: refresh the claims, then rewrite each section from them — `latris 
 interpret refresh-claims`, then `latris interpret show <section>` and rewrite it
 with `latris interpret set-prose`
-   4. no reason recorded for choosing 1 model type (the report's Modelling 
+   5. no reason recorded for choosing 1 model type (the report's Modelling 
 Approach section)
         · Causal Loop Diagram
       fix: say why each model type suits the question — `latris project choose 
 <type> --rationale "..."`
+```
+
+_Three flags on sources point a person at what to look at, and refuse nothing: a link marked high confidence whose sources are all news or web pages (a source with no type counts neither way), a cited source with no year or no author, and a quote under eight words, as the agent's quote above is. Here a web page with no author or year is cited on the first link, and the link is marked high:_
+
+### `latris ref add council2024 --title Why our volunteers left (illustrative) --type webpage --url https://example.org/council-volunteers`
+
+```
+added reference council2024 · commit 3a9adf6aa1
+```
+
+### `latris evidence add Workload per volunteer -> Volunteer burnout polarity council2024`
+
+```
+attached council2024 → edge_01KE6Q9JG6…/polarity · commit e75c4936f0
+```
+
+### `latris attr set Workload per volunteer -> Volunteer burnout confidence high`
+
+```
+set confidence on edge_01KE6Q9JG6J88WW4MJMHJTGDQS · commit 8d0765276a
+```
+
+### `latris gate communicate`
+
+```
+● interpret → communicate: Not ready to share yet: 9 things to do.
+   1. 2 of 3 links have no source
+        · Volunteer burnout → Volunteer departures
+        · Recognition → Volunteer departures
+      fix: cite a source for each, mark one true by definition, or record it as 
+an assumption — `latris evidence add <link> polarity <key>`; `latris attr set 
+<link> confidence by-definition`
+   2. 1 of 2 citations hasn't been checked against their source
+        · council2024 on Workload per volunteer → Volunteer burnout
+      fix: read each source and say whether it supports the link, argues against
+it, or is off topic — `latris evidence check <link> polarity <key> 
+supports|against|off-topic --rationale "..."`
+   3. 1 cited source has nothing on file showing it was read, or that its DOI or
+URL leads to it
+        · council2024
+      fix: save the passage you read, or fetch the source; correct a wrong DOI 
+or URL, or drop a source you can't use — `latris ref snapshot <key> --url 
+<where> --kind abstract --extract "..."`; `latris ref fetch <key>`; `latris ref 
+edit`; `latris ref remove`
+   4. 1 check rests on a quote of fewer than 8 words, which may be a fragment 
+that doesn't carry the claim
+        · smith2021 on Workload per volunteer → Volunteer burnout: "hours per 
+volunteer predicted emotional exhaustion"
+      fix: check again with the sentence that says it, copied whole, keeping the
+reading the check already records (supports, against or off-topic) — `latris 
+evidence check <link> polarity <key> supports|against|off-topic --quote "..." -r
+"..."`
+   5. 1 link is marked high confidence on news or web sources alone
+        · Workload per volunteer → Volunteer burnout: smith2021, council2024
+      fix: look for a study or report that backs each, or lower its confidence; 
+a news quote is one person's view — `latris evidence add <link> polarity <key>`;
+`latris attr set <link> confidence medium`
+   6. 1 cited source has no year or no author recorded, so a reader can't tell 
+how old it is or whose it is
+        · council2024 (no year or author)
+      fix: record each one's year and author from the source itself — `latris 
+ref edit <key> --year <year> --author "Surname, Given"`
+   7. 9 of 10 report sections have no prose (readers see raw claims)
+        · Key Findings
+        · Sensitivity & Robustness
+        · Assumptions & Limitations
+        · Evidence Gaps
+        · Evidence Coverage
+        · … and 4 more
+      fix: write each one from its claims — `latris interpret show <section>`, 
+then `latris interpret set-prose <section> "..." --by ai`
+   8. 1 report section was written before the model last changed, and the claims
+behind it have changed
+        · Structural Summary
+      fix: refresh the claims, then rewrite each section from them — `latris 
+interpret refresh-claims`, then `latris interpret show <section>` and rewrite it
+with `latris interpret set-prose`
+   9. no reason recorded for choosing 1 model type (the report's Modelling 
+Approach section)
+        · Causal Loop Diagram
+      fix: say why each model type suits the question — `latris project choose 
+<type> --rationale "..."`
+```
+
+_A study backing the link, or a lower confidence, clears the first flag; the source's year and author, recorded with `ref edit`, the second. This one is taken back out:_
+
+### `latris attr set Workload per volunteer -> Volunteer burnout confidence medium`
+
+```
+set confidence on edge_01KE6Q9JG6J88WW4MJMHJTGDQS · commit f97b762a43
+```
+
+### `latris evidence remove Workload per volunteer -> Volunteer burnout polarity council2024 --rationale A web page with no author: not a source for this link.`
+
+```
+removed evidence_01KE6Q9JHM3JDV7DEWQZ2G95RH · commit eca95db8cf
+```
+
+### `latris ref remove council2024 --rationale No longer cited.`
+
+```
+removed reference council2024 · commit 976d146c15
 ```
 
 _One item is the reason for the model type — the report's Modelling Approach says it. Record it (this also chooses the type if it isn't one yet), and that item leaves the list:_
@@ -16973,7 +17083,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   insufficient extract); an AI's check must quote the source and the quote is
   looked up in the text Latris holds (`latris ref snapshot`) — a paraphrase
   is refused; every check records who made it and the source's access tier
-  (title, abstract, extract, full text). Contested links keep sources for and
+  (title, abstract, extract, full text). Before sharing, the gate into
+  Communicate flags, without refusing anything, a high confidence resting on
+  news or web sources alone, a cited source with no year or author, and a
+  quote under eight words. Contested links keep sources for and
   against on the same link and report both. Challenges are an adversarial
   review log with a conversation and a terminal state.
 - **Limits.** The evidence layer borrows Toulmin's vocabulary for every
@@ -18062,7 +18175,7 @@ _Every citation below: quote found in the stored text._
 
 - Vehicle Emissions / **description** (attached by an AI · from the source's title · not yet checked against the source) — _Comprehensive review of emission-AQ causal pathways._
 
-#### 2024, *Wind dispersal and local air quality (illustrative source)*
+#### 2024, *Wind dispersal and local air quality (illustrative source)* — _no author recorded_
 
 - Vehicle Emissions → Air Quality Index / **polarity** — **against** (attached by a person · from the source's title · not yet checked against the source) — _Strong winds can decouple local emissions from local AQI._
 

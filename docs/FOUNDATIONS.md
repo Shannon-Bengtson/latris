@@ -827,7 +827,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   insufficient extract); an AI's check must quote the source and the quote is
   looked up in the text Latris holds (`latris ref snapshot`) — a paraphrase
   is refused; every check records who made it and the source's access tier
-  (title, abstract, extract, full text). Contested links keep sources for and
+  (title, abstract, extract, full text). Before sharing, the gate into
+  Communicate flags, without refusing anything, a high confidence resting on
+  news or web sources alone, a cited source with no year or author, and a
+  quote under eight words. Contested links keep sources for and
   against on the same link and report both. Challenges are an adversarial
   review log with a conversation and a terminal state.
 - **Limits.** The evidence layer borrows Toulmin's vocabulary for every
