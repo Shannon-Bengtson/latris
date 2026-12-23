@@ -270,7 +270,8 @@ class TestAddInput(TestCriterion):
 
     kind: str = Arg(help="The kind of test, e.g. direction or held-out-fit (`latris test kinds` lists every one).")
     statement: str | None = Arg(None, help="What the test says, in a sentence (written for you when left out).")
-    observe: str = Opt(..., "--observe", help="The output the test reads: a factor's label or ID.")
+    observe: str | None = Opt(None, "--observe", help="The output the test reads: a factor's label or ID "
+                                                      "(a test of a step reads --column instead).")
     cell: str | None = Opt(None, "--cell", help="Which of the factor's results, when it has several.")
     metric: str | None = Opt(None, "--metric", help="What number of a time series: final (default), peak, "
                                                     "peak-time, min, mean, total or at:T.")
@@ -348,8 +349,81 @@ class TestAddInput(TestCriterion):
     source: str | None = Opt(None, "--source", help="The reference the criterion comes from (its key, from "
                                                     "`latris ref add`): cited on the test. published-value needs "
                                                     "one.")
-    rationale: str | None = Opt(None, "--rationale", help="Why the model must behave this way.")
+    step: str | None = Opt(None, "--step", help="A test of a step of a recipe, not of a model: the step, as "
+                                                "<recipe>/<step>. It takes --given, --column, --where, "
+                                                "--statistic, --set, --change and --across.")
+    given: list[str] = Opt([], "--given", help="A test of a step: what one data input of the step is handed, "
+                                               "'input=VALUE'. VALUE is rows written here ('[{\"day\": 1, "
+                                               "\"rain\": 0.5}]'), a CSV or Parquet file of the project by its "
+                                               "path, or dataset:NAME for a registered dataset. Repeat for each "
+                                               "input.")
+    given_dates: list[str] = Opt([], "--given-dates", help="A test of a step: a column of rows written here, or "
+                                                           "of a CSV file, to read as dates, 'input=column'. "
+                                                           "Repeat for more.")
+    statistic: Literal["min", "max", "mean", "median", "sum", "std", "max-abs", "count", "missing",
+                       "distinct"] | None = Opt(
+        None, "--statistic", help="A test of a step: what is read of --column over the rows --where keeps "
+                                  "(max-abs is the largest size whatever the sign). Left out: the value of the "
+                                  "one row --where names.")
+    rationale: str | None = Opt(None, "--rationale", help="Why the model, or the step, must behave this way.")
     model_type: str | None = Opt(None, "--model-type", "-m", help=TYPE_HELP)
+
+
+def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
+    """What a test of a step says: the step, what each of its inputs is handed, what is moved, and what is
+    read from its output. The same options as a model's test where they mean the same (``--set``,
+    ``--change``, ``--across``, ``--column``, ``--where``)."""
+    if not inp.step:
+        if inp.given or inp.given_dates or inp.statistic:
+            raise ValueError("--given, --given-dates and --statistic describe a test of a step: name the step "
+                             "with --step <recipe>/<step>")
+        return None
+    from latris.operations.recipe_edit import parse_pairs, parse_settings
+
+    not_of_a_step = {"--observe": inp.observe, "--cell": inp.cell, "--metric": inp.metric, "--state": inp.state,
+                     "--do": inp.do, "--from-scenario": inp.from_scenario, "--with-type": inp.with_type,
+                     "--dataset": inp.dataset, "--time": inp.time, "--independent-of": inp.independent_of,
+                     "--treatment": inp.treatment, "--refuter": inp.refuter, "--model-type": inp.model_type,
+                     "--above": inp.above, "--below": inp.below, "--chooses": inp.chooses}
+    extra = [option for option, value in not_of_a_step.items() if value]
+    if extra:
+        raise ValueError(f"{extra[0]} describes a test of a model; a test of a step says what the step is given "
+                         "(--given) and what is read from its output (--column, --where, --statistic)")
+    dates: dict[str, list[str]] = {}
+    for text in inp.given_dates:
+        name, sep, column = text.partition("=")
+        if not sep or not name.strip() or not column.strip():
+            raise ValueError(f"--given-dates takes 'input=column', got {text!r}")
+        dates.setdefault(name.strip(), []).append(column.strip())
+    given: dict[str, dict[str, Any]] = {}
+    for name, value in parse_pairs(inp.given, "--given").items():
+        value = value.strip()
+        if value.startswith("["):
+            said: dict[str, Any] = {"rows": parse_settings([f"rows={value}"])["rows"]}
+        elif value.startswith("dataset:"):
+            said = {"dataset": value.removeprefix("dataset:").strip()}
+        else:
+            said = {"file": value}
+        given[name] = {**said, "dates": dates.pop(name, [])}
+    if dates:
+        raise ValueError(f"--given-dates names the input {next(iter(dates))!r}, which no --given hands anything")
+    changes = [{"name": name, "to": value} for name, value in parse_settings(inp.set_to).items()]
+    changes += [{"name": name, "by": value.strip()} for name, value in parse_pairs(inp.change, "--change").items()]
+    sweep = None
+    if inp.across:
+        name, sep, span = inp.across.partition("=")
+        low, dots, high = span.partition("..")
+        try:
+            if not sep or not dots:
+                raise ValueError
+            sweep = {"name": name.strip(), "low": float(low), "high": float(high), "points": inp.points}
+        except ValueError:
+            raise ValueError("--across takes 'setting=low..high' or 'input.column=low..high' (the column is "
+                             f"multiplied by each factor of the range), got {inp.across!r}") from None
+    elif inp.points:
+        raise ValueError("--points says how many points of a range to read: give the range with --across")
+    return {"step": inp.step, "given": given, "changes": changes, "sweep": sweep, "column": inp.column,
+            "where": _pairs(inp.where, "--where", "column=value"), "statistic": inp.statistic}
 
 
 def _other_side(inp: TestAddInput) -> dict[str, Any] | None:
@@ -418,6 +492,12 @@ def add(inp: TestAddInput, ctx: OpContext) -> Done[TestView]:
     """
     from latris.operations import model_tests
 
+    of_step = _of_step(inp)
+    if of_step is not None:
+        test, sha = model_tests.add_test(
+            inp.kind, inp.statement, observe={}, step=of_step, expect=inp.expect, minimum=inp.min, maximum=inp.max,
+            equals=inp.equals, tolerance=inp.tolerance, source=inp.source, rationale=inp.rationale, root=ctx.root)
+        return Done(_described(test.id, ctx), sha)
     observed = {"target": inp.observe, "cell": inp.cell, "metric": inp.metric, "state": inp.state}
     rank, than = _ranking(inp.above, inp.below, observed, inp.than_cell, inp.than_state)
     test, sha = model_tests.add_test(
@@ -515,10 +595,16 @@ class TestsRan(BaseModel):
 def run(inp: TestRunInput, ctx: OpContext) -> Done[TestsRan]:
     """Run tests and record what happened. A failure stays on the record: change the model and run again, or
     accept it with a reason (`latris test waive`). Exits 0 whatever the outcomes: nothing is refused for a
-    failing test."""
+    failing test.
+
+    A test of a step runs the step's code, so it runs from the command line only: over the API a step test
+    that is named is refused, and running every test leaves the step tests as they stand."""
     from latris.operations import model_tests
 
-    found, sha = model_tests.run_tests(list(inp.tests), stale_only=inp.stale, root=ctx.root)
+    # A test of a step runs the project's own step code, which the command line does and a server doesn't
+    # (as `data run`: DATA.md → "Where it runs").
+    found, sha = model_tests.run_tests(list(inp.tests), stale_only=inp.stale, steps=ctx.surface != "server",
+                                       root=ctx.root)
     every = _all(False, ctx)
     return Done(TestsRan(ran=[TestView.model_validate(model_tests.describe(s)) for s in found],
                          summary=every.summary, tests=every.tests),

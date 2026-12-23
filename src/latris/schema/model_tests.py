@@ -20,6 +20,7 @@ from pydantic import Field, model_validator
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
+from latris.schema.recipes import Setting as Value  # a setting's value, or a cell of a table written in a test
 
 # What a run found. A test that has never run, or not since what it reads changed, is "not-run": that is
 # worked out (``operations/model_tests.state``), never stored.
@@ -200,6 +201,110 @@ class LibraryCheck(SchemaModel):
     analysis_key: str | None = None  # (``analysis_results.analysis_identity``)
 
 
+# What a step test reads of a column of the step's output, over the rows it reads: its smallest and largest
+# value, its mean, median, total and sample standard deviation, the largest size of a value whatever its
+# sign (``max-abs``: zero only when every value is zero), how many rows there are, how many have no value,
+# and how many different values there are.
+StepStatistic = Literal["min", "max", "mean", "median", "sum", "std", "max-abs", "count", "missing", "distinct"]
+STEP_STATISTICS: tuple[str, ...] = ("min", "max", "mean", "median", "sum", "std", "max-abs", "count", "missing",
+                                    "distinct")
+
+
+class StepGiven(SchemaModel):
+    """What a step test hands one data argument of the step: a small table written in the test (``rows``,
+    each a row as column → value), a fixture ``file`` of the project (a CSV or Parquet file, by its path
+    from the project's folder), or a registered ``dataset`` (its ID). ``dates`` names the columns of
+    ``rows`` or of a CSV file that are read as dates: neither can say so itself."""
+
+    rows: list[dict[str, Value]] | None = None
+    file: str | None = None
+    dataset: str | None = None
+    dates: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_of(self) -> StepGiven:
+        if sum(x is not None for x in (self.rows, self.file, self.dataset)) != 1:
+            raise ValueError("what a step is given is one of: rows written in the test, a fixture file of the "
+                             "project, or a registered dataset")
+        if self.dates and self.dataset is not None:
+            raise ValueError("a registered dataset says its own column types: `dates` is for rows written in "
+                             "the test and for a CSV file")
+        return self
+
+
+class _StepInput(SchemaModel):
+    """One thing a step is given that a test moves: a ``setting`` of the step, or a ``column`` of one of its
+    data arguments (``input``)."""
+
+    setting: str | None = None
+    input: str | None = None
+    column: str | None = None
+
+    @model_validator(mode="after")
+    def _one_thing(self) -> _StepInput:
+        if (self.setting is None) == (self.input is None) or (self.input is None) != (self.column is None):
+            raise ValueError("a step test moves a setting of the step, or a column of one of its inputs (the "
+                             "input and the column): one of the two")
+        return self
+
+
+class StepChange(_StepInput):
+    """A setting or an input column changed for the test: set ``to`` a value (a column: every row of it),
+    or moved ``by`` an amount relative to what it was ("+20%", "-5": a number, or every value of a column)."""
+
+    to: Value = None
+    by: str | None = None
+
+
+class StepSweep(_StepInput):
+    """A setting taken across a range of values, or an input column multiplied by each factor of a range,
+    the output read at each point (a monotonic test)."""
+
+    low: float
+    high: float
+    points: int = Field(default=11, ge=3, le=201)
+
+    @model_validator(mode="after")
+    def _a_range(self) -> StepSweep:
+        if self.low >= self.high:
+            raise ValueError(f"a range runs from its lower end to its upper: {self.low:g} is not below {self.high:g}")
+        return self
+
+
+class StepSubject(SchemaModel):
+    """A test of a step of a recipe (docs/engineering/DATA.md → "Checks and tests"): what the step is given,
+    and what is read from its output as one number.
+
+    ``recipe_id`` and ``step_id`` name the step. ``given`` hands each of its data arguments a table. The
+    step runs with its own settings as the recipe has them, or with ``params`` alone when the test says its
+    own (a test that came with a template does: it holds the template's code, whatever settings the project
+    uses it with). ``changes`` and ``sweep`` then move a setting or an input column, as a model test's setup
+    moves an input.
+
+    The reading is of ``column`` of the output, over the rows whose columns have the values ``where`` says
+    (every row when it says none): the ``statistic`` of those rows, or, with no statistic, the value of the
+    one row they must then be (a column's value at a key)."""
+
+    recipe_id: str
+    step_id: str
+    given: dict[str, StepGiven] = Field(default_factory=dict)
+    params: dict[str, Value] | None = None
+    changes: list[StepChange] = Field(default_factory=list)
+    sweep: StepSweep | None = None
+    column: str
+    where: dict[str, str] = Field(default_factory=dict)
+    statistic: StepStatistic | None = None
+    template: str | None = None  # the template whose test this is, when it came with one
+
+    @model_validator(mode="after")
+    def _coherent(self) -> StepSubject:
+        for change in self.changes:
+            if (change.to is None) == (change.by is None):
+                raise ValueError("a change sets a setting or a column `to` a value or moves it `by` an amount: "
+                                 "give one of them")
+        return self
+
+
 class Criterion(SchemaModel):
     """What must be true of what was read. Which fields a kind of test uses is the kind's to say."""
 
@@ -241,7 +346,7 @@ class ModelTest(Provenanced):
     """One test. ``rationale`` (a provenance field) is why the model must behave this way."""
 
     id: str
-    model_type: str
+    model_type: str  # "" for a test of a step (``subject``): a step belongs to no model type
     kind: str  # one of the kinds in ``operations/test_kinds``
     statement: str
     setup: Setup = Field(default_factory=Setup)
@@ -251,6 +356,9 @@ class ModelTest(Provenanced):
     independence: Independence | None = None  # an independence the structure implies, against a dataset
     refutation: Refutation | None = None  # an effect estimate put to a refuter, against a dataset
     library: LibraryCheck | None = None  # the library model's check this test is, when it came with one
+    # The step of a recipe the test is of, with what it is given and what is read from its output. ``observe``
+    # then names the step (its ID), and ``setup`` is empty.
+    subject: StepSubject | None = None
     criterion: Criterion
     author: HumanActor
     agent: str | None = None  # the AI that wrote it, when one did
@@ -297,7 +405,13 @@ __all__ = [
     "ModelTestRun",
     "Observation",
     "Retirement",
+    "STEP_STATISTICS",
     "Setup",
+    "StepChange",
+    "StepGiven",
+    "StepStatistic",
+    "StepSubject",
+    "StepSweep",
     "Sweep",
     "TestOutcome",
     "TestState",
