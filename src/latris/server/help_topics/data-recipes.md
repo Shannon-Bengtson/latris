@@ -133,7 +133,7 @@ def shares_add_up(output):
 
 The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
-A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to: `latris test add limiting-case --step weekly/shares --given 'table=[…]' --column share --statistic max --equals 1 --rationale "…"` hands the step a small table and holds a number of its output to the answer. "Testing a Model" → "Testing a step of a recipe" has the kinds and the options.
+A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to: `latris test add limiting-case --step weekly/shares --input 'table=[…]' --column share --statistic max --equals 1 --rationale "…"` hands the step a small table and holds a number of its output to the answer. "Testing a Model" → "Testing a step of a recipe" has the kinds and the options.
 
 ## What Latris saw a step read
 

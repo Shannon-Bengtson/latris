@@ -40,7 +40,7 @@ from latris.schema.model_tests import (
     ModelTest,
     Observation,
     StepChange,
-    StepGiven,
+    StepInput,
     StepSubject,
     StepSweep,
 )
@@ -137,7 +137,7 @@ def _fixture(paths: ProjectPaths, file: str) -> Path:
     return found
 
 
-def _given(paths: ProjectPaths, argument: str, said: dict[str, Any]) -> StepGiven:
+def _handed_one(paths: ProjectPaths, argument: str, said: dict[str, Any]) -> StepInput:
     dates = [str(c) for c in said.get("dates") or []]
     if said.get("dataset"):
         from latris.operations import data_access
@@ -146,11 +146,11 @@ def _given(paths: ProjectPaths, argument: str, said: dict[str, Any]) -> StepGive
         if source.dataset is None:
             raise ValueError(f"{argument}: a step test is given a registered dataset, a fixture file or rows "
                              f"written in it; {said['dataset']!r} is a recipe's output")
-        return StepGiven(dataset=source.dataset.id, dates=dates)
+        return StepInput(dataset=source.dataset.id, dates=dates)
     if said.get("file"):
         rel = Path(str(said["file"])).as_posix()
         _fixture(paths, rel)
-        return StepGiven(file=rel, dates=dates)
+        return StepInput(file=rel, dates=dates)
     rows = said.get("rows")
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) and r for r in rows):
         raise ValueError(f"{argument}: rows written in a test are a list of rows, each a column → value "
@@ -158,7 +158,7 @@ def _given(paths: ProjectPaths, argument: str, said: dict[str, Any]) -> StepGive
     if len(rows) > _ROWS_SHOWN:
         raise ValueError(f"{argument}: {len(rows)} rows are too many to write in a test (at most {_ROWS_SHOWN}): "
                          "put them in a fixture file of the project")
-    return StepGiven(rows=[{str(k): v for k, v in row.items()} for row in rows], dates=dates)
+    return StepInput(rows=[{str(k): v for k, v in row.items()} for row in rows], dates=dates)
 
 
 def _input(name: str, contract: Any, option: str) -> dict[str, str]:
@@ -174,10 +174,44 @@ def _input(name: str, contract: Any, option: str) -> dict[str, str]:
                      f"inputs as input.column (its inputs: {data}); got {name!r}")
 
 
+def _moves(said: dict[str, Any], contract: Any) -> tuple[list[StepChange], StepSweep | None]:
+    """The changes and the range a caller named, as the step's settings and input columns."""
+    changes = []
+    for change in said.get("changes") or []:
+        to, by = change.get("to"), change.get("by")
+        if (to is None) == (by is None):
+            raise ValueError("a change sets a setting or a column `to` a value or moves it `by` an amount: give "
+                             "one of them")
+        if by is not None:
+            behaviour._amount(str(by))
+        changes.append(StepChange(**_input(change.get("name", ""), contract, "a change"), to=to, by=by))
+    across = said.get("sweep")
+    if not across:
+        return changes, None
+    if across.get("low") is None or across.get("high") is None:
+        raise ValueError("a range has two ends: say where it starts and where it stops")
+    return changes, StepSweep(**_input(across.get("name", ""), contract, "a range"), low=across["low"],
+                              high=across["high"], **({"points": across["points"]} if across.get("points") else {}))
+
+
+def _handed(paths: ProjectPaths, step: Step, contract: Any, said: dict[str, Any]) -> dict[str, StepInput]:
+    """What each data input of the step is handed, every one the step needs being given."""
+    inputs = {str(k): _handed_one(paths, str(k), v) for k, v in (said.get("inputs") or {}).items()}
+    unknown = sorted(set(inputs) - set(contract.data))
+    if unknown:
+        raise ValueError(f"step {step.name!r} has no input {unknown[0]!r} (its inputs: "
+                         f"{', '.join(contract.data) or 'none'})")
+    missing = [a for a, required in contract.data.items() if a not in inputs and (required or a in step.inputs)]
+    if missing:
+        raise ValueError(f"say what the step is given for {', '.join(missing)}: rows written in the test, a "
+                         "fixture file of the project or a registered dataset (--input)")
+    return inputs
+
+
 def subject_from(paths: ProjectPaths, said: dict[str, Any],
                  of: tuple[Recipe, Step] | None = None) -> tuple[StepSubject, Observation]:
-    """A step test's subject from what a caller named: ``{step, given, changes, sweep, column, where,
-    statistic, params, template}``. ``step`` is ``<recipe>/<step>``; ``given`` maps each data argument of
+    """A step test's subject from what a caller named: ``{step, inputs, changes, sweep, column, where,
+    statistic, params, template}``. ``step`` is ``<recipe>/<step>``; ``inputs`` maps each data input of
     the step to ``{rows | file | dataset, dates}``; each of ``changes`` is ``{name, to | by}`` and ``sweep``
     ``{name, low, high, points}``, where ``name`` is a setting or ``input.column``. *of* is the step
     itself, when the caller holds it (one being added, not yet in its recipe's file)."""
@@ -185,15 +219,7 @@ def subject_from(paths: ProjectPaths, said: dict[str, Any],
 
     recipe, step = of or named_step(paths, str(said.get("step") or ""))
     contract = recipes._read_contract(paths, step)
-    given = {str(k): _given(paths, str(k), v) for k, v in (said.get("given") or {}).items()}
-    unknown = sorted(set(given) - set(contract.data))
-    if unknown:
-        raise ValueError(f"step {step.name!r} has no input {unknown[0]!r} (its inputs: "
-                         f"{', '.join(contract.data) or 'none'})")
-    missing = [a for a, required in contract.data.items() if a not in given and (required or a in step.inputs)]
-    if missing:
-        raise ValueError(f"say what the step is given for {', '.join(missing)}: rows written in the test, a "
-                         "fixture file of the project or a registered dataset (--given)")
+    inputs = _handed(paths, step, contract, said)
     column = str(said.get("column") or "").strip()
     statistic = said.get("statistic") or None
     if statistic is not None and statistic not in STEP_STATISTICS:
@@ -206,24 +232,9 @@ def subject_from(paths: ProjectPaths, said: dict[str, Any],
         if name not in contract.settings:
             raise ValueError(f"step {step.name!r} has no setting {name!r} (it has: "
                              f"{', '.join(contract.settings) or 'none'})")
-    changes = []
-    for change in said.get("changes") or []:
-        to, by = change.get("to"), change.get("by")
-        if (to is None) == (by is None):
-            raise ValueError("a change sets a setting or a column `to` a value or moves it `by` an amount: give "
-                             "one of them")
-        if by is not None:
-            behaviour._amount(str(by))
-        changes.append(StepChange(**_input(change.get("name", ""), contract, "a change"), to=to, by=by))
-    sweep = None
-    if said.get("sweep"):
-        across = said["sweep"]
-        if across.get("low") is None or across.get("high") is None:
-            raise ValueError("a range has two ends: say where it starts and where it stops")
-        sweep = StepSweep(**_input(across.get("name", ""), contract, "a range"), low=across["low"],
-                          high=across["high"], **({"points": across["points"]} if across.get("points") else {}))
+    changes, sweep = _moves(said, contract)
     subject = StepSubject(
-        recipe_id=recipe.id, step_id=step.id, given=given, params=dict(params) if params is not None else None,
+        recipe_id=recipe.id, step_id=step.id, inputs=inputs, params=dict(params) if params is not None else None,
         changes=changes, sweep=sweep, column=column, statistic=statistic,
         where={str(k): str(v) for k, v in (said.get("where") or {}).items()},
         template=said.get("template") or None,
@@ -278,7 +289,7 @@ def _moved_name(x: StepChange | StepSweep) -> str:
     return x.setting if x.setting is not None else f"{x.input}.{x.column}"
 
 
-def _given_words(argument: str, given: StepGiven) -> str:
+def _handed_words(argument: str, given: StepInput) -> str:
     if given.rows is not None:
         n = len(given.rows)
         return f"{argument}: {n} row{'' if n == 1 else 's'} written in the test"
@@ -301,7 +312,7 @@ def words(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
     subject, c = test.subject, test.criterion
     assert subject is not None
     setup = [f"the step {names.get(subject.step_id, '(since removed)')} given "
-             + "; ".join(_given_words(a, g) for a, g in subject.given.items())]
+             + "; ".join(_handed_words(a, g) for a, g in subject.inputs.items())]
     if subject.params is not None:
         setup.append("its settings " + (", ".join(f"{k} = {v!r}" for k, v in subject.params.items()) or "left out"))
     if subject.sweep is not None:
@@ -340,7 +351,7 @@ def fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
     if found is None:
         return "step:removed"
     parts = [f"step:{step_review.definition(paths, found[1])}"]
-    for argument, given in sorted(subject.given.items()):
+    for argument, given in sorted(subject.inputs.items()):
         if given.file is not None:
             file = paths.root / given.file
             parts.append(f"{argument}:" + (hashlib.sha256(file.read_bytes()).hexdigest()[:16] if file.is_file()
@@ -355,7 +366,7 @@ def fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
 # ── running ──────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _table(paths: ProjectPaths, argument: str, given: StepGiven) -> pd.DataFrame:
+def _table(paths: ProjectPaths, argument: str, given: StepInput) -> pd.DataFrame:
     import pandas as pd
 
     from latris.operations._table_identity import as_table
@@ -563,7 +574,7 @@ def _runner(test: ModelTest, paths: ProjectPaths, load: Any) -> _Runner:
         function = load(step)
     except Exception as exc:  # noqa: BLE001 - whatever a project's file raises while loading
         raise ValueError(f"data/{step.file} couldn't be loaded ({type(exc).__name__}: {exc})") from exc
-    return _Runner(paths, test, step, function, {a: _table(paths, a, g) for a, g in subject.given.items()})
+    return _Runner(paths, test, step, function, {a: _table(paths, a, g) for a, g in subject.inputs.items()})
 
 
 def run(test: ModelTest, paths: ProjectPaths) -> Measured:
@@ -683,7 +694,7 @@ def coverage(paths: ProjectPaths, tests: list[ModelTest]) -> Coverage:
 
 def template_tests(template: str) -> list[dict[str, Any]]:
     """The tests Latris ships with a template (``step_templates/_tests.yaml``): each ``{kind, statement,
-    rationale, given, params, column, where, statistic, changes, sweep, expect, min, max, equals,
+    rationale, inputs, params, column, where, statistic, changes, sweep, expect, min, max, equals,
     tolerance}``."""
     return list(_shipped().get(template) or [])
 

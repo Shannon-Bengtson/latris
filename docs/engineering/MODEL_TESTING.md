@@ -308,7 +308,7 @@ place of a model type's setup and observation:
   subject:
     recipe_id: recipe_…
     step_id: step_…
-    given:                         # what each data input of the step is handed
+    inputs:                        # what each data input of the step is handed
       temperature: {file: tests/fixtures/calendar.csv, dates: [date]}
     column: anomaly                # what is read from the output, as one number
     statistic: max-abs

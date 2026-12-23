@@ -1476,7 +1476,7 @@ latris test add refutation --observe <outcome> --treatment <factor>
                           [--seed N] [--share 0.8] [--control-column COL] [--given <factor>]…
                           [--column-for "factor=column"]… [--max X | --tolerance X|N%] --rationale "..."
 latris test add direction|monotonic|magnitude|extreme-condition|limiting-case --step <recipe>/<step>
-                          --given "input=[{rows}]|<file>|dataset:<name>" … [--given-dates "input=column"]…
+                          --input "ARG=[{rows}]|<file>|dataset:<name>" … [--dates "ARG=column"]…
                           --column COL [--where "column=value"]… [--statistic min|max|mean|median|sum|std|
                           max-abs|count|missing|distinct] [--set "setting=value"]… [--change "setting=+1"]…
                           [--change "input.column=+20%"]… [--across "setting=low..high"|"input.column=low..high"]
@@ -1507,10 +1507,10 @@ left out.
 
 **A test of a step** (`--step <recipe>/<step>`) holds a step of a recipe to a
 known answer, with the kinds `direction`, `monotonic`, `magnitude`,
-`extreme-condition` and `limiting-case`. `--given` hands each data input of
+`extreme-condition` and `limiting-case`. `--input` hands each data input of
 the step a table: rows written there (`'table=[{"day": 1, "rain": 0.5}]'`), a
 CSV or Parquet file of the project by its path, or `dataset:<name>` for a
-registered dataset; `--given-dates "input=column"` reads a column of rows or
+registered dataset; `--dates "ARG=column"` reads a column of rows or
 of a CSV file as dates. The test reads `--column` of the step's output over
 the rows `--where` keeps: a `--statistic` of them, or, with none, the value
 of the one row they name. `--set` gives a setting a value and `--change`

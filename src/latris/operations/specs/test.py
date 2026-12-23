@@ -350,16 +350,15 @@ class TestAddInput(TestCriterion):
                                                     "`latris ref add`): cited on the test. published-value needs "
                                                     "one.")
     step: str | None = Opt(None, "--step", help="A test of a step of a recipe, not of a model: the step, as "
-                                                "<recipe>/<step>. It takes --given, --column, --where, "
-                                                "--statistic, --set, --change and --across.")
-    given: list[str] = Opt([], "--given", help="A test of a step: what one data input of the step is handed, "
-                                               "'input=VALUE'. VALUE is rows written here ('[{\"day\": 1, "
-                                               "\"rain\": 0.5}]'), a CSV or Parquet file of the project by its "
-                                               "path, or dataset:NAME for a registered dataset. Repeat for each "
-                                               "input.")
-    given_dates: list[str] = Opt([], "--given-dates", help="A test of a step: a column of rows written here, or "
-                                                           "of a CSV file, to read as dates, 'input=column'. "
-                                                           "Repeat for more.")
+                                                "<recipe>/<step>. It takes --input, --dates, --column, "
+                                                "--where, --statistic, --set, --change and --across.")
+    inputs: list[str] = Opt([], "--input", help="A test of a step: what one data input of the step is handed, "
+                                                "'ARG=VALUE'. VALUE is rows written here ('[{\"day\": 1, "
+                                                "\"rain\": 0.5}]'), a CSV or Parquet file of the project by its "
+                                                "path, or dataset:NAME for a registered dataset. Repeat for each "
+                                                "input.")
+    dates: list[str] = Opt([], "--dates", help="A test of a step: a column of rows written here, or of a CSV "
+                                               "file, to read as dates, 'ARG=column'. Repeat for more.")
     statistic: Literal["min", "max", "mean", "median", "sum", "std", "max-abs", "count", "missing",
                        "distinct"] | None = Opt(
         None, "--statistic", help="A test of a step: what is read of --column over the rows --where keeps "
@@ -374,9 +373,9 @@ def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
     read from its output. The same options as a model's test where they mean the same (``--set``,
     ``--change``, ``--across``, ``--column``, ``--where``)."""
     if not inp.step:
-        if inp.given or inp.given_dates or inp.statistic:
-            raise ValueError("--given, --given-dates and --statistic describe a test of a step: name the step "
-                             "with --step <recipe>/<step>")
+        if inp.inputs or inp.dates or inp.statistic:
+            raise ValueError("--input, --dates and --statistic describe a test of a step: name the step with "
+                             "--step <recipe>/<step>")
         return None
     from latris.operations.recipe_edit import parse_pairs, parse_settings
 
@@ -384,19 +383,20 @@ def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
                      "--do": inp.do, "--from-scenario": inp.from_scenario, "--with-type": inp.with_type,
                      "--dataset": inp.dataset, "--time": inp.time, "--independent-of": inp.independent_of,
                      "--treatment": inp.treatment, "--refuter": inp.refuter, "--model-type": inp.model_type,
+                     "--given": inp.given,
                      "--above": inp.above, "--below": inp.below, "--chooses": inp.chooses}
     extra = [option for option, value in not_of_a_step.items() if value]
     if extra:
         raise ValueError(f"{extra[0]} describes a test of a model; a test of a step says what the step is given "
-                         "(--given) and what is read from its output (--column, --where, --statistic)")
+                         "(--input) and what is read from its output (--column, --where, --statistic)")
     dates: dict[str, list[str]] = {}
-    for text in inp.given_dates:
+    for text in inp.dates:
         name, sep, column = text.partition("=")
         if not sep or not name.strip() or not column.strip():
-            raise ValueError(f"--given-dates takes 'input=column', got {text!r}")
+            raise ValueError(f"--dates takes 'ARG=column', got {text!r}")
         dates.setdefault(name.strip(), []).append(column.strip())
-    given: dict[str, dict[str, Any]] = {}
-    for name, value in parse_pairs(inp.given, "--given").items():
+    handed: dict[str, dict[str, Any]] = {}
+    for name, value in parse_pairs(inp.inputs, "--input").items():
         value = value.strip()
         if value.startswith("["):
             said: dict[str, Any] = {"rows": parse_settings([f"rows={value}"])["rows"]}
@@ -404,9 +404,9 @@ def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
             said = {"dataset": value.removeprefix("dataset:").strip()}
         else:
             said = {"file": value}
-        given[name] = {**said, "dates": dates.pop(name, [])}
+        handed[name] = {**said, "dates": dates.pop(name, [])}
     if dates:
-        raise ValueError(f"--given-dates names the input {next(iter(dates))!r}, which no --given hands anything")
+        raise ValueError(f"--dates names the input {next(iter(dates))!r}, which no --input hands anything")
     changes = [{"name": name, "to": value} for name, value in parse_settings(inp.set_to).items()]
     changes += [{"name": name, "by": value.strip()} for name, value in parse_pairs(inp.change, "--change").items()]
     sweep = None
@@ -422,7 +422,7 @@ def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
                              f"multiplied by each factor of the range), got {inp.across!r}") from None
     elif inp.points:
         raise ValueError("--points says how many points of a range to read: give the range with --across")
-    return {"step": inp.step, "given": given, "changes": changes, "sweep": sweep, "column": inp.column,
+    return {"step": inp.step, "inputs": handed, "changes": changes, "sweep": sweep, "column": inp.column,
             "where": _pairs(inp.where, "--where", "column=value"), "statistic": inp.statistic}
 
 

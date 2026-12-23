@@ -553,7 +553,7 @@ def add_test(
     ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
     criterion in the same commit. A kind whose criterion is a source's result needs one.
 
-    ``step`` makes it a test of a step of a recipe, not of a model: ``{step, given, changes, sweep, column,
+    ``step`` makes it a test of a step of a recipe, not of a model: ``{step, inputs, changes, sweep, column,
     where, statistic}`` (``operations/step_tests.subject_from`` says what each is). ``observe`` and the
     model's own options are then left out.
 
@@ -566,12 +566,10 @@ def add_test(
     paths = require_project(root)
     k = test_kinds.kind(kind)
     if step:
-        if (changes or sweep or scenario or rank or than or choice or other or data or independence or refutation
-                or model_type or any((observe or {}).get(x) for x in ("target", "cell", "metric", "state"))):
-            raise ValueError("a test of a step says what the step is given and what is read from its output "
-                             "(--given, --column, --where, --statistic); it reads no factor of a model and "
-                             "belongs to no model type")
+        of_a_model = [changes, sweep, scenario, rank, than, choice, other, data, independence, refutation,
+                      model_type, *((observe or {}).get(x) for x in ("target", "cell", "metric", "state"))]
         return _add_step_test(paths, k, statement, step, source=source, rationale=rationale, checked=checked,
+                              of_a_model=any(of_a_model),
                               criterion={"expect": expect, "min": minimum, "max": maximum, "equals": equals,
                                          "tolerance": tolerance})
     model_type = active_model_type(model_type, root=paths.root)
@@ -628,10 +626,15 @@ def add_test(
 
 def _add_step_test(paths: ProjectPaths, k: test_kinds.Kind, statement: str | None, said: dict[str, Any], *,
                    criterion: dict[str, Any], source: str | None, rationale: str | None,
-                   checked: bool) -> tuple[ModelTest, str]:
-    """Record a test of a step (``add_test(step=…)``)."""
+                   checked: bool, of_a_model: bool = False) -> tuple[ModelTest, str]:
+    """Record a test of a step (``add_test(step=…)``). *of_a_model*: the caller also said something only
+    a model's test says, which is refused."""
     from latris.operations import step_tests
 
+    if of_a_model:
+        raise ValueError("a test of a step says what the step is given and what is read from its output "
+                         "(--input, --column, --where, --statistic); it reads no factor of a model and "
+                         "belongs to no model type")
     why_not = step_tests.why_not(k.name)
     if why_not:
         raise ValueError(why_not)
@@ -664,7 +667,7 @@ def with_template_tests(paths: ProjectPaths, recipe: Any, step: Any, template: s
     for said in shipped:
         k = test_kinds.kind(said["kind"])
         subject, reads = step_tests.subject_from(paths, {
-            **{key: said.get(key) for key in ("given", "changes", "sweep", "column", "where", "statistic")},
+            **{key: said.get(key) for key in ("inputs", "changes", "sweep", "column", "where", "statistic")},
             "params": said.get("params") or {}, "template": template}, of=(recipe, step))
         test = ModelTest(
             id=new_id("test"), model_type="", kind=k.name, statement=said["statement"], observe=reads,
@@ -959,19 +962,7 @@ def run_tests(
     automatic = _add_automatic(paths, register) if not refs else []
     if automatic:
         _save(paths, register)
-    chosen = [_find(r, register) for r in refs] if refs else [t for t in register.tests if t.retired is None]
-    retired = [t for t in chosen if t.retired is not None]
-    if retired:
-        raise ValueError(f"{retired[0].id} is retired: a retired test isn't run")
-    if not steps:
-        named = [t for t in chosen if t.subject is not None] if refs else []
-        if named:
-            raise ValueError(f"{named[0].id} is a test of a step: running it runs the project's own step code, "
-                             f"which is done from the command line (`latris test run {named[0].id}`)")
-        chosen = [t for t in chosen if t.subject is None]
-    if stale_only:
-        waiting = {s.test.id for s in standings(root=paths.root) if s.state == "not-run"}
-        chosen = [t for t in chosen if t.id in waiting]
+    chosen = _chosen(paths, register, refs, stale_only=stale_only, steps=steps)
     if not chosen:
         return [], None
     author, agent = _actor.author(paths.root), _actor.agent()
@@ -998,6 +989,26 @@ def run_tests(
                       body="\n".join(f"{r.id}: {t.id} {r.outcome}" for t, r in results), paths=touched)
     ran = {t.id for t, _ in results}
     return [s for s in standings(root=paths.root) if s.test.id in ran], sha
+
+
+def _chosen(paths: ProjectPaths, register: ModelTestRegister, refs: list[str] | None, *, stale_only: bool,
+            steps: bool) -> list[ModelTest]:
+    """The tests a run is of: those named (every active one when none is), without the step tests unless
+    the caller may run a step's code, and only those waiting to be run when *stale_only*."""
+    chosen = [_find(r, register) for r in refs] if refs else [t for t in register.tests if t.retired is None]
+    retired = [t for t in chosen if t.retired is not None]
+    if retired:
+        raise ValueError(f"{retired[0].id} is retired: a retired test isn't run")
+    if not steps:
+        named = [t for t in chosen if t.subject is not None] if refs else []
+        if named:
+            raise ValueError(f"{named[0].id} is a test of a step: running it runs the project's own step code, "
+                             f"which is done from the command line (`latris test run {named[0].id}`)")
+        chosen = [t for t in chosen if t.subject is None]
+    if stale_only:
+        waiting = {s.test.id for s in standings(root=paths.root) if s.state == "not-run"}
+        chosen = [t for t in chosen if t.id in waiting]
+    return chosen
 
 
 def _run(test: ModelTest, paths: ProjectPaths) -> test_kinds.Measured:

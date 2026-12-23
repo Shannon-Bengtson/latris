@@ -23,7 +23,7 @@ from latris.operations.commit import auto_commit
 from latris.operations.datasets import add_dataset
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
-from latris.schema.model_tests import ModelTestRegister, StepGiven, StepSubject
+from latris.schema.model_tests import ModelTestRegister, StepInput, StepSubject
 from latris.schema.recipes import Recipe
 
 ANOMALY = '''
@@ -127,14 +127,14 @@ def _zero_anomaly(root: Path, step: str):
         "limiting-case", equals=0, tolerance=1e-9, observe={}, root=root,
         rationale="A temperature that depends only on the calendar day has an anomaly of zero.",
         step={"step": f"climate/{step}", "column": "anomaly", "statistic": "max-abs",
-              "given": {"temperature": {"file": "tests/fixtures/calendar.csv", "dates": ["date"]}}})[0]
+              "inputs": {"temperature": {"file": "tests/fixtures/calendar.csv", "dates": ["date"]}}})[0]
 
 
 def _of_rain(root: Path, kind: str, step: str = "total", **said):
     criterion = {k: said.pop(k) for k in ("expect", "minimum", "maximum", "equals", "tolerance") if k in said}
     return model_tests.add_test(
         kind, observe={}, root=root, rationale="Rain adds up.", **criterion,
-        step={"step": f"wet/{step}", "given": {"rain": {"rows": ROWS}}, "column": "mm", **said})[0]
+        step={"step": f"wet/{step}", "inputs": {"rain": {"rows": ROWS}}, "column": "mm", **said})[0]
 
 
 def _run(root: Path, test) -> model_tests.Standing:
@@ -176,7 +176,7 @@ def test_a_limiting_case_fails_the_anomaly_matched_by_day_of_year_and_passes_the
     mean = model_tests.add_test(
         "limiting-case", equals=0, tolerance=1e-9, observe={}, root=project, rationale="Zero on average.",
         step={"step": "climate/wrong", "column": "anomaly", "statistic": "mean",
-              "given": {"temperature": {"file": "tests/fixtures/calendar.csv", "dates": ["date"]}}})[0]
+              "inputs": {"temperature": {"file": "tests/fixtures/calendar.csv", "dates": ["date"]}}})[0]
     assert _run(project, mean).state == "passed"
 
 
@@ -252,8 +252,8 @@ def test_a_monotonic_test_takes_a_setting_or_a_scaled_column_across_a_range(proj
 def test_a_step_is_given_a_registered_dataset(project: Path) -> None:
     test = model_tests.add_test(
         "magnitude", observe={}, minimum=13, maximum=13, root=project, rationale="The registered rain adds up.",
-        step={"step": "wet/total", "given": {"rain": {"dataset": "rain"}}, "column": "mm", "statistic": "sum"})[0]
-    assert test.subject.given["rain"].dataset.startswith("dataset_")
+        step={"step": "wet/total", "inputs": {"rain": {"dataset": "rain"}}, "column": "mm", "statistic": "sum"})[0]
+    assert test.subject.inputs["rain"].dataset.startswith("dataset_")
     s = _run(project, test)
     assert s.state == "passed" and "rain: a registered dataset" in s.setup
 
@@ -293,7 +293,7 @@ def test_a_step_test_its_kind_cannot_hold_is_refused(project: Path, kind: str, s
 def test_what_a_step_is_given_is_checked_when_the_test_is_written(project: Path) -> None:
     def add(given: dict, step: str = "wet/total"):
         return model_tests.add_test("magnitude", observe={}, minimum=0, root=project, rationale="r",
-                                    step={"step": step, "given": given, "column": "mm", "statistic": "sum"})
+                                    step={"step": step, "inputs": given, "column": "mm", "statistic": "sum"})
 
     with pytest.raises(ValueError, match="say what the step is given for rain"):
         add({})
@@ -313,10 +313,10 @@ def test_what_a_step_is_given_is_checked_when_the_test_is_written(project: Path)
         add({"rain": {"rows": ROWS}}, step="wet/snow")
     with pytest.raises(ValueError, match="a test needs a rationale"):
         model_tests.add_test("magnitude", observe={}, minimum=0, root=project,
-                             step={"step": "wet/total", "given": {"rain": {"rows": ROWS}}, "column": "mm"})
+                             step={"step": "wet/total", "inputs": {"rain": {"rows": ROWS}}, "column": "mm"})
     with pytest.raises(ValueError, match="reads no factor of a model"):
         model_tests.add_test("magnitude", observe={"target": "Rain"}, minimum=0, root=project, rationale="r",
-                             step={"step": "wet/total", "given": {"rain": {"rows": ROWS}}, "column": "mm"})
+                             step={"step": "wet/total", "inputs": {"rain": {"rows": ROWS}}, "column": "mm"})
 
 
 # ── a run that can't decide ──────────────────────────────────────────────────────────────────────────
@@ -382,7 +382,7 @@ def test_a_changed_fixture_file_or_dataset_makes_the_run_one_of_other_data(proje
     by_file = _zero_anomaly(project, "right")
     by_dataset = model_tests.add_test(
         "magnitude", observe={}, minimum=13, root=project, rationale="r",
-        step={"step": "wet/total", "given": {"rain": {"dataset": "rain"}}, "column": "mm", "statistic": "sum"})[0]
+        step={"step": "wet/total", "inputs": {"rain": {"dataset": "rain"}}, "column": "mm", "statistic": "sum"})[0]
     assert [_run(project, t).state for t in (by_file, by_dataset)] == ["passed", "passed"]
     _rewrite(project, "tests/fixtures/calendar.csv", "2000-01-01,10.0", "2000-01-01,11.0")
     more = tmp_path / "rain.csv"
@@ -433,9 +433,9 @@ def test_a_step_test_round_trips_and_what_it_asks_is_hashed_with_its_subject(pro
     moved = test.model_copy(update={"subject": test.subject.model_copy(update={"column": "station"})})
     assert model_tests.definition(moved) != model_tests.definition(test)
     with pytest.raises(ValueError, match="one of: rows written in the test"):
-        StepGiven(rows=[{"a": 1}], file="a.csv")
+        StepInput(rows=[{"a": 1}], file="a.csv")
     with pytest.raises(ValueError, match="a registered dataset says its own column types"):
-        StepGiven(dataset="dataset_1", dates=["day"])
+        StepInput(dataset="dataset_1", dates=["day"])
     with pytest.raises(ValueError, match="one of the two"):
         StepSubject(recipe_id="r", step_id="s", column="c", changes=[{"setting": "a", "input": "b", "to": 1}])
 
@@ -454,20 +454,20 @@ def _cli(root: Path, monkeypatch, *args: str) -> dict:
 
 def test_the_command_line_writes_lists_runs_and_shows_a_step_test(project: Path, monkeypatch) -> None:
     added = _cli(project, monkeypatch, "test", "add", "limiting-case", "--step", "climate/wrong",
-                 "--given", "temperature=tests/fixtures/calendar.csv", "--given-dates", "temperature=date",
+                 "--input", "temperature=tests/fixtures/calendar.csv", "--dates", "temperature=date",
                  "--column", "anomaly", "--statistic", "max-abs", "--equals", "0", "--tolerance", "1e-9",
                  "--rationale", "A temperature that depends only on the calendar day has an anomaly of zero.")
     test = added["result"]
-    assert test["subject"]["given"] == {"temperature": {"rows": None, "file": "tests/fixtures/calendar.csv",
+    assert test["subject"]["inputs"] == {"temperature": {"rows": None, "file": "tests/fixtures/calendar.csv",
                                                         "dataset": None, "dates": ["date"]}}
     assert (test["state"], test["step"], test["model_type"]) == ("not-run", "test.behaviour", "")
     rows = _cli(project, monkeypatch, "test", "add", "direction", "--step", "wet/total",
-                "--given", 'rain=[{"station": "a", "day": 1, "mm": 2.0}, {"station": "a", "day": 2, "mm": 6}]',
+                "--input", 'rain=[{"station": "a", "day": 1, "mm": 2.0}, {"station": "a", "day": 2, "mm": 6}]',
                 "--column", "mm", "--where", "station=a", "--set", "scale=2", "--expect", "increases",
                 "--rationale", "Twice the scale, twice the rain.")["result"]
     assert rows["subject"]["changes"] == [{"setting": "scale", "input": None, "column": None, "to": 2, "by": None}]
     swept = _cli(project, monkeypatch, "test", "add", "monotonic", "--step", "wet/total",
-                 "--given", "rain=dataset:rain", "--column", "mm", "--statistic", "sum", "--across",
+                 "--input", "rain=dataset:rain", "--column", "mm", "--statistic", "sum", "--across",
                  "rain.mm=0.5..2", "--points", "4", "--change", "scale=+50%", "--expect", "increases",
                  "--rationale", "More rain never lowers the total.")["result"]
     assert swept["subject"]["sweep"]["points"] == 4 and swept["subject"]["changes"][0]["by"] == "+50%"
@@ -484,12 +484,13 @@ def test_the_command_line_writes_lists_runs_and_shows_a_step_test(project: Path,
 
 
 @pytest.mark.parametrize(("args", "why"), [
-    (["--given", "rain=[{\"mm\": 1}]"], "name the step with --step"),
+    (["--input", "rain=[{\"mm\": 1}]"], "name the step with --step"),
     (["--step", "wet/total", "--observe", "Rain"], "--observe describes a test of a model"),
-    (["--step", "wet/total", "--given", "rain"], "isn't NAME=VALUE"),
-    (["--step", "wet/total", "--given-dates", "rain=day"], "which no --given hands anything"),
-    (["--step", "wet/total", "--given", "rain=[{\"mm\": 1}]", "--across", "scale"], "--across takes"),
-    (["--step", "wet/total", "--given", "rain=[{\"mm\": 1}]", "--points", "3"], "give the range with --across"),
+    (["--step", "wet/total", "--given", "Rain"], "--given describes a test of a model"),
+    (["--step", "wet/total", "--input", "rain"], "isn't NAME=VALUE"),
+    (["--step", "wet/total", "--dates", "rain=day"], "which no --input hands anything"),
+    (["--step", "wet/total", "--input", "rain=[{\"mm\": 1}]", "--across", "scale"], "--across takes"),
+    (["--step", "wet/total", "--input", "rain=[{\"mm\": 1}]", "--points", "3"], "give the range with --across"),
 ])
 def test_the_command_line_says_what_a_step_test_s_options_need(project: Path, monkeypatch, args, why) -> None:
     out = _cli(project, monkeypatch, "test", "add", "magnitude", *args, "--column", "mm", "--min", "0",
@@ -518,7 +519,7 @@ def test_a_server_never_runs_a_step_test(project: Path) -> None:
         model_tests.run_tests([test.id], root=project)
     # Writing one runs nothing, so it has its route.
     made = client.post("/api/tests", json={
-        "kind": "magnitude", "step": "wet/share", "given": ['rain=[{"station": "a", "mm": 1.0}]'],
+        "kind": "magnitude", "step": "wet/share", "inputs": ['rain=[{"station": "a", "mm": 1.0}]'],
         "column": "share", "statistic": "max", "max": 1, "rationale": "A share is at most one."})
     assert made.status_code == 200, made.text
     assert made.json()["result"]["subject"]["statistic"] == "max"

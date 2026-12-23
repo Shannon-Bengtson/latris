@@ -3185,15 +3185,15 @@ def build_example(ex: WorkedExample) -> None:
             "it was added for; nothing has run them yet.")
     ex.run(["test", "list"])
     _two_people = 'table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}]'
-    ex.run(["test", "add", "limiting-case", "--step", "heart-by-age/banded", "--given", _two_people,
+    ex.run(["test", "add", "limiting-case", "--step", "heart-by-age/banded", "--input", _two_people,
             "--column", "age_band", "--where", "Age=39", "--equals", "30",
             "--rationale", "A person of 39 is in their thirties: a band is named by its lower edge."])
-    ex.run(["test", "add", "monotonic", "--step", "heart-by-age/banded", "--given", _two_people,
+    ex.run(["test", "add", "monotonic", "--step", "heart-by-age/banded", "--input", _two_people,
             "--column", "age_band", "--statistic", "max", "--across", "table.Age=1..2", "--expect", "increases",
             "--rationale", "Older people are never put in a younger band."])
     ex.note("The kinds that need only an input and an output apply to a step: direction, monotonic, magnitude, "
             "extreme-condition and limiting-case. Another kind is refused, with why.")
-    ex.run(["test", "add", "response-size", "--step", "heart-by-age/banded", "--given", _two_people,
+    ex.run(["test", "add", "response-size", "--step", "heart-by-age/banded", "--input", _two_people,
             "--column", "age_band", "--max", "2", "--rationale", "Not a kind a step has."], expect_fail=True)
     ex.note("Running the tests runs the step's function on what each test hands it, under the same rule as a "
             "recipe's run (a step that opens a file it wasn't handed is stopped). A step test runs from the "

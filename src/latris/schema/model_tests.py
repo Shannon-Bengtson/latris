@@ -210,7 +210,7 @@ STEP_STATISTICS: tuple[str, ...] = ("min", "max", "mean", "median", "sum", "std"
                                     "distinct")
 
 
-class StepGiven(SchemaModel):
+class StepInput(SchemaModel):
     """What a step test hands one data argument of the step: a small table written in the test (``rows``,
     each a row as column → value), a fixture ``file`` of the project (a CSV or Parquet file, by its path
     from the project's folder), or a registered ``dataset`` (its ID). ``dates`` names the columns of
@@ -222,7 +222,7 @@ class StepGiven(SchemaModel):
     dates: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _one_of(self) -> StepGiven:
+    def _one_of(self) -> StepInput:
         if sum(x is not None for x in (self.rows, self.file, self.dataset)) != 1:
             raise ValueError("what a step is given is one of: rows written in the test, a fixture file of the "
                              "project, or a registered dataset")
@@ -232,7 +232,7 @@ class StepGiven(SchemaModel):
         return self
 
 
-class _StepInput(SchemaModel):
+class _Moved(SchemaModel):
     """One thing a step is given that a test moves: a ``setting`` of the step, or a ``column`` of one of its
     data arguments (``input``)."""
 
@@ -241,14 +241,14 @@ class _StepInput(SchemaModel):
     column: str | None = None
 
     @model_validator(mode="after")
-    def _one_thing(self) -> _StepInput:
+    def _one_thing(self) -> _Moved:
         if (self.setting is None) == (self.input is None) or (self.input is None) != (self.column is None):
             raise ValueError("a step test moves a setting of the step, or a column of one of its inputs (the "
                              "input and the column): one of the two")
         return self
 
 
-class StepChange(_StepInput):
+class StepChange(_Moved):
     """A setting or an input column changed for the test: set ``to`` a value (a column: every row of it),
     or moved ``by`` an amount relative to what it was ("+20%", "-5": a number, or every value of a column)."""
 
@@ -256,7 +256,7 @@ class StepChange(_StepInput):
     by: str | None = None
 
 
-class StepSweep(_StepInput):
+class StepSweep(_Moved):
     """A setting taken across a range of values, or an input column multiplied by each factor of a range,
     the output read at each point (a monotonic test)."""
 
@@ -275,7 +275,7 @@ class StepSubject(SchemaModel):
     """A test of a step of a recipe (docs/engineering/DATA.md → "Checks and tests"): what the step is given,
     and what is read from its output as one number.
 
-    ``recipe_id`` and ``step_id`` name the step. ``given`` hands each of its data arguments a table. The
+    ``recipe_id`` and ``step_id`` name the step. ``inputs`` hands each of its data inputs a table. The
     step runs with its own settings as the recipe has them, or with ``params`` alone when the test says its
     own (a test that came with a template does: it holds the template's code, whatever settings the project
     uses it with). ``changes`` and ``sweep`` then move a setting or an input column, as a model test's setup
@@ -287,7 +287,7 @@ class StepSubject(SchemaModel):
 
     recipe_id: str
     step_id: str
-    given: dict[str, StepGiven] = Field(default_factory=dict)
+    inputs: dict[str, StepInput] = Field(default_factory=dict)
     params: dict[str, Value] | None = None
     changes: list[StepChange] = Field(default_factory=list)
     sweep: StepSweep | None = None
@@ -408,7 +408,7 @@ __all__ = [
     "STEP_STATISTICS",
     "Setup",
     "StepChange",
-    "StepGiven",
+    "StepInput",
     "StepStatistic",
     "StepSubject",
     "StepSweep",
