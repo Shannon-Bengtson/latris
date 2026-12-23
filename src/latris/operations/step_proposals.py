@@ -211,9 +211,10 @@ def _draft(
         run = f"steps/{file.name}:{answer.function}"
     step = Step(id=new_id("step"), name=name, run=run, inputs=wiring, params=params, key=list(answer.key),
                 origin="ai-proposed", source_id=interaction_id, rationale=answer.rationale)
-    if combines is not None:  # it stands where the last step it replaces stood, and keeps what that one kept
+    if combines is not None:  # it stands where the last step it replaces stood, so it has that one's key (the model's
+        # own isn't taken: the output's fingerprint wouldn't show it changed), checks and keep
         last = recipe_edit._step(recipe, combines.steps[-1])
-        step = step.model_copy(update={"keep": last.keep, "checks": list(last.checks)})
+        step = step.model_copy(update={"key": list(last.key), "keep": last.keep, "checks": list(last.checks)})
     after = recipe_drafts.with_draft(recipe, step, replaces)
     written: dict[str, str] = {}
     copied: list[Path] = []

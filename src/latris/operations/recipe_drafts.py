@@ -366,10 +366,19 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
         what = "replace" if draft.replaces else "add"
         subject = f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)"
         replaced = ""
+    files = _template_files(paths, draft)
+    # The steps a combination takes out are removed as `data step remove` removes one: the evidence about each
+    # goes with it, what was argued about it stays. An ordinary replacement keeps its step's ID, so nothing goes.
+    removed = {s.id for s in recipe.steps} - {s.id for s in after.steps}
+    if removed:
+        from latris.operations.provenance import drop_evidence_about
+
+        evidence_file, _ = drop_evidence_about(paths, removed)
+        files += [evidence_file] if evidence_file is not None else []
     sha = recipe_edit._save(paths, after, ai=proposed, subject=subject,
                             body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
                                  f"output: {draft.run.output}{replaced}",
-                            files=_template_files(paths, draft))
+                            files=files)
     paths.data_draft(draft.id).unlink(missing_ok=True)
     return draft, draft.step, sha
 

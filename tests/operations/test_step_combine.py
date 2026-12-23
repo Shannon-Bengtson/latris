@@ -183,7 +183,7 @@ def test_a_proposal_with_combine_writes_one_step_in_their_place_tried_the_same_w
             "    table.loc[table['id'] == 1, 'hours'] = 42\n    table.loc[table['id'] == 2, 'team'] = 'blue'\n"
             "    table.loc[table['id'] == 3, 'hours'] = 50\n    return table\n")
     MockAdapter.shared().register_default(response_cls=ProposedStep, result=ChatResult(
-        parsed=ProposedStep(function="fix3", code=code, inputs=["table=people"], key=["id"], rationale="One step."),
+        parsed=ProposedStep(function="fix3", code=code, inputs=["table=people"], key=["team"], rationale="One step."),
         raw="(mock)", model_id="mock-model"))
     try:
         with pytest.raises(ValueError, match="takes the name of the last of them"):
@@ -194,6 +194,7 @@ def test_a_proposal_with_combine_writes_one_step_in_their_place_tried_the_same_w
     draft = proposed.draft
     assert draft.run is None and draft.combines is not None and draft.combines.names == ["fix1", "fix2", "fix3"]
     assert draft.step.origin == "ai-proposed" and draft.step.inputs == {"table": "people"}
+    assert draft.step.key == ["id"], "the last replaced step's key, not the one the model gave"
     asked = get_interaction(proposed.interaction_id, root=root).prompt_inputs["description"]
     assert "replaces the recipe's consecutive steps fix1, fix2, fix3" in asked and "def set_cells(" in asked
     # It can't be kept untried; trying it with `data step combine` says it is identical, and then it can.
@@ -241,3 +242,31 @@ def test_the_combined_step_keeps_the_last_steps_keep_and_checks(root: Path) -> N
     _, step, _ = recipe_drafts.keep_step(draft.id, root=root)
     kept = recipe_edit._step(recipes.get_recipe("roster", root), "fix3")
     assert step.keep is True and kept.keep is True and kept.id == step.id
+
+
+@pytest.mark.parametrize("replaces_one", [False, True], ids=["combination", "ordinary replacement"])
+def test_evidence_about_a_step_goes_only_with_a_step_that_is_removed(root: Path, replaces_one: bool) -> None:
+    """A combination takes its steps out, so the evidence about each goes and what was argued stays, in the
+    same commit (PROVENANCE.md → "Removal"). A step replaced by a draft is still that step: its evidence stays."""
+    from latris.operations import evidence, provenance, targets
+    from latris.operations.references import add_reference
+
+    add_reference("visit2023", "Site visit notes", authors=["Okafor, M"], year=2023, root=root)
+    claim = next(iter(targets.target_kind("step").attributes))
+    about = {s: evidence.add_evidence(f"roster/{s}", claim, "visit2023", root=root)[0].id
+             for s in ("fix1", "fix2", "fix3", "sorted")}
+    argued = provenance.add_entry("decision", "Edit by hand.", rationale="Few rows.", target="roster/fix2",
+                                  root=root)[0].id
+    if replaces_one:
+        draft = recipe_drafts.try_step("roster", "fix3", replace="fix3", root=root, params={
+            "edits": [{"key": 3, "column": "hours", "value": 51}]}).draft
+        gone: set[str] = set()
+    else:
+        draft = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], root=root).draft
+        gone = {about[s] for s in ("fix1", "fix2", "fix3")}
+    _, _, sha = recipe_drafts.keep_step(draft.id, root=root)
+    left = {e.id for e in provenance.list_entries(root=root)}
+    assert left == {*about.values(), argued} - gone
+    assert git.run_git(["status", "--porcelain"], cwd=root).stdout.strip() == ""
+    changed = git.run_git(["show", "--name-only", "--format=", sha], cwd=root).stdout
+    assert ("evidence" in changed) == bool(gone)
