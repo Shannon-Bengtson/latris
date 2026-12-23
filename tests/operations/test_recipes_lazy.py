@@ -15,7 +15,7 @@ import pandas as pd
 import pyarrow.dataset as pads
 import pytest
 
-from latris.operations import recipes
+from latris.operations import datasets, recipes
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.schema import StepRun
@@ -172,7 +172,7 @@ def _base(base: Path) -> Path:
     init_project(root, statement="How high does the river get?")
     csv = base / "readings.csv"
     _readings().to_csv(csv, index=False)
-    datasets.upload_dataset(csv, name="readings", root=root)
+    datasets.add_dataset(csv, name="readings", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "river.py").write_text(STEPS, encoding="utf-8")
@@ -370,7 +370,7 @@ def test_an_annotation_that_names_nothing_asks_for_nothing(root: Path, run: str)
 
 
 def test_a_dataset_is_handed_lazily_from_the_store(root: Path, scanned: list[pads.Dataset]) -> None:
-    """A dataset is still read from its committed file, so its table is put in the store and scanned there:
+    """A dataset's object is its registered bytes, not Parquet, so its table is put in the store and scanned there:
     the scan is over a store object, never over the project's file."""
     _recipe(root, "direct", [{"name": "year", "run": "steps/river.py:one_year_lazily",
                               "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
@@ -409,7 +409,8 @@ def test_one_dataset_read_lazily_by_two_steps_is_stored_once(root: Path) -> None
     runs = _run(root, "twice")
     assert runs["early"].inputs == runs["late"].inputs
     assert runs["early"].output != runs["late"].output
-    assert store.status(root).objects == 3  # the dataset's table, and the two outputs
+    # the dataset's registered bytes, the Parquet copy of its table the two scans share, and the two outputs
+    assert store.status(root).objects == 4
 
 
 def test_changed_bytes_in_the_store_are_never_scanned(root: Path, monkeypatch) -> None:
@@ -576,7 +577,9 @@ def test_a_step_handed_a_dataset_whole_may_not_open_the_copy_an_earlier_lazy_ste
     _recipe(root, "before", [lazy], ["first"])
     first = _run(root, "before")["first"]
     objects = root / ".graph-tooling" / "store" / "objects"
-    [copy] = [p for p in objects.rglob("*") if p.is_file() and p != store.path(root, first.stored_as)]
+    registered = store.path(root, datasets.get_dataset("readings", root=root).fingerprint)
+    [copy] = [p for p in objects.rglob("*")
+              if p.is_file() and p not in (store.path(root, first.stored_as), registered)]
     _recipe(root, "after", [lazy, {"name": "eager", "run": "steps/river.py:opens_the_stored_copy",
                                    "inputs": {"table": "readings"}, "params": {"place": str(copy)}}],
             ["first", "eager"])

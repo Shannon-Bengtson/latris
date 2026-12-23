@@ -83,7 +83,6 @@ ALL_SECTIONS = [
     "references",
     "elicitations",
     "datasets",
-    "data_actions",
     "analyses",
     "findings",
     "interpretation",

@@ -12,7 +12,7 @@ import pytest
 from latris.operations import sd as sd_ops
 from latris.operations import sd_calibration as cal
 from latris.operations.build import build_from_spec, load_spec
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 
 RATE, START = 0.3, 50.0  # the truth the data are drawn from
@@ -53,7 +53,7 @@ def _build_project(base: Path):
                      ("zeros", pd.DataFrame({"year": t, "Population": np.r_[0.0, noisy[1:]]}))):
         csv = base / f"{name}.csv"
         df.to_csv(csv, index=False)
-        upload_dataset(csv, name=name, root=root)
+        add_dataset(csv, name=name, root=root)
     return root
 
 
@@ -191,7 +191,7 @@ def test_empty_and_unsorted_data(project, tmp_path):
     for name, df in frames.items():
         csv = tmp_path / f"{name}.csv"
         df.to_csv(csv, index=False)
-        upload_dataset(csv, name=name, root=project)
+        add_dataset(csv, name=name, root=project)
     with pytest.raises(cal.CalibrationError, match="'Population' has no observations"):
         cal.calibrate("empty", time="year", fit=["Growth rate"], root=project)
     a = cal.calibrate("shuffled", time="year", fit=["Growth rate", "Population"], scale="log", root=project)

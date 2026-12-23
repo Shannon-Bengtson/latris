@@ -70,6 +70,101 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["open_questions"].append(f"Impact on {p['outcome']}: {w}.")
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+# A caution from the estimate, by how it starts, as a question or limit a reader can follow.
+_READER_CAUTIONS = (
+    ("the residuals are autocorrelated", "The range given is likely too narrow: from one period to the next, the "
+                                         "data move together more than the method assumes."),
+    ("the counts vary more than", "The range given is likely too narrow: the counts vary more than the method "
+                                  "assumes."),
+    ("only", "There are few periods on one side of the start, so the earlier course, and the impact measured "
+             "against it, are less certain than they look."),
+    ("before the start the groups' trends already differ", "Were the two groups on the same course before the "
+                                                           "start? The data suggest not, so the estimate may be off."),
+    ("several rows share a period", "Several rows share a period, and were combined into one."),
+    ("the outcome has values that aren't whole numbers", "The outcome isn't a count, though the method used is "
+                                                         "for counts."),
+)
+
+
+def _reader_caution(p: dict[str, Any], w: str) -> str:
+    if w.startswith("only") and "group(s), too few" in w:
+        return "There are too few groups to tell shocks they share from the intervention, so the range given is " \
+               "likely too narrow."
+    if w.startswith("only one period before the start"):
+        return "Were the two groups on the same course before the start? With one period before it, that can't " \
+               "be checked."
+    if "rows dropped for missing values" in w:
+        return "Some rows were left out because values were missing."
+    if "in the theory of change" in w:
+        return (f"{p['outcome']} is an early step in the theory of change; an impact is usually measured on an "
+                "outcome.")
+    for start, said in _READER_CAUTIONS:
+        if w.startswith(start):
+            return said
+    return "The estimate comes with a caution about the data; the technical result says what it is."
+
+
+def _reader_amount(p: dict[str, Any]) -> tuple[str, bool]:
+    """The impact in words, and whether the data are also consistent with no change."""
+    from latris.operations import reader
+
+    e = p["effect"]
+    est, lo, hi = e["estimate"], e["ci_low"], e["ci_high"]
+    if p.get("scale") == "ratio":
+        def per100(x: float) -> str:
+            return reader.rounded(x * 100, low=lo * 100, high=hi * 100)
+
+        return (f"there were about {per100(est)} for every 100 the earlier course would have given (the data are "
+                f"consistent with anything from {per100(lo)} to {per100(hi)}, at 95%)"), lo <= 1 <= hi
+
+    its = p["method"] == "its"
+    up, down = "higher", "lower"
+
+    def signed(x: float) -> str:
+        text = reader.rounded(x, low=lo, high=hi)
+        if x == 0 or not text.strip("-0.,"):
+            return "no different"
+        return f"{text.lstrip('-')} {up if x > 0 else down}"
+
+    if its:
+        lead = f"it was about {signed(est)} than the earlier course would have given"
+    else:
+        lead = f"its change in the treated group was about {signed(est)} than in the comparison group"
+    return f"{lead} (the data are consistent with anything from {signed(lo)} to {signed(hi)}, at 95%)", lo <= 0 <= hi
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    said, _ = _reader_amount(p)
+    when = "By the last period" if p["method"] == "its" else "After the start"
+    return f"{when}, for {p['outcome']}, {said}."
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    out["answer_to_question"].append(_reader_summary(p))
+    _, includes_none = _reader_amount(p)
+    rel = p.get("relative")
+    if p["method"] == "its" and p.get("scale") != "ratio" and rel is not None and rel == rel and rel != 0:
+        size = reader.rounded(abs(rel) * 100)
+        out["answer_to_question"].append(
+            f"That is about {size}% {'above' if rel > 0 else 'below'} where the earlier course would have taken it.")
+    if includes_none:
+        out["confidence_assessment"].append(
+            f"The data are also consistent with the intervention having made no difference to {p['outcome']}.")
+    else:
+        out["confidence_assessment"].append(
+            f"Every value the data allow points the same way, so the change in {p['outcome']} is unlikely to be "
+            "chance variation alone.")
+    out["assumptions_limitations"].append(
+        "This is the intervention's impact only if "
+        + "; and ".join(a[0].lower() + a[1:].rstrip(".") for a in p["assumptions"][:2]) + ".")
+    for w in p["warnings"]:
+        out["open_questions"].append(_reader_caution(p, w))
+
+
 def _run(a, root: Path) -> str:
     from latris.operations import impact
 
@@ -95,8 +190,8 @@ def _definition(p: dict[str, Any]):
 
 
 def _fingerprint(paths) -> list[Path]:
-    files = sorted(paths.data_files_dir.glob("*")) if paths.data_files_dir.exists() else []
-    return [paths.data_datasets_yaml, *files]
+    # The registration holds each dataset's fingerprint: new bytes change it (per input: is_stale).
+    return [paths.data_datasets_yaml]
 
 
 
@@ -114,6 +209,7 @@ register_analysis(Analysis(
     result=ResultKind(step="analyse.estimation", tool=ChatTool(*_TOOLS['toc-impact']),
                       kind="toc-impact", title="Theory of change: impact estimate", render=_render,
                       analysis="toc_impact", run=_run, definition=_definition, claims=_claims,
+                      reader_summary=_reader_summary, reader_claims=_reader_claims,
                       charts=_charts, chart_kinds=("impact-its", "impact-did"), needs_dataset=True),
     fingerprint_files=_fingerprint,
 ))

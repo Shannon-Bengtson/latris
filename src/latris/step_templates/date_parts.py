@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import typing
+
 import pandas as pd
 
 TEMPLATE = "date_parts"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 _PARTS = ("year", "quarter", "month", "day", "dayofweek", "dayofyear", "hour", "minute")
 _ACCESSORS = {"dayofweek": "day_of_week", "dayofyear": "day_of_year"}
@@ -14,10 +18,10 @@ _ACCESSORS = {"dayofweek": "day_of_week", "dayofyear": "day_of_year"}
 def date_parts(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
+    column: _Column | None = None,
     parts: list[str] | None = None,
     date_format: str | None = None,
-    invalid: str = "refuse",
+    invalid: typing.Literal["refuse", "missing"] = "refuse",
     overwrite: bool = False,
 ) -> pd.DataFrame:
     """Add a column for each part of the dates in ``column``: ``<column>_<part>``.
@@ -34,6 +38,17 @@ def date_parts(
       missing value gives missing parts. The parts are whole numbers.
     - A part's column that already exists is refused unless ``overwrite=True``. The date column
       itself is kept.
+
+    Settings:
+
+    - ``column`` (required): the column of dates.
+    - ``parts``: the parts to add, as a list of ``year``, ``quarter``, ``month``, ``day``, ``dayofweek``,
+      ``dayofyear``, ``hour`` and ``minute``; year, month and day when not given.
+    - ``date_format``: one format every date is written in, such as ``%Y%m%d``; each value is read on its own
+      when not given.
+    - ``invalid``: what to do with a value that can't be read: ``refuse`` it, naming the rows, or make it
+      ``missing``.
+    - ``overwrite``: true to write over a column that already has a part's name.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

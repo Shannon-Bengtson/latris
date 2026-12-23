@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from latris.operations import bn as bn_ops
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
@@ -114,7 +114,7 @@ def test_learn_route_preview_and_apply(client: TestClient, project: Path, tmp_pa
         w = csv.writer(f)
         w.writerow(["Rain", "Wet"])
         w.writerows([("yes", "yes")] * 30 + [("no", "no")] * 70)
-    upload_dataset(csv_path, name="rw", root=project)
+    add_dataset(csv_path, name="rw", root=project)
 
     preview = client.post("/api/bn/learn", json={"dataset": "rw", "estimator": "mle"}).json()["result"]
     assert preview["applied"] is False

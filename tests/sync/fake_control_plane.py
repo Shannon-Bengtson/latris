@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,12 @@ class FakeControlPlane:
     sessions: dict[str, str] = field(default_factory=dict)  # session token -> account id
     projects: dict[str, dict[str, Any]] = field(default_factory=dict)
     requests: list[tuple[str, str]] = field(default_factory=list)
+    # Data credentials (the route ``SyncClient.data_credential`` calls). ``data_remotes`` is where the
+    # plane keeps each project's objects (project id -> place); a project with none answers 503, as a
+    # service with no storage does. Each credential issued is recorded, and lasts ``credential_life``.
+    data_remotes: dict[str, str] = field(default_factory=dict)
+    credential_life: timedelta = timedelta(hours=1)
+    credentials_issued: list[dict[str, Any]] = field(default_factory=list)
     offline: bool = False
     _failures: list[_Failure] = field(default_factory=list)
     _n: int = 0
@@ -191,7 +198,25 @@ class FakeControlPlane:
     def _public(self, proj: dict) -> dict:
         return {k: v for k, v in proj.items() if k != "members"} | {"members": [dict(m) for m in proj["members"]]}
 
+    def _data_credential(self, pid: str, acct: dict) -> httpx.Response:
+        """As the real route answers: 403 for anyone who can't reach the project, whether or not it exists."""
+        proj = self.projects.get(pid)
+        if proj is None or self._role(proj, acct) is None:
+            return httpx.Response(403, json={"detail": "you aren't a member of this project"})
+        if pid not in self.data_remotes:
+            return httpx.Response(503, json={"detail": "data storage isn't set up on this server"})
+        issued = {
+            "remote": self.data_remotes[pid],
+            "account": "fakeaccount",
+            "sas_token": f"sig-{pid}-{len(self.credentials_issued) + 1}",
+            "expires_at": (datetime.now(UTC) + self.credential_life).isoformat(),
+        }
+        self.credentials_issued.append(issued)
+        return httpx.Response(200, json=issued)
+
     def _project(self, method: str, pid: str, rest: str, body: dict, acct: dict) -> httpx.Response:
+        if rest == "/data-credential" and method == "POST":
+            return self._data_credential(pid, acct)
         proj = self.projects.get(pid)
         role = self._role(proj, acct) if proj else None
         if proj is None or role is None:

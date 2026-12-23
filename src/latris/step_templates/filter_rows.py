@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import typing
+
 import pandas as pd
 
 TEMPLATE = "filter_rows"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 _TESTS = ("eq", "ne", "gt", "lt", "ge", "le", "contains", "isin")
 
@@ -13,8 +17,8 @@ _TESTS = ("eq", "ne", "gt", "lt", "ge", "le", "contains", "isin")
 def filter_rows(
     table: pd.DataFrame,
     *,
-    column: str | None = None,
-    test: str | None = None,
+    column: _Column | None = None,
+    test: typing.Literal["eq", "ne", "gt", "lt", "ge", "le", "contains", "isin"] | None = None,
     value: object | None = None,
 ) -> pd.DataFrame:
     """Keep the rows whose ``column`` passes ``test`` against ``value``; drop the rest.
@@ -29,6 +33,13 @@ def filter_rows(
     - Comparisons are pandas', so a number column compared with text is refused by pandas (or, for
       ``eq``, matches nothing).
     - The rows kept stay in their order, with their index.
+
+    Settings:
+
+    - ``column`` (required): the column to test.
+    - ``test`` (required): the test a row must pass to be kept: equal, not equal, greater, less, greater or
+      equal, less or equal, contains the text, or is one of a list.
+    - ``value`` (required): what to test against: one value, or a list of them for ``isin``.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to work on.")

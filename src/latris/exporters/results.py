@@ -129,9 +129,41 @@ def _render_results(
     current_only: bool,
     in_words: bool,
 ) -> tuple[list[str], list[str]]:
+    from latris.operations import reader
+
+    with reader.using(reader.for_project(paths.root)):  # every word on the project's scale
+        return _render_results_on_scale(paths, model_types=model_types, chart_markers=chart_markers,
+                                        show_ids=show_ids, current_only=current_only, in_words=in_words)
+
+
+def _thresholds_now(paths: ProjectPaths, results: list[Any]) -> tuple[list[Any], dict[str, list[str]]]:
+    """Each result with its statements against decision thresholds that changed since taken out, and, by
+    run, the lines saying they are out of date (``operations/threshold_results.current_payload``)."""
+    from dataclasses import replace
+
+    from latris.operations.threshold_results import current_payload
+
+    kept, notes = [], {}
+    for res in results:
+        payload, stale = current_payload(res.payload, paths) if res.payload else (res.payload, [])
+        kept.append(replace(res, payload=payload))
+        if stale:
+            notes[res.run.id] = [*(f"_{md.esc(line)}_" for line in stale), ""]
+    return kept, notes
+
+
+def _render_results_on_scale(
+    paths: ProjectPaths,
+    *,
+    model_types: list[str] | None,
+    chart_markers: bool,
+    show_ids: bool,
+    current_only: bool,
+    in_words: bool,
+) -> tuple[list[str], list[str]]:
     from latris.operations.analysis_results import report_results
 
-    results = report_results(model_types=model_types, root=paths.root)
+    results, outdated = _thresholds_now(paths, report_results(model_types=model_types, root=paths.root))
     if not results:
         return [], []
     earlier = 0
@@ -165,7 +197,7 @@ def _render_results(
         said = _in_words(res.run.result_kind, res.payload) if in_words else None
         if said is not None:
             detail += render_result(res.run, res.payload, stale=res.stale, chart_markers=chart_markers,
-                                    show_ids=show_ids, level=3)
+                                    show_ids=show_ids, level=3) + outdated.get(res.run.id, [])
             if not said:
                 continue
         if this != step:
@@ -179,7 +211,7 @@ def _render_results(
             lead += 2
             continue
         out += render_result(res.run, res.payload, stale=res.stale, chart_markers=chart_markers,
-                             show_ids=show_ids, level=4)
+                             show_ids=show_ids, level=4) + outdated.get(res.run.id, [])
     if earlier:
         were = "results from earlier versions of this model aren't" if earlier != 1 else (
             "result from an earlier version of this model isn't")

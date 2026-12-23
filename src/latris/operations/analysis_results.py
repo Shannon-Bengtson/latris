@@ -73,6 +73,18 @@ _DEFAULT_LIMIT = 4
 KIND_MODEL_TYPE = {r.kind: r.model_type for r in result_surfaces()}
 
 
+def base_kind(model_type: str) -> str | None:
+    """The result kind that is ``model_type``'s base case, which a decision threshold is read against
+    (``operations/threshold_base.py``): its first in the base-case step, or for a type whose main analysis
+    compares options (a decision tree, a Markov model), its first there. None for a type with neither."""
+    kinds = [r for r in formalisms.result_kinds() if formalisms.kind_model_types().get(r.kind) == model_type]
+    for step in ("analyse.base_case", "analyse.options"):
+        for r in kinds:
+            if r.step == step:
+                return r.kind
+    return None
+
+
 # ── fingerprints ─────────────────────────────────────────────────────
 
 
@@ -232,8 +244,16 @@ def _fingerprint_inputs(run: AnalysisRun) -> dict[str, Any]:
 
 
 def is_stale(run: AnalysisRun, paths: ProjectPaths) -> bool:
+    """Out of date: the model has changed since the run, or an input it read is no longer what it read (a
+    dataset registered with new bytes, a recipe output run again with a different result, either removed)."""
     if not run.model_fingerprint:
         return True
+    if run.input_fingerprints:
+        from latris.operations import data_access
+
+        if any(data_access.current_fingerprint(ref, paths) != fingerprint
+               for ref, fingerprint in run.input_fingerprints.items()):
+            return True
     inputs = _fingerprint_inputs(run)
     model_type = inputs.get("model_type") or KIND_MODEL_TYPE.get(run.result_kind, run.target_view or "")
     current = fingerprint(
@@ -285,6 +305,7 @@ def record_result(
     fitted: dict[str, list[str]] | None = None,
     seed: int | None = None,
     input_dataset_ids: list[str] | None = None,
+    input_fingerprints: dict[str, str] | None = None,
     metrics: dict | None = None,
     affected_target_ids: list[str] | None = None,
     duration_seconds: float | None = None,
@@ -301,11 +322,22 @@ def record_result(
     fingerprint of an earlier state of the model instead of the current one: a result computed elsewhere from
     that state (an external estimate answering a brief) is then out of date if the model has changed since.
     ``imported`` says the result was computed elsewhere, and ``checked`` carries a person's check of it.
-    Returns (commit_sha, run).
+    ``input_fingerprints`` says what each input was when it was read; a payload whose ``dataset`` is what the
+    loader described (``data_access.Loaded.described``) gives it, so the result goes out of date when that
+    input changes (:func:`is_stale`). Returns (commit_sha, run).
     """
+    paths = require_project(root)
+    if not imported and kind == base_kind(model_type):  # it says where it stands against each threshold
+        from latris.operations.threshold_base import attach_base
+
+        summary = attach_base(payload, model_type, paths, summary)
     if _COMPUTING.get():
         raise Computed(kind, key, payload)
-    paths = require_project(root)
+    read = payload.get("dataset")
+    if input_fingerprints is None and isinstance(read, dict) and read.get("fingerprint") and read.get("id"):
+        # What the loader said it read, unless the caller says what was read here (a carried result: nothing).
+        input_dataset_ids = input_dataset_ids or [str(read["id"])]
+        input_fingerprints = {str(read["id"]): str(read["fingerprint"])}
     run_id = new_id("analysis-run")
     paths.analysis_outputs_dir.mkdir(parents=True, exist_ok=True)
     artifact = paths.analysis_outputs_dir / f"{run_id}.json"
@@ -329,6 +361,7 @@ def record_result(
         hyperparameters={**(hyperparameters or {}), "fingerprint_inputs": inputs},
         seed=seed,
         input_dataset_ids=input_dataset_ids,
+        input_fingerprints=input_fingerprints,
         target_view=model_type,
         output_summary=summary,
         output_artifacts=[rel],

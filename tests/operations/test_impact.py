@@ -12,7 +12,7 @@ import pytest
 from latris.operations import edges as edge_ops
 from latris.operations import impact, toc
 from latris.operations import nodes as node_ops
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 
 LEVEL, SLOPE = 5.0, 0.5  # true step and change of slope at the start
@@ -53,7 +53,7 @@ def _build_project(base: Path):
                      ("diverging", _panel(parallel=False))):
         csv = base / f"{name}.csv"
         df.to_csv(csv, index=False)
-        upload_dataset(csv, name=name, root=root)
+        add_dataset(csv, name=name, root=root)
     return root
 
 
@@ -209,7 +209,7 @@ def counts(project, tmp_path):
                      ("seasonal", _counts(seasonal=True))):
         csv = tmp_path / f"{name}.csv"
         df.to_csv(csv, index=False)
-        upload_dataset(csv, name=name, root=project)
+        add_dataset(csv, name=name, root=project)
     return project
 
 
@@ -304,7 +304,7 @@ def test_count_and_season_refusals(counts):
     bad.loc[5, "admissions"] = -1
     csv = counts / "bad.csv"
     bad.to_csv(csv, index=False)
-    upload_dataset(csv, name="bad", root=counts)
+    add_dataset(csv, name="bad", root=counts)
     with pytest.raises(impact.ImpactError, match="positive numbers"):
         _its(counts, "bad", family="poisson", offset="population")
     with pytest.raises(impact.ImpactError, match="negative values"):
@@ -392,7 +392,7 @@ def test_all_zero_counts_are_refused_in_words(counts):
     zeros["admissions"] = 0
     csv = counts / "zeros.csv"
     zeros.to_csv(csv, index=False)
-    upload_dataset(csv, name="zeros", root=counts)
+    add_dataset(csv, name="zeros", root=counts)
     for family in ("poisson", "quasi_poisson"):
         with pytest.raises(impact.ImpactError, match="every count is zero"):
             _its(counts, "zeros", family=family)
@@ -421,7 +421,7 @@ def test_did_averages_rows_to_one_value_per_group_period(project, tmp_path):
     means = pupils.groupby(["school", "arm", "year"], as_index=False)["Attendance"].mean()
     for name, df in (("pupils", pupils), ("means", means)):
         df.to_csv(tmp_path / f"{name}.csv", index=False)
-        upload_dataset(tmp_path / f"{name}.csv", name=name, root=project)
+        add_dataset(tmp_path / f"{name}.csv", name=name, root=project)
     kw = {"time": "year", "at": 2021, "group": "school", "treated": [f"s{i:02d}" for i in range(15)],
           "root": project}
     rows, agg = impact.estimate("Attendance", "pupils", **kw), impact.estimate("Attendance", "means", **kw)

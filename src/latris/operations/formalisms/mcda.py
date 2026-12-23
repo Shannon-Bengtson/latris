@@ -221,6 +221,99 @@ def _export(paths, labels: dict[str, str]):
     return SpecMCDA(elements=elements, criteria=crits, scores=scores)
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _and(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _score(total: float, totals: list[float]) -> str:
+    """A total out of 100, at the figures that tell the top two apart."""
+    from latris.operations import reader
+
+    return reader.rounded(total, low=min(totals[:2] + [total]), high=max(totals[:2] + [total]))
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    if p["problems"]:
+        return "The decision analysis isn't complete yet, so it ranks nothing."
+    r = p["ranking"]
+    totals = [x["total"] for x in r]
+    first = f"{r[0]['option']} comes first with a score of about {_score(r[0]['total'], totals)} out of 100"
+    if len(r) == 1:
+        return first + "."
+    return f"{first}, ahead of {r[1]['option']} at about {_score(r[1]['total'], totals)}."
+
+
+def _reversal(near: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    if near["tie"]:
+        return (f"{near['option']} only draws level with the top choice if the weight on {near['criterion']} "
+                f"reaches {reader.percent(near['to'])} of the total, so the choice holds whatever that weight is.")
+    way = "rises" if near["to"] > near["from"] else "falls"
+    return (f"The top choice changes if the weight on {near['criterion']} {way} from about "
+            f"{reader.percent(near['from'])} to about {reader.percent(near['to'])} of the total: "
+            f"{near['option']} would then come first.")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import mcda, reader
+
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["problems"]:
+        return
+    r = p["ranking"]
+    if len(r) > 2:
+        out["answer_to_question"].append(
+            "In order, each out of 100: " + ", ".join(f"{x['option']} (about {reader.rounded(x['total'])})"
+                                                      for x in r) + ".")
+    m = p["margin"]
+    if m:
+        lead = [b["criterion"] for b in m["by_criterion"] if b["points"] > 0][:2]
+        if lead:
+            out["answer_to_question"].append(f"{m['first']} is ahead of {m['second']} mostly on {_and(lead)}.")
+    heavy = sorted(p["weights"], key=lambda w: -w["weight"])[:3]
+    out["answer_to_question"].append(
+        "What counts most: " + ", ".join(f"{w['criterion']} (about {reader.percent(w['weight'])} of the weight)"
+                                        for w in heavy) + ".")
+    near = mcda.closest_reversal(p)
+    if near:
+        out["sensitivity"].append(_reversal(near))
+        if not near["tie"] and near["gap"] < 0.1:
+            out["implications"].append(
+                f"The choice is fragile: a shift of {reader.points(near['gap'])} in the weight on {near['criterion']} "
+                f"puts {near['option']} first. Agree that weight before deciding.")
+        elif not near["tie"]:
+            out["implications"].append(
+                f"The choice holds unless the weight on {near['criterion']} moves from about "
+                f"{reader.percent(near['from'])} to about {reader.percent(near['to'])} of the total.")
+    else:
+        out["sensitivity"].append("No change to any one weight changes the top choice.")
+        out["implications"].append("The choice holds whichever single weight is changed.")
+    if p["dominated"]:
+        out["implications"].append(
+            f"Whatever the weights, {_and([d['option'] for d in p['dominated']])} can be set aside: another option "
+            "is at least as good on every criterion and better on one.")
+    if m and m["unverified_scores"]:
+        weak = m["unverified_scores"]
+        named = _and(weak) if len(weak) <= 3 else ", ".join(weak[:3]) + " and others"
+        out["open_questions"].append(
+            f"{m['first']}'s lead rests on scores nobody has checked against their source ({named}). Are they right?")
+    unsourced = [w["criterion"] for w in p["weights"] if not w["source"]]
+    if unsourced:
+        out["open_questions"].append(f"Whose judgement are the weights on {_and(unsourced)}? No source is recorded.")
+    local = [w["criterion"] for w in p["weights"] if w["local_scale"]]
+    if local:
+        out["assumptions_limitations"].append(
+            f"{_and(local)} {'is' if len(local) == 1 else 'are'} scored against the options' own range, so adding or "
+            "removing an option changes what the weights mean.")
+    if p["flat"]:
+        out["assumptions_limitations"].append(
+            f"Every option scores the same on {_and(p['flat'])}, so it doesn't help choose between them.")
+
+
 def _run(a, root: Path) -> str:
     from latris.operations import mcda
 
@@ -278,6 +371,7 @@ register(Formalism(
     results=(ResultKind(step="analyse.options", tool=ChatTool(*_TOOLS['mcda-analysis']),
                         kind="mcda-analysis", title="Multi-criteria decision analysis", render=_render,
                         analysis="mcda_analyse", run=_run, definition=_definition, charts=_charts,
+                        reader_summary=_reader_summary, reader_claims=_reader_claims,
                         chart_kinds=("mcda-contributions", "mcda-swing")),),
     spec_field="mcda",
     spec_check=_check,

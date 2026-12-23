@@ -33,6 +33,50 @@ outputs: [filled]
 
 A step has a name of its own in the recipe, so one function can serve several steps. The file needs nothing from Latris and runs without it. It can import another file beside it in `data/steps/`; don't give a file or folder there the name of a module Python already has (`json.py`, `statistics.py`), or the recipe is refused until it is renamed.
 
+## Building a recipe
+
+Nobody has to write the YAML by hand. Start a recipe, let it read a dataset, add steps and say which results it keeps:
+
+```bash
+latris data recipe new weekly
+latris data recipe add-dataset weekly rain
+latris data template list                  # the starter steps Latris ships
+latris data template show fill_value       # what one does, its version, and each setting: its type, default and what to give
+latris data step add weekly filled --template fill_value --input table=rain --set column=rain --set value=0
+latris data step add weekly shared --run steps/rain.py:share --input table=filled
+latris data recipe output weekly shared
+```
+
+`--template` copies the template's file into `data/steps/`, so the project holds every line it runs and a later Latris can't change it underneath; edit the copy if it doesn't do quite what you need. `--run` wires in a function already there. `--input ARG=NAME` says what each data argument reads (a dataset's name in the recipe, or another step's), and `--set KEY=VALUE` gives a setting, read as YAML reads a value: `3` is a number, `[station, day]` a list, and a value holding `: ` goes in quotes.
+
+`latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
+
+`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
+
+### Trying a step first
+
+To see what a step does before it joins the recipe, try it as a draft:
+
+```bash
+latris data step try weekly filled --template fill_value --input table=rain --set column=rain --set value=0
+latris data step try weekly filled --replace filled --set value=-1   # a new version of a step already there
+latris data step keep draft_01J…        # add it to the recipe as it was tried
+latris data step discard draft_01J…     # or throw it away
+latris data step drafts                 # the drafts waiting
+```
+
+`data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
+
+You can also describe a step and have the AI write it, as a draft:
+
+```bash
+latris data step propose weekly dry_days --description "Keep the days with no rain" --input table=rain
+```
+
+The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
+
+A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
+
 ## Checking a recipe
 
 `latris data recipe check <recipe>` says whether the recipe can run, without running anything. It lists every problem at once and says what to change: an input or a setting that names no parameter of the function, a required one that is given nothing, a name that refers to no dataset or step, a step name used twice, steps that feed each other in a circle, a check whose settings or function don't fit. `latris data recipe list` shows the recipes, and `latris data recipe show <recipe>` a recipe's steps in the order they run, with what each reads.
@@ -85,7 +129,7 @@ def shares_add_up(output):
     return [f"shares at {station} add up to {total}" for station, total in off.items()]
 ```
 
-The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again. (Accepting a failure as a decision, with a reason, isn't built yet.)
+The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
 A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to.
 
@@ -125,9 +169,15 @@ def one_year(table: ds.Dataset, *, year):
     return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
 ```
 
-Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is still read from its committed file, so the saving is greatest on what a step reads from another step.
+Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is read whole once a run to make the table the step scans, so the saving is greatest on what a step reads from another step.
 
 A check that compares the output with a lazy input, such as `rows-unchanged` or `no-new-missing`, compares with the whole table, as it would had the step been handed everything. Latris counts its rows and missing values from the store a part at a time, and only when such a check asks, since that reads every row.
+
+## Charts of a step
+
+`latris data chart <recipe> <step> <column>...` charts what a step made. The kind follows from the columns you name: one number gives a histogram, one category a bar, a time and one or more numbers a line, and two numbers a scatter; `--kind` asks for another where it fits. `--input` draws the step's input beside its output, in grey, on the same bins, categories or axes, so you can see what the step did.
+
+Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
 
 ## Fingerprints
 
@@ -135,6 +185,5 @@ A table's fingerprint is worked out from its column names, types and values, in 
 
 ## What a record does and doesn't say
 
-A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. A step's fingerprint doesn't cover its code or the installed packages yet, and results are not reused from the store: every run computes every step it needs.
-
-Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Writing a recipe by command comes later; for now it is a file written by hand or by an agent. Datasets are still read from their committed files.
+A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. 
+Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Building one is not: the commands below edit files and run nothing, so the app can build a recipe too.

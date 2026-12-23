@@ -7,7 +7,9 @@ import numbers
 import pandas as pd
 
 TEMPLATE = "fill_value"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _missing(value: object) -> bool:
@@ -44,7 +46,12 @@ def _fits(series: pd.Series, value: object) -> bool:
     return True
 
 
-def fill_value(table: pd.DataFrame, *, column: str | None = None, value: object = None) -> pd.DataFrame:
+def fill_value(
+    table: pd.DataFrame,
+    *,
+    column: _Column | None = None,
+    value: object = None,
+) -> pd.DataFrame:
     """Put ``value`` in every cell of ``column`` that is missing, and leave the other cells alone.
 
     Choices made:
@@ -59,6 +66,11 @@ def fill_value(table: pd.DataFrame, *, column: str | None = None, value: object 
     - Filling from neighbouring rows (forward or back) depends on the rows' order and is
       ``fill_missing``; this fills with one value, so row order doesn't matter.
     - The rows, their order and their index are unchanged.
+
+    Settings:
+
+    - ``column`` (required): the column whose missing cells to fill.
+    - ``value`` (required): what to put in the missing cells; it must fit the column's type.
     """
     if column is None:
         raise ValueError("Give column: the name of the column to fill.")

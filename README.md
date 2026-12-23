@@ -94,7 +94,7 @@ Optional extras:
 | Extra | Brings in | For |
 |-------|-----------|-----|
 | `server` | FastAPI, uvicorn, pandas, scipy, pyarrow, pgmpy | The API server (`python -m latris.server`) |
-| `data` | pandas, scipy, pyarrow | Dataset wrangling and statistics; running recipes |
+| `data` | pandas, scipy, pyarrow, plotly | Reading datasets and their statistics; running recipes; charts of a table |
 | `quant` | pgmpy | Quantitative inference (also in `server`) |
 | `remote` | fsspec | A data store remote that is a URL (object storage, HTTP); a folder remote needs nothing |
 | `dev` | pytest, xdist, ruff, build | Running the test suite |
@@ -374,6 +374,7 @@ latris build --spec model.yaml
 #     audience: "The food bank's board"
 #     boundary: "Current volunteers only; recruitment is out of scope."
 #     intuition: "Rostering changes after the merger pushed people out."   # what they expect, in their words
+#     probability_scale: ipcc            # optional: the words beside a probability (icd203 when left out)
 #   outcome: Volunteer departures        # what the model explains
 #   factors:
 #     - {label: Workload, description: Hours asked of each volunteer.}
@@ -404,6 +405,8 @@ latris project set audience "The food bank's board"
 latris project set predictions "Rostering changes pushed people out."   # their prior, in their words
 #   a number the decision turns on, once its factor exists (then cite or explain it, by the ID it prints):
 #   latris threshold add "Volunteers" above 40 --description "Enough to open every day"
+#   the words beside a probability in what a reader sees (icd203's when not set; also ipcc, counts):
+#   latris project set probability_scale ipcc
 latris node add "Workload" --kind variable
 latris node add "Burnout" --kind state
 latris attr set "Workload" description "Hours asked of each volunteer."

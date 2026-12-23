@@ -326,7 +326,7 @@ weekly triage files each new one as a `flaky` issue, opened `proposed`, or comme
 
 ## Weekly
 
-Three scheduled runs look at what a push doesn't:
+These runs look at what a push doesn't:
 
 - **Health check** (weekly): a scheduled agent runs `scripts/health_report.py` in its own session, reads
   the report and files issues for what needs doing; a section that failed it runs again alone with
@@ -343,7 +343,7 @@ Three scheduled runs look at what a push doesn't:
   the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
-  test oracle says "for tests" in its docstring and is left out), duplication (jscpd), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
+  test oracle says "for tests" in its docstring and is left out), duplication (jscpd; the Python measure leaves out `src/latris/step_templates/` and says so: each template is copied into a project and imports nothing of Latris, so it repeats the others on purpose (DATA.md → "Templates"), and counted they would hide real duplication elsewhere), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
   of each ratchet list, and lists the docs' status lines ("not built", "proposed", "on its branch") that
   name a closed issue (`--docs`; it needs the network, so it isn't in the suite), and the **flaky test
   suspects** of the past seven days of CI (`--ci-workflow ci.yml`): it reads every branch's runs of
@@ -392,6 +392,38 @@ Three scheduled runs look at what a push doesn't:
   a person"). It opens none within six days of the last one however often it is run (six, not seven, so a
   weekly run that starts a little early still opens the week's, and the agent and the workflow both
   running it open one), and in the workflow a failure to open it fails the run. `tests/test_library_spot_check.py` holds the choosing on a made-up library.
+- **Branch tidy-up** (`.github/workflows/branches.yml`, started by hand: no schedule): tidies the
+  branches of the four repositories (`scripts/tidy_branches.py`, tested in
+  `tests/test_tidy_branches.py`), latris with the run's own token and the three others with
+  `SIBLING_DISPATCH_TOKEN`. The weekly health agent starts it each week
+  (`gh workflow run branches.yml`) and quotes its summary, because a cloud agent session can't delete
+  a branch itself; it reads nothing of the health check's. It **deletes** a branch only when its
+  work is provably on the default branch or was deliberately closed: it has nothing the default
+  branch lacks; or it is a piece's branch (`agent/issue-<n>` and the like) whose issue is closed,
+  and the branch is still at exactly the commit the default branch took: the newest commit there
+  carrying `Piece-branch: <the branch>` also carries `Piece-head: <sha>`, the head the nightly
+  batch squashed, in full, and the branch is at it (any commit added since moves it off, whatever its date;
+  a piece that went in without that trailer is kept); or its newest pull request was merged or closed more than a week ago and
+  the branch is still at the commit that pull request ended on. Each delete is a git push of the deletion
+  with a lease on the commit the run read (`--force-with-lease`), so GitHub refuses it when someone pushed
+  to the branch meanwhile, and the branch stays. It **never deletes** the default
+  branch, a protected branch, a branch with an open pull request, a piece's branch whose issue is
+  open or can't be read, or anything committed to or pushed to in the last fortnight (when it was
+  pushed to, created or restored is GitHub's record of the repository's activity, not a commit's date; a
+  branch whose record can't be read is kept). It runs the default branch's scripts whichever branch it
+  was started on. Whatever no rule covers
+  is kept, and **listed** for a person once it is older than thirty days. The run's summary page
+  (kept as the `branches-report` artifact for 90 days) says what was deleted, each with the commit
+  it was at (`git push origin <sha>:refs/heads/<name>` restores it), and what is listed; a second
+  run the same week reads the newest finished run's summary (one that failed part-way too) and repeats
+  what it deleted, and the
+  summary is written after every delete, so a run that stops part-way has still said what it
+  deleted. What a dry run would delete is a table of its own, never read back as deleted. The
+  summary is public, so a private repository's branches are written without their commit
+  subjects, and by name only when a machine named them (a piece, a batch, a release follow-up).
+  To see what it would do, deleting nothing:
+  `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
+  with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest, five machines, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't

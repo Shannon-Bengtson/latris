@@ -7,7 +7,9 @@ import numbers
 import pandas as pd
 
 TEMPLATE = "add_rows"
-VERSION = 1
+VERSION = 2
+
+_Column = str  # a setting that names a column of the table
 
 
 def _key_columns(table: pd.DataFrame, key: str | list[str]) -> list[str]:
@@ -100,7 +102,7 @@ def _as_stored(series: pd.Series, value: object) -> object:
 def add_rows(
     table: pd.DataFrame,
     *,
-    key: str | list[str] | None = None,
+    key: _Column | list[_Column] | None = None,
     rows: list[dict[str, object]] | None = None,
     rationale: str | None = None,
 ) -> pd.DataFrame:
@@ -118,6 +120,12 @@ def add_rows(
     - ``rationale``, a text that isn't empty, says why the rows were added; the recipe keeps it.
     - The rows already there keep their index. When it is whole numbers, the new rows continue it
       from its highest; otherwise the whole table is numbered from 0 again.
+
+    Settings:
+
+    - ``key`` (required): the column, or columns, that tell rows apart.
+    - ``rows`` (required): the rows to add: a list of mappings of column name to value, each giving its key.
+    - ``rationale`` (required): why the rows were added, as text; the recipe keeps it.
     """
     if key is None:
         raise ValueError("Give key: the column (or list of columns) that tells rows apart.")

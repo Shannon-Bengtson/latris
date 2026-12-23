@@ -16,7 +16,7 @@ from latris.cli.app import app
 from latris.operations import edges as edge_ops
 from latris.operations import model_tests
 from latris.operations import nodes as node_ops
-from latris.operations.datasets import upload_dataset
+from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
 from latris.operations.project import update_selected_models
 from latris.operations.test_kinds import independence as independence_kind
@@ -52,7 +52,7 @@ def heart(tmp_path: Path, git_identity: tuple[str, str]) -> Path:
         edge_ops.add_edge(a, b, kind="causal", root=root)
     csv = tmp_path / "survey.csv"
     _data().to_csv(csv, index=False)
-    upload_dataset(csv, name="survey", root=root)
+    add_dataset(csv, name="survey", root=root)
     return root
 
 
@@ -65,17 +65,20 @@ def _refute(root: Path, refuter: str, **more) -> model_tests.Standing:  # noqa: 
     return standing
 
 
+FP = "sha256:" + "0" * 64
+
+
 def test_the_schema_round_trips(tmp_path: Path) -> None:
-    setup = Refutation(dataset_id="ds_1", dataset_sha256="abc", treatment="node_1", refuter="subset", seed=3)
+    setup = Refutation(dataset_id="ds_1", dataset_fingerprint=FP, treatment="node_1", refuter="subset", seed=3)
     again = Refutation.model_validate(json.loads(setup.model_dump_json()))
     assert again == setup and again.share == 0.8
     with pytest.raises(ValueError, match="negative-control"):
-        Refutation(dataset_id="ds_1", dataset_sha256="abc", treatment="node_1", refuter="negative-control")
+        Refutation(dataset_id="ds_1", dataset_fingerprint=FP, treatment="node_1", refuter="negative-control")
     with pytest.raises(ValueError, match="negative-control"):
-        Refutation(dataset_id="ds_1", dataset_sha256="abc", treatment="node_1", refuter="placebo", control_column="x")
-    claim = Independence(dataset_id="ds_1", dataset_sha256="abc", of="node_2", columns={}, measure="rank")
+        Refutation(dataset_id="ds_1", dataset_fingerprint=FP, treatment="node_1", refuter="placebo", control_column="x")
+    claim = Independence(dataset_id="ds_1", dataset_fingerprint=FP, of="node_2", columns={}, measure="rank")
     assert Independence.model_validate(json.loads(claim.model_dump_json())).measure == "rank"
-    assert Independence(dataset_id="ds_1", dataset_sha256="abc", of="node_2", columns={}).measure == "linear"
+    assert Independence(dataset_id="ds_1", dataset_fingerprint=FP, of="node_2", columns={}).measure == "linear"
 
 
 def test_a_sound_estimate_survives_each_refuter(heart: Path) -> None:
@@ -133,9 +136,12 @@ def test_a_changed_dataset_makes_it_inconclusive(heart: Path, tmp_path: Path) ->
         "refutation", observe={"target": "Heart health"}, rationale=WHY, root=heart,
         refutation={"dataset": "survey", "treatment": "Exercise", "refuter": "placebo", "columns": COLS})
     from latris.operations import datasets as data_ops
+    from latris.repo import store
 
-    file = heart / data_ops.get_dataset("survey", root=heart).location
-    file.write_text(file.read_text(encoding="utf-8") + "30,7,50,7,60\n", encoding="utf-8")
+    was = store.path(heart, data_ops.get_dataset("survey", root=heart).fingerprint).read_text(encoding="utf-8")
+    changed = tmp_path / "survey-changed.csv"
+    changed.write_text(was + "30,7,50,7,60\n", encoding="utf-8")
+    data_ops.add_dataset(changed, name="survey", root=heart)  # a new version of the dataset
     (standing,), _ = model_tests.run_tests([test.id], root=heart)
     assert standing.state == "inconclusive" and "dataset has changed" in standing.run.detail
 

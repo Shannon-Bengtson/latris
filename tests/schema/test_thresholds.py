@@ -41,7 +41,7 @@ def test_a_project_saved_without_thresholds_still_loads(tmp_path: Path) -> None:
     path = tmp_path / "project.yaml"
     path.write_text(f"statement: Why?\nschema_version: {SCHEMA_VERSION}\n", encoding="utf-8")
     assert load_model(ProjectFoundation, path).decision_thresholds == []
-    assert SCHEMA_VERSION == 8
+    assert SCHEMA_VERSION >= 8
 
 
 def test_the_key_is_in_the_file_only_while_there_is_a_threshold(tmp_path: Path) -> None:

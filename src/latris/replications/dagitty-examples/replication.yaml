@@ -9,6 +9,7 @@ summary: >-
   works, finds none or too few.
 source:
   citation: "Textor, J., van der Zander, B., Gilthorpe, M. S., Liśkiewicz, M. & Ellison, G. T. H. (2016). Robust causal inference using directed acyclic graphs: the R package 'dagitty'. International Journal of Epidemiology, 45(6), 1887-1894; the example DAGs as distributed with DAGitty and bundled in pgmpy 1.x."
+  doi: 10.1093/ije/dyw341
 checks:
 - id: shrier-2008
   claim: "Shrier & Platt: warm-up exercises and injury: every minimal sufficient adjustment set"

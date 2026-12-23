@@ -35,8 +35,6 @@ IDKind = Literal[
     "finding",
     "version",
     "milestone",
-    "data-action",
-    "data-version",
     "reference",
     "interpret-section",
     "review-session",
@@ -54,6 +52,7 @@ IDKind = Literal[
     "recipe",
     "step",
     "data-run",
+    "draft",
     "threshold",
 ]
 

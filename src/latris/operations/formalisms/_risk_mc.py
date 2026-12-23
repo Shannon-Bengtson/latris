@@ -6,6 +6,7 @@ One result kind per type, the same report section, claims and build-spec handlin
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +61,110 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         )
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+# Names in words, never P(… | …); each number through operations/reader.py. The three risk types share
+# these, and their own result kinds use the wording helpers.
+
+_CHANCE = re.compile(r"^P\((?P<what>.+?)=(?P<state>[^=|]+?)(?: (?:\||given) (?P<given>.+?))?\)(?P<note>.*)$")
+
+
+def and_words(parts: list[str]) -> str:
+    """"a", "a and b", "a, b and c"."""
+    if not parts:
+        return ""
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def answers_words(text: str) -> str:
+    """A path through an event tree as the tree writes it ("Gas detected=no, Ignition=yes"), in words:
+    "Gas detected is no and Ignition is yes"; "(start)" is the start of the tree, before any question."""
+    if text.strip() in ("", "(start)"):
+        return ""
+    parts = []
+    for part in text.split(", "):
+        name, _, answer = part.partition("=")
+        parts.append(f"{name.strip()} is {answer.strip()}" if answer else part.strip())
+    return and_words(parts)
+
+
+def input_words(name: str) -> str:
+    """An uncertain input's name, in words. The risk types name their inputs ``P(Ignition=yes | Gas
+    detected=no)`` (an event-tree branch), ``Pressure relief valve (PFD)`` (a barrier's probability of
+    failing on demand) and ``Loss of containment (frequency)``; anything else is a basic event's name, its
+    probability."""
+    m = _CHANCE.match(name)
+    if m:
+        given = answers_words(m["given"] or "")
+        return (f"the chance that {m['what'].strip()} is {m['state'].strip()}"
+                + (f" when {given}" if given else "") + m["note"])
+    if name.endswith(" (PFD)"):
+        return f"the chance that {name[:-6]} fails when it is needed"
+    if name.endswith(" (frequency)"):
+        return f"how often {name[:-12]} happens"
+    return f'the chance of "{name}"'
+
+
+def outcome_name(output: str) -> str:
+    """A result's name without the unit the Monte Carlo adds to a frequency ("Jet fire (per year)")."""
+    return output[:-11] if output.endswith(" (per year)") else output
+
+
+def _reader_line(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    main = next(o for o in p["outputs"] if o["output"] == p["primary"])
+    central = main["point"] if main["p5"] <= main["point"] <= main["p95"] else main["p50"]
+    name = outcome_name(p["primary"])
+    group = "years" if p["quantity"] == "frequency" else "cases"
+    if p["quantity"] == "frequency" and main["p95"] >= 1:
+        return f"How many times {name} happens a year: {reader.spread(central, main['p5'], main['p95'], level=0.9)}."
+    n = reader.out_of(central) if 0 < central < 1 else 100
+    return (f"How many times {name} happens in {n:,} {group}: "
+            f"{reader.spread(central * n, main['p5'] * n, main['p95'] * n, level=0.9)}.")
+
+_OPS = {"<": "below", "<=": "at or below", ">": "above", ">=": "at or above"}
+
+
+def _reader_threshold(row: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    units = row.get("units") or None
+    return (f"{outcome_name(row['output'])} stays {_OPS.get(row['op'], row['op'])} "
+            f"{reader.given(row['value'], units)} in {reader.count(row['share'], 'runs')}.")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    line = _reader_line(p)
+    out["sensitivity"].append(line)
+    out["confidence_assessment"].append(line)
+    for row in p.get("thresholds") or []:
+        said = _reader_threshold(row)
+        out["answer_to_question"].append(said)
+        out["confidence_assessment"].append(said)
+    main = next(o for o in p["outputs"] if o["output"] == p["primary"])
+    name = outcome_name(p["primary"])
+    if main["mean_over_point"] and main["mean_over_point"] > 1.2:
+        out["confidence_assessment"].append(
+            f"Allowing for the uncertainty, {name} is to be expected {reader.rounded(main['mean_over_point'])} "
+            "times as often as the single best estimate says, on average: the rare bad cases pull it up.")
+    top = next((d for d in p["drivers"] if d["spearman"] is not None and abs(d["spearman"]) >= 0.3), None)
+    if top:
+        out["sensitivity"].append(f"The spread comes mostly from {input_words(top['input'])}.")
+    weak = [d["input"] for d in p["drivers"][:3] if d["weak"] and d["spearman"] and abs(d["spearman"]) >= 0.3]
+    if weak:
+        named = and_words([input_words(w) for w in weak])
+        out["open_questions"].append(
+            (f"How well is {named} known? Nobody has checked its range" if len(weak) == 1 else
+             f"How well are these known: {named}? Nobody has checked their ranges")
+            + f", and {'it drives' if len(weak) == 1 else 'they drive'} most of the uncertainty in {name}.")
+    if p["fixed"]:
+        out["assumptions_limitations"].append(
+            f"Some values are taken as exact, with no range given ({and_words([input_words(f) for f in p['fixed']])}), "
+            "so the real uncertainty is wider than shown.")
+
+
 def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return [("mc-strip", {})] if p.get("outputs") else []
 
@@ -77,15 +182,17 @@ def result_kind(model_type: str, *, kind: str, analysis: str, title: str, tool: 
         return ru.record(payload, root=root)[1]
 
     def definition(p: dict[str, Any]):
+        from latris.operations.threshold_results import asked_texts
         from latris.schema.build_spec import make_analysis
 
         return make_analysis(kind=analysis, runs=p["runs"], seed=p["seed"],  # type: ignore[arg-type]
                             sampling=p["sampling"], target=p["primary"],
-                            thresholds=[t["asked"] for t in p.get("thresholds") or []])
+                            thresholds=asked_texts(p))
 
     return ResultKind(step="analyse.uncertainty", tool=tool, kind=kind, title=title, render=_render,
                       analysis=analysis, run=run, definition=definition, claims=_claims,
-                      charts=_charts, chart_kinds=("mc-strip",))
+                      reader_summary=_reader_line, reader_claims=_reader_claims, charts=_charts,
+                      chart_kinds=("mc-strip",))
 
 
 # ── build spec ───────────────────────────────────────────────────────

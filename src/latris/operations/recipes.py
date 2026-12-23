@@ -40,9 +40,9 @@ earlier successful run of the same step has the same fingerprint and its output 
 unchanged, that output is reused: nothing runs and nothing is appended, and the run says the step was
 reused. ``fresh`` runs every step regardless.
 
-Until datasets move into the store (#363) a recipe's datasets are read from their committed files. Adding
-or changing a step by command is #360 (``create_recipe`` is what tests and the worked example write one
-with until then).
+A recipe's datasets are read from the store through the one loader (``operations/data_access.py``). A recipe
+is built by command, a change at a time, in ``operations/recipe_edit.py``; ``create_recipe`` writes a whole
+one at once, for tests.
 """
 
 from __future__ import annotations
@@ -772,18 +772,17 @@ def _scan(root: Path, stored_as: str) -> pads.Dataset:
 
 
 def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
-    """Where a registered dataset's table is: its committed file (until #363 moves datasets into the store)."""
+    """Where a registered dataset's bytes are: its object in the store."""
     from latris.operations import datasets as dataset_ops
 
-    dataset = dataset_ops.get_dataset(dataset_id, root=paths.root)
-    return contained_path(paths.data_files_dir, paths.root / dataset.location)
+    return store.path(paths.root, dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint)
 
 
 def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, from its committed file (until #363 moves datasets into the store)."""
-    from latris.operations._data_engine import load_dataframe
+    """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``)."""
+    from latris.operations import data_access
 
-    return as_table(load_dataframe(_dataset_file(paths, dataset_id)))
+    return as_table(data_access.load(dataset_id, paths).table)
 
 
 def _finite(value: Any) -> float | None:
@@ -887,6 +886,7 @@ class _Running:
     author: Any
     environment: Environment
     fresh: bool = False
+    record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
     earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
@@ -907,8 +907,9 @@ class _Running:
         """What *source* gives a step that asked for it lazily: a scan over its object in the store, and
         the same fingerprint ``table`` gives, the whole table's.
 
-        A step's output is in the store already. A dataset is still read from its committed file (#363), so
-        its table is put in the store first, once a run, and the scan is over that object."""
+        A step's output is in the store already. A dataset's object is the bytes it was registered with, not a
+        Parquet table, so its table is read through the loader and put in the store first, once a run, and
+        the scan is over that copy (scanning the dataset's own object is #438)."""
         if source in self.made:
             record = self.made[source]
             assert record.stored_as is not None and record.output is not None
@@ -932,11 +933,10 @@ class _Stopped(Exception):
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
     """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
     table handed over lazily is read from its file as the step uses it). An earlier step's output is its
-    store object; a dataset is its committed file (until #363 moves datasets into the store, when it is
-    the dataset's object). A dataset handed lazily is scanned from a copy the run put in the store; that copy
-    isn't one of the step's own files (pyarrow's scan of it raises no event, so the scan isn't stopped, but
-    the step opening the copy itself is). Called once the inputs are handed over. Nothing else of the store
-    or the project is."""
+    store object, and so is a dataset's bytes, as they were registered. A dataset handed lazily is scanned
+    from a Parquet copy of its table the run put in the store; that copy isn't one of the step's own files
+    (pyarrow's scan of it raises no event, so the scan isn't stopped, but the step opening the copy itself
+    is). Called once the inputs are handed over. Nothing else of the store or the project is."""
     out: list[Path] = []
     for source in step.inputs.values():
         record = running.made.get(source)
@@ -952,8 +952,8 @@ def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
 ) -> StepRun:
-    """Run one step and append its record, whether it succeeded, raised or failed a check. *identity* is
-    what ``_identity`` worked out for it, when the caller has it already.
+    """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
+    failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
     The runner listens for what the step reads only while its function runs: not while its module and its
     inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
@@ -1005,7 +1005,8 @@ def _run_step(
         recipe=running.recipe.name, recipe_commit=running.commit, params=dict(step.params),
         author=running.author, started_at=started_at, duration_seconds=round(_clock() - started, 3), **record,
     )
-    dump_jsonl_append(run, running.paths.data_runs_jsonl)
+    if running.record:
+        dump_jsonl_append(run, running.paths.data_runs_jsonl)
     return run
 
 

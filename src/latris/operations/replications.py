@@ -270,21 +270,24 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
     analyses; returns their run ids, in the spec's order. ``verified_by``: who the spec's citations are
     recorded as attached by; "human" also lets values the spec marks verified count as a person's."""
     from latris.operations.build import build_from_spec, load_spec
-    from latris.operations.datasets import upload_dataset
+    from latris.operations.datasets import add_dataset
     from latris.operations.project import update_selected_models
 
     rep = get_replication(rep_id)
     spec = load_spec(spec_path(rep_id).read_text(encoding="utf-8"))
     update_selected_models([rep.model_type], root=root)
-    # The published data an analysis reads, registered under its file name: shipped, or fetched and cached.
-    for data in [*data_files(rep_id), *fetch_external(rep_id)]:
+    # The published data an analysis reads, registered under its file name (its bytes to the store): shipped
+    # with Latris's library, or fetched from where it is published and cached.
+    shipped = [(data, f"Latris library: {rep_id}/{data.name}") for data in data_files(rep_id)]
+    fetched = [(data, ext.url) for data, ext in zip(fetch_external(rep_id), rep.external_data, strict=True)]
+    for data, came_from in [*shipped, *fetched]:
         if data.suffix == ".gz":
             with tempfile.TemporaryDirectory() as tmp:
                 plain = Path(tmp) / f"{_dataset_name(data)}.csv"
                 plain.write_bytes(gzip.decompress(data.read_bytes()))
-                upload_dataset(plain, name=_dataset_name(data), root=root)
+                add_dataset(plain, name=_dataset_name(data), location=came_from, root=root)
         else:
-            upload_dataset(data, name=_dataset_name(data), root=root)
+            add_dataset(data, name=_dataset_name(data), location=came_from, root=root)
     with _recorded_as(verified_by):
         built = build_from_spec(spec, verified_by=verified_by, checks_from=f"{rep.title} (library)" if as_import
                                 else None, import_kind="library", library_id=rep.id, root=root)

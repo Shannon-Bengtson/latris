@@ -85,9 +85,11 @@ class ResultShown(BaseModel):
            output=ResultShown, examples=[{"run_id": EXAMPLE_RUN}])
 def show(inp: RunInput, ctx: OpContext) -> ResultShown:
     """Show one recorded result in full: its run, its payload, its section of the report and the claims it
-    supports, with the reader's form of its summary and claims beside them."""
+    supports, with the reader's form of its summary and claims beside them, worded on the project's scale of
+    probability words."""
     from latris.exporters.results import render_result
     from latris.operations import analysis_results as ar
+    from latris.operations import reader
     from latris.operations.result_claims import claims_for, reader_for
 
     run, payload = ar.get_result(inp.run_id, root=ctx.root)
@@ -95,10 +97,11 @@ def show(inp: RunInput, ctx: OpContext) -> ResultShown:
         return ResultShown(run=run, result=None, report="", claims={})
     stale = next((r.stale for r in ar.report_results(include_hidden=True, root=ctx.root) if r.run.id == run.id),
                  False)
-    summary, reader_claims = reader_for(run.result_kind or "", payload)
-    return ResultShown(run=run, result=payload, report="\n".join(render_result(run, payload, stale=stale)),
-                       claims=claims_for(run.result_kind or "", payload), reader_summary=summary,
-                       reader_claims=reader_claims)
+    with reader.using(reader.for_project(ctx.root)):  # worded on the project's scale, as it stands now
+        summary, reader_claims = reader_for(run.result_kind or "", payload)
+        return ResultShown(run=run, result=payload, report="\n".join(render_result(run, payload, stale=stale)),
+                           claims=claims_for(run.result_kind or "", payload), reader_summary=summary,
+                           reader_claims=reader_claims)
 
 
 class ResultHidden(BaseModel):

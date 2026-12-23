@@ -53,6 +53,55 @@ def _claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["open_questions"].append(f"Survival fit: {w}.")
 
 
+def _reader_group(g: dict[str, Any], best: str, grouped: bool) -> str:
+    """When half of a group have had the event, on the curve that fits best."""
+    from latris.operations import reader
+
+    who = f"the {g['group']} group" if grouped else "them"
+    median = g["fits"][best]["median"]
+    if median is None:
+        return f"fewer than half of {who} have had the event by the end of the curve"
+    return f"half of {who} have had the event after about {reader.rounded(median)}"
+
+
+def _reader_line(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    grouped = bool(p["group"]) and len(p["by_group"]) > 1
+    first = p["by_group"][0]
+    said = _reader_group(first, p["best"], grouped)
+    return (f"Of the {p['n']} records in {p['dataset']['name']}, {p['events']} had the event during up to about "
+            f"{reader.rounded(p['follow_up'])} of follow-up (time in {p['time']}). On the curve that fits them best, "
+            f"{said}.")
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+
+    out["answer_to_question"].append(_reader_line(p))
+    grouped = bool(p["group"]) and len(p["by_group"]) > 1
+    best = next(f for f in p["fits"] if f["distribution"] == p["best"])
+    for g in p["by_group"][1:] if grouped else []:
+        ratio = best["hazard_ratios"].get(g["group"])
+        faster = (f"The {g['group']} group has the event at about {reader.rounded(ratio['estimate'])} times the "
+                  f"rate of the {p['reference']} group, and " if ratio else f"In the {g['group']} group, ")
+        out["answer_to_question"].append(f"{faster}{_reader_group(g, p['best'], grouped)}.")
+    first = p["by_group"][0]
+    last = p["checkpoints"][-1]
+    left = first["fits"][p["best"]]["survival"].get(str(last))
+    limit = (f"Past the end of the data (about {reader.rounded(p['follow_up'])}), the curve is an assumption: "
+             "curves that fit the data about as well can say very different things about later years.")
+    if left is not None and last > p["follow_up"]:
+        who = f"of the {first['group']} group" if grouped else ""
+        share = (f"almost none {who}".rstrip() if left * 1_000_000 < 0.5 else
+                 reader.count(min(max(left, 0.0), 1.0), who or None))
+        limit += f" At about {reader.rounded(last)}, the curve that fits best has {share} still without the event."
+    out["assumptions_limitations"].append(limit)
+    if p["warnings"]:
+        out["open_questions"].append("The fit carries cautions that whoever checks it should look at before the "
+                                     "curve is relied on; they are in its technical summary.")
+
+
 def _run(a, root: Path) -> str:
     from latris.operations import survival
 
@@ -77,8 +126,8 @@ def _definition(p: dict[str, Any]):
 
 
 def _fingerprint(paths) -> list[Path]:
-    files = sorted(paths.data_files_dir.glob("*")) if paths.data_files_dir.exists() else []
-    return [paths.data_datasets_yaml, *files]
+    # The registration holds each dataset's fingerprint: new bytes change it (per input: is_stale).
+    return [paths.data_datasets_yaml]
 
 
 # How a chat assistant runs each analysis (latris-app generates the tool from the manifest).
@@ -96,6 +145,6 @@ register_analysis(Analysis(
     result=ResultKind(step="analyse.estimation", tool=ChatTool(*_TOOLS['markov-survival']),
                       kind="markov-survival", title="Markov: survival fitted to data", render=_render,
                       analysis="markov_fit_survival", run=_run, definition=_definition, claims=_claims,
-                      needs_dataset=True),
+                      reader_summary=_reader_line, reader_claims=_reader_claims, needs_dataset=True),
     fingerprint_files=_fingerprint,
 ))

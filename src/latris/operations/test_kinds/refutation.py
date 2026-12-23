@@ -51,9 +51,8 @@ def unable(model_type: str) -> str | None:
 def setup_from(paths: ProjectPaths, observe: dict[str, Any], said: dict[str, Any]) -> tuple[Observation, Refutation]:
     """What a refutation test reads, from what a caller named: the outcome (``observe``), the treatment,
     the dataset as it is now, the refuter and what it needs."""
-    from latris.operations import datasets as data_ops
+    from latris.operations import data_access
     from latris.operations._resolve import resolve_entity
-    from latris.operations.estimation import _file_hash
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
@@ -65,11 +64,14 @@ def setup_from(paths: ProjectPaths, observe: dict[str, Any], said: dict[str, Any
         raise ValueError("a refutation test names the dataset the effect is estimated from")
     if not said.get("refuter"):
         raise ValueError("say which refuter: placebo, random-common-cause, subset or negative-control")
-    ds = data_ops.get_dataset(str(said["dataset"]), root=paths.root)
+    data = data_access.resolve(str(said["dataset"]), paths)
+    fingerprint = data_access.current_fingerprint(data.ref, paths)
+    if fingerprint is None:
+        raise ValueError(f"{data.name} has no data yet: run its recipe first")
     adjust = said.get("adjust")
     extras = {k: said[k] for k in ("seed", "share") if said.get(k) is not None}
     return Observation(target_id=resolve_entity(str(observe["target"]), entities).id), Refutation(
-        dataset_id=ds.id, dataset_sha256=_file_hash(paths.root / ds.location),
+        dataset_id=data.ref, dataset_fingerprint=fingerprint,
         treatment=resolve_entity(str(said["treatment"]), entities).id, refuter=said["refuter"],
         control_column=said.get("control_column") or None,
         adjust=[resolve_entity(str(a), entities).id for a in adjust] if adjust else None,
@@ -136,18 +138,15 @@ def _check(test: ModelTest, paths: ProjectPaths) -> None:
 
 
 def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
-    from latris.operations import datasets as data_ops
-    from latris.operations.estimation import _file_hash
+    from latris.operations import data_access
 
     setup, c = test.refutation, test.criterion
     try:
-        if setup is not None:
-            ds = data_ops.get_dataset(setup.dataset_id, root=paths.root)
-            if _file_hash(paths.root / ds.location) != setup.dataset_sha256:
-                return Measured("inconclusive", "The test could not be run: the dataset has changed since the "
-                                "test was written. Write the test again for the dataset as it is.")
+        if setup is not None and data_access.current_fingerprint(setup.dataset_id, paths) != setup.dataset_fingerprint:
+            return Measured("inconclusive", "The test could not be run: the dataset has changed since the "
+                            "test was written. Write the test again for the dataset as it is.")
         original, refuted = _prepare(test, paths)
-    except ValueError as exc:
+    except (ValueError, data_access.MissingDataError) as exc:
         return Measured("inconclusive", f"The test could not be run: {exc}")
     assert setup is not None
     was, now = original["effect"], refuted["effect"]

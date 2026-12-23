@@ -380,8 +380,11 @@ fewest person-checked values first, a value nobody has read (`no`) before one an
 that an open spot-check already names. A value named in an open spot-check counts for its model type as
 though it were checked, so the model types take turns. For each value the issue gives the library model
 and its id, the check's id and claim, the expected value and tolerance, the source's citation and link,
-and where in the source to look (a source whose manifest records neither a link nor a DOI, a book for
-the most part, is asked about all the same, and the issue says none is recorded). A run within six days of the last spot-check opens nothing (six, not
+and where in the source to look. A model's `source` records its DOI (`doi`) or a stable public page from
+its publisher or holding institution (`url`) whenever the source has one, added only once it has been
+opened and shows the cited work. A source with neither, a book for the most part, is asked about all the
+same, and the issue says none is recorded; `python scripts/library_spot_check.py unlinked` lists those
+models, each with how many published values it holds. A run within six days of the last spot-check opens nothing (six, not
 seven, so a weekly run that starts a little early still opens the week's), and so does a run with
 nothing left to ask. An unanswered spot-check can simply be closed: its values are offered again later.
 `--dry-run` prints the issue and opens nothing. An issue an agent opens ends with the agent's line, since

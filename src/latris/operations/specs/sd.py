@@ -600,7 +600,7 @@ def loops(inp: LoopsInput, ctx: OpContext) -> Done[LoopDominance]:
 
 
 class CalibrateInput(BaseModel):
-    dataset: str = Arg(help="Registered dataset (`latris data add`).")
+    dataset: str = Arg(help="Registered dataset (`latris data add`), or a recipe's output (<recipe>/<output>).")
     time: str = Opt(..., "--time", help="The dataset's time column, on the model's clock.")
     fit: list[str] = Opt(..., "--fit", help="A constant, or a stock's starting value, to fit (repeatable).")
     columns: dict[str, str] = Opt(

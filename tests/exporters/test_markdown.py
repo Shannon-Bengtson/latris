@@ -78,7 +78,6 @@ def test_markdown_has_all_sections(rich_project: Path) -> None:
         "## References",
         "## Elicitation Sessions",
         "## Datasets",
-        "## Data Actions",
         "## Analysis Runs",
         "## Milestones",
     ):

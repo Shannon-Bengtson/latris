@@ -17,7 +17,7 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 - Evidence and references.
 - Assumptions, decisions, questions, exclusions, predictions, sign-offs, and sessions.
 - Challenges and findings.
-- Datasets and data actions.
+- Datasets: where each came from, its rows and columns, and its fingerprint.
 - Milestones.
 - Methods and foundations — the established methods the model relies on, each cited with its source and stated limits, generated from the foundations registry so it cites only methods the report actually used.
 - Interpret-generated prose sections.
@@ -26,11 +26,13 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 
 The **client** and **publication** packs are written for people outside the modelling work, and are grouped into parts in reading order: **Summary** (the answer, the model's size and the findings a person has checked; the client report's Summary starts with the opening described below), **The model** (the diagrams), **What the analysis shows** (current results, grouped by the kind of analysis in the order base-case, option comparison, uncertainty, sensitivity and so on, and the findings written up from them), **How confident we are** (confidence, contested links, what the person reviewed at each checkpoint of an AI-built model, assumptions and exclusions) and a **Technical appendix** (links, factors, evidence, methods and references). They show only what's ready for a reader: interpretation sections that have been written up (one section per heading, with a paragraph per model type), results computed on the model as it is now — with one line saying how many earlier ones there are — and approved findings. They leave out internal IDs, who recorded each assumption and when, and the change log. The review, workshop and audit packs keep everything.
 
+Every report words a probability on the project's scale of probability words, the one its Methods section cites (ICD 203's unless you chose another with `latris project set probability_scale <id>`; the project context topic has the choices). Changing the scale rewords the next report without running anything again.
+
 ### How the client report opens
 
 The **client** report is for the person deciding, so its Summary starts with four short parts, in this order, before the model's size and the findings:
 
-1. **The answer**: the interpretation's *Answer to Modelling Question*.
+1. **The answer**: the interpretation's *Answer to Modelling Question*, followed, when the project records decision thresholds (`latris threshold add`), by one sentence per threshold saying where the current results stand against it: the share of the sampled runs that meet it, or else the base case's side, or that the results were computed before the threshold was set as it is now.
 2. **How sure we are**: its *Confidence Assessment*.
 3. **What would change it**: its *Sensitivity & Robustness*.
 4. **What to do**: its *Implications & Interventions*.

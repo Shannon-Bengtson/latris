@@ -1,13 +1,8 @@
-"""The sections about what the model rests on: evidence, references, elicitation, datasets and data actions."""
+"""The sections about what the model rests on: evidence, references, elicitation and datasets."""
 
 from __future__ import annotations
 
 from latris.exporters.report.context import ReportContext, audit_text, md_escape, recorded_about, short_citation
-from latris.repo.yaml_io import load_model
-from latris.schema import (
-    DataActionLog,
-)
-from latris.schema.ids import id_timestamp
 
 
 def section_contested(rep: ReportContext) -> None:
@@ -27,6 +22,11 @@ def section_evidence(rep: ReportContext) -> None:
             for link in rep.evidence.citations:
                 by_key.setdefault(link.bibkey, []).append(link)
             ref_by_key = {r.bibkey: r for r in rep.references}
+            from latris.operations import evidence_flags
+
+            confidence = {t: e.value for (t, a), e in rep.confidence.items() if a == "confidence"}
+            on_web = evidence_flags.high_confidence_on_web(
+                rep.evidence.citations, confidence, ref_by_key, {e.id for e in rep.substrate.edges})
 
             def _tags(link) -> list[tuple[str, str]]:
                 # A source against a claim is marked "against" (below); its
@@ -52,35 +52,54 @@ def section_evidence(rep: ReportContext) -> None:
                 rep.out.append(f"_Every citation below: {common}._")
                 rep.out.append("")
             for bibkey, links in sorted(by_key.items()):
-                ref = ref_by_key.get(bibkey)
-                cite = short_citation(ref) if ref else ""
-                # Reader packs name the source, not its internal key.
-                if cite and not rep.show_ids:
-                    rep.out.append(f"### {cite}")
-                else:
-                    rep.out.append(f"### `{bibkey}` — {cite}" if cite else f"### `{bibkey}`")
+                rep.out.append(_source_heading(rep, bibkey, ref_by_key.get(bibkey)))
                 rep.out.append("")
                 for link in links:
-                    target_label = rep.labels.get(link.target_id, link.target_id)
                     # Who proposed the citation and whether the source supports the claim are
                     # separate axes, each said in its own words.
                     own = " · ".join(audit_text(k, v) for k, v in _tags(link) if k not in shared)
-                    audit = f" ({own})" if own else ""
-                    if link.is_against:
-                        audit = f" — **against**{audit}"
-                    note = f" — _{link.notes}_" if link.notes else ""
-                    # "existence" is a sentinel attribute meaning the
-                    # reference supports the existence/presence of the
-                    # entity or edge itself, not one of its sub-fields.
-                    # Render without the "/ attribute" suffix in that case.
-                    if link.attribute == "existence":
-                        rep.out.append(f"- {target_label}{audit}{note}")
-                    else:
-                        rep.out.append(f"- {target_label} / **{link.attribute}**{audit}{note}")
-                    if link.quote:
-                        rep.out.append(f"  > {link.quote}")
+                    rep.out.extend(_citation_lines(rep, link, " · ".join(x for x in (own, *_flags(link, on_web)) if x)))
                 rep.out.append("")
         _evidence_from_data(rep)
+
+
+def _source_heading(rep: ReportContext, bibkey: str, ref) -> str:
+    """A source's heading. Reader packs name the source, not its internal key. Its year is in the citation;
+    a source without one, or without an author, says so."""
+    from latris.operations import evidence_flags
+
+    cite = short_citation(ref) if ref else ""
+    lacks = evidence_flags.missing(ref) if ref else []
+    gap = f" — _no {' or '.join(lacks)} recorded_" if lacks else ""
+    if cite and not rep.show_ids:
+        return f"### {cite}{gap}"
+    return f"### `{bibkey}` — {cite}{gap}" if cite else f"### `{bibkey}`"
+
+
+def _citation_lines(rep: ReportContext, link, own: str) -> list[str]:
+    """A citation's line under its source, and its quote."""
+    target_label = rep.labels.get(link.target_id, link.target_id)
+    audit = f" ({own})" if own else ""
+    if link.is_against:
+        audit = f" — **against**{audit}"
+    note = f" — _{link.notes}_" if link.notes else ""
+    # "existence" is a sentinel attribute meaning the reference supports the existence/presence of the
+    # entity or edge itself, not one of its sub-fields. Render without the "/ attribute" suffix in that case.
+    claim = "" if link.attribute == "existence" else f" / **{link.attribute}**"
+    return [f"- {target_label}{claim}{audit}{note}", *([f"  > {link.quote}"] if link.quote else [])]
+
+
+def _flags(link, on_web: dict[str, list[str]]) -> list[str]:
+    """The source flags (operations/evidence_flags.py) on the citation they concern. The high-confidence flag
+    marks only the citations it counts: one read as off topic or as contradicting the link isn't among the
+    sources the confidence rests on, so it carries no mark."""
+    from latris.operations import evidence_flags
+
+    return [
+        *(["the link's high confidence rests on news or web sources alone"]
+          if link.target_id in on_web and evidence_flags.backs(link) else []),
+        *([f"short quote (under {evidence_flags.MIN_QUOTE_WORDS} words)"] if evidence_flags.short_quote(link) else []),
+    ]
 
 
 def _evidence_from_data(rep: ReportContext) -> None:
@@ -160,42 +179,17 @@ def section_datasets(rep: ReportContext) -> None:
         if not rep.datasets:
             rep.out.append("_None registered._")
         else:
-            rep.out.append("| Name | Source | Rows | Columns | Description |")
-            rep.out.append("|------|--------|------|---------|-------------|")
+            rep.out.append("| Name | From | Rows | Columns | Fingerprint | Description |")
+            rep.out.append("|------|------|------|---------|-------------|-------------|")
             for d in rep.datasets:
                 cols = len(d.columns) if d.columns else "?"
                 rows = d.rows if d.rows is not None else "?"
                 rep.out.append(
-                    f"| {md_escape(d.name)} | {d.source_type} | {rows} | {cols} | {md_escape(d.description)} |"
+                    f"| {md_escape(d.name)} | {md_escape(d.location)} | {rows} | {cols} | `{d.fingerprint[:19]}…` | "
+                    f"{md_escape(d.description)} |"
                 )
         rep.out.append("")
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
-
-
-def section_data_actions(rep: ReportContext) -> None:
-    if rep.include("data_actions"):
-        rep.out.append("## Data Actions")
-        rep.out.append("")
-        # Collect actions from per-dataset log files.
-        all_actions = []
-        for d in rep.datasets:
-            log_path = rep.paths.data_action_log(d.id)
-            if log_path.exists():
-                log = load_model(DataActionLog, log_path)
-                for a in log.entries:
-                    all_actions.append((d.name, a))
-        if not all_actions:
-            rep.out.append("_No data actions recorded._")
-        else:
-            rep.out.append("| Dataset | Action | Summary | Date |")
-            rep.out.append("|---------|--------|---------|------|")
-            for dname, a in all_actions:
-                rep.out.append(
-                    f"| {md_escape(dname)} | {a.kind} | "
-                    f"{md_escape(a.summary)} | "
-                    f"{id_timestamp(a.id).date().isoformat()} |"
-                )
-        rep.out.append("")
 
 
 def _render_contested(evidence, challenges, labels: dict[str, str], references) -> list[str]:

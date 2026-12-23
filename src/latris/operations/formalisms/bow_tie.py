@@ -161,6 +161,129 @@ def _reliance_claims(p: dict[str, Any]) -> list[str]:
     return claims
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    if p["problems"]:
+        return "The bow-tie isn't complete yet, so nothing can be said about how often its top event happens."
+    if p["quantified"]:
+        fr = p["frequency"]
+        cons = [f"{c}, {reader.frequency(v)}" for c, v in fr["consequences"].items()]
+        return (f"{p['top']} is expected {reader.frequency(fr['top'])}, with the barriers as they are"
+                + (f"; its consequences: {_risk_mc.and_words(cons)}" if cons else "") + ".")
+    thin = _reader_lines(p, 0) + _reader_lines(p, 1)
+    return (f"How often {p['top']} happens isn't worked out until every threat has a frequency and every barrier a "
+            "failure probability" + (f"; meanwhile, the thinnest lines are {_risk_mc.and_words(thin)}" if thin
+                                     else "") + ".")
+
+
+def _reader_lines(p: dict[str, Any], effective: int) -> list[str]:
+    """The lines with this many effective barriers, in words: "the line from Corrosion to Loss of containment"."""
+    return [f"the line from {ln['from']} to {ln['to']}" for ln in p["lines"] if ln["effective"] == effective]
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    if p["problems"]:
+        return
+    out["answer_to_question"].append(_reader_summary(p))
+    _reader_flags(p, out)
+    if not p["quantified"]:
+        if p["missing"]:
+            named = [_risk_mc.input_words(m) for m in p["missing"][:5]]
+            out["open_questions"].append(
+                f"What is {_risk_mc.and_words(named)}"
+                + (" and the rest still missing" if len(p["missing"]) > 5 else "")
+                + f"? Without {'it' if len(named) == 1 else 'them'}, how often {p['top']} happens can't be worked "
+                "out.")
+        return
+    _reader_frequencies(p, out)
+    _reader_barriers(p, out)
+    out["assumptions_limitations"].append(
+        "The barriers are taken to fail independently of one another: a cause they share would make every figure "
+        "here higher.")
+
+
+def _reader_flags(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """The thin lines, shared barriers, uncontrolled escalation and barriers not in place, in words."""
+    from latris.operations import bow_tie
+
+    f = bow_tie.flags(p)
+    f = {**f, "unprotected": _reader_lines(p, 0), "single_barrier": _reader_lines(p, 1),
+         "uncontrolled_escalation": [f"{e['factor']}, which weakens {e['degrades']}" for e in p["escalation"]
+                                     if not e["controls"]]}
+    if f["unprotected"]:
+        out["answer_to_question"].append(
+            f"Nothing effective stands in the way on {_risk_mc.and_words(f['unprotected'])}.")
+    if f["single_barrier"]:
+        out["answer_to_question"].append(
+            f"A single effective barrier is all that stands in the way on {_risk_mc.and_words(f['single_barrier'])}.")
+    if f["unprotected"] or f["single_barrier"]:
+        out["implications"].append(
+            "Another independent barrier would help most on "
+            f"{_risk_mc.and_words(f['unprotected'] + f['single_barrier'])}.")
+    if f["shared"]:
+        out["implications"].append(
+            f"{_risk_mc.and_words(f['shared'])} {'guards' if len(f['shared']) == 1 else 'each guard'} more than one "
+            "line, so one failure there opens every line it is on.")
+    if f["uncontrolled_escalation"]:
+        out["implications"].append(
+            f"Nothing controls what weakens a barrier here: {_risk_mc.and_words(f['uncontrolled_escalation'])}.")
+    if f["not_in_place"]:
+        out["implications"].append(f"Not fully in place yet: {_risk_mc.and_words(f['not_in_place'])}.")
+
+
+def _reader_frequencies(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """Each target against its result, how much rests on the prevention barriers, the largest threat."""
+    from latris.operations import reader
+
+    top, fr = p["top"], p["frequency"]
+    for t in fr.get("targets") or []:
+        said = (f"{t['consequence']} is expected {reader.frequency(t['frequency'])}, against a target of "
+                f"{reader.frequency(t['target'])}: ")
+        if t["met"]:
+            out["answer_to_question"].append(said + "the target is met.")
+        else:
+            out["answer_to_question"].append(said + "the target is not met.")
+            out["implications"].append(
+                f"To meet the target for {t['consequence']}, a further independent barrier would have to fail no "
+                f"more than {reader.count(t['required_pfd'], 'times it is needed')}.")
+    if fr["top"] > 0 and fr.get("without_prevention"):
+        out["sensitivity"].append(
+            f"Without the prevention barriers, {top} would be expected "
+            f"{reader.frequency(fr['without_prevention']['top'])} rather than {reader.frequency(fr['top'])}: that is "
+            "how much rests on them.")
+    ranked = sorted((fr.get("contributions") or {}).items(), key=lambda kv: -kv[1]["top"])
+    if fr["top"] > 0 and len(ranked) > 1:
+        name, c = ranked[0]
+        out["sensitivity"].append(f"{name} accounts for {reader.percent(c['top'] / fr['top'])} of how often {top} "
+                                  "happens, more than any other threat.")
+
+
+def _reader_barriers(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """The barriers that buy most (RAW), and those of them nobody has checked."""
+    from latris.operations import reader
+
+    top = p["top"]
+    ranked_barriers = [b for b in p["barriers"] if b["raw"] is not None and b["raw"] > 1][:3]
+    for b in ranked_barriers:
+        what = top if b["side"] == "prevention" else f"the consequences of {top}"
+        times = (f"more than {reader.MOST_TIMES:,} times" if b["raw"] > reader.MOST_TIMES
+                 else f"{reader.rounded(b['raw'])} times")
+        out["sensitivity"].append(
+            f"If {b['barrier']} always failed, {what} would happen {times} as often"
+            + (": its failure probability hasn't been checked." if b["weak"] else "."))
+    weak = [b["barrier"] for b in ranked_barriers if b["weak"]]
+    if weak:
+        one = len(weak) == 1
+        out["open_questions"].append(
+            f"How well {'is' if one else 'are'} the failure {'probability' if one else 'probabilities'} of "
+            f"{_risk_mc.and_words(weak)} known? Nobody has checked {'it' if one else 'them'}, and "
+            f"{'it is' if one else 'they are'} what the result leans on most.")
+
+
 def _render_lopa(p: dict[str, Any], fr: dict[str, Any]) -> list[str]:
     """Each threat's contribution, the frequencies without the prevention barriers, and the targets."""
     from latris.exporters import md
@@ -436,6 +559,7 @@ register(Formalism(
                           "barriers by how much they buy."),
     results=(ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['bt-analysis']),
                         kind="bt-analysis", title="Bow-tie: lines, barriers and frequencies", render=_render,
+                        reader_summary=_reader_summary, reader_claims=_reader_claims,
                         analysis="bowtie_analyse", run=_run, definition=_definition,
                         charts=lambda p: [("bt-lines", {})] if p.get("lines") else [], chart_kinds=("bt-lines",)),
              _risk_mc.result_kind(

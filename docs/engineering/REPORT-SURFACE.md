@@ -129,6 +129,9 @@ holds each form to it with property tests).
 | A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
 | A probability as a count, its percentage and the word together | `chance` | "about 27 in 100 cases (27%, unlikely)" |
 | A difference between probabilities in percentage points | `points` | "8.2 percentage points" |
+| How often something happens, as a count over a round number of years | `frequency` | "about 5 times in 100 years"; "2.5 times a year" |
+| The round number a probability is counted out of | `out_of` | 10,000 for 0.0012 |
+| A number someone set (a threshold), never rounded | `given` | "0.0025" |
 
 The rules, each a constant or a few lines in the module:
 
@@ -154,19 +157,39 @@ The rules, each a constant or a few lines in the module:
   the word nearer an even chance, and the outermost word is kept below 1% and
   above 99%), `ipcc` (overlapping bands; the narrowest a number falls in) and
   `counts` (no word: the count and the percentage). **Adding a scale is one
-  entry there**: the methods registry lists each scale from it
+  entry there**, and one more line when it brings words no other scale
+  uses: the trace API's list of the words a `verdict` can be (`Verdict` in
+  `operations/specs/toc.py`), which a test holds to the registry's words
+  (`test_the_api_names_exactly_the_scales_words`). The methods registry lists each scale from it
   (`probability-words-<id>` in `latris foundations`), and a report's Methods
-  section cites a scale only when it shows a result whose every word is the
-  one that scale gives the number beside it: a trace recorded before the
-  scale keeps the words it was recorded with, and brings no citation for
-  them, even where an old word is also one of the scale's. The band
+  section cites the project's scale when it shows a result worded with it
+  (a process trace), and no scale when the project's has no words. The band
   edges are tested against the published tables, written out in the test
   and read against the primary documents (ICD 203 and the IPCC's guidance
   note) on 2026-12-20.
 
+**One scale per project.** A project words every probability on one scale,
+never mixed: `ProjectFoundation.probability_scale`, `icd203` when nothing was
+chosen, set with `latris project set probability_scale <id>` or `project
+update --probability-scale <id>` (each refuses an id the registry doesn't
+hold, listing those it does). The module's functions take the scale in
+force when none is named (`reader.using`, `reader.for_project`), and the
+places that word a project's results for a reader put the project's in force
+around their work: `results show` (the reader's form), the report's Results
+section, the interpretation's claims (`result_claims.claims_by_section`) and
+process tracing. A result is worded when it is read, never when it was run,
+so changing the scale changes the words and not the numbers, and nothing is
+run again. A recorded process trace keeps the word it was recorded with in its
+payload, but the report and the claims word its posterior again on the
+project's scale. An interpretation written before the scale changed is out
+of date wherever its claims carried a word, as it is whenever its claims
+change. A build spec carries the choice (`context.probability_scale`,
+written only when it isn't the default). One scale per report, per model
+type or per result isn't offered.
+
 **What uses it.** Process tracing's `verdict` (the word beside a link's
-posterior) takes the default scale's word; the API lists those seven words
-as the values the field can hold.
+posterior) takes the project's scale's word, and none on `counts`; the API
+lists every scale's words as the values the field can hold, and null.
 
 **A result's reader's form.** Beside its technical summary and claims, a
 result kind can give the same result worded for a reader:
@@ -184,10 +207,27 @@ holds each reader's claim to three rules: no notation, no more digits than
 the module gives, and every number derivable from the payload. It also keeps
 the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
-carries the other probability model types). Reports, interpretation and the
-prompts still show the checker's form, and a project can't yet choose its
-scale. FOUNDATIONS.md → "Numbers worded for a
-reader" has the sources.
+carries the other probability model types), and so do the fault tree's, the event tree's and the
+bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)),
+and every other model type's kinds and the shared analyses (tornado, global sensitivity, network
+measures, influence, survival) ([#408](https://github.com/Shannon-Bengtson/latris/issues/408)). Results
+that aren't probabilities follow the same rules: a value is `rounded` to what its spread supports, with
+its units; a range is a `spread` in words; what drives a result (a tornado's widest bar, a global
+sensitivity's largest share, a Monte Carlo's strongest driver) is named in words, its statistic left in
+the technical form; a network measure or an influence class is said by factor name, the measure unnamed.
+Their tests (`tests/operations/test_reader_claims_*.py`) hold each claim, on a library model where one
+records or can run the kind, to the checks in `tests/operations/reader_form_checks.py`: the three rules,
+and no statistics term a reader isn't expected to know (rank correlation, Sobol, betweenness,
+percentile, elasticity and the like).
+A frequency is a count over a round number of years, with no percentage and no word from a scale: a
+frequency isn't a probability, and turning it into one takes an assumption the analysis didn't make
+(decided in [#453](https://github.com/Shannon-Bengtson/latris/issues/453), 2026-12-22: not for now). A
+Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". The report's Results section,
+the interpretation's claims and the prompts that draft from those claims
+still show the checker's form, not the reader's; where they word a
+probability (a process trace's posterior), the word is on the project's
+scale ("One scale per project", above). FOUNDATIONS.md → "Numbers worded
+for a reader" has the sources.
 
 ## The aggregate report
 

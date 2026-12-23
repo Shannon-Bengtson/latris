@@ -51,7 +51,6 @@ SHOWS = {
     "references": "References",
     "elicitations": "Elicitation Sessions",
     "datasets": "Datasets",
-    "data_actions": "Data Actions",
     "analyses": "Analysis Runs",
     "findings": "Findings",
     "interpretation": "says, in a sentence.",
