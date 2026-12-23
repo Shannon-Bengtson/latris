@@ -178,7 +178,7 @@ class TocPriorInput(BaseModel):
     prior: float = Arg(help="Probability the link holds before any test, strictly between 0 and 1.")
     source_id: str | None = Opt(None, "--source", help="Source ID the prior rests on.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the prior.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the prior.")
     notes: str | None = Opt(None, "--notes")
 
 
@@ -210,7 +210,7 @@ class TocTestInput(BaseModel):
     notes: str | None = Opt(None, "--notes")
     source_id: str | None = Opt(None, "--source", help="Source ID where the evidence was (or wasn't) found.")
     origin: ProvenanceOrigin | None = Opt(None, "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the judgements.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the judgements.")
 
 
 class TocTest(PTTestEntry):

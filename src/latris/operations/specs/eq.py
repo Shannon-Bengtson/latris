@@ -36,7 +36,7 @@ class EqValue(EquationValueEntry):
 class EqProvenance(BaseModel):
     source_id: str | None = Opt(None, "--source", help="Source ID it comes from.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked it against its source.")
+    checked: bool = Opt(False, "--checked", help="A person has checked it against its source.")
     notes: str | None = Opt(None, "--notes")
 
 
@@ -236,7 +236,7 @@ class EqScenarioInput(BaseModel):
     rationale: str = Opt("", "--rationale", help="Why these values.")
     source_id: str | None = Opt(None, "--source", help="Source ID the values come from.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked it.")
+    checked: bool = Opt(False, "--checked", help="A person has checked it.")
 
 
 @operation("eq.scenario", cli="eq scenario", route=("POST", "/api/eq/scenario"), step=SCENARIOS, mutates=True,

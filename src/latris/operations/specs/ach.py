@@ -60,7 +60,7 @@ class RateInput(BaseModel):
     rating: str = Arg(help="CC | C | N | I | II (very consistent … very inconsistent).")
     rationale: str | None = Opt(None, "--rationale", help="Why: especially for I and II.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has reviewed this rating.")
+    checked: bool = Opt(False, "--checked", help="A person has reviewed this rating.")
 
 
 @operation("ach.rate", cli="ach rate", route=("POST", "/api/ach/rating"), step="formalise.values", mutates=True,

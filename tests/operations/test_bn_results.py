@@ -18,6 +18,7 @@ from latris.operations.project import update_selected_models
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
+from tests.operations.technical_claims import technical_claims
 
 pytest.importorskip("pgmpy")
 
@@ -80,9 +81,9 @@ def test_reports_and_claims_show_the_new_results(flood: Path) -> None:
     assert "worth about 10 observations — One engineer's estimate (AI-proposed, not yet reviewed)" in md
     assert '"chart": "bn-interval"' in md
 
-    answer = extract_claims("answer_to_question", "bn", root=flood)
+    answer = technical_claims("answer_to_question", "bn", root=flood)
     assert any(c.startswith("Given Road Closed = yes, the most likely explanation is") for c in answer)
-    sens = extract_claims("sensitivity", "bn", root=flood)
+    sens = technical_claims("sensitivity", "bn", root=flood)
     assert any("in 95% of 120 draws of the uncertain probability tables" in c for c in sens)
     questions = extract_claims("open_questions", "bn", root=flood)
     assert any(c.startswith("How sure are we that Heavy Rain is yes?") for c in questions)
@@ -162,8 +163,12 @@ def test_thresholds_through_the_step_report_claims_and_spec(flood: Path, monkeyp
     assert kind.definition(payload).thresholds == ["Flood < 0.5", "Flood <= 1"]
     md = markdown.render(ProjectPaths(flood), model_type="bn", ai=False)
     assert "The share of the runs that meet each threshold" in md and "P(Flood = yes) <= 1" in md
-    answer = extract_claims("answer_to_question", "bn", root=flood)
+    answer = technical_claims("answer_to_question", "bn", root=flood)
     assert any(c.startswith("Across the sampled runs, P(Flood = yes) < 0.5:") for c in answer)
+    # The sections someone deciding reads carry no technical statement and no P(…) notation (#409).
+    worded = [c for s in ("answer_to_question", "confidence_assessment", "sensitivity", "implications")
+              for c in extract_claims(s, "bn", root=flood)]
+    assert worded and not any(c.startswith("Across the sampled runs, P(") or "P(" in c for c in worded)
     bad = CliRunner().invoke(app, ["analyse", "uncertainty", "-t", "bn", "--target", "Flood", "--runs", "20",
                                    "--threshold", "Flood < 50"])
     assert bad.exit_code != 0 and "between 0 and 1" in bad.output

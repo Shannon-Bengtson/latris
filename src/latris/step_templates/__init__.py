@@ -66,6 +66,12 @@ rest in their order with their index; ``sort_rows`` puts them in a new order, ea
 is a step someone writes. ``tests/step_templates/test_convention.py`` checks every template against
 the convention.
 
+Each template ships with tests of its own, in ``_tests.yaml`` beside these files: a small table, the
+settings to run it with, what to read from the output and the known answer, written as a step test is
+(docs/engineering/MODEL_TESTING.md → "Tests of a step"). Using a template writes them into the project
+as tests of the step it was added for. A new template adds its list there;
+``tests/step_templates/test_shipped_tests.py`` holds every template to having one, and each to passing.
+
 Settings use the library's words: the column a template writes is ``into``, always with
 ``overwrite`` (writing over another existing column is refused unless it is ``True``; a true/false
 setting given anything but ``True`` or ``False`` is refused, never read as one); why a hand edit

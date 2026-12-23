@@ -36,7 +36,8 @@ def _state(d: Any) -> str:
 
 def _print_one(d: Any) -> None:
     console.print(f"[bold]{escape(d.statement)}[/bold]  [dim]{d.id}[/dim]")
-    console.print(f"  {d.kind} test of {d.model_type} · {_state(d)}" + (" · retired" if d.retired else ""))
+    of = d.model_type if d.subject is None else "a step"
+    console.print(f"  {d.kind} test of {of} · {_state(d)}" + (" · retired" if d.retired else ""))
     if d.setup_words:
         console.print(f"  Setup      {escape(d.setup_words)}")
     console.print(f"  Criterion  {escape(d.criterion_words)}")
