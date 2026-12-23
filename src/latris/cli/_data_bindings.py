@@ -48,6 +48,16 @@ def _removed(b: Any, sha: str | None) -> None:
     console.print(f"[green]removed[/green] binding {b.id}{_sha(sha)}")
 
 
+def read_line(bindings: Any) -> str | None:
+    """The line an analysis prints when it read columns from bindings: which factors, and their columns.
+    ``bindings`` is the answer's list (dicts, or the declared model's rows). None when it read none."""
+    rows = [b if isinstance(b, dict) else b.model_dump() for b in bindings or []]
+    if not rows:
+        return None
+    said = ", ".join(f"{escape(b['factor'])} ({escape(b['column'])})" for b in rows)
+    return f"[dim]Columns read from bindings (`latris data binding list`): {said}[/dim]"
+
+
 def register(app: typer.Typer) -> None:
     """Add ``bind`` and the ``binding`` group to the ``data`` app."""
     binding_app = typer.Typer(help="Bindings: which data measures which factor. `list`, `remove`; make one with "

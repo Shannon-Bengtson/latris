@@ -216,6 +216,10 @@ def _calibration(p, sha) -> None:
         return f"{x:.4g}"
 
     console.print(escape(describe(p)) + ".\n")
+    from latris.cli._data_bindings import read_line
+
+    if read_line(p.get("bindings")):
+        console.print(read_line(p.get("bindings")))
     t = _table("Fitted", "Was", "Estimate", "95% CI", "Units")
     for q in p["parameters"]:
         name = q["name"] + (" (start)" if q["kind"] == "initial" else "")

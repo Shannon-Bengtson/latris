@@ -3252,6 +3252,30 @@ def build_example(ex: WorkedExample) -> None:
             "survey with each person's age band beside them, from the newest successful run of heart-by-age.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "heart-by-age/relative",
             "--column", "Exercise=exercise_hours", "--no-record"])
+    ex.note("Naming the column each time is how every analysis was told its data. A binding says it once: this "
+            "factor is measured by this column of this recipe output, in these units. Latris checks the output "
+            "has run and has the column (and, where the model gives the factor units, that the column's convert "
+            "to them).")
+    _out = ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "exercise_hours",
+                   "--units", "hours"])
+    _binding = re.search(r"\((binding_\w+)\)", _out)
+    ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "exercise"], expect_fail=True)
+    ex.run(["data", "binding", "list"])
+    ex.note("The estimate now reads the bound column without being told, and says that it did, in its answer "
+            "and in what it records. A column named explicitly would still win.")
+    ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "heart-by-age/relative",
+            "--no-record"])
+    ex.note("A binding is a part of the project like a step or a dataset. Accepting the output as the measure "
+            "of the factor is a sign-off about the binding, and it covers the binding, the step that makes the "
+            "output, every step upstream of it and the datasets they start from: change any of them and the "
+            "acceptance no longer stands. `check integrity` reports a binding whose column the output has lost.")
+    ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--target",
+            _binding.group(1) if _binding else "missing"])
+    ex.run(["provenance", _binding.group(1) if _binding else "missing"])
+    ex.note("A factor has one binding, changed by binding it again; one that is no longer wanted is removed, "
+            "named by its ID or by its factor.")
+    ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
+    ex.run(["data", "binding", "remove", "Age"])
     ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "
             "--se model gives those, recorded beside the robust estimate.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",

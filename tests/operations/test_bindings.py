@@ -583,6 +583,28 @@ def test_an_implied_independence_test_reads_bound_columns_and_records_which(proj
     assert test.independence.bindings == {exercise.factor_id: exercise.id}  # Sleep's column was named: not its binding
 
 
+def test_the_diff_shows_a_binding_made_changed_and_removed(project: Path) -> None:
+    from latris.diff.semantic import diff_commits
+    from latris.repo import git
+
+    start = git.head_sha(project)
+    made = _bind(project)
+    bound = git.head_sha(project)
+    _bind(project, column="heart", units="points")
+    maturity.mark_checked(made.id, root=project)
+    changed = git.head_sha(project)
+    bindings.remove_binding(made.id, root=project)
+
+    def kinds(base: str, head: str) -> list[tuple[str, str | None]]:
+        return [(e.kind, e.target_id) for e in diff_commits(project, base, head) if e.kind.startswith("binding_")]
+
+    assert kinds(start, bound) == [("binding_added", made.id)]
+    assert kinds(bound, changed) == [("binding_changed", made.id), ("binding_check_changed", made.id)]
+    (event,) = [e for e in diff_commits(project, bound, changed) if e.kind == "binding_changed"]
+    assert event.details["changed"] == ["its column", "its units"]
+    assert kinds(changed, git.head_sha(project)) == [("binding_removed", made.id)]
+
+
 # ── check integrity ────────────────────────────────────────────────────────────────────────────────────
 
 
