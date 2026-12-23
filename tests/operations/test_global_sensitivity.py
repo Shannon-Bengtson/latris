@@ -12,6 +12,7 @@ from latris.operations import ranges
 from latris.repo.layout import ProjectPaths
 from tests.operations import test_decision_tree as DT
 from tests.operations import test_markov as MK
+from tests.operations.technical_claims import technical_claims
 
 dt_project = DT.project
 mk_project = MK.project
@@ -165,7 +166,7 @@ def test_surfaces(dt_project):
     md = render(ProjectPaths(root), model_type="decision_tree", ai=False, chart_markers=True)
     assert "Decision tree: global sensitivity of advantage of License over Launch" in md
     assert "gsa-indices" in md and "Global sensitivity analysis: Sobol indices and Morris screening" in md
-    assert any(c.startswith("Sobol indices for advantage") for c in extract_claims("sensitivity", "decision_tree",
+    assert any(c.startswith("Sobol indices for advantage") for c in technical_claims("sensitivity", "decision_tree",
                                                                                  root=root))
     assert any("nobody has checked" in c for c in extract_claims("open_questions", "decision_tree", root=root))
 

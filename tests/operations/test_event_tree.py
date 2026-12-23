@@ -413,7 +413,7 @@ def test_cli(project):
         out = runner.invoke(app, ["et", "sequence", end, *answers])
         assert out.exit_code == 0, out.output
     assert runner.invoke(app, ["check", "structure", "--type", "event_tree"]).exit_code == 0
-    for args in (["Gas detected", "0.9", "--verified"], ["Isolation succeeds", "0.95"], ["Ignition", "0.1"],
+    for args in (["Gas detected", "0.9", "--checked"], ["Isolation succeeds", "0.95"], ["Ignition", "0.1"],
                  ["Ignition", "0.3", "--given", "Gas detected=no"]):
         assert runner.invoke(app, ["et", "probability", *args]).exit_code == 0
     assert runner.invoke(app, ["et", "frequency", "Gas release", "0.02"]).exit_code == 0

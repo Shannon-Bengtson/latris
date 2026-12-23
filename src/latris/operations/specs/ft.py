@@ -66,7 +66,7 @@ class FtProbabilityInput(BaseModel):
     probability: float = Arg(help="Probability in [0, 1] over the period the tree is about.")
     source_id: str | None = Opt(None, "--source", help="Where it came from (a reference key, dataset, …).")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified",
+    checked: bool = Opt(False, "--checked",
                         help="A person has checked this value against its source.")
     notes: str | None = Opt(None, "--notes", help="e.g. the failure rate and exposure time it came from.")
 

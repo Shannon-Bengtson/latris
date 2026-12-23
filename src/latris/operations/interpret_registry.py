@@ -21,6 +21,11 @@ class InterpretSectionSpec:
     audience: Literal["technical", "stakeholder"]
     applicable_model_types: tuple[str, ...]
     prompt_name: str  # AI prompt for prose generation
+    # A section someone deciding something reads (the answer, how sure, what would change it, what to do,
+    # the key findings): its claims from recorded results are their reader's form
+    # (``ResultKind.reader_claims``; docs/engineering/REPORT-SURFACE.md → "The reader's form"), and its
+    # prompt is told to write from them as they are worded.
+    reader_form: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -89,6 +94,7 @@ _register(
         audience="technical",
         applicable_model_types=_ALL_STABLE,
         prompt_name="InterpretKeyFindings",
+        reader_form=True,
     )
 )
 
@@ -100,6 +106,7 @@ _register(
         audience="technical",
         applicable_model_types=_ALL_STABLE,
         prompt_name="InterpretSensitivity",
+        reader_form=True,
     )
 )
 
@@ -146,6 +153,7 @@ _register(
         audience="stakeholder",
         applicable_model_types=_ALL_STABLE,
         prompt_name="InterpretAnswer",
+        reader_form=True,
     )
 )
 
@@ -157,6 +165,7 @@ _register(
         audience="stakeholder",
         applicable_model_types=_ALL_STABLE,
         prompt_name="InterpretImplications",
+        reader_form=True,
     )
 )
 
@@ -168,6 +177,7 @@ _register(
         audience="stakeholder",
         applicable_model_types=_ALL_STABLE,
         prompt_name="InterpretConfidence",
+        reader_form=True,
     )
 )
 

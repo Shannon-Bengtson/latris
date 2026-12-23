@@ -12,6 +12,7 @@ from latris.operations import bn_scenarios, ranges
 from latris.repo.layout import ProjectPaths
 from latris.schema.bn import BNScenario, BNScenarioSet, BNTableOverride
 from tests.conftest import build_with_template_identity, clone_project
+from tests.operations.technical_claims import technical_claims
 
 pytest.importorskip("pgmpy")
 
@@ -225,7 +226,6 @@ def test_comparison_records_reports_and_replays(flood):
     from latris.exporters import markdown
     from latris.operations.build import build_from_spec
     from latris.operations.init import init_project
-    from latris.operations.interpret import extract_claims
     from latris.operations.share_link import export_spec
 
     _scenarios(flood)
@@ -233,7 +233,7 @@ def test_comparison_records_reports_and_replays(flood):
     bn_ops.record_compare(p, root=flood)
     md = markdown.render(ProjectPaths(flood), model_type="bn", ai=False)
     assert "Options compared" in md and "Compared with" in md
-    claims = extract_claims("answer_to_question", "bn", root=flood)
+    claims = technical_claims("answer_to_question", "bn", root=flood)
     assert any(c.strip("- ").startswith("Stronger levee, storm season — P(Flood = yes)")
                and "vs Stronger levee:" in c for c in claims)
 
