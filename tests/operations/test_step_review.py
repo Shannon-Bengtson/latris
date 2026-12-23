@@ -270,9 +270,32 @@ def test_the_report_shows_what_is_recorded_about_a_step(project: Path) -> None:
     provenance.add_entry("decision", "Missing rain is no rain.", target="wet/filled",
                          rationale="The gauges report every wet day.", root=project)
     report = markdown.render(ProjectPaths(project), pack="audit", ai=False)
+    listed = report.split("### Steps of recipes")[1].split("\n### ")[0]  # every step, with how it stands
+    filled = next(line for line in listed.splitlines() if line.startswith("| wet/filled "))
+    assert "`steps/rain.py:fill`" in filled and "by reading its code" in filled
+    assert any(line.startswith("| wet/totals | `steps/rain.py:totals` |") for line in listed.splitlines())
     section = report.split("### What is recorded about each step of a recipe")[1].split("\n## ")[0]
     assert "**wet/filled**" in section and "by reading its code" in section
     assert "Missing rain is no rain." in section and "wet/totals" not in section  # nothing is said of it
+
+
+def test_the_report_says_when_a_reviewed_steps_latest_run_used_other_versions(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from latris.exporters import markdown
+
+    recipes.run("wet", root=project)
+    maturity.mark_checked("wet/filled", how="behaviour", root=project)
+    real = step_identity.environment()
+    monkeypatch.setattr(step_identity, "environment", lambda: real.model_copy(update={"python": "9.9.9"}))
+    recipes.run("wet", root=project)
+    report = markdown.render(ProjectPaths(project), pack="audit", ai=False)
+    filled = next(line for line in report.splitlines() if line.startswith("| wet/filled "))
+    assert "reviewed under other versions than its latest run used" in filled and "9.9.9" in filled
+    _rewrite(project, "rain.py", "Fill missing rain with a value.", "Fill missing rain.")
+    report = markdown.render(ProjectPaths(project), pack="audit", ai=False)
+    filled = next(line for line in report.splitlines() if line.startswith("| wet/filled "))
+    assert "the step has changed since, so the check no longer stands" in filled
 
 
 def test_the_diff_shows_a_steps_changes_its_review_and_its_entries(project: Path) -> None:
