@@ -111,7 +111,8 @@ def propose_step(
         if name != named[-1].name:
             raise ValueError(f"a step that replaces steps {', '.join(s.name for s in named)} takes the name of the "
                              f"last of them, so what reads it reads the new one: propose it as {named[-1].name!r}")
-        combination = Combination(steps=[s.id for s in named], names=[s.name for s in named])
+        combination = Combination(steps=[s.id for s in named], names=[s.name for s in named],
+                                  basis=recipe_drafts._basis(paths, recipe, named[-1], named[-1].id))
         replaces = named[-1].id
         inputs = {**named[0].inputs, **(inputs or {})}
         description = _combining(paths, named, description)
@@ -210,6 +211,9 @@ def _draft(
         run = f"steps/{file.name}:{answer.function}"
     step = Step(id=new_id("step"), name=name, run=run, inputs=wiring, params=params, key=list(answer.key),
                 origin="ai-proposed", source_id=interaction_id, rationale=answer.rationale)
+    if combines is not None:  # it stands where the last step it replaces stood, and keeps what that one kept
+        last = recipe_edit._step(recipe, combines.steps[-1])
+        step = step.model_copy(update={"keep": last.keep, "checks": list(last.checks)})
     after = recipe_drafts.with_draft(recipe, step, replaces)
     written: dict[str, str] = {}
     copied: list[Path] = []

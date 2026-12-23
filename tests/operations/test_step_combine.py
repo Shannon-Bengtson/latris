@@ -42,7 +42,8 @@ def build(tmp_path: Path) -> Path:
         "    table.loc[table['id'] == 1, 'hours'] = 42\n"
         "    table.loc[table['id'] == 2, 'team'] = 'blue'\n"
         "    table.loc[table['id'] == 3, 'hours'] = third\n"
-        "    return table\n", encoding="utf-8")
+        "    return table\n\n\n"
+        "def boom(table):\n    raise RuntimeError('no')\n", encoding="utf-8")
     git.run_git(["add", "data/steps"], cwd=root)
     git.run_git(["commit", "-m", "steps"], cwd=root)
     recipe_edit.new_recipe("roster", root=root)
@@ -202,3 +203,41 @@ def test_a_proposal_with_combine_writes_one_step_in_their_place_tried_the_same_w
     assert tried.run is not None and tried.combines is not None and tried.run.output == tried.combines.output
     recipe_drafts.keep_step(tried.id, root=root)
     assert [s.name for s in recipes.get_recipe("roster", root).steps] == ["fix3", "sorted"]
+
+
+def test_a_combined_draft_is_discarded_when_a_step_it_replaces_changes(root: Path) -> None:
+    """Tried identical, then one of the steps it replaces is changed: the comparison was with what they were,
+    so the draft is discarded rather than kept."""
+    draft = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], run="steps/mine.py:all_at_once",
+                                      params={"third": 50}, root=root).draft
+    assert draft.run is not None and draft.combines is not None and draft.run.output == draft.combines.output
+    assert [d.id for d in recipe_drafts.list_drafts(root=root)] == [draft.id]
+    # The set_cells template's own file is what fix1 to fix3 run: an edit to it changes what they make.
+    template = ProjectPaths(root).data_steps_dir / "set_cells.py"
+    template.write_text(template.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    assert recipe_drafts.list_drafts(root=root) == []
+    with pytest.raises(ValueError, match="changed since, so it is discarded"):
+        recipe_drafts.keep_step(draft.id, root=root)
+    assert [s.name for s in recipes.get_recipe("roster", root).steps] == ["fix1", "fix2", "fix3", "sorted"]
+
+
+def test_a_combined_draft_is_discarded_when_an_intermediate_step_changes(root: Path) -> None:
+    draft = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], root=root).draft
+    recipe_edit.set_step("roster", "fix2", params={"edits": [{"key": 2, "column": "team", "value": "green"}]},
+                         root=root)
+    with pytest.raises(ValueError, match="changed since, so it is discarded"):
+        recipe_drafts.keep_step(draft.id, root=root)
+
+
+def test_the_combined_step_keeps_the_last_steps_keep_and_checks(root: Path) -> None:
+    recipe_edit.set_output("roster", "sorted", remove=True, root=root)
+    recipe = recipes.get_recipe("roster", root)
+    last = recipe_edit._step(recipe, "fix3")
+    marked = last.model_copy(update={"keep": True})
+    recipe = recipe.model_copy(update={"steps": [marked if s.id == last.id else s for s in recipe.steps]})
+    recipe_edit._save(ProjectPaths(root), recipe, subject="mark fix3 keep", body="", ai=False)
+    draft = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], root=root).draft
+    assert draft.step.keep is True
+    _, step, _ = recipe_drafts.keep_step(draft.id, root=root)
+    kept = recipe_edit._step(recipes.get_recipe("roster", root), "fix3")
+    assert step.keep is True and kept.keep is True and kept.id == step.id

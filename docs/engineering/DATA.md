@@ -484,14 +484,16 @@ consecutive: each but the first reads only the one before it, and only the last 
 be one of the recipe's outputs, be marked `keep` or have checks (anything else would be lost with it).
 Steps that aren't consecutive can't be combined.
 
-The combined step is a draft (above). It takes the last step's name, place, key and checks, so whatever read
-that step reads it, and it reads what the first step read. Its code is `--run`; when every named step runs
+The combined step is a draft (above). It takes the last step's name, place, key, checks and `keep`, so whatever
+read that step reads it, and it reads what the first step read. Its code is `--run`; when every named step runs
 the `set_cells` template on the same key, `--run` can be left out and Latris writes the one `set_cells`
 itself: every edit in order, a later edit of a cell taking the earlier one's place, each edit keeping its
 rationale (its own, or its step's). The try runs both the draft and the named steps on the same inputs (each
 reused when an earlier run still matches its fingerprint) and compares the fingerprints of their outputs:
 the answer says whether they are **identical**, and when not, the first difference (a column, a column's
-type, the number of rows, or a cell, named by its column and its row's key). `data step keep` keeps a
+type, the number of rows, or a cell, named by its column and its row's key). The draft is discarded, as any draft is, when what it was
+tried against changes, and also when the steps it replaces change (their code, what it imports, the data they
+read), since the comparison was with them as they were. `data step keep` keeps a
 combined draft only when they were identical, naming the difference otherwise; kept, the named steps are
 replaced by the one, and the commit says which steps it replaced. Like trying, combining runs a project's
 code, so it has no route.

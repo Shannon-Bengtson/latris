@@ -924,7 +924,7 @@ latris data step combine <recipe> <step> <step>… [--run <file>:<function>] [--
 
 `data step combine` tries, as a draft, one step in place of the named steps: consecutive, each but the first
 reading only the one before it, and only the last read by other steps, an output, marked `keep` or with
-checks. The draft takes the last step's name, place, key and checks and reads what the first one read
+checks. The draft takes the last step's name, place, key, checks and `keep` and reads what the first one read
 (`--input`, `--key` change those). Its code is `--run`; leave it out when every named step runs `set_cells`
 on the same key, and Latris writes one `set_cells` with all their edits (a later edit of a cell wins; each
 edit keeps its rationale). It answers as `data step try` does, and its `draft` also says which steps it
@@ -932,7 +932,8 @@ edit keeps its rationale). It answers as `data step try` does, and its `draft` a
 the first `difference` when it isn't (a column, a column's type, the rows, or a cell by its column and row
 key). It exits 1 when the step failed or its output isn't identical. `data step keep` keeps a combined draft
 only when it was identical, replacing the named steps with it, and its commit names the steps it replaced.
-It has no route, as `data step try` has none; drafts are listed and discarded as any other.
+A combined draft is also discarded when a step it replaces changes (its code, or the data it reads). It has
+no route, as `data step try` has none; drafts are listed and discarded as any other.
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,

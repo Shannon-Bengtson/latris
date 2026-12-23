@@ -175,7 +175,16 @@ def _current(paths: ProjectPaths, draft: DraftStep) -> bool:
     if draft.replaces is not None and draft.replaces not in {s.id for s in recipe.steps}:
         return False
     try:
-        return _basis(paths, recipe, draft.step, draft.replaces) == draft.basis
+        if _basis(paths, recipe, draft.step, draft.replaces) != draft.basis:
+            return False
+        combined = draft.combines  # the steps it replaces, compared as they were (``operations/step_combine.py``)
+        if combined is None:
+            return True
+        steps = {s.id: s for s in recipe.steps}
+        if any(i not in steps for i in combined.steps) or combined.basis is None:
+            return False
+        last = steps[combined.steps[-1]]
+        return _basis(paths, recipe, last, last.id) == combined.basis
     except (ValueError, OSError):
         return False
 

@@ -4,8 +4,9 @@
 ``combine_step`` tries a step that replaces a run of the recipe's consecutive steps as a draft
 (``operations/recipe_drafts.py``): the steps named, in order, each but the first reading only the one before it,
 and none but the last read by anything else (another step, the recipe's outputs) or carrying anything a single
-step would lose (``keep``, checks). The draft takes the last step's name and place, so what reads that step reads
-the draft; it reads what the first step read. Its code is ``--run`` (a function under ``data/steps/``), or, when
+step would lose (``keep``, checks). The draft takes the last step's name, place, key, checks and ``keep``, so
+what reads that step reads the draft; it reads what the first step read. Its code is ``--run`` (a function under
+``data/steps/``), or, when
 every named step runs the ``set_cells`` template on the same key, the steps' edits written as one ``set_cells``
 (a later edit of a cell wins, each edit keeping its rationale).
 
@@ -215,8 +216,8 @@ def combine_step(
 ) -> recipe_drafts.Tried:
     """Try one step in place of the consecutive *steps* of a recipe, as a draft, and say whether its output is
     identical to the last one's. Its code is *run*; without it, when every step runs ``set_cells`` on one key,
-    Latris writes the combined ``set_cells``. It takes the last step's name, key and checks, and reads what the
-    first one read (*inputs*, *params* and *key* change those, as ``data step try``'s options do)."""
+    Latris writes the combined ``set_cells``. It takes the last step's name, key, checks and ``keep``, and reads
+    what the first one read (*inputs*, *params* and *key* change those, as ``data step try``'s options do)."""
     for what, value in (("sample", sample), ("listed", listed)):
         if not 0 <= value <= step_view.MOST:
             raise ValueError(f"{what} is {value}: give a number from 0 to {step_view.MOST}")
@@ -233,8 +234,10 @@ def combine_step(
     why = rationale if rationale is not None else f"Does what steps {', '.join(s.name for s in named)} did, in one."
     step = Step(id=new_id("step"), name=last.name, run=code, inputs={**first.inputs, **(inputs or {})},
                 params=settings, key=list(key) if key is not None else list(last.key), checks=list(last.checks),
-                **{**recipe_edit._origin(ai), "rationale": why})
+                keep=last.keep, **{**recipe_edit._origin(ai), "rationale": why})
     recipes._require_table_libraries()
+    # What the steps replaced are compared as: the draft is discarded when it changes, as for its own basis.
+    compared_as = recipe_drafts._basis(paths, recipe, last, last.id)
     expected, table, why_none = _output_of(paths, recipe, last.name)
     tried = recipe_drafts._try(paths, recipe, step, last.id, [], sample=sample, listed=listed)
     result = tried.draft.run
@@ -247,7 +250,7 @@ def combine_step(
         assert table is not None
         difference = first_difference(table, recipes._from_store(paths.root, result.stored_as), step.key, last.name)
     combination = Combination(steps=[s.id for s in named], names=[s.name for s in named], output=expected,
-                              difference=difference)
+                              difference=difference, basis=compared_as)
     draft = tried.draft.model_copy(update={"combines": combination})
     recipe_drafts._write(paths, draft)
     return recipe_drafts.Tried(draft=draft, view=tried.view, reused=tried.reused, ran=tried.ran)

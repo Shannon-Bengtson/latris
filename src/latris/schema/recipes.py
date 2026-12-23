@@ -354,13 +354,16 @@ class Combination(_Base):
     consecutive ``steps``, by ID and in order (the last is the draft's ``replaces``), with their ``names``.
     ``output`` is the fingerprint of the last one's output on the same inputs when the draft was tried, and
     ``difference`` the first place the draft's output differs from it, in words (None when they are
-    identical, or nothing has run the draft yet). A combined draft is kept only when its output's
-    fingerprint is ``output``."""
+    identical, or nothing has run the draft yet). ``basis`` is the fingerprint of what the steps replaced were
+    compared as (the recipe, their code and what it imports, and the datasets they read), as a draft's
+    ``basis`` is of what the draft was tried against: when it changes, the draft is discarded. A combined
+    draft is kept only when its output's fingerprint is ``output``."""
 
     steps: list[str]
     names: list[str]
     output: Fingerprint | None = None
     difference: str | None = None
+    basis: Fingerprint | None = None
 
 
 class DraftStep(_Base):
