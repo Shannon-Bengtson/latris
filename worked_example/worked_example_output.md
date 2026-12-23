@@ -1081,7 +1081,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - Who did what: Latris recognises an AI agent from its shell (Claude Code sets `CLAUDECODE`; other agents set `AI_AGENT`). Then everything you create (nodes, links, values, evidence, assumptions, questions, findings) is recorded as AI-proposed and names you, `--by` / `--verified-by` default to `ai`, and every commit carries a `Recorded-by-agent:` line. Commits stay in the person's git name — they're responsible for the project. If your shell doesn't say you're an agent, `export LATRIS_AGENT=<your name>` first.
 - Approvals are the person's. `mature approve`, `mature review`, `signoff add`, `mapping approve`, closing an entry (`challenge close`, `question close`, ...), and a check or prose `--by human`, ask an agent for `--confirmed-by-person`. Pass it only when the person has looked at the thing themselves and asked you to record their decision — e.g. they read the model in the chat and said "approve the Workload → Burnout link", or "I checked smith2021 — it supports that". The commit then says you recorded it on their instruction. Don't pass it to approve your own work or to clear `gate communicate`; tell the person what's waiting for their review instead.
 - What is recorded about a thing: `latris provenance "<factor>"` (or `"From -> To"`, a source's key, a dataset's or saved scenario's name, a result's or finding's ID, `--model`) prints one block: how it came to be, whether a person has checked it, why, and the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. `latris provenance` alone is the register of every entry (`--kind question --open` narrows it). Every kind of entry has the same verbs and options: `latris <kind> add "..." [--target <thing>] [--attribute <attribute>] [--rationale "..."]`, then `list`, `show <id>`, `edit <id>`, `close <id> --rationale "..."` and `remove <id>` (kinds: `assumption`, `decision`, `exclusion`, `question`, `challenge`, `signoff`, `evidence`; `evidence add <thing> <attribute> <bibkey>` names its claim and source, or `--dataset <name> --column <column>` a dataset in the project as the evidence; a citation has no `close`, a sign-off no `edit`). A reason is always `--rationale`. Closing an entry is the person's call; you can `remove` an entry an AI proposed and nobody has checked, to correct a mistake.
-- Test the model before anyone relies on it: `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "..."` records what the model must do and why (`magnitude` holds an output within `--min`/`--max`; `monotonic --across "Factor=low..high" --expect increases`; `response-size --change ... --max 2` bounds the factor an output changes by; `extreme-condition` and `limiting-case` take `--set ... --equals V [--tolerance 1%]`; `ordering --observe A --above B`; `choice --observe model --chooses "<option>"` holds an MCDA, decision tree or Markov model to the option it must choose; on a causal loop diagram `direction --change "Factor=+"` (or `=-`) reads the sign the links carry and is inconclusive when routes disagree; `--from-scenario "<name>"` starts any of these from a saved scenario; `published-value --observe A --equals V --tolerance 1% --source <bibkey>` holds an output to a value a source reports and cites it on the test (`--source` works on any kind); `agreement --observe A --change ... --with-type <other type> --with-observe B --with-set ...` holds two model types of one project to move the same way (or, with `--tolerance`, to take the same value; or, when each side reads a choice such as `--cell decision_tree:best`, to choose the same option); `held-out-fit --observe A --dataset D --time COL --hold-out-after T --fit <constant>` (system dynamics) fits on the rows up to T inside the test and holds the model to the later rows by RMSE (or `--measure mae|bias|r2`) against a naive forecast, with your threshold as `--max`/`--min` (`--split holdout|k-fold|leave-one-out|grouped` holds rows out other ways, `--min-rows N` sets how many it needs, `--measure coverage --min 0.8` tests the model's 90% interval; a Bayesian network is scored on a dataset of cases by `log-loss`, `brier` or `accuracy`; a Markov strategy's "share in" a state is held to a Kaplan–Meier curve with `--time`, `--column <event>`, `--where "arm=drug"`); `implied-independence --observe A --independent-of B --given C --dataset D --max 0.1` (causal DAG) holds two factors the DAG implies independent given others to a partial correlation no larger than your threshold in a dataset, and is refused when the DAG doesn't imply it (`latris test implied` lists the ones it implies; `test implied --add --dataset D --max 0.1 --rationale "..."` writes a test for each; `--dependence rank` sees a dependence that isn't a straight line); `refutation --observe <outcome> --treatment <factor> --refuter placebo|negative-control|random-common-cause|subset --dataset D` (causal DAG) estimates an effect again where it should vanish or should not move; `--set "Factor=value"` and `--do "Factor=state"` set an input; `latris test kinds` lists the kinds and which model types can have them). `latris test run` runs them and records each outcome with the model it ran on; a test reads as not run once the model changes (`test run --stale`). `test run` also adds the checks Latris makes itself (units, probabilities summing to one, an SD model's step size, each recorded result coming out the same when run again, each sampled result holding with another seed and twice the samples), listed as set by Latris. A failure raises a question about the test; fix the model, or the person accepts it with `test waive <id> --rationale "..."`. Tests you write are AI-proposed until a person confirms them (`test confirm`), and confirming and waiving are the person's. `test list`, `test show <id>`, `test edit <id>` (a changed criterion is a different test: not run, and unconfirmed), `test retire <id> --rationale`. A build spec's `tests:` block carries them; a build runs them. The `testing` checkpoint asks the person about failures and the tests you wrote. The report's Model testing section shows every test, every failure, what was not tested and the range of each input the tests exercised. `latris predict` returns a `testing` block (counts, failed tests on a returned output, inputs outside the tested range). A claim about the world to check later is a test against outcomes: `latris prediction add "..." --horizon "by 2027-Q1" [--observe <output> --low X --high X | --value X | --probability 0.7] [--due YYYY-MM-DD]`; when the outcome is known, `latris prediction resolve <id> --observed X` (an interval decides confirmed or refuted) or `--confirmed`/`--refuted`/`--superseded --notes`; `latris prediction list` shows what is overdue and the Brier score of the resolved probability claims.
+- Test the model before anyone relies on it: `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "..."` records what the model must do and why (`magnitude` holds an output within `--min`/`--max`; `monotonic --across "Factor=low..high" --expect increases`; `response-size --change ... --max 2` bounds the factor an output changes by; `extreme-condition` and `limiting-case` take `--set ... --equals V [--tolerance 1%]`; `ordering --observe A --above B`; `choice --observe model --chooses "<option>"` holds an MCDA, decision tree or Markov model to the option it must choose; on a causal loop diagram `direction --change "Factor=+"` (or `=-`) reads the sign the links carry and is inconclusive when routes disagree; `--from-scenario "<name>"` starts any of these from a saved scenario; `published-value --observe A --equals V --tolerance 1% --source <bibkey>` holds an output to a value a source reports and cites it on the test (`--source` works on any kind); `agreement --observe A --change ... --with-type <other type> --with-observe B --with-set ...` holds two model types of one project to move the same way (or, with `--tolerance`, to take the same value; or, when each side reads a choice such as `--cell decision_tree:best`, to choose the same option); `held-out-fit --observe A --dataset D --time COL --hold-out-after T --fit <constant>` (system dynamics) fits on the rows up to T inside the test and holds the model to the later rows by RMSE (or `--measure mae|bias|r2`) against a naive forecast, with your threshold as `--max`/`--min` (`--split holdout|k-fold|leave-one-out|grouped` holds rows out other ways, `--min-rows N` sets how many it needs, `--measure coverage --min 0.8` tests the model's 90% interval; a Bayesian network is scored on a dataset of cases by `log-loss`, `brier` or `accuracy`; a Markov strategy's "share in" a state is held to a Kaplan–Meier curve with `--time`, `--column <event>`, `--where "arm=drug"`); `implied-independence --observe A --independent-of B --given C --dataset D --max 0.1` (causal DAG) holds two factors the DAG implies independent given others to a partial correlation no larger than your threshold in a dataset, and is refused when the DAG doesn't imply it (`latris test implied` lists the ones it implies; `test implied --add --dataset D --max 0.1 --rationale "..."` writes a test for each; `--dependence rank` sees a dependence that isn't a straight line); `refutation --observe <outcome> --treatment <factor> --refuter placebo|negative-control|random-common-cause|subset --dataset D` (causal DAG) estimates an effect again where it should vanish or should not move; `--set "Factor=value"` and `--do "Factor=state"` set an input; `latris test kinds` lists the kinds and which model types can have them). A step of a recipe is tested the same way, against a case with a known answer: `latris test add limiting-case --step <recipe>/<step> --input 'ARG=[{rows}]'|ARG=<file in the project>|ARG=dataset:<name> [--dates ARG=column] --column <output column> [--where "column=value"] [--statistic min|max|mean|median|sum|std|max-abs|count|missing|distinct] --equals V [--tolerance X] --rationale "..."` (the kinds `direction`, `monotonic`, `magnitude`, `extreme-condition` and `limiting-case`; `--set "setting=value"`, `--change "input.column=+20%"` and `--across "setting=low..high"` move what the step is given); it reads as not run once the step's code or settings change, a step added from a template comes with the template's own tests, and step tests run from the command line only. `latris test run` runs them and records each outcome with the model it ran on; a test reads as not run once the model changes (`test run --stale`). `test run` also adds the checks Latris makes itself (units, probabilities summing to one, an SD model's step size, each recorded result coming out the same when run again, each sampled result holding with another seed and twice the samples), listed as set by Latris. A failure raises a question about the test; fix the model, or the person accepts it with `test waive <id> --rationale "..."`. Tests you write are AI-proposed until a person confirms them (`test confirm`), and confirming and waiving are the person's. `test list`, `test show <id>`, `test edit <id>` (a changed criterion is a different test: not run, and unconfirmed), `test retire <id> --rationale`. A build spec's `tests:` block carries them; a build runs them. The `testing` checkpoint asks the person about failures and the tests you wrote. The report's Model testing section shows every test, every failure, what was not tested and the range of each input the tests exercised. `latris predict` returns a `testing` block (counts, failed tests on a returned output, inputs outside the tested range). A claim about the world to check later is a test against outcomes: `latris prediction add "..." --horizon "by 2027-Q1" [--observe <output> --low X --high X | --value X | --probability 0.7] [--due YYYY-MM-DD]`; when the outcome is known, `latris prediction resolve <id> --observed X` (an interval decides confirmed or refuted) or `--confirmed`/`--refuted`/`--superseded --notes`; `latris prediction list` shows what is overdue and the Brier score of the resolved probability claims.
 - Start from the library: `latris replicate list` lists textbook models rebuilt in Latris (every model type), each with its source and the results it must reproduce; `latris init <folder> --from <id>` makes one a project of your own, analyses run, with the results its source reports as its first tests (`latris test list`; if one says the result it reads is out of date after you change the model, run that analysis again, then `latris test run`). Good for showing someone what a model type does before building theirs. In such a project, `latris replicate changed` says what the library model says differently now (after an upgrade); `--ask` raises a question about each difference and changes nothing else.
 - Build a whole model in one step: `latris build --spec model.yaml` (YAML or JSON; `-` reads stdin) adds factors, links with polarity and reasons, sources, citations, assumptions (with target and rationale), questions, proposed findings, challenges, interpretation prose and the outcome as one commit, after checking the whole spec — `latris build --help` lists every key. Mark the outcome with `outcome:` (or `latris view role cld "<factor>" outcome`) so it isn't suggested as an intervention point.
 - Bring in or hand over a model in another tool's format: `latris import links.csv --format links-csv` reads a link list (CSV columns `from`, `to`, `polarity`, `weight`, `kind`, `confidence`, `rationale`, `description`; `source` and `target` are read as `from` and `to`) as one commit, recorded as imported; `latris export model --format links-csv` writes one and lists what it leaves out. `matrix-csv` (an adjacency matrix: `+`, `-`, a weight from -1 to 1, or `x` in each cell) and `graphml` work the same way. `latris export formats` lists the formats.
@@ -11104,8 +11104,8 @@ done heart-corrected: corrected stored · commit 0c0354a87e
 ### `latris data view heart-corrected corrected`
 
 ```
-corrected of heart-corrected — run data-run_01KE78EWNZ938KZQRT5M4H0Q9F, 
-2026-01-05T14:20:00.062000+00:00
+corrected of heart-corrected — run data-run_01KE78EWP3PYKWCCZMFXZVS7XY, 
+2026-01-05T14:20:00.066000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 1 of 6 
@@ -11162,17 +11162,121 @@ Output — 6 rows, 2 columns (every row) sha256:4e02a8ece2fb…
 └──────────┴───────────┘
 ```
 
+_A step is tested as a model is: against a case with a known answer. A test of a step says what the step is given (a few rows written in the test, a fixture file of the project, or a registered dataset), what is read from its output (a column's value at a key, or a statistic of the column) and a criterion. Using the set_cells template brought its own tests with it, as tests of the step it was added for; nothing has run them yet._
+
+### `latris test list`
+
+```
+2 tests: 2 not run.
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ ID              ┃ Kind          ┃ Test           ┃ Criterion       ┃ State   ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ test_01KE78EWN… │ limiting-case │ set_cells: the │ x where id is 2 │ not run │
+│                 │               │ cell named by  │ is 9            │         │
+│                 │               │ its key holds  │                 │         │
+│                 │               │ the new value  │                 │         │
+│ test_01KE78EWN… │ limiting-case │ set_cells: no  │ the total of x  │ not run │
+│                 │               │ other cell     │ is 10           │         │
+│                 │               │ changes        │                 │         │
+└─────────────────┴───────────────┴────────────────┴─────────────────┴─────────┘
+```
+
+### `latris test add limiting-case --step heart-by-age/banded --input table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}] --column age_band --where Age=39 --equals 30 --rationale A person of 39 is in their thirties: a band is named by its lower edge.`
+
+```
+With the step heart-by-age/banded given table: 2 rows written in the test: 
+age_band where Age is 39 is 30  test_01KE78EWP41VNCYYNVJFZACSNX
+  limiting-case test of a step · not run
+  Setup      the step heart-by-age/banded given table: 2 rows written in the 
+test
+  Criterion  age_band where Age is 39 is 30
+  Why        A person of 39 is in their thirties: a band is named by its lower 
+edge.
+added · commit 39725762bb · run it with `latris test run 
+test_01KE78EWP41VNCYYNVJFZACSNX`
+```
+
+### `latris test add monotonic --step heart-by-age/banded --input table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}] --column age_band --statistic max --across table.Age=1..2 --expect increases --rationale Older people are never put in a younger band.`
+
+```
+With the step heart-by-age/banded given table: 2 rows written in the test, 
+table.Age multiplied by 1 to 2: the largest age_band only rises  
+test_01KE78EWP64CYNFN5BX3KXGGEP
+  monotonic test of a step · not run
+  Setup      the step heart-by-age/banded given table: 2 rows written in the 
+test, table.Age multiplied by 1 to 2
+  Criterion  the largest age_band only rises
+  Why        Older people are never put in a younger band.
+added · commit 41daea1277 · run it with `latris test run 
+test_01KE78EWP64CYNFN5BX3KXGGEP`
+```
+
+_The kinds that need only an input and an output apply to a step: direction, monotonic, magnitude, extreme-condition and limiting-case. Another kind is refused, with why._
+
+### `latris test add response-size --step heart-by-age/banded --input table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}] --column age_band --max 2 --rationale Not a kind a step has.`
+
+```
+error: a step has no response-size test: it holds how far a model's output moves
+to a factor; of a step, say the bounds the output must lie within (magnitude) or
+the way it moves (direction). The kinds a step can have: direction, monotonic, 
+magnitude, extreme-condition, limiting-case
+```
+
+_Running the tests runs the step's function on what each test hands it, under the same rule as a recipe's run (a step that opens a file it wasn't handed is stopped). A step test runs from the command line only: it runs the project's own code._
+
+### `latris test run`
+
+```
+passed  set_cells: the cell named by its key holds the new value  
+test_01KE78EWNTAW0TMGSC1ZD532W2
+    It is 9.
+passed  set_cells: no other cell changes  test_01KE78EWNW8DNS5M24V9993BDG
+    It is 10.
+passed  With the step heart-by-age/banded given table: 2 rows written in the 
+test: age_band where Age is 39 is 30  test_01KE78EWP41VNCYYNVJFZACSNX
+    It is 30.
+passed  With the step heart-by-age/banded given table: 2 rows written in the 
+test, table.Age multiplied by 1 to 2: the largest age_band only rises  
+test_01KE78EWP64CYNFN5BX3KXGGEP
+    It rose from 40 to 80 as table.Age (multiplied by) went from 1 to 2, read at
+11 points.
+4 tests: 4 passed. · commit 196d79c910
+```
+
+### `latris test show test_01KE78EWP41VNCYYNVJFZACSNX`
+
+```
+With the step heart-by-age/banded given table: 2 rows written in the test: 
+age_band where Age is 39 is 30  test_01KE78EWP41VNCYYNVJFZACSNX
+  limiting-case test of a step · passed
+  Setup      the step heart-by-age/banded given table: 2 rows written in the 
+test
+  Criterion  age_band where Age is 39 is 30
+  Why        A person of 39 is in their thirties: a band is named by its lower 
+edge.
+  Last run   passed, 2026-01-05: It is 30.
+  Runs
+    2026-01-05  passed       It is 30. (commit 41daea1277)
+
+With the step heart-by-age/banded given table: 2 rows written in the test: 
+age_band where Age is 39 is 30    written by a person
+  Why           A person of 39 is in their thirties: a band is named by its 
+lower edge.
+```
+
+_A run stands while the step is as it was: change its code, a setting, a check or its key and its tests read as not run, until they are run again (`latris test run --stale`)._
+
 _A step can be tried before it joins the recipe: a draft runs on its inputs, without changing the recipe, and answers with what it made and changed and whether its checks held. Nothing of a try is recorded or committed, and no report shows it. Here, bands five years wide instead of ten, tried and thrown away._
 
 ### `latris data step try heart-corrected banded --replace banded --set width=5 --sample 3`
 
 ```
-draft draft_01KE78EWP256869K3JPNEP3R9M — a new version of banded in 
+draft draft_01KE78EWPJD5888SFEVKTRTJ12 — a new version of banded in 
 heart-corrected · ran: 1000 rows · human-direct
   banded runs steps/survey.py:banded · reads table←survey · settings width=5
 
-banded of heart-corrected — run data-run_01KE78EWP1Y51VY45Y78MPMEK5, 
-2026-01-05T14:20:00.064000+00:00
+banded of heart-corrected — run data-run_01KE78EWPHQRKSKS9XYE5XEMEH, 
+2026-01-05T14:20:00.080000+00:00
 Step 'banded' has no key, so nothing says which row of the input is which row of
 the output: they are side by side, and this is not a view of what changed. Give 
 the step a key (the columns that identify a row) to see rows added, rows removed
@@ -11219,21 +11323,21 @@ Output — 1000 rows, 5 columns (every row) sha256:7c7fbb173fe8…
 └──────┴────────────────┴──────────────┴───────────────┴──────────┘
 
 Nothing is recorded or committed. Keep it: latris data step keep 
-draft_01KE78EWP256869K3JPNEP3R9M · or discard it: latris data step discard 
-draft_01KE78EWP256869K3JPNEP3R9M
+draft_01KE78EWPJD5888SFEVKTRTJ12 · or discard it: latris data step discard 
+draft_01KE78EWPJD5888SFEVKTRTJ12
 ```
 
 ### `latris data step drafts`
 
 ```
-draft draft_01KE78EWP256869K3JPNEP3R9M — a new version of banded in 
+draft draft_01KE78EWPJD5888SFEVKTRTJ12 — a new version of banded in 
 heart-corrected · ran: 1000 rows · human-direct
 ```
 
-### `latris data step discard draft_01KE78EWP256869K3JPNEP3R9M`
+### `latris data step discard draft_01KE78EWPJD5888SFEVKTRTJ12`
 
 ```
-discarded draft draft_01KE78EWP256869K3JPNEP3R9M (banded in heart-corrected)
+discarded draft draft_01KE78EWPJD5888SFEVKTRTJ12 (banded in heart-corrected)
 ```
 
 _And a new step, rounding each band's corrected mean: tried, looked at, and kept as it was tried. A draft is thrown away if the recipe, a step's code or the data changes before it is kept, so what is kept is what was seen._
@@ -11241,14 +11345,14 @@ _And a new step, rounding each band's corrected mean: tried, looked at, and kept
 ### `latris data step try heart-corrected rounded --run steps/rounding.py:whole --input table=corrected --set column=band_mean --key age_band --sample 3 --listed 3`
 
 ```
-draft draft_01KE78EWP7VPXJ1SJTK566H0KQ — new step rounded in heart-corrected · 
+draft draft_01KE78EWPQZETVQT1K1K6HJCW3 — new step rounded in heart-corrected · 
 ran: 6 rows · human-direct
   rounded runs steps/rounding.py:whole · reads table←corrected · settings 
 column=band_mean
   what it reads: banded reused; means reused; corrected reused
 
-rounded of heart-corrected — run data-run_01KE78EWP64CYNFN5BX3KXGGEP, 
-2026-01-05T14:20:00.069000+00:00
+rounded of heart-corrected — run data-run_01KE78EWPPTVESBCS0SVB86Q7Y, 
+2026-01-05T14:20:00.085000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 5 of 6 
@@ -11301,15 +11405,15 @@ Output — 6 rows, 2 columns (every row) sha256:d0f3ad5cd24b…
 └──────────┴───────────┘
 
 Nothing is recorded or committed. Keep it: latris data step keep 
-draft_01KE78EWP7VPXJ1SJTK566H0KQ · or discard it: latris data step discard 
-draft_01KE78EWP7VPXJ1SJTK566H0KQ
+draft_01KE78EWPQZETVQT1K1K6HJCW3 · or discard it: latris data step discard 
+draft_01KE78EWPQZETVQT1K1K6HJCW3
 ```
 
-### `latris data step keep draft_01KE78EWP7VPXJ1SJTK566H0KQ`
+### `latris data step keep draft_01KE78EWPQZETVQT1K1K6HJCW3`
 
 ```
 kept rounded runs steps/rounding.py:whole · reads table←corrected · settings 
-column=band_mean · commit 7c25aac5b3
+column=band_mean · commit 4c08464f22
 ```
 
 _A step can also be described and the AI asked to write it (mocked here). It uses one of Latris's templates when one does the job, and otherwise writes a function in data/steps/; Latris reads the code without running it, holds the step to the recipe check and keeps it as a draft, marked AI-proposed and pointing at the AI call. Nothing has run it, so it can't be kept until a person has tried it._
@@ -11317,32 +11421,32 @@ _A step can also be described and the AI asked to write it (mocked here). It use
 ### `latris data step propose heart-corrected older --description Keep only the age bands of fifty and over --input table=rounded`
 
 ```
-draft draft_01KE78EWPETZTN26SPNRTQS2RH — new step older in heart-corrected · not
+draft draft_01KE78EWPY3VFQ94BV78GR76V2 — new step older in heart-corrected · not
 tried · ai-proposed
   older runs steps/older.py:from_band · reads table←rounded · settings lowest=50
   code: data/steps/older.py, the project's own code, from no template
   why: Keeps the bands of 50 and over, as asked; age_band holds each band's 
 lower edge.
-  written by mock-model, call interaction_01KE78EWP9ABTZX2RBDKEPSYV1 
+  written by mock-model, call interaction_01KE78EWPS2HS2VTS683ZDPD86 
 (ai/interactions.jsonl)
 
 Nothing has run it. Read its code, then try it: latris data step try 
 heart-corrected older --run steps/older.py:from_band … · or discard it: latris 
-data step discard draft_01KE78EWPETZTN26SPNRTQS2RH
+data step discard draft_01KE78EWPY3VFQ94BV78GR76V2
 ```
 
-### `latris data step keep draft_01KE78EWPETZTN26SPNRTQS2RH`
+### `latris data step keep draft_01KE78EWPY3VFQ94BV78GR76V2`
 
 ```
-error: draft draft_01KE78EWPETZTN26SPNRTQS2RH (older) hasn't been tried: nothing
+error: draft draft_01KE78EWPY3VFQ94BV78GR76V2 (older) hasn't been tried: nothing
 has run it. Try it first (latris data step try heart-corrected older --run 
 steps/older.py:from_band --input table=rounded --set lowest=50), or discard it
 ```
 
-### `latris data step discard draft_01KE78EWPETZTN26SPNRTQS2RH`
+### `latris data step discard draft_01KE78EWPY3VFQ94BV78GR76V2`
 
 ```
-discarded draft draft_01KE78EWPETZTN26SPNRTQS2RH (older in heart-corrected)
+discarded draft draft_01KE78EWPY3VFQ94BV78GR76V2 (older in heart-corrected)
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`
@@ -11526,18 +11630,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWPJD5888SFEVKTRTJ12 · commit
+recorded, not yet checked · run analysis-run_01KE78EWQ2NVK2ENYMNQZJ7W5H · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWPJD5888SFEVKTRTJ12
+analysis-run_01KE78EWQ2NVK2ENYMNQZJ7W5H
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWPJD5888SFEVKTRTJ12`
+### `latris mature review analysis-run_01KE78EWQ2NVK2ENYMNQZJ7W5H`
 
 ```
-checked analysis-run_01KE78EWPJD5888SFEVKTRTJ12 · commit 0b990a9ee3
+checked analysis-run_01KE78EWQ2NVK2ENYMNQZJ7W5H · commit abe75daeb5
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -11561,7 +11665,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWPT63KHKD3ZJ1V0535Z · 
+assumptions_limitations (dag) · interpret-section_01KE78EWQAYX1PQWE2APBJYX4G · 
 state=claims_only
 
 Claims
@@ -11582,14 +11686,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWQ8KZ03BQ75180DSAF6) · commit 
+added variable Grip strength (node_01KE78EWQRXECBG12PJQCDPXZ8) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWQ9PY2KFV4MXGVHBM8H (causal) · commit fc12750662
+added edge edge_01KE78EWQSR4ZRX7M5AD2AHK4N (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -11607,7 +11711,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWQAYX1PQWE2APBJYX4G
+correlation at most 0.1 in size  test_01KE78EWQTGJ6TS0RXRFT3YTCD
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -11615,7 +11719,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWQAYX1PQWE2APBJYX4G`
+test_01KE78EWQTGJ6TS0RXRFT3YTCD`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -11634,7 +11738,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWQEE689BG6R493827KG
+partial rank correlation at most 0.1 in size  test_01KE78EWQYTJV9SR0X2X45GPQR
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -11650,37 +11754,50 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWQG7G1KM19ERKRWSG8H
+health vanishes  test_01KE78EWR0FEXY0TWVD5AP5QMV
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWQG7G1KM19ERKRWSG8H`
+test_01KE78EWR0FEXY0TWVD5AP5QMV`
 ```
 
 ### `latris test run`
 
 ```
+passed  set_cells: the cell named by its key holds the new value  
+test_01KE78EWNTAW0TMGSC1ZD532W2
+    It is 9.
+passed  set_cells: no other cell changes  test_01KE78EWNW8DNS5M24V9993BDG
+    It is 10.
+passed  With the step heart-by-age/banded given table: 2 rows written in the 
+test: age_band where Age is 39 is 30  test_01KE78EWP41VNCYYNVJFZACSNX
+    It is 30.
+passed  With the step heart-by-age/banded given table: 2 rows written in the 
+test, table.Age multiplied by 1 to 2: the largest age_band only rises  
+test_01KE78EWP64CYNFN5BX3KXGGEP
+    It rose from 40 to 80 as table.Age (multiplied by) went from 1 to 2, read at
+11 points.
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWQAYX1PQWE2APBJYX4G
+correlation at most 0.1 in size  test_01KE78EWQTGJ6TS0RXRFT3YTCD
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWQEE689BG6R493827KG
+test_01KE78EWQYTJV9SR0X2X45GPQR
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWQG7G1KM19ERKRWSG8H
+Heart health vanishes  test_01KE78EWR0FEXY0TWVD5AP5QMV
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
 interval include zero.
-3 tests: 3 passed. · commit 196d79c910
+7 tests: 7 passed. · commit bff4ff7337
 ```
 
 _If the DAG says income also drives both, and the survey didn't measure it, no unbiased estimate is possible from this data; Latris says what to measure. (The recorded estimate is now out of date: the DAG it relied on changed.)_
@@ -11688,19 +11805,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWQRXECBG12PJQCDPXZ8) · commit 6732b4744a
+added variable Income (node_01KE78EWRGQ2P8MFZEJZ84DCMD) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWQSR4ZRX7M5AD2AHK4N (causal) · commit b263d5e3a7
+added edge edge_01KE78EWRHKE19NJRA6JRHRSGR (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWQTGJ6TS0RXRFT3YTCD (causal) · commit 190f70fc86
+added edge edge_01KE78EWRJXA932Z03SPZE46Y4 (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`

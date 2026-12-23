@@ -1475,6 +1475,12 @@ latris test add refutation --observe <outcome> --treatment <factor>
                           --refuter placebo|random-common-cause|subset|negative-control --dataset <name>
                           [--seed N] [--share 0.8] [--control-column COL] [--given <factor>]…
                           [--column-for "factor=column"]… [--max X | --tolerance X|N%] --rationale "..."
+latris test add direction|monotonic|magnitude|extreme-condition|limiting-case --step <recipe>/<step>
+                          --input "ARG=[{rows}]|<file>|dataset:<name>" … [--dates "ARG=column"]…
+                          --column COL [--where "column=value"]… [--statistic min|max|mean|median|sum|std|
+                          max-abs|count|missing|distinct] [--set "setting=value"]… [--change "setting=+1"]…
+                          [--change "input.column=+20%"]… [--across "setting=low..high"|"input.column=low..high"]
+                          [--points N] [the kind's criterion] --rationale "..."   # a test of a step of a recipe
 latris test implied [-m dag]                      # the independences a causal DAG implies, and which are tested
 latris test add-implied --dataset <name> --max X [--dependence rank] [--column-for "factor=column"]…
                           --rationale "..."      # a test for each implied independence that has none
@@ -1498,6 +1504,24 @@ several parameters. `--metric` says which number of a time series to read
 and `--state` which state's probability when the output is a distribution.
 Bounds are in the model's own units. The statement is written for you when
 left out.
+
+**A test of a step** (`--step <recipe>/<step>`) holds a step of a recipe to a
+known answer, with the kinds `direction`, `monotonic`, `magnitude`,
+`extreme-condition` and `limiting-case`. `--input` hands each data input of
+the step a table: rows written there (`'table=[{"day": 1, "rain": 0.5}]'`), a
+CSV or Parquet file of the project by its path, or `dataset:<name>` for a
+registered dataset; `--dates "ARG=column"` reads a column of rows or
+of a CSV file as dates. The test reads `--column` of the step's output over
+the rows `--where` keeps: a `--statistic` of them, or, with none, the value
+of the one row they name. `--set` gives a setting a value and `--change`
+moves a setting or an input's column (`input.column`) by an amount;
+`--across "setting=low..high"` takes a setting across a range, and
+`--across "input.column=low..high"` multiplies the column by each factor of
+it. The step runs with its own settings otherwise. A step test runs the
+step's code, so `test run` runs it on the command line only: over the API
+one that is named is refused, and running every test leaves step tests as
+they stand. Adding a step from a template (`data step add --template`)
+writes the template's own tests as tests of that step.
 
 The kinds: `direction` (an output moves up, down or not at all when inputs
 change), `monotonic` (across a range of one input, read at 11 points unless

@@ -289,7 +289,8 @@ The suite runs from the source tree, where every file is present whether or not 
 help topic, a library model or an example project left out of the wheel passes every test and fails
 for whoever installs the release. CI's `build` job therefore installs the wheel it has just built into
 an empty environment and runs `scripts/smoke_wheel.py` from another directory: the console script, the
-bundled guide (`latris docs`), a project started from the library with its checks and its report, an
+bundled guide (`latris docs`), a project started from the library with its checks and its report, the
+step templates with the tests each ships with (a step added from one brings them, and they pass), an
 example project (`latris.testing`), and the server's health, help topics, library and state. The script
 refuses to run against the source tree. Locally:
 

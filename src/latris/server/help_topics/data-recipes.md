@@ -51,6 +51,8 @@ latris data recipe output weekly shared
 
 `latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
 
+A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
+
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 
 ### Trying a step first
@@ -131,7 +133,7 @@ def shares_add_up(output):
 
 The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
-A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to.
+A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to: `latris test add limiting-case --step weekly/shares --input 'table=[…]' --column share --statistic max --equals 1 --rationale "…"` hands the step a small table and holds a number of its output to the answer. "Testing a Model" → "Testing a step of a recipe" has the kinds and the options.
 
 ## What Latris saw a step read
 

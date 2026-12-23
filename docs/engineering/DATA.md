@@ -159,7 +159,9 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
   anomaly of zero: the test above). The same rules hold: a test is a target with its own provenance;
   a run stands only while the test and the step are as they were; a changed criterion is a different
   test; a failure a person accepts is a decision about it. The report says which steps have tests and
-  which have none.
+  which have none. A test says what the step is given (a small table written in it, a fixture file of the
+  project, or a registered dataset), what is read from its output (a column's value at a key, or a
+  column's statistic) and the criterion; MODEL_TESTING.md → "Tests of a step" has the format and the rules.
 
 ## The recipe
 
@@ -528,7 +530,9 @@ which factors rest on data and which on judgement alone.
 
 Latris ships a few starter steps, each with its tests, its checks and its choices written down. Using
 one copies it into the project, so a project holds every line it runs and a later Latris can't change
-it underneath. A record says "from template X, version N, unmodified" by comparing code, or "edited
+it underneath. Its tests come with it (`step_templates/_tests.yaml`): they are written into the project's
+test register as tests of the step it was added for, and `latris test run` runs them on the project's
+copy ([MODEL_TESTING.md](MODEL_TESTING.md) → "Tests of a step"). A record says "from template X, version N, unmodified" by comparing code, or "edited
 from", with the edit. A template claims a tested behaviour over the inputs it says it supports, and
 nothing wider.
 
