@@ -380,7 +380,9 @@ def rename_step(
 
 def remove_step(recipe_query: str, step_query: str, *, ai: bool = False, root: Path | None = None) -> tuple[Step, str]:
     """Take a step out of a recipe, and out of its outputs. Refused, naming them, while other steps read it.
-    Its file stays: other steps, or another recipe, may run it."""
+    Its file stays: other steps, or another recipe, may run it. The evidence about the step goes with it;
+    what was argued about it (a decision, a challenge, a sign-off) stays, as about a step since removed
+    (PROVENANCE.md → "Removal")."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     step = _step(recipe, step_query)
@@ -390,8 +392,11 @@ def remove_step(recipe_query: str, step_query: str, *, ai: bool = False, root: P
                          "(data step set … --input) or remove them first")
     after = _with(recipe, steps=[s.model_dump() for s in recipe.steps if s.id != step.id],
                   outputs=[o for o in recipe.outputs if o != step.name])
+    from latris.operations.provenance import drop_evidence_about
+
+    evidence_file, _ = drop_evidence_about(paths, {step.id})
     sha = _save(paths, after, subject=f"Recipe {recipe.name}: remove step {step.name}",
-                body=f"step: {step.id}", ai=ai)
+                body=f"step: {step.id}", ai=ai, files=[evidence_file] if evidence_file is not None else [])
     return step, sha
 
 

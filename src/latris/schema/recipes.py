@@ -25,7 +25,7 @@ from pydantic import Field, field_validator, model_validator
 from typing_extensions import TypeAliasType
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import HumanActor, Provenanced, now_utc
+from latris.schema.common import Check, HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
 from latris.schema.grids import GridSummary
 from latris.schema.ids import validate_id
@@ -127,6 +127,27 @@ class StepCheck(_Base):
         return split_run(self.run)[1] if self.run is not None else None
 
 
+class Review(Check):
+    """A person's check of a step: a review of its **definition** (DATA.md → "Trust").
+
+    ``how`` says how it was made: by reading the step's ``code``, or by its ``behaviour`` (looking at what a
+    run of it did). ``definition`` is the fingerprint of what was reviewed: the step's code, settings,
+    docstring, checks and key (``operations/step_review.py`` defines it). The review stands while the
+    step's definition still has that fingerprint, so a change to any of them clears it, an edit to the
+    code in an editor included. ``run_id`` names the run of the step the review was made with, when there
+    was one: its record holds the versions the step was reviewed under, so a later run under other
+    versions can be said to be that, without clearing the review."""
+
+    how: Literal["code", "behaviour"] | None = None
+    definition: Fingerprint | None = None
+    run_id: str | None = None
+
+    @field_validator("run_id")
+    @classmethod
+    def _of_a_run(cls, value: str | None) -> str | None:
+        return None if value is None else validate_id(value, kind="data-run")
+
+
 class Step(Provenanced):
     """One step of a recipe: a function, what it reads and its settings.
 
@@ -136,11 +157,12 @@ class Step(Provenanced):
     of what changed (#364). ``keep`` marks a step whose result a full run stores though it is no output.
     ``checks`` are conditions held on every run's output: one that fails marks that output as failed.
     It carries the provenance fields like every authored thing: who or what wrote it, and whether a person
-    has checked it."""
+    has checked it. Its check is a ``Review``: of its definition, and it says how it was made."""
 
     id: str
     name: str
     run: str
+    checked: Review | None = None
     inputs: dict[str, str] = Field(default_factory=dict)
     params: dict[str, Setting] = Field(default_factory=dict)
     key: list[str] = Field(default_factory=list)
