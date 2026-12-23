@@ -961,7 +961,7 @@ test's setup. A bound column is read as it is, never converted
 no longer has exits 2 and says so.
 
 A binding is a target: `latris provenance <binding ID>` shows what is recorded about it, and **accepting**
-an output for a factor is a sign-off about its binding (`latris signoff add "…" --target <binding ID>`),
+an output for a factor is a sign-off about its binding (`latris signoff add "…" --role "…" --target <binding ID>`),
 which stands until the binding, the step that makes the output, or anything upstream of that step changes.
 `latris check integrity` reports a binding to a column the output no longer has
 (`binding_column_missing`, an error), and one whose data or factor is gone (`binding_data_removed`,

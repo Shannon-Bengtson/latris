@@ -3269,8 +3269,8 @@ def build_example(ex: WorkedExample) -> None:
             "of the factor is a sign-off about the binding, and it covers the binding, the step that makes the "
             "output, every step upstream of it and the datasets they start from: change any of them and the "
             "acceptance no longer stands. `check integrity` reports a binding whose column the output has lost.")
-    ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--target",
-            _binding.group(1) if _binding else "missing"])
+    ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--role", "Lead modeller",
+            "--target", _binding.group(1) if _binding else "missing"])
     ex.run(["provenance", _binding.group(1) if _binding else "missing"])
     ex.note("A factor has one binding, changed by binding it again; one that is no longer wanted is removed, "
             "named by its ID or by its factor.")

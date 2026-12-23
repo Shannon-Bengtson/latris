@@ -41,7 +41,7 @@ def _list(rows: Any) -> None:
 def _bound(b: Any, sha: str | None) -> None:
     console.print(f"[green]bound[/green] [bold]{escape(b.statement)}[/bold] ({b.id}){_sha(sha)}")
     console.print("  [dim]Analyses and tests of this data now read that column for the factor. Accept it with a "
-                  "sign-off naming it by that ID: `latris signoff add \"…\" --target <id>`.[/dim]")
+                  "sign-off naming it by that ID: `latris signoff add \"…\" --role \"…\" --target <id>`.[/dim]")
 
 
 def _removed(b: Any, sha: str | None) -> None:

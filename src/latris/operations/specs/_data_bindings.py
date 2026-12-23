@@ -1,7 +1,7 @@
 """Bindings: which data measures which factor (``latris data bind``, ``latris data binding …``,
 ``/api/data/bindings``). Part of the ``data`` group: ``specs/data.py`` imports this module.
 
-A binding is a target like any other: accepting it is a sign-off about it (``latris signoff add --target
+A binding is a target like any other: accepting it is a sign-off about it (``latris signoff add --role … --target
 <id>``), and ``latris provenance <id>`` reads back what is recorded about it.
 """
 
@@ -67,7 +67,7 @@ def bind(inp: BindInput, ctx: OpContext) -> Done[BindingView]:
     Effect estimation, SD calibration, BN learning and the tests against data then read that column for the
     factor when no column is named, and say in their record that they did. A factor has one binding: binding
     it again changes it, and a changed binding is no longer accepted. Accept the output for the factor with a
-    sign-off about the binding (`latris signoff add … --target <id>`): it lapses when the binding, the step
+    sign-off about the binding (`latris signoff add … --role … --target <id>`): it lapses when the binding, the step
     that makes the output, or anything upstream of that step changes.
     """
     from latris.operations import bindings
