@@ -15,6 +15,18 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import EvidenceLog, ReferenceLibrary
 
+# What a section someone deciding reads is told about its claims (docs/engineering/REPORT-SURFACE.md → "The
+# reader's form"). Public, so its tests can hold the prompt to it.
+READER_FORM_NOTE = (
+    "\nThe claims are worded for someone who has to decide something: every number in them is already as "
+    "that reader should see it. Write from them as they are worded. Keep each number exactly as a claim "
+    "gives it: never round it again, turn it into another form or add a number the claims don't give. Use "
+    "at most one or two numbers a paragraph. Use no statistics terms (posterior, rank correlation, "
+    "percentile, standard deviation, Sobol index, elasticity, p-value and the like). Give a probability as a "
+    "count with its group named, as the claims do (\"about 27 in 100 patients like these (27%)\"), never "
+    "as a bare decimal or in P(…) notation."
+)
+
 
 def _build_interpret_section(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
     """Shared context builder for all Interpret* prompts."""
@@ -67,13 +79,14 @@ def _build_interpret_section(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
     from latris.operations.interpret_registry import get_section_spec
 
     try:
-        audience = get_section_spec(section_type).audience
+        spec = get_section_spec(section_type)
+        audience, reader_form = spec.audience, spec.reader_form
     except (KeyError, ValueError):
         # Unknown section type falls back to technical framing — same
         # as the previous else-branch behaviour.
-        audience = "technical"
+        audience, reader_form = "technical", False
 
-    if audience == "stakeholder":
+    if audience == "stakeholder" or reader_form:
         audience_note = (
             "\nIMPORTANT: Write for a non-technical stakeholder audience. "
             "Avoid jargon. Explain mechanisms in plain language. "
@@ -85,6 +98,11 @@ def _build_interpret_section(paths: ProjectPaths, inputs: dict[str, Any]) -> Con
             "formal terminology (feedback loops, d-separation, etc.) "
             "but explain significance, not just mechanics."
         )
+    if reader_form:
+        # The claims are the results' reader's form (``InterpretSectionSpec.reader_form``): the prose keeps
+        # their numbers as worded, since rounding and wording a number is ``operations/reader.py``'s, never
+        # the model's (docs/engineering/AI_LAYER.md → "Interpret prompts").
+        audience_note += READER_FORM_NOTE
 
     # AI interrogation Phase 2b: hedge instruction when evidence
     # coverage is below threshold AND no findings are accepted. The

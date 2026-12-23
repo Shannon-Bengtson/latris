@@ -2735,7 +2735,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Probabilities carry where they came from. Only one has been checked by a person.")
     ex.run(["ref", "add", "pumpdata", "--title", "Pump reliability data (illustrative)", "--year", "2015"])
     ex.run(["ft", "probability", "Pump A mechanical failure", "0.02", "--source", "pumpdata",
-            "--origin", "data-derived", "--verified", "--notes", "per year of operation"])
+            "--origin", "data-derived", "--checked", "--notes", "per year of operation"])
     ex.run(["ft", "probability", "Pump B mechanical failure", "0.02", "--source", "pumpdata",
             "--origin", "data-derived"])
     for _n in ("Supply 1 fails", "Supply 2 fails", "Supply 3 fails"):
@@ -2849,7 +2849,7 @@ def build_example(ex: WorkedExample) -> None:
                      ("Pressure relief valve", "0.01"), ("Gas detection", "0.1"), ("Emergency shutdown", "0.05"),
                      ("Bypass permit", "0.5")):
         ex.run(["bowtie", "barrier", _n, "--pfd", _pfd, "--source", "lopa-generic-values"])
-    ex.run(["bowtie", "barrier", "Pressure relief valve", "--verified"])
+    ex.run(["bowtie", "barrier", "Pressure relief valve", "--checked"])
     ex.note("A consequence can carry the frequency it must stay below. The analysis then says whether the target "
             "is met and, if not, the failure probability one more independent layer would need; it also gives "
             "each threat's own contribution and the frequencies with no credit for the prevention barriers.")
@@ -2861,7 +2861,7 @@ def build_example(ex: WorkedExample) -> None:
             "--rationale", "generic LOPA value; site test records not reviewed"])
     ex.run(["range", "set", "--type", "bow_tie",
             "Overpressure", "triangular", "--min", "0.2", "--mode", "0.5", "--max", "1",
-            "--source", "site-incident-log", "--verified"])
+            "--source", "site-incident-log", "--checked"])
     ex.run(["range", "set", "--type", "bow_tie", "Gas detection", "--median", "0.1", "--error-factor", "3"])
     ex.run(["analyse", "uncertainty", "--type", "bow_tie", "--runs", "5000"])
     ex.note("Called through a contract, the bow-tie answers 'what if?' directly. A barrier holds two inputs "
@@ -2905,7 +2905,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["et", "show"])
     ex.note("Branch probabilities carry their source. An undetected release grows larger, so ignition is likelier "
             "on that branch: a conditional value. The initiating frequency cites the bow-tie analysis above.")
-    ex.run(["et", "probability", "Gas detected", "0.9", "--source", "lopa-generic-values", "--verified"])
+    ex.run(["et", "probability", "Gas detected", "0.9", "--source", "lopa-generic-values", "--checked"])
     ex.run(["et", "probability", "Isolation succeeds", "0.95", "--source", "lopa-generic-values"])
     ex.run(["et", "probability", "Ignition", "0.1", "--origin", "human-elicited"])
     ex.run(["et", "probability", "Ignition", "0.3", "--given", "Gas detected=no", "--origin", "human-elicited"])
@@ -3178,6 +3178,30 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "recipe", "check", "heart-corrected"])
     ex.run(["data", "run", "heart-corrected"])
     ex.run(["data", "view", "heart-corrected", "corrected"])
+    ex.note("A step is tested as a model is: against a case with a known answer. A test of a step says what "
+            "the step is given (a few rows written in the test, a fixture file of the project, or a registered "
+            "dataset), what is read from its output (a column's value at a key, or a statistic of the column) "
+            "and a criterion. Using the set_cells template brought its own tests with it, as tests of the step "
+            "it was added for; nothing has run them yet.")
+    ex.run(["test", "list"])
+    _two_people = 'table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}]'
+    ex.run(["test", "add", "limiting-case", "--step", "heart-by-age/banded", "--input", _two_people,
+            "--column", "age_band", "--where", "Age=39", "--equals", "30",
+            "--rationale", "A person of 39 is in their thirties: a band is named by its lower edge."])
+    ex.run(["test", "add", "monotonic", "--step", "heart-by-age/banded", "--input", _two_people,
+            "--column", "age_band", "--statistic", "max", "--across", "table.Age=1..2", "--expect", "increases",
+            "--rationale", "Older people are never put in a younger band."])
+    ex.note("The kinds that need only an input and an output apply to a step: direction, monotonic, magnitude, "
+            "extreme-condition and limiting-case. Another kind is refused, with why.")
+    ex.run(["test", "add", "response-size", "--step", "heart-by-age/banded", "--input", _two_people,
+            "--column", "age_band", "--max", "2", "--rationale", "Not a kind a step has."], expect_fail=True)
+    ex.note("Running the tests runs the step's function on what each test hands it, under the same rule as a "
+            "recipe's run (a step that opens a file it wasn't handed is stopped). A step test runs from the "
+            "command line only: it runs the project's own code.")
+    ex.run(["test", "run"])
+    ex.run(["test", "show", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-2].id])
+    ex.note("A run stands while the step is as it was: change its code, a setting, a check or its key and its "
+            "tests read as not run, until they are run again (`latris test run --stale`).")
     ex.note("A step can be tried before it joins the recipe: a draft runs on its inputs, without changing the "
             "recipe, and answers with what it made and changed and whether its checks held. Nothing of a try is "
             "recorded or committed, and no report shows it. Here, bands five years wide instead of ten, tried "
@@ -3379,7 +3403,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["mcda", "criterion", "Travel time", "--extend"])
     for _o, _cost, _travel, _beds in (("Riverside", 45, 25, 300), ("North Park", 55, 15, 320),
                                       ("Old Depot", 60, 30, 250)):
-        ex.run(["mcda", "score", _o, "Build cost", str(_cost), "--source", "cost-plan-v2", "--verified"])
+        ex.run(["mcda", "score", _o, "Build cost", str(_cost), "--source", "cost-plan-v2", "--checked"])
         ex.run(["mcda", "score", _o, "Travel time", str(_travel), "--source", "transport-model"])
         ex.run(["mcda", "score", _o, "Bed capacity", str(_beds)])
     ex.run(["check", "structure", "--type", "mcda"])
@@ -3789,7 +3813,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "input", "Bed slope", "0.001", "dimensionless", "--min", "0.0001", "--max", "0.01"])
     ex.run(["eq", "input", "Bank height", "3", "m"])
     ex.run(["eq", "parameter", "Roughness", "0.035", "s/m**(1/3)", "--min", "0.025", "--max", "0.05",
-            "--source", "chow1959", "--verified", "--notes", "Natural stream, some weeds and stones."])
+            "--source", "chow1959", "--checked", "--notes", "Natural stream, some weeds and stones."])
     ex.note("Formulas name the other quantities by label, lower case with underscores, and say the units they "
             "give. Setting one adds the links it reads to the model map.")
     ex.run(["eq", "formula", "Flow area", "channel_width * flow_depth", "m**2"])
@@ -3805,7 +3829,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["edge", "remove", "Bed slope -> Bank height"])
     ex.run(["check", "structure", "--type", "equation_model"], expect_fail=True)
     ex.run(["eq", "formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness", "m/s",
-            "--source", "manning1891", "--verified", "--notes", "Uniform, fully turbulent flow."])
+            "--source", "manning1891", "--checked", "--notes", "Uniform, fully turbulent flow."])
     ex.note("The units now agree. What is left: the model doesn't yet say which quantity it is for.")
     ex.run(["check", "structure", "--type", "equation_model"], expect_fail=True)
     ex.run(["eq", "role", "Discharge", "output"])
@@ -4018,7 +4042,7 @@ def build_example(ex: WorkedExample) -> None:
     from latris.operations.interpret import load_interpretation
     interp_store = load_interpretation(root=ex.root)
     if interp_store.sections:
-        ex.run(["interpret", "generate-prose", interp_store.sections[0].id, "--yes"])
+        ex.run(["interpret", "generate-prose", interp_store.sections[0].id])
     ex.note(
         "No AI key? An agent (or a person) can write a section from its claims: "
         "`interpret show` lists what the model supports, `interpret set-prose` saves the text."
@@ -4104,7 +4128,11 @@ def build_example(ex: WorkedExample) -> None:
         "The section this registry generates, as a reader sees it in a report. "
         "`export md` prints the whole report to stdout (above it was written "
         "to files); the Methods and foundations section cites only the "
-        "formalisms this project selected, with their sources and limits."
+        "formalisms this project selected, with their sources and limits. "
+        "A client report says each result in words under What the analysis "
+        "shows and keeps its tables for the Technical appendix, under Results "
+        "for the modeller; where its text uses one of the project's probability "
+        "words, the appendix defines that scale under Probability words."
     )
     ex.run(["export", "md", "--pack", "client", "--no-ai", "--no-link"])
 

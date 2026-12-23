@@ -342,11 +342,14 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
     after = with_draft(recipe, draft.step, draft.replaces)
     proposed = ai or draft.step.origin == "ai-proposed"
     what = "replace" if draft.replaces else "add"
-    sha = recipe_edit._save(paths, after, ai=proposed,
-                            subject=f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)",
-                            body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
-                                 f"output: {draft.run.output}",
-                            files=_template_files(paths, draft))
+    # A step kept from a template comes with the template's tests, as one added from it does.
+    template = recipe_edit.code_origin(paths, draft.step).template
+    with recipe_edit.template_tests(paths, after, draft.step, template) as tests:
+        sha = recipe_edit._save(paths, after, ai=proposed,
+                                subject=f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)",
+                                body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
+                                     f"output: {draft.run.output}",
+                                files=[*_template_files(paths, draft), *tests])
     paths.data_draft(draft.id).unlink(missing_ok=True)
     return draft, draft.step, sha
 

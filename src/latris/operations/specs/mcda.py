@@ -45,7 +45,7 @@ class CriterionInput(BaseModel):
     units: str | None = Opt(None, "--units")
     source_id: str | None = Opt(None, "--source", help="Whose judgement or which document the weight comes from.")
     origin: ProvenanceOrigin | None = Opt(None, "--origin", help=ORIGIN_HELP)
-    checked: bool | None = Opt(None, "--checked/--unchecked", "--verified/--unverified",
+    checked: bool | None = Opt(None, "--checked/--unchecked",
                                help="A person has checked it.")
     notes: str | None = Opt(None, "--notes")
 
@@ -73,7 +73,7 @@ class ScoreInput(BaseModel):
     value: float = Arg(help="The option's performance, in the criterion's units.")
     source_id: str | None = Opt(None, "--source", help="Where it came from.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked it against its source.")
+    checked: bool = Opt(False, "--checked", help="A person has checked it against its source.")
     notes: str | None = Opt(None, "--notes")
 
 

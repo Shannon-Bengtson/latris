@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, RouteOnly, operation
 from latris.schema.interpretation import InterpretSection
 
 STEP = "interpret.interpretation"
@@ -217,7 +217,7 @@ class GenerateInput(BaseModel):
     section: str = Arg(help=SECTION_HELP)
     model_type: str | None = Opt(None, "--model-type", help=MODEL_TYPE_HELP)
     model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
-    yes: bool = Opt(False, "--yes", "-y", hidden=True, help="Accepted for symmetry; interpret prompts auto-approve.")
+    yes: bool = RouteOnly(False, help="Accepted and ignored: generating prose asks for no confirmation.")
 
 
 @operation("interpret.generate-prose", cli="interpret generate-prose",
@@ -241,7 +241,7 @@ def generate_prose(inp: GenerateInput, ctx: OpContext) -> Done[Generated]:
 
 class GenerateAllInput(BaseModel):
     model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
-    yes: bool = Opt(False, "--yes", "-y", hidden=True, help="Accepted for symmetry; interpret prompts auto-approve.")
+    yes: bool = RouteOnly(False, help="Accepted and ignored: generating prose asks for no confirmation.")
 
 
 @operation("interpret.generate-all", cli="interpret generate-all", route=("POST", "/api/interpret/generate-all"),

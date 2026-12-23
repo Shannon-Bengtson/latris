@@ -77,6 +77,25 @@ def main() -> int:
             report = cli("export", "md", "--pack", pack, "--no-ai", cwd=work / "model")
             assert report.lstrip().startswith("#"), f"the {pack} report has no title"
 
+        step("the step templates, and the tests each ships with (step_templates/_tests.yaml)")
+        from latris.operations import model_tests, recipe_edit, step_tests
+        from latris.repo.layout import ProjectPaths
+
+        templates = recipe_edit.template_names()
+        assert templates, "no step templates: src/latris/step_templates/ isn't in the wheel"
+        bare = [name for name in templates if not step_tests.template_tests(name)]
+        assert not bare, f"templates with no tests: step_templates/_tests.yaml isn't in the wheel ({bare[:3]})"
+        (work / "rain.csv").write_text("day,mm\n1,2.0\n2,\n", encoding="utf-8")
+        cli("data", "add", str(work / "rain.csv"), "--name", "rain", cwd=work / "model")
+        cli("data", "recipe", "new", "smoke", cwd=work / "model")
+        cli("data", "recipe", "add-dataset", "smoke", "rain", cwd=work / "model")
+        before = len(model_tests.load(ProjectPaths(work / "model")).tests)
+        cli("data", "step", "add", "smoke", "filled", "--template", "fill_value", "--input", "table=rain",
+            "--set", "column=mm", "--set", "value=0", cwd=work / "model")
+        came = model_tests.load(ProjectPaths(work / "model")).tests[before:]
+        assert len(came) == len(step_tests.template_tests("fill_value")), "the template's tests didn't come with it"
+        assert "passed" in cli("test", "run", *(t.id for t in came), cwd=work / "model")
+
         step("the example projects (latris.testing)")
         from latris.testing import EXAMPLES, build_example
 

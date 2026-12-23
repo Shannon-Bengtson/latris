@@ -46,9 +46,6 @@ class EntryBase(Provenanced):
         return self.checked is None or self.contested
 
 
-_EntryBase = EntryBase  # the old private name, kept for anything importing it
-
-
 class DescriptionEntry(EntryBase):
     attribute: str = "description"
     value: str
