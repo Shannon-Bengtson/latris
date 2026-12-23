@@ -557,3 +557,8 @@ command(step_app, "data.step.propose", human=_proposed)
 command(step_app, "data.step.keep", human=_kept)
 command(step_app, "data.step.discard", human=_discarded)
 command(step_app, "data.step.drafts", human=_drafts)
+
+# ---------- bindings (`data bind`, `data binding …`): in their own module ----------
+from latris.cli import _data_bindings  # noqa: E402
+
+_data_bindings.register(app)

@@ -1004,3 +1004,7 @@ def step_drafts(inp: DraftsInput, ctx: OpContext) -> list[DraftShown]:
     from latris.operations import recipe_drafts
 
     return [_draft_shown(d, ctx) for d in recipe_drafts.list_drafts(inp.recipe, root=ctx.root)]
+
+
+# Bindings of data to factors (`data bind`, `data binding …`) are declared in their own module.
+from latris.operations.specs import _data_bindings  # noqa: E402, F401

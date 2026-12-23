@@ -120,8 +120,9 @@ def choose_adjustment(treatment: str, outcome: str, edges, measured: set[str]) -
 # ── data ─────────────────────────────────────────────────────────────
 
 
-def _map_columns(df, entities, overrides: dict[str, str]) -> dict[str, str]:
-    """Entity id → dataset column, by explicit override or by matching the label or id."""
+def _map_columns(df, entities, overrides: dict[str, str], bound: dict[str, Any] | None = None) -> dict[str, str]:
+    """Entity id → dataset column: an explicit override first, then the factor's binding to this data
+    (``bound``: factor id → binding, ``operations/bindings.py``), then a column named like its label or id."""
     by_lower = {str(c).lower(): c for c in df.columns}
     out: dict[str, str] = {}
     for e in entities:
@@ -129,6 +130,12 @@ def _map_columns(df, entities, overrides: dict[str, str]) -> dict[str, str]:
             col = overrides[e.id]
             if col not in df.columns:
                 raise EstimationError(f"the dataset has no column {col!r} (given for {e.label})")
+            out[e.id] = col
+        elif bound and e.id in bound:
+            col = bound[e.id].column
+            if col not in df.columns:
+                raise EstimationError(f"{e.label} is bound to column {col!r}, which the data no longer has: "
+                                      "bind it again (`latris data bind`) or name a column for it")
             out[e.id] = col
         elif e.label.lower() in by_lower:
             out[e.id] = by_lower[e.label.lower()]
@@ -294,7 +301,9 @@ def estimate(
     any extra columns to adjust for. It may point a factor at another column.
 
     ``adjust`` overrides the chosen adjustment set (it is checked, not trusted); ``columns`` maps factor
-    labels to dataset columns where the names differ. ``se`` picks a linear model's standard errors:
+    labels to dataset columns where the names differ. A factor bound to a column of this data (``latris
+    data bind``) is read from that column when ``columns`` doesn't name one for it, and the payload's
+    ``bindings`` says which were. ``se`` picks a linear model's standard errors:
     ``hc3`` (robust, the default) or ``model`` (classical, model-based).
     """
     if se not in SE_TYPES:
@@ -317,7 +326,10 @@ def estimate(
     loaded = data_access.load(dataset, paths)
     df = loaded.table
     overrides = {resolve_entity(k, substrate.entities).id: v for k, v in (columns or {}).items()}
-    colmap = _map_columns(df, substrate.entities, overrides)
+    from latris.operations import bindings as binding_ops
+
+    bound = {f: b for f, b in binding_ops.bound(paths, loaded.ref).items() if f not in overrides}
+    colmap = _map_columns(df, substrate.entities, overrides, bound)
     measured = set(colmap)
     for nid, role in ((x, "treatment"), (y, "outcome")):
         if nid not in measured:
@@ -362,6 +374,8 @@ def estimate(
         "treatment_id": x, "outcome_id": y,
         "dataset": loaded.described(),
         "columns": {labels[n]: colmap[n] for n in order},
+        # the factors whose column came from their binding, and which binding (operations/bindings.py)
+        "bindings": binding_ops.used(bound, order, labels),
         "coding": coding,
         "adjustment": [labels[n] for n in sorted(z, key=lambda n: labels[n])],
         "adjustment_how": how,
@@ -412,6 +426,8 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         model_type=MODEL_TYPE,
         hyperparameters={"adjustment": payload["adjustment"], "adjustment_how": payload["adjustment_how"],
                          "columns": payload["columns"], "model": payload["model"],
+                         **({"bindings": {b["factor"]: b["id"] for b in payload["bindings"]}}
+                            if payload.get("bindings") else {}),
                          **({"se": payload["se"]} if payload.get("se") == "model" else {})},
         input_dataset_ids=[payload["dataset"]["id"]],
         metrics={"n": payload["n"], "estimate": payload["effect"]["estimate"], "p": payload["effect"]["p"]},

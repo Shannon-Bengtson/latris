@@ -79,8 +79,13 @@ def _parameters(paths, model, substrate, fit: list[str]) -> list[dict[str, Any]]
     return out
 
 
-def _observed(df, model, substrate, time: str, columns: dict[str, str]) -> list[dict[str, Any]]:
-    """Each observed series: the model variable, the dataset column, and its (time, value) points."""
+def _observed(df, model, substrate, time: str, columns: dict[str, str],
+              bound: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Each observed series: the model variable, the dataset column, and its (time, value) points.
+
+    The columns a caller names are the ones observed. With none named: every stock or variable bound to a
+    column of this data (``bound``: factor id → binding, ``operations/bindings.py``) is observed from that
+    column, and every other one with a column named like it from that."""
     import pandas as pd
 
     if time not in df.columns:
@@ -97,8 +102,14 @@ def _observed(df, model, substrate, time: str, columns: dict[str, str]) -> list[
             pairs.append((ent.id, col))
     else:
         by_name = {c.strip().casefold(): c for c in df.columns if c != time}
-        pairs = [(v, by_name[model.labels[v].casefold()]) for v in variables
-                 if v not in model.hidden and model.labels[v].casefold() in by_name]
+        bound = {v: b for v, b in (bound or {}).items() if v in variables}
+        for v, binding in bound.items():
+            if binding.column not in df.columns:
+                raise CalibrationError(f"{model.labels[v]} is bound to column {binding.column!r}, which the data "
+                                       "no longer has: bind it again (`latris data bind`) or map it with --column")
+        pairs = [(v, bound[v].column) if v in bound else (v, by_name[model.labels[v].casefold()])
+                 for v in variables
+                 if v in bound or (v not in model.hidden and model.labels[v].casefold() in by_name)]
         if not pairs:
             raise CalibrationError("no dataset column is named like a model variable; map them with --column "
                                    "'Variable=column'")
@@ -247,8 +258,17 @@ def calibrate(
         if time not in df.columns:
             raise CalibrationError(f"the dataset has no column {time!r} (time)")
         df = df[df[time].astype(float).isin(only_times)]
-    series = _observed(df, model, substrate, time, columns or {})
+    from latris.operations import bindings as binding_ops
+
+    bound = {} if columns else binding_ops.bound(paths, loaded.ref)
+    series = _observed(df, model, substrate, time, columns or {}, bound)
+    read_bound = {s["id"]: bound[s["id"]] for s in series if s["id"] in bound}
     warnings: list[str] = []
+    for vid, binding in read_bound.items():
+        own = binding_ops.units_differ(paths, binding)
+        if own:  # a bound column is read as it is: said, so nobody takes it for converted
+            warnings.append(f"{model.labels[vid]} is in {own} and its bound column {binding.column} in "
+                            f"{binding.units}: the column is compared as it is, not converted")
     _check_data(model, series, scale, len(params), warnings)
 
     residuals, run = _residuals(model, params, series, scale)
@@ -281,6 +301,8 @@ def calibrate(
         "time": time, "scale": scale,
         "parameters": params,
         "series": out_series,
+        # the variables whose column came from their binding, and which binding (operations/bindings.py)
+        "bindings": binding_ops.used(read_bound, [s["id"] for s in series], model.labels),
         "n": int(len(res.fun)), "dof": int(len(res.fun) - len(params)),
         "sse": float(2 * res.cost), "converged": bool(res.success), "evaluations": int(res.nfev),
         "warnings": warnings,
@@ -323,7 +345,9 @@ def record(payload: dict[str, Any], *, root: Path | None = None) -> tuple[str, s
         model_type=MODEL_TYPE,
         hyperparameters={"time": payload["time"], "scale": payload["scale"],
                          "fit": [q["name"] for q in payload["parameters"]],
-                         "columns": {s["variable"]: s["column"] for s in payload["series"]}},
+                         "columns": {s["variable"]: s["column"] for s in payload["series"]},
+                         **({"bindings": {b["factor"]: b["id"] for b in payload["bindings"]}}
+                            if payload.get("bindings") else {})},
         input_dataset_ids=[payload["dataset"]["id"]],
         metrics={"n": payload["n"], "sse": payload["sse"]},
         affected_target_ids=[q["id"] for q in payload["parameters"]],

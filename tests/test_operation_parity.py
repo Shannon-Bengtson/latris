@@ -88,6 +88,7 @@ def _fixture(base: Path) -> Path:
     _lineage(root)
     _interpret(root)
     _thresholds(root)
+    _bindings(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
@@ -470,6 +471,18 @@ def _thresholds(root: Path) -> None:
     for threshold_id, value in ((EXAMPLE_THRESHOLD, 3), (EXAMPLE_REMOVED, 9)):
         with mock.patch.object(thresholds, "new_id", lambda kind, _id=threshold_id: _id):
             thresholds.add_threshold("Burnout", "below", value, description="A line the board set.", root=root)
+
+
+def _bindings(root: Path) -> None:
+    """data binding: Burnout bound to a column of the recipe's `capped` output, with the ID the examples name."""
+    from unittest import mock
+
+    from latris.operations import bindings
+    from latris.operations.specs._data_bindings import EXAMPLE_BINDING
+    from latris.operations.specs.data import EXAMPLE_KEYED_STEP, EXAMPLE_RECIPE
+
+    with mock.patch.object(bindings, "new_id", lambda _kind: EXAMPLE_BINDING):
+        bindings.bind("Burnout", f"{EXAMPLE_RECIPE}/{EXAMPLE_KEYED_STEP}", "hours", root=root)
 
 
 def _tests(root: Path) -> None:

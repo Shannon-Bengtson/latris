@@ -139,6 +139,9 @@ class DataSetup(SchemaModel):
     dataset_fingerprint: Fingerprint  # what the test read when it was written (data_access.py)
     time: str = ""  # the dataset's time column, on the model's clock (none where rows have no time)
     column: str  # the column the observed output is compared with (for time to an event: the event column)
+    # the binding the column was read from, when the test named none and the output's factor was bound to a
+    # column of this data when the test was written (schema/bindings.py)
+    binding_id: str | None = None
     where: dict[str, str] = Field(default_factory=dict)  # only the rows with these values: column → value
     also: dict[str, str] = Field(default_factory=dict)  # other outputs fitted on the training rows: ID → column
     split: DataSplit = Field(default_factory=DataSplit)
@@ -156,6 +159,8 @@ class Independence(SchemaModel):
     of: str  # the other factor
     given: list[str] = Field(default_factory=list)  # the factors held fixed
     columns: dict[str, str]  # factor ID → the dataset's column
+    # the factors whose column was read from their binding when the test was written: factor ID → binding ID
+    bindings: dict[str, str] = Field(default_factory=dict)
     # ``linear``: the partial correlation of the columns. ``rank``: of their ranks (Spearman), which sees
     # any dependence that only rises or only falls, straight or not.
     measure: Literal["linear", "rank"] = "linear"

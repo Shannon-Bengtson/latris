@@ -433,9 +433,15 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
         raise ValueError("fitting for a test needs rows held out: say the split (the time after which rows are "
                          "held out, or --split), and the model is fitted on the other rows")
     sampled = design in ("holdout", "k-fold")
+    # No column named: the one the output's factor is bound to in this data, or else one named like it.
+    from latris.operations import bindings as binding_ops
+
+    binding = None if column else binding_ops.bound(paths, read.ref).get(target.target_id)
     setup = DataSetup(
         dataset_id=read.ref, dataset_fingerprint=read.fingerprint, time=time,
-        column=column or next(e.label for e in entities if e.id == target.target_id),
+        column=column or (binding.column if binding is not None else
+                          next(e.label for e in entities if e.id == target.target_id)),
+        binding_id=binding.id if binding is not None else None,
         also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
         where={str(k): str(v) for k, v in (data.get("where") or {}).items()},
         split=DataSplit(
@@ -470,14 +476,18 @@ def _independence(paths: ProjectPaths, observe: dict[str, Any],
     given = [resolve_entity(str(name), entities) for name in said.get("given") or []]
     read = data_access.load(str(said["dataset"]), paths)
     overrides = {resolve_entity(name, entities).id: col for name, col in (said.get("columns") or {}).items()}
-    columns = _map_columns(read.table, [x, y, *given], overrides)
+    from latris.operations import bindings as binding_ops
+
+    bound = {f: b for f, b in binding_ops.bound(paths, read.ref).items() if f not in overrides}
+    columns = _map_columns(read.table, [x, y, *given], overrides, bound)
     missing = [e.label for e in (x, y, *given) if e.id not in columns]
     if missing:
         raise ValueError(f"the dataset has no column named like {', '.join(missing)}: say which column holds "
                          "each (factor=column)")
     return Observation(target_id=x.id), Independence(
         dataset_id=read.ref, dataset_fingerprint=read.fingerprint, of=y.id,
-        given=[e.id for e in given], columns=columns, measure=said.get("measure") or "linear")
+        given=[e.id for e in given], columns=columns, measure=said.get("measure") or "linear",
+        bindings={e.id: bound[e.id].id for e in (x, y, *given) if e.id in bound})
 
 
 def _structure(k: test_kinds.Kind, paths: ProjectPaths, observe: dict[str, Any],
