@@ -12,6 +12,7 @@ from latris.operations import formalisms, markov, markov_psa, monte_carlo, psa, 
 from latris.repo.layout import ProjectPaths
 from tests.operations import test_decision_tree as DT
 from tests.operations import test_markov as MK
+from tests.operations.technical_claims import technical_claims
 
 dt_project = DT.project
 mk_project = MK.project
@@ -220,9 +221,16 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     md = render(ProjectPaths(root), model_type="decision_tree", ai=False)
     assert "Decision tree: probabilistic sensitivity analysis" in md and "Best in" in md
     assert "Probabilistic sensitivity analysis, acceptability curves" in md  # foundations
-    assert any(c.startswith("Over 500 runs, License") for c in extract_claims("sensitivity", "decision_tree",
-                                                                               root=root))
-    assert any("not settled" in c for c in extract_claims("confidence_assessment", "decision_tree", root=root))
+    assert any(c.startswith("Over 500 runs, License") for c in technical_claims("sensitivity", "decision_tree",
+                                                                                 root=root))
+    assert any("not settled" in c for c in technical_claims("confidence_assessment", "decision_tree", root=root))
+    # The sections someone deciding reads carry the reader's form, not the technical statement (#409).
+    worded = extract_claims("sensitivity", "decision_tree", root=root)
+    assert not any(c.startswith("Over 500 runs, License") for c in worded)
+    assert any(c.startswith("Over 500 runs of the uncertain inputs, License has the best expected value")
+               and " in 100 runs (" in c for c in worded)
+    assert any(c.startswith("The best choice isn't settled") and " in 100 runs (" in c
+               for c in extract_claims("confidence_assessment", "decision_tree", root=root))
 
     (run,) = [x.run for x in report_results(root=root) if x.run.result_kind == "dt-psa"]
     assert not is_stale(run, ProjectPaths(root))
@@ -515,5 +523,9 @@ def test_psa_thresholds_through_the_step_report_and_spec(mk_project):
     assert kind.definition(payload).thresholds == ["Base case cost < 145"]
     md = render(ProjectPaths(root), model_type="markov", ai=False)
     assert "The share of the runs that meet each threshold" in md and "Base case cost < 145" in md
-    assert any("Base case cost < 145:" in c for c in extract_claims("answer_to_question", "markov", root=root))
+    assert any("Base case cost < 145:" in c for c in technical_claims("answer_to_question", "markov", root=root))
+    # The answer someone deciding reads says the threshold in words, the share of runs as a count (#409).
+    worded = extract_claims("answer_to_question", "markov", root=root)
+    assert not any("Base case cost < 145:" in c for c in worded)
+    assert any("Base case cost is less than 145 in " in c and " in 100 runs (" in c for c in worded)
 
