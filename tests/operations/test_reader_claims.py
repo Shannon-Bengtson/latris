@@ -671,3 +671,21 @@ def test_a_count_is_said_in_full() -> None:
     assert [reader.given(x) for x in (0.123456789, 1234567.0, 1e-7, 2.5e12, 1 / 12)] == [
         "0.123456789", "1,234,567", "0.0000001", "2,500,000,000,000", "0.08333333333333333"]
     assert all(float(reader.given(x).replace(",", "")) == x for x in (0.1, 1 / 3, 123.456, 7e-9))
+
+
+def test_a_number_a_person_set_is_said_as_they_gave_it(decision_payloads: dict) -> None:
+    """A threshold, a willingness to pay and a discount rate are what was asked, so none is rounded
+    (REPORT-SURFACE.md → ``given``)."""
+    def said(kind: str, change) -> tuple[str, dict]:
+        payload = json.loads(json.dumps(decision_payloads[kind][0]))
+        change(payload)
+        return reader_for(kind, payload)
+
+    summary, claims = said("markov-analysis", lambda p: p["settings"].update(
+        wtp=20123.0, discount_rate=0.0125, outcome_discount_rate=0.0125))
+    assert summary.startswith("At £20,123 per QALY, ")
+    assert "Costs and outcomes are discounted by 1.25% a year." in claims["assumptions_limitations"]
+    assert "at £20,123 per QALY, " in said("markov-psa", lambda p: p.update(wtp=20123.0))[0]
+    row = {"output": "Drug cost", "op": "<", "value": 0.1234, "units": None, "share": 0.4}
+    _, claims = said("markov-psa", lambda p: p.update(thresholds=[row]))
+    assert any("0.1234 in " in c for c in claims["answer_to_question"]), claims["answer_to_question"]

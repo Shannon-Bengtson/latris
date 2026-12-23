@@ -416,10 +416,21 @@ def _about(x: float) -> tuple[str, str]:
 def _reader_money(x: float, units: str | None) -> str:
     """A cost as a reader is shown it: rounded, a currency of a symbol or two before the number."""
     about, text = _about(x)
+    return about + _with_currency(text, units)
+
+
+def _reader_given_money(x: float, units: str | None) -> str:
+    """An amount someone set (a willingness to pay), as they gave it: never rounded."""
+    from latris.operations import reader
+
+    return _with_currency(reader.given(x), units)
+
+
+def _with_currency(text: str, units: str | None) -> str:
     if units and len(units) <= 2:
         sign, text = ("-", text[1:]) if text.startswith("-") else ("", text)
-        return f"{about}{sign}{units}{text}"
-    return f"{about}{text}" + (f" {units}" if units else "")
+        return f"{sign}{units}{text}"
+    return text + (f" {units}" if units else "")
 
 
 def _reader_amount(x: float, units: str | None) -> str:
@@ -443,7 +454,7 @@ def _reader_summary(p: dict[str, Any]) -> str:
     cu, ou = s["cost_units"], s["outcome_units"] or "outcome units"
     if p.get("choice") and s.get("wtp") is not None:
         r = next(r for r in p["results"] if r["strategy"] == p["choice"])
-        return (f"At {_reader_money(s['wtp'], cu)} per {ou}, {p['choice']} is the better choice: over "
+        return (f"At {_reader_given_money(s['wtp'], cu)} per {ou}, {p['choice']} is the better choice: over "
                 f"{_reader_horizon(s)} it costs {_reader_money(r['cost'], cu)} and gives "
                 f"{_reader_amount(r['outcome'], ou)} per person.")
     first = p["results"][0]
@@ -477,7 +488,7 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     rc, ro = s["discount_rate"], s["outcome_discount_rate"]
     if rc or ro:
         def rate(x: float) -> str:
-            return f"{reader.rounded(x * 100)}%"
+            return f"{reader.given(round(x * 100, 10))}%"  # set by a person; the product's own noise is taken off
         out["assumptions_limitations"].append(
             f"Costs and outcomes are discounted by {rate(rc)} a year." if ro is None or ro == rc else
             f"Costs are discounted by {rate(rc)} a year and outcomes by {rate(ro)}.")
@@ -499,8 +510,9 @@ def _reader_psa_summary(p: dict[str, Any]) -> str:
     cu, ou = p["cost_units"], p["outcome_units"] or "outcome units"
     if not p.get("choice"):
         return f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, no strategy is the most cost-effective."
-    return (f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, at {_reader_money(p['wtp'], cu)} per {ou}, "
-            f"{p['choice']} is the most cost-effective in {reader.chance(p['p_cost_effective'], 'runs')}.")
+    return (f"Over {reader.whole(p['runs'])} runs of the uncertain inputs, at "
+            f"{_reader_given_money(p['wtp'], cu)} per {ou}, {p['choice']} is the most "
+            f"cost-effective in {reader.chance(p['p_cost_effective'], 'runs')}.")
 
 
 def _reader_psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:

@@ -142,7 +142,7 @@ def reader_list(names: list[str], *, most: int = 3) -> str:
 def _reader_threshold(row: dict[str, Any]) -> str:
     from latris.operations import reader
 
-    value = reader.rounded(row["value"])
+    value = reader.given(row["value"])
     said = f"{value} {row['units']}" if row.get("units") else value
     return (f"{row['output']} is {_OPS.get(row['op'], row['op'])} {said} in "
             f"{reader.chance(row['share'], 'runs')}")
