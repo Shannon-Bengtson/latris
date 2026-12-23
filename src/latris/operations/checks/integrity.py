@@ -382,7 +382,19 @@ def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
         tests = held.get("tests") if isinstance(held, dict) else None
         present.update(str(t["id"]) for t in tests or [] if isinstance(t, dict) and t.get("id"))
     present.update(str(t["id"]) for t in _thresholds(paths) if t.get("id"))
+    present.update(_step_ids(paths))
     return present
+
+
+def _step_ids(paths: ProjectPaths) -> set[str]:
+    """The ID of every step of every recipe as stored, read leniently."""
+    found: set[str] = set()
+    if paths.data_recipes_dir.is_dir():
+        for file in sorted(paths.data_recipes_dir.glob("*.yaml")):
+            held = load_raw(file)
+            steps = held.get("steps") if isinstance(held, dict) else None
+            found.update(str(s["id"]) for s in steps or [] if isinstance(s, dict) and s.get("id"))
+    return found
 
 
 def _thresholds(paths: ProjectPaths) -> list[dict[str, Any]]:
