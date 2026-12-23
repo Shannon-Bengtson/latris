@@ -52,7 +52,7 @@ All access to these concerns goes through exactly one file:
    ends with `auto_commit()`
 3. Its declaration in `operations/specs/<group>.py` — `@operation(name,
    cli=, route=, step=, output=, mutates=, examples=)` over an inputs model
-   (`Arg`/`Opt` give the CLI form), returning `Done(result, sha)` for a
+   (`Arg`/`Opt` give the CLI form; `RouteOnly` a field only the route takes), returning `Done(result, sha)` for a
    change. The CLI command and the route are built from it
    (`cli/_spec.py`, `server/routes/_spec.py`); the group's CLI module adds
    only how the result reads to a person. A command that can't be an

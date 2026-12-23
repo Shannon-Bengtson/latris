@@ -178,6 +178,12 @@ def Opt(default: Any = None, *flags: str, help: str = "", hidden: bool = False, 
                  json_schema_extra={"cli": {"flags": list(flags), "hidden": hidden}}, **kw)
 
 
+def RouteOnly(default: Any = None, *, help: str = "", **kw: Any) -> Any:  # noqa: A002, N802
+    """A field only the route's body or query carries: the command has no option for it. For a field a route
+    goes on accepting after the command dropped its option."""
+    return Field(default, description=help, json_schema_extra={"cli": {"route_only": True}}, **kw)
+
+
 def cli_form(info: Any) -> dict[str, Any]:
     extra = info.json_schema_extra if isinstance(info.json_schema_extra, dict) else {}
     return dict(extra.get("cli") or {})

@@ -243,16 +243,20 @@ def test_generate_prose_happy_path(
     assert body["commit_sha"]
 
 
-def test_the_ai_routes_take_no_yes_field(client: TestClient, project_with_cld: Path) -> None:
-    """The ``yes`` field that did nothing is gone from both routes (#446), as ``--yes`` is from the CLI:
-    the routes refuse unknown fields, so a body that sends it is refused and nothing is written."""
+def test_the_ai_routes_go_on_accepting_the_yes_field(
+    client: TestClient, project_with_cld: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The CLI dropped its do-nothing ``--yes`` (#446); a body that sends ``yes`` still works as before. A
+    field the routes never had is still refused."""
+    monkeypatch.setenv("LATRIS_AI_MOCK", "1")
+    _register_prose_mock("Generated structural interpretation.")
     initialise_sections(root=project_with_cld)
     section_id = _first_section_id(client)
 
     for path in (f"/api/interpret/sections/{section_id}/generate-prose", "/api/interpret/generate-all"):
         resp = client.post(path, json={"yes": True})
-        assert resp.status_code == 422, resp.text
-        assert resp.json()["detail"][0]["loc"] == ["body", "yes"]
+        assert resp.status_code == 200, resp.text
+        assert client.post(path, json={"no_such_field": True}).status_code == 422
 
 
 def test_generate_prose_blocked_by_completeness_gate(
