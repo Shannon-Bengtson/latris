@@ -1075,7 +1075,7 @@ step"), reading the run's record and the stored grids and running no step (`GET
   `level` (`identical`: one fingerprint; `equivalent`: every value within the tolerance, relative 1e-9;
   `different`), `aligned` (what was lined up first: a coordinate in another order, dimensions in another
   order, numbers of another width), `cells_compared`, `cells_changed`, `beyond_tolerance`, `other_changes`
-  (to or from a missing value) and `largest`: the largest differences between two numbers, each with its
+  (the changes with no size: to or from a missing value, text, dates) and `largest`: the largest differences between two numbers, each with its
   variable, `where` (each dimension's coordinate value), `before`, `after` and `difference` (`--listed` is
   how many, 10 unless given). Otherwise what the step read is listed beside the output and it isn't called a
   change (`comparison` is `side_by_side` or `output_only`, and `explanation` says why: it reads several

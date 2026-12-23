@@ -200,6 +200,16 @@ def test_without_the_grid_libraries_registering_says_what_to_install(root: Path,
         datasets.add_dataset(tmp_path / "again.nc", root=root)
 
 
+def test_h5netcdf_without_its_backend_says_what_to_install(root: Path, tmp_path: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review of #370, finding 6: h5netcdf installed without h5py raised an import error, not the words."""
+    field().to_netcdf(tmp_path / "again.nc", engine="h5netcdf")
+    found = _grids.importlib.util.find_spec
+    monkeypatch.setattr(_grids.importlib.util, "find_spec", lambda name: None if name == "h5py" else found(name))
+    with pytest.raises(ValueError, match=r"needs h5py, which aren't installed: pip install 'latris\[grid\]'"):
+        datasets.add_dataset(tmp_path / "again.nc", root=root)
+
+
 # ── Running ────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -237,6 +247,33 @@ def test_a_step_is_handed_a_grid_and_its_output_is_stored_as_zarr(root: Path) ->
     assert run.observed is not None and run.observed.seen == []
 
 
+SNEAKY = '''
+"""A step whose returned grid, still lazy, reads a file it wasn't handed once it is computed."""
+
+
+def sneaky(field, *, secret=""):
+    def read(block):
+        with open(secret, encoding="utf-8") as fh:
+            fh.read()
+        return block
+
+    return field.map_blocks(read, template=field)
+'''
+
+
+def test_a_lazy_grid_computed_after_the_step_returns_is_held_to_the_same_rule(root: Path, tmp_path: Path) -> None:
+    """Review of #370, finding 1: a lazy grid an output's step returned was computed after the watch on the
+    step had ended, so what its computation read was neither stopped nor recorded."""
+    secret = tmp_path / "secret.txt"
+    secret.write_text("not an input", encoding="utf-8")
+    (ProjectPaths(root).data_steps_dir / "sneaky.py").write_text(SNEAKY, encoding="utf-8")
+    _recipe(root, [{"name": "sneak", "run": "steps/sneaky.py:sneaky", "inputs": {"field": "tas"},
+                    "params": {"secret": str(secret)}}], ["sneak"])
+    run = recipes.run("warm", root=root)[0].runs[-1]
+    assert run.step == "sneak" and not run.succeeded and run.stored_as is None
+    assert run.error is not None and "secret.txt" in run.error and "pass it in as an input" in run.error
+
+
 def _cell_areas(latitudes: list[float]) -> np.ndarray:
     """Each latitude band's share of a sphere, worked out here: edges midway between centres, the outer
     ones as far beyond as the inner are near, and the area between two latitudes as the difference of their
@@ -245,6 +282,27 @@ def _cell_areas(latitudes: list[float]) -> np.ndarray:
     edges = [lat[0] - (lat[1] - lat[0]) / 2, *((lat[:-1] + lat[1:]) / 2), lat[-1] + (lat[-1] - lat[-2]) / 2]
     edges = np.clip(edges, -90, 90)
     return np.abs(np.diff(np.sin(np.radians(edges))))
+
+
+def test_on_unevenly_spaced_longitudes_each_cell_weighs_its_own_width_too() -> None:
+    """Review of #370, finding 2: the weights read the latitudes only, so on longitudes not evenly spaced
+    the mean wasn't weighted by cell area. A cell's area is its latitude band times its width in longitude,
+    worked out here: widths from the midpoints, the outer ones as far beyond as the inner are near."""
+    grid = field()
+    uneven = grid.assign_coords(lon=("lon", [0.0, 10.0, 30.0, 100.0], grid["lon"].attrs))
+    values = uneven["tas"].values.astype("float64")
+    widths = np.array([10.0, 15.0, 45.0, 70.0])  # edges -5, 5, 20, 65, 135
+    weights = np.broadcast_to(_cell_areas([-30.0, 0.0, 60.0])[None, :, None] * widths[None, None, :],
+                              values.shape)
+    mean = float((values * weights).sum() / weights.sum())
+    tas = _grids.summarise(uneven, cells=7).variables[0]  # slabs smaller than the grid
+    assert tas.area_weighted and tas.mean == pytest.approx(mean, rel=1e-12)
+    assert tas.std == pytest.approx(float(np.sqrt((weights * (values - mean) ** 2).sum() / weights.sum())), rel=1e-9)
+    # Evenly spaced, the widths change nothing; across 180° they are read round the circle.
+    assert _grids.summarise(grid).variables[0].mean == pytest.approx(
+        float((values * np.broadcast_to(_cell_areas([-30.0, 0.0, 60.0])[None, :, None], values.shape)).sum()
+              / np.broadcast_to(_cell_areas([-30.0, 0.0, 60.0])[None, :, None], values.shape).sum()), rel=1e-12)
+    np.testing.assert_allclose(_grids.longitude_widths(np.array([170.0, 180.0, -170.0])), [10.0, 10.0, 10.0])
 
 
 def test_a_lazy_grid_that_is_for_nothing_is_not_computed_and_its_record_says_so(root: Path) -> None:
@@ -417,3 +475,28 @@ def test_push_and_pull_carry_a_grid_and_every_file_of_its_tree(root: Path, tmp_p
     # The clone reuses the stored grid: nothing runs.
     assert recipes.run("warm", root=clone)[0].reused == ["warm"]
     assert data_remote.pull(root=clone).copied == []
+
+
+def test_a_grid_replaced_by_a_table_keeps_its_tree_on_pull(root: Path, tmp_path: Path) -> None:
+    """Review of #370, finding 4: once a dataset's current version was a table, the files of its earlier
+    grid were left out of push and pull, so a clone held the manifest of that version and none of its files."""
+    from latris.operations import data_remote
+    from latris.repo import git
+
+    folder = tmp_path / "series.zarr"
+    field().to_zarr(folder, zarr_format=3, consolidated=False)
+    grid_version, _ = datasets.add_dataset(folder, name="series", root=root)
+    table = tmp_path / "series.csv"
+    table.write_text("station,rain\na,1\n", encoding="utf-8")
+    now, _ = datasets.add_dataset(table, name="series", root=root)
+    assert now.kind != "grid" and [h.fingerprint for h in now.history] == [grid_version.fingerprint]
+    files = {f.fingerprint for f in store.tree_files(root, grid_version.fingerprint)}
+    assert files <= set(data_remote.needed_objects(root))
+
+    data_remote.set_remote(str(tmp_path / "remote"), root=root)
+    assert data_remote.push(root=root).ok
+    clone = tmp_path / "clone"
+    git.clone(str(root), clone)
+    data_remote.set_remote(str(tmp_path / "remote"), root=clone)
+    assert data_remote.pull(root=clone).ok and data_remote.missing_objects(clone) == []
+    store.verify_tree(clone, grid_version.fingerprint)

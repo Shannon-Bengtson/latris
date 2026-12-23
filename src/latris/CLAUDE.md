@@ -114,7 +114,8 @@ no run (`DraftStep.run` is None): it parses the model's code with `ast`, never i
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
-remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
+remove a hook, so it adds one for the process and sets a listener only while a step's function runs (and
+while a lazy grid it returned is computed into the store's scratch folder, `listening(writing=…)`);
 the hook keeps the events, which the listener reads outside it, and while a step runs it raises
 `StepStopped` on one the step may not make (a file opened to read, a connection, a process; DATA.md →
 "What a step read: observed, not guaranteed"), deciding with `_Listener.refusal`, which never raises and is tested on its own since

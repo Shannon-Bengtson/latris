@@ -533,7 +533,8 @@ def _grid(v: Any) -> None:
                       f"{change.cells_changed} of {change.cells_compared} cells changed · "
                       f"{change.beyond_tolerance} by more than the tolerance (relative "
                       f"{change.relative_tolerance:g}, absolute {change.absolute_tolerance:g})"
-                      + (f" · {change.other_changes} to or from a missing value" if change.other_changes else ""))
+                      + (f" · {change.other_changes} with no size (to or from a missing value, text, dates)"
+                         if change.other_changes else ""))
         console.print(escape(change.explanation))
         if change.largest:
             t = Table(show_header=True, header_style="bold")

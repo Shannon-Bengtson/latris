@@ -105,8 +105,10 @@ def _dataset_trees(commit: Committed) -> Iterable[str]:
     if text is None:
         return []
     library = load_model_from_string(DatasetLibrary, text)
-    return [fp for d in library.entries if d.kind == "grid"
-            for fp in ((d.fingerprint,) if d.format == "zarr" else ()) + tuple(h.fingerprint for h in d.history)]
+    # Every dataset's history, whatever it is now: a grid's bytes may have been replaced by a table's.
+    return [fp for d in library.entries
+            for fp in ((d.fingerprint,) if d.kind == "grid" and d.format == "zarr" else ())
+            + tuple(h.fingerprint for h in d.history)]
 
 
 # Which of the fingerprints the commit names are a tree's manifest: the files it lists are needed too.

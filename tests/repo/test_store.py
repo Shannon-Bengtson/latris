@@ -319,6 +319,22 @@ def test_an_object_that_is_no_manifest_is_not_read_as_a_tree(project: Path) -> N
         store.put_tree(project, project / "nothing-here")
 
 
+def test_a_manifest_with_one_bad_entry_is_corrupt_and_never_verifies_without_it(project: Path) -> None:
+    """Review of #370, finding 5: an entry with no object, a size that isn't a count or extra keys made the
+    manifest skip it, so ``verify_tree`` passed without checking every file named."""
+    good = store.put_bytes(project, b"x")
+    for entry in ('{"object":"not-a-fingerprint","size":1}', '{"object":3,"size":1}',
+                  f'{{"object":"{good}","size":"1"}}', f'{{"object":"{good}","size":-1}}',
+                  f'{{"object":"{good}","size":true}}', f'{{"object":"{good}"}}',
+                  f'{{"object":"{good}","size":1,"more":1}}', '"x"'):
+        manifest = ('{"files":{"a":{"object":"' + good + '","size":1},"b":' + entry + '},"latris-tree":1}')
+        tree = store.put_bytes(project, manifest.encode())
+        with pytest.raises(store.CorruptObjectError, match="isn't the manifest of a stored folder"):
+            store.tree_files(project, tree)
+        with pytest.raises(store.CorruptObjectError):
+            store.verify_tree(project, tree)
+
+
 def test_a_scratch_folder_is_beside_the_objects_and_removed_after(project: Path) -> None:
     with store.scratch_folder(project) as folder:
         assert folder.is_dir() and folder.parent == ProjectPaths(project).store_tmp_dir

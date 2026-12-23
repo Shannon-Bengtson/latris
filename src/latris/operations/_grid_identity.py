@@ -376,6 +376,32 @@ def _line_up(a: Any, b: Any) -> tuple[Any | None, list[str], list[str]]:
     return (None if structure else b), structure, aligned
 
 
+def _integers_differ(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Which of two arrays of whole numbers (or booleans) differ, exactly, whatever their widths."""
+    import numpy as np
+
+    if np.result_type(x, y).kind in "iub":
+        return np.asarray(x != y)
+    return np.asarray(x.astype(object) != y.astype(object), dtype=bool)  # int64 against uint64: no common type
+
+
+def _integer_gap(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """How far apart two arrays of whole numbers are, as float64 from the exact difference: a gap of one is
+    one, however large the numbers, so it is compared with the tolerance and never lost in rounding."""
+    import numpy as np
+
+    common = np.result_type(x, y)
+    if common.kind not in "iub":  # int64 against uint64
+        return np.abs(y.astype(object) - x.astype(object)).astype("float64")
+    if common.kind == "b":
+        return (x != y).astype("float64")
+    # Modulo 2**64 the difference is exact, and its size fits in an unsigned 64-bit number.
+    ux = x.astype(common).astype("int64" if common.kind == "i" else "uint64").view("uint64")
+    uy = y.astype(common).astype("int64" if common.kind == "i" else "uint64").view("uint64")
+    larger = (y > x) if common.kind == "u" else (y.astype("int64") > x.astype("int64"))
+    return np.where(larger, uy - ux, ux - uy).astype("float64")
+
+
 def _coordinates_match(a: Any, b: Any) -> bool:
     import numpy as np
 
@@ -428,11 +454,18 @@ def compare(
                 done.beyond_tolerance += count
                 continue
             xf, yf = x.astype("float64"), y.astype("float64")
-            gone = np.isnan(xf) != np.isnan(yf)
             with np.errstate(invalid="ignore"):
-                gap = np.abs(yf - xf)
-                differs = (xf != yf) & ~(np.isnan(xf) & np.isnan(yf))
-                beyond = gap > absolute_tolerance + relative_tolerance * np.maximum(np.abs(xf), np.abs(yf))
+                limit = absolute_tolerance + relative_tolerance * np.maximum(np.abs(xf), np.abs(yf))
+                if x.dtype.kind in "iub" and y.dtype.kind in "iub":
+                    # Whole numbers are told apart exactly: as float64, 2**53 and 2**53 + 1 are one number.
+                    gone = np.zeros(x.shape, dtype=bool)
+                    differs = _integers_differ(x, y)
+                    gap = _integer_gap(x, y)
+                else:
+                    gone = np.isnan(xf) != np.isnan(yf)
+                    gap = np.abs(yf - xf)
+                    differs = (xf != yf) & ~(np.isnan(xf) & np.isnan(yf))
+                beyond = differs & (gap > limit)
             beyond = (beyond & ~np.isnan(gap)) | gone
             done.cells_changed += int(np.count_nonzero(differs))
             done.other_changes += int(np.count_nonzero(gone))

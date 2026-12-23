@@ -111,8 +111,8 @@ class GridChange(_Shown):
     """The output set against the one grid the step read (``against``, the argument). ``level`` is
     ``identical``, ``equivalent`` (every value within the tolerance) or ``different``; ``aligned`` says what
     was lined up first. The counts are over every cell of every variable; ``largest`` are the largest
-    differences between two numbers, largest first; ``other_changes`` counts changes to or from a missing
-    value."""
+    differences between two numbers, largest first; ``other_changes`` counts the changes that have no size:
+    to or from a missing value, and any change of text or a date."""
 
     against: str
     level: Level

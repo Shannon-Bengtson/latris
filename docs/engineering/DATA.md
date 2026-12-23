@@ -369,7 +369,10 @@ it don't run, and the steps before it keep their records. A step that catches th
 the same. There is no way to allow a read.
 
 The runner listens only while the step's function runs, after its module and the imports at its top
-have loaded (so a library that starts a process as it loads doesn't count); a step's own chart
+have loaded (so a library that starts a process as it loads doesn't count), and again while a lazy grid the
+step returned is computed as it is written to the store: that is the step's code running, so it is held to
+the same rule, and what it reads joins what the step was seen to read (the files being written, in an empty
+folder of the store's, are the writing's own). A step's own chart
 function is to be held to the same rule when it is built
 ([#401](https://github.com/Shannon-Bengtson/latris/issues/401)). Allowed while it runs:
 
@@ -470,7 +473,9 @@ keeps one shape. It reads the newest successful run's record and the grids that 
   smallest and largest value, its mean and its standard deviation. On a latitude–longitude grid the mean and
   the spread weight each cell by its area: the band between the midpoints to the neighbouring latitudes (the
   outer ones reaching as far beyond their centre as the midpoint on their other side, never past a pole), as
-  the difference of the sines of its edges. The record says which variables were weighted. The spread is the
+  the difference of the sines of its edges, times the cell's width in longitude when the longitudes aren't
+  evenly spaced (between the midpoints to its neighbours, read round the circle, the outer ones as for
+  latitude). The record says which variables were weighted. The spread is the
   weighted population standard deviation.
 - **A slice** is one variable across latitude and longitude at one time (across its last two dimensions where
   the grid doesn't say which those are), coarsened to fit a screen by taking the mean of each block of cells,

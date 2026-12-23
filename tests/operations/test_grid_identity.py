@@ -139,6 +139,42 @@ def test_values_within_the_tolerance_are_equivalent_and_beyond_it_different_with
         g, far, absolute_tolerance=10.0).explanation
 
 
+@pytest.mark.parametrize(("first", "second"), [
+    ("int64", "int64"), ("uint64", "uint64"), ("int64", "uint64"), ("uint64", "int64"),
+])
+def test_whole_numbers_are_compared_exactly_however_large(first, second) -> None:
+    """Review of #370, finding 3: as float64, 2**53 and 2**53 + 1 are one number, so a change of one in a
+    large integer was counted as no change at all, even with no tolerance."""
+    big = 2**53
+
+    def counts(values, dtype):
+        return xr.Dataset({"n": (("x",), np.array(values, dtype=dtype))}, coords={"x": [0, 1, 2]})
+
+    a, b = counts([big, 1, big + 2], first), counts([big + 1, 1, big + 2], second)
+    said = compare(a, b, relative_tolerance=0.0, absolute_tolerance=0.0)
+    assert (said.level, said.cells_changed, said.beyond_tolerance, said.other_changes) == ("different", 1, 1, 0)
+    assert said.largest[0].where == {"x": 0} and said.largest[0].difference is not None
+    within = compare(a, b, relative_tolerance=0.0, absolute_tolerance=1.0)
+    assert (within.level, within.cells_changed, within.beyond_tolerance) == ("equivalent", 1, 0)
+    # Far apart, at the ends of the range: the gap is exact, never wrapped around.
+    if first == second == "int64":
+        lo, hi = counts([-(2**63), 0, 0], "int64"), counts([2**63 - 1, 0, 0], "int64")
+        said = compare(lo, hi, relative_tolerance=0.0, absolute_tolerance=1e18)
+        assert said.beyond_tolerance == 1 and said.largest[0].difference is not None
+    assert compare(a, a.copy(deep=True), relative_tolerance=0.0).level == "identical"
+
+
+def test_a_change_of_text_or_a_date_is_counted_with_the_changes_that_have_no_size() -> None:
+    """Review of #370, finding 7: ``other_changes`` counts text and dates as well as missing values, and the
+    view and the command now say so."""
+    g = grid().assign(label=(("lat",), np.array(["a", "b", "c"])),
+                      when=(("lat",), pd.to_datetime(["2001-01-01", "2001-01-02", "2001-01-03"])))
+    other = g.assign(label=(("lat",), np.array(["z", "b", "c"])),
+                     when=(("lat",), pd.to_datetime(["2001-01-01", "2001-01-02", "2002-01-01"])))
+    said = compare(g, other)
+    assert (said.cells_changed, said.other_changes, said.beyond_tolerance) == (2, 2, 2)
+
+
 def test_grids_of_another_shape_are_different_and_their_values_are_not_compared() -> None:
     g = grid()
     for other, expected in [

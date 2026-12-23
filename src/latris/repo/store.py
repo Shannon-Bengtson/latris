@@ -39,7 +39,7 @@ import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from latris.repo.layout import STORE_GITIGNORE_LINE, ProjectPaths
 from latris.repo.yaml_io import atomic_replace
@@ -273,11 +273,24 @@ def tree_files(root: Path, fingerprint: str) -> list[TreeFile]:
         manifest = json.loads(target.read_bytes().decode("utf-8"))
         if manifest[_TREE] != 1:
             raise ValueError("another layout")
-        return [TreeFile(name, entry["object"], int(entry["size"]))
-                for name, entry in sorted(manifest["files"].items())
-                if is_fingerprint(entry["object"]) and _inside(name)]
+        return [_tree_file(name, entry) for name, entry in sorted(manifest["files"].items())]
     except (ValueError, KeyError, TypeError, AttributeError):
         raise CorruptObjectError(fingerprint, "it isn't the manifest of a stored folder") from None
+
+
+def _tree_file(name: str, entry: Any) -> TreeFile:
+    """One entry of a manifest, or ``ValueError``: an entry that names no object, a size that isn't a count
+    or a path that leaves the folder makes the whole manifest corrupt, never an entry left out, so a tree
+    that verifies holds every file its manifest names."""
+    if not isinstance(entry, dict) or set(entry) != {"object", "size"}:
+        raise ValueError(f"an entry that isn't an object and a size: {name!r}")
+    fingerprint, size_of = entry["object"], entry["size"]
+    if not isinstance(fingerprint, str) or not is_fingerprint(fingerprint):
+        raise ValueError(f"an entry that names no object: {name!r}")
+    if isinstance(size_of, bool) or not isinstance(size_of, int) or size_of < 0:
+        raise ValueError(f"an entry whose size isn't a count of bytes: {name!r}")
+    _inside(name)
+    return TreeFile(name, fingerprint, size_of)
 
 
 def _inside(name: str) -> bool:

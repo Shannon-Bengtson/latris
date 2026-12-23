@@ -75,6 +75,7 @@ from latris.schema.recipes import (
     CheckResult,
     ColumnSummary,
     Environment,
+    Observation,
     Recipe,
     Step,
     StepCheck,
@@ -950,9 +951,21 @@ def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
     return tuple(out)
 
 
-def _grid_output(running: _Running, step: Step, returned: Any) -> dict[str, Any]:
+def _joined(first: Observation | None, second: Observation) -> Observation:
+    """What was seen while the step ran and while its lazy grid was computed, each thing once."""
+    if first is None:
+        return second
+    seen = list(first.seen) + [s for s in second.seen if s not in first.seen]
+    return first.model_copy(update={"seen": seen, "more": first.more + second.more})
+
+
+def _grid_output(
+    running: _Running, step: Step, returned: Any,
+    watch: Callable[[Path], contextlib.AbstractContextManager[Any]] | None = None,
+) -> dict[str, Any]:
     """What a step's record says of the grid it returned, having stored it unless it is lazy and for nothing
-    (the module's docstring says when that is)."""
+    (the module's docstring says when that is). A lazy grid is computed as it is written, under *watch*: it
+    is the step's code running, so what it reads is held to the step's rule."""
     from latris.operations import _grids
 
     grid = _grid_identity.as_grid(returned)
@@ -965,7 +978,7 @@ def _grid_output(running: _Running, step: Step, returned: Any) -> dict[str, Any]
             return {"output_type": "grid", "lazy": True, "grid": _grids.summarise(grid, computed=False),
                     "succeeded": True}
         # Computed once, as it is written; its fingerprint and statistics are then of what the store holds.
-        stored_as = _grids.to_store(root, grid)
+        stored_as = _grids.to_store(root, grid, watch=watch)
         with _grids.from_store(root, stored_as) as (back, _):
             return {"stored_as": stored_as, "output": _grid_identity.grid_fingerprint(back), "output_type": "grid",
                     "grid": _grids.summarise(back), "succeeded": True}
@@ -988,8 +1001,9 @@ def _run_step(
     """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
     failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
-    The runner listens for what the step reads only while its function runs: not while its module and its
-    inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
+    The runner listens for what the step reads only while its function runs, and while a lazy grid it
+    returned is computed as it is written: not while its module and its inputs are loaded, its output put in
+    the store or its checks run. A step that opens a file it wasn't handed,
     connects or starts a process is stopped there (DATA.md → "What a step read: observed, not guaranteed"):
     its record's error says what it did and what to do instead, and the run stops."""
     started_at, started = now_utc(), _clock()
@@ -1005,7 +1019,26 @@ def _run_step(
         # Taken before the step has the tables: it may change them.
         facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()
                  if not _grid_identity.is_grid(table)} if step.checks else {}
-        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
+        allowed = _own_objects(running, step)
+
+        @contextlib.contextmanager
+        def watching(folder: Path) -> Iterator[None]:
+            """The same watch again, while a lazy grid the step returned is computed: what it reads then is
+            added to what the step was seen to read, and what it may not do stops the step. *folder* is the
+            empty one it is written into."""
+            with _observe.listening(running.paths.root, step=step.name, allowed=allowed,
+                                    store=running.paths.root / store.location(), writing=(folder,)) as again:
+                try:
+                    yield
+                except Exception:
+                    if again.stopped is None:
+                        raise
+                finally:
+                    record["observed"] = _joined(record.get("observed"), again())
+            if again.stopped is not None:
+                raise _Stopped(again.stopped)
+
+        with _observe.listening(running.paths.root, step=step.name, allowed=allowed,
                                 store=running.paths.root / store.location()) as observed:
             try:
                 returned = _call(function, step, tables)
@@ -1019,7 +1052,7 @@ def _run_step(
         if _grid_identity.is_grid(returned):
             from latris.operations import _grids
 
-            record.update(_grid_output(running, step, returned))
+            record.update(_grid_output(running, step, returned, watch=watching))
             if step.checks:  # held on what the store holds
                 with _grids.from_store(running.paths.root, record["stored_as"]) as (stored, _):
                     record["checks"] = _run_checks(step, stored, facts, check_functions or {})

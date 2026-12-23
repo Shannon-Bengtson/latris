@@ -29,7 +29,7 @@ import contextlib
 import importlib.util
 import math
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -40,7 +40,7 @@ from latris.schema.grids import GridCoordinate, GridInfo, GridSummary, GridVaria
 if TYPE_CHECKING:
     import numpy as np
 
-LIBRARIES = ("xarray", "zarr", "h5netcdf", "dask")  # what ``latris[grid]`` installs
+LIBRARIES = ("xarray", "zarr", "h5netcdf", "h5py", "dask")  # what ``latris[grid]`` installs; h5py is h5netcdf's backend
 NETCDF_SUFFIXES = (".nc", ".nc4", ".netcdf", ".cdf")
 STANDARD_CALENDARS = ("standard", "gregorian", "proleptic_gregorian")
 _LATITUDE_UNITS = {"degrees_north", "degree_north", "degree_n", "degrees_n", "degreen", "degreesn"}
@@ -280,19 +280,47 @@ def _finite(value: float) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
-def _weights_for(grid: Any, variable: Any) -> tuple[np.ndarray | None, int]:
-    """The area weights along the variable's latitude dimension and that dimension's place among its
-    dimensions, when it is on a latitude–longitude grid; else (None, -1)."""
+def longitude_widths(longitudes: np.ndarray) -> np.ndarray:
+    """Each longitude's width in degrees, for cells centred on *longitudes*: from the midpoint to the
+    neighbour on one side to the midpoint to the one on the other, the first and last reaching as far beyond
+    their centre as the midpoint on their other side. Read round the circle, so a grid that crosses 180°
+    (170, 180, -170) is three cells of 10°. One longitude alone is 1."""
+    import numpy as np
+
+    lon = np.unwrap(np.asarray(longitudes, dtype="float64"), period=360.0)
+    if lon.size < 2:
+        return np.ones(lon.shape, dtype="float64")
+    middle = (lon[:-1] + lon[1:]) / 2.0
+    edges = np.concatenate([[lon[0] - (middle[0] - lon[0])], middle, [lon[-1] + (lon[-1] - middle[-1])]])
+    return np.abs(np.diff(edges))
+
+
+Weights = list[tuple["np.ndarray", int]]  # each a dimension's weights and that dimension's place
+
+
+def _weights_for(grid: Any, variable: Any) -> Weights | None:
+    """A cell's area on a latitude–longitude grid, as the weights along the variable's latitude dimension
+    (the band of the sphere between the cell's edges) and, when the longitudes aren't evenly spaced, along
+    its longitude dimension (each cell's width): each with that dimension's place among the variable's
+    dimensions. None when the variable isn't on such a grid."""
     import numpy as np
 
     found = axes(grid)
     lat, lon = found.get("latitude"), found.get("longitude")
     if lat is None or lon is None or lat not in variable.dims or lon not in variable.dims:
-        return None, -1
+        return None
+    if grid[lat].ndim != 1 or grid[lon].ndim != 1:
+        return None
     values = np.asarray(grid[lat].values, dtype="float64")
-    if not np.isfinite(values).all() or (np.abs(values) > 90).any():
-        return None, -1
-    return area_weights(values), list(variable.dims).index(lat)
+    longitudes = np.asarray(grid[lon].values, dtype="float64")
+    if not np.isfinite(values).all() or (np.abs(values) > 90).any() or not np.isfinite(longitudes).all():
+        return None
+    dims = list(variable.dims)
+    weights: Weights = [(area_weights(values), dims.index(lat))]
+    widths = longitude_widths(longitudes)
+    if not np.allclose(widths, widths[0], rtol=1e-9, atol=0.0):  # evenly spaced: the same factor in every cell
+        weights.append((widths, dims.index(lon)))
+    return weights
 
 
 def summarise(grid: Any, *, computed: bool = True, cells: int = identity.SLAB_CELLS) -> GridSummary:
@@ -308,12 +336,12 @@ def summarise(grid: Any, *, computed: bool = True, cells: int = identity.SLAB_CE
         if computed:
             summary.cells = int(variable.size)
         if computed and variable.dtype.kind in "iufb":
-            weights, axis = _weights_for(grid, variable)
+            weights = _weights_for(grid, variable)
             total = count = 0.0
             sum_x = sum_xx = 0.0
             shift: float | None = None
             low, high, present_cells = math.inf, -math.inf, 0
-            for _, (values, w) in slabs_with_weights(variable, weights, axis, cells):
+            for _, (values, w) in slabs_with_weights(variable, weights, cells):
                 x = values.astype("float64")
                 ok = ~np.isnan(x)
                 present_cells += int(np.count_nonzero(ok))
@@ -347,30 +375,39 @@ def summarise(grid: Any, *, computed: bool = True, cells: int = identity.SLAB_CE
 
 
 def slabs_with_weights(
-    variable: Any, weights: np.ndarray | None, axis: int, cells: int,
+    variable: Any, weights: Weights | None, cells: int,
 ) -> Iterator[tuple[int, tuple[np.ndarray, np.ndarray | None]]]:
-    """Each slab of *variable* with the weights shaped to lie along its latitude dimension (cut to the slab
-    when latitude is the first dimension)."""
+    """Each slab of *variable* with its cells' weights, the product of each dimension's (*weights*), shaped
+    to broadcast over the slab (cut to the slab along the first dimension)."""
     for start, block in identity.slabs(variable, cells):
         if weights is None:
             yield start, (block, None)
             continue
-        own = weights[start:start + block.shape[0]] if axis == 0 else weights
-        shape = [1] * block.ndim
-        shape[axis] = own.size
-        yield start, (block, own.reshape(shape))
+        product = None
+        for own, axis in weights:
+            part = own[start:start + block.shape[0]] if axis == 0 else own
+            shape = [1] * block.ndim
+            shape[axis] = part.size
+            product = part.reshape(shape) if product is None else product * part.reshape(shape)
+        yield start, (block, product)
 
 
 # ── In the store ───────────────────────────────────────────────────────────────────────────────────────
 
 
-def to_store(root: Path, grid: Any) -> str:
+def to_store(
+    root: Path, grid: Any, *, watch: Callable[[Path], contextlib.AbstractContextManager[Any]] | None = None,
+) -> str:
     """Store *grid* as Zarr and return its tree's fingerprint. A lazy grid is computed chunk by chunk as it
-    is written, so one larger than memory can be stored."""
+    is written, so one larger than memory can be stored. *watch*, when given, is held while the grid is
+    computed and written, given the empty folder it is written into, and not while that folder goes into
+    the store: the runner listens there to what a lazy grid's computation reads, since that is the step's
+    own code running."""
     require_grid_libraries()
     with store.scratch_folder(root) as folder:
         target = folder / "grid.zarr"
-        grid.drop_encoding().to_zarr(target, mode="w", zarr_format=3, consolidated=False)
+        with watch(folder) if watch is not None else contextlib.nullcontext():
+            grid.drop_encoding().to_zarr(target, mode="w", zarr_format=3, consolidated=False)
         return store.put_tree(root, target)
 
 
