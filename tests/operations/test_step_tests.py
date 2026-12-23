@@ -498,6 +498,59 @@ def test_the_command_line_says_what_a_step_test_s_options_need(project: Path, mo
     assert why in out["error"]
 
 
+def _some_value(name: str):
+    """A value other than its default that the field of ``TestAddInput`` accepts."""
+    from pydantic import ValidationError
+
+    from latris.operations.specs.test import TestAddInput
+
+    for value in ("x", ["x"], True, 2, 0.5, "holdout", "rmse", "linear", "placebo"):
+        try:
+            made = TestAddInput(kind="magnitude", step="wet/total", **{name: value})
+        except ValidationError:
+            continue
+        if getattr(made, name) != TestAddInput.model_fields[name].default:
+            return value
+    raise AssertionError(f"no value found for {name}")
+
+
+def test_every_option_a_step_test_does_not_take_is_refused_never_dropped(project: Path) -> None:
+    """Whatever ``test add`` takes that a step test has no use for is refused by name: none is accepted and
+    then ignored, so the test recorded is the one asked for. Held over every field, so a new option of a
+    model's test is refused for a step until it is given a meaning there."""
+    from latris.operations.spec import cli_form
+    from latris.operations.specs import test as spec
+
+    fields = spec.TestAddInput.model_fields
+    assert set(fields) >= spec._OF_A_STEP
+    others = sorted(set(fields) - spec._OF_A_STEP)
+    assert {"seed", "share", "measure", "split", "hold_out_after", "fit", "column_for", "control_column",
+            "given", "observe", "model_type"} <= set(others)
+    for name in others:
+        flag = cli_form(fields[name])["flags"][0]
+        said = spec.TestAddInput(kind="magnitude", step="wet/total", inputs=['rain=[{"mm": 1.0}]'], column="mm",
+                                 min=0, rationale="r", **{name: _some_value(name)})
+        with pytest.raises(ValueError, match=f"^{flag} describes a test of a model"):
+            spec._of_step(said)
+    assert model_tests.load(ProjectPaths(project)).tests == []
+
+
+def test_an_unaccepted_failure_of_a_step_test_is_a_limit_of_every_model_type_s_results(project: Path) -> None:
+    from latris.operations import test_state
+
+    paths = ProjectPaths(project)
+    assert test_state.limits("sd", paths) == []
+    wrong = _zero_anomaly(project, "wrong")
+    _run(project, _zero_anomaly(project, "right"))  # one that passes is no limit
+    assert _run(project, wrong).state == "failed"
+    limits = test_state.limits("sd", paths)
+    assert len(limits) == 1
+    assert limits[0].startswith("A test of the step climate/wrong fails and nobody has accepted the failure")
+    assert "results that rest on data the step prepares are not supported by its tests" in limits[0]
+    model_tests.waive_test(wrong.id, "Below what the sensor resolves.", root=project)
+    assert test_state.limits("sd", paths) == []
+
+
 def test_a_server_never_runs_a_step_test(project: Path) -> None:
     """Running a step test runs the project's own step code, which a route never does."""
     from fastapi.testclient import TestClient

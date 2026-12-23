@@ -14,7 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from latris.operations.provenance_view import Block
-from latris.operations.spec import Arg, Done, OpContext, Opt, operation
+from latris.operations.spec import Arg, Done, OpContext, Opt, cli_form, operation
 from latris.schema import Decision
 from latris.schema.model_tests import ModelTest, ModelTestRun, TestState
 
@@ -368,6 +368,13 @@ class TestAddInput(TestCriterion):
     model_type: str | None = Opt(None, "--model-type", "-m", help=TYPE_HELP)
 
 
+# The fields of ``TestAddInput`` a test of a step takes. Any other that is given is refused (``_of_step``).
+_OF_A_STEP = frozenset({
+    "kind", "statement", "step", "inputs", "dates", "column", "where", "statistic", "set_to", "change", "across",
+    "points", "expect", "min", "max", "equals", "tolerance", "source", "rationale",
+})
+
+
 def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
     """What a test of a step says: the step, what each of its inputs is handed, what is moved, and what is
     read from its output. The same options as a model's test where they mean the same (``--set``,
@@ -379,13 +386,9 @@ def _of_step(inp: TestAddInput) -> dict[str, Any] | None:
         return None
     from latris.operations.recipe_edit import parse_pairs, parse_settings
 
-    not_of_a_step = {"--observe": inp.observe, "--cell": inp.cell, "--metric": inp.metric, "--state": inp.state,
-                     "--do": inp.do, "--from-scenario": inp.from_scenario, "--with-type": inp.with_type,
-                     "--dataset": inp.dataset, "--time": inp.time, "--independent-of": inp.independent_of,
-                     "--treatment": inp.treatment, "--refuter": inp.refuter, "--model-type": inp.model_type,
-                     "--given": inp.given,
-                     "--above": inp.above, "--below": inp.below, "--chooses": inp.chooses}
-    extra = [option for option, value in not_of_a_step.items() if value]
+    # Everything a step test doesn't take is refused, never dropped: whatever else was given, by its option.
+    extra = [cli_form(field).get("flags", [f"--{name}"])[0] for name, field in TestAddInput.model_fields.items()
+             if name not in _OF_A_STEP and getattr(inp, name) != field.default]
     if extra:
         raise ValueError(f"{extra[0]} describes a test of a model; a test of a step says what the step is given "
                          "(--input) and what is read from its output (--column, --where, --statistic)")
