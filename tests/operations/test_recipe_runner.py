@@ -245,7 +245,9 @@ def test_an_output_that_is_not_the_table_its_record_names_is_refused(root: Path,
     (lambda r: r.model_copy(update={"steps": []}), "no step's record"),
     (lambda r: r.model_copy(update={"steps": r.steps[:1]}), "no record of capped"),
     (lambda r: r.model_copy(update={"steps": [r.steps[0], r.steps[0]]}), "two records"),
-    (lambda r: r.model_copy(update={"steps": [r.steps[1], r.steps[0]]}), "isn't 'long' as this run has it"),
+    (lambda r: r.model_copy(update={"steps": [r.steps[1], r.steps[0]]}), "reads long, and no record before it"),
+    (lambda r: r.model_copy(update={"steps": [r.steps[0], r.steps[1].model_copy(
+        update={"inputs": {"table": "sha256:" + "1" * 64}})]}), "isn't 'long' as this run has it"),
     (lambda r: r.model_copy(update={"outputs": {}}), "don't hold its table"),
     (lambda r: r.model_copy(update={"isolated": False}), "the runner says otherwise"),
     (lambda r: r.model_copy(update={"run_id": "run-9"}), "they are of run 'run-9'"),
@@ -263,6 +265,21 @@ def test_an_output_that_is_not_the_table_its_record_names_is_refused(root: Path,
     (lambda r: r.model_copy(update={"steps": [r.steps[0].model_copy(update={"code": r.steps[0].code.model_copy(
         update={"files": {"steps/mine.py": "sha256:" + "0" * 64}})}), r.steps[1]]}),
      "isn't the code that was handed over"),
+    # A failed record alone, with no inputs: the step it reads must have run before it.
+    (lambda r: r.model_copy(update={"outputs": {}, "steps": [r.steps[1].model_copy(update={
+        "succeeded": False, "error": "x", "inputs": {}, "output": None, "stored_as": None, "output_type": None,
+        "rows": None, "columns": []})]}),
+     "reads long, and no record before it says that ran"),
+    # A record that made a table says, whole, what code made it.
+    (lambda r: r.model_copy(update={"steps": [r.steps[0], r.steps[1].model_copy(update={"code": None})]}),
+     "doesn't say what code ran"),
+    (lambda r: r.model_copy(update={"steps": [r.steps[0], r.steps[1].model_copy(update={
+        "code": r.steps[1].code.model_copy(update={"files": {}})})]}),
+     "doesn't name data/steps/"),
+    (lambda r: r.model_copy(update={"steps": [r.steps[0], r.steps[1].model_copy(update={
+        "code": r.steps[1].code.model_copy(update={"files": {
+            k: v for k, v in r.steps[1].code.files.items() if k != "steps/helper.py"}})})]}),
+     "doesn't name data/steps/helper.py, which the step runs"),
 ])
 def test_results_that_do_not_hold_to_the_request_are_refused_whole(root: Path, runner: FakeRunner, change, match) -> None:
     runner.change = change
@@ -338,6 +355,26 @@ def test_a_run_goes_queued_running_and_a_queued_one_can_be_cancelled(root: Path,
         recipe_runner.follow(runner, "run-77", root)
     with pytest.raises(NotFoundError):
         recipe_runner.follow(runner, "../run-1", root)
+
+
+def test_a_state_of_another_run_is_a_runner_error_and_leaves_the_run_as_it_was(root: Path, runner: FakeRunner) -> None:
+    from latris.schema.hosted_runs import RunState
+
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    other = RunState(run_id="run-9", state="cancelled")
+    real_state, real_cancel = runner.state, runner.cancel
+    runner.state = lambda run_id: other  # type: ignore[method-assign]
+    runner.cancel = lambda run_id: other  # type: ignore[method-assign]
+    with pytest.raises(recipe_runner.RunnerError, match="answered about run 'run-9'"):
+        recipe_runner.follow(runner, run.run_id, root)
+    with pytest.raises(recipe_runner.RunnerError, match="answered about run 'run-9'"):
+        recipe_runner.cancel(runner, run.run_id, root)
+    kept = recipe_runner.get_run(run.run_id, root)
+    assert not kept.settled and kept.state == "queued"
+    # Asked again once the runner answers about the right run, it is taken as usual.
+    runner.state, runner.cancel = real_state, real_cancel  # type: ignore[method-assign]
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished" and len(done.steps) == 2
 
 
 def test_a_run_the_runner_could_not_carry_out_is_failed_with_its_reason(root: Path, runner: FakeRunner) -> None:

@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import tempfile
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
@@ -329,11 +329,19 @@ def follow(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     run = get_run(run_id, paths.root)
     if run.settled:
         return run
-    state = _ask("say where the run stands", lambda: runner.state(run_id), RunState)
+    state = _state_of(run_id, _ask("say where the run stands", lambda: runner.state(run_id), RunState))
     if state.state in ("failed", "cancelled"):
         return _end(paths, run, state.state, state.error or ("the runner gave no reason" if state.state == "failed"
                                                               else None))
     return run.model_copy(update={"state": state.state, "place": state.place, "step": state.step})
+
+
+def _state_of(run_id: str, state: RunState) -> RunState:
+    """*state*, when it is of run *run_id*; ``RunnerError`` when the runner answered about another run, which
+    leaves this one as it was."""
+    if state.run_id != run_id:
+        raise RunnerError(f"the runner was asked about run {run_id!r} and answered about run {state.run_id!r}")
+    return state
 
 
 def cancel(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRun:
@@ -343,7 +351,7 @@ def cancel(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     run = get_run(run_id, paths.root)
     if run.settled:
         return run
-    state = _ask("cancel the run", lambda: runner.cancel(run_id), RunState)
+    state = _state_of(run_id, _ask("cancel the run", lambda: runner.cancel(run_id), RunState))
     if state.state in ("failed", "cancelled"):
         return _end(paths, run, state.state, state.error)
     return run.model_copy(update={"state": state.state, "place": state.place, "step": state.step})
@@ -451,8 +459,9 @@ def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: 
     Refused (``ResultsRefused``, and nothing stored) unless: each record is of a step the request's run
     needed, once, under the step's and the recipe's own ids and names, with the step's settings; each of
     its inputs is the request's dataset (by its table's fingerprint) or the output of an earlier record;
-    only the last record failed; every record says the run was isolated exactly when the results do; the
-    code a record names is the request's; and every table asked for is there, its bytes matching their
+    only the last record failed, and every step a record's step reads has an earlier record that succeeded;
+    every record says the run was isolated exactly when the results do; the code a record names is the
+    request's, and a record that made a table names all the code its step runs; and every table asked for is there, its bytes matching their
     fingerprint and reading as the table its record describes (a table, of those rows and columns, with the
     step's key among them, and the record's fingerprint).
 
@@ -493,15 +502,22 @@ def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, nee
     records = results.steps
     datasets: dict[str, str] = {}
     made: dict[str, StepRun] = {}
+    code = _code_of_steps(request, needed.values())
     for position, record in enumerate(records):
         step = needed.get(record.step)
         if step is None:
             raise ResultsRefused(f"a record is of step {record.step!r}, which the run didn't need")
         if record.step in made:
             raise ResultsRefused(f"step {record.step!r} has two records")
-        _held_to_request(request, recipe, step, record, results.isolated)
+        _held_to_request(request, recipe, step, record, results.isolated, code[step.name])
         if not record.succeeded and position != len(records) - 1:
             raise ResultsRefused(f"step {record.step!r} failed, and records follow it: a run stops at a failed step")
+        # Whatever it was handed, a step runs only once each step it reads has run and made its table.
+        before = [source for source in step.inputs.values() if source not in recipe.datasets]
+        unrun = [source for source in before if source not in made or not made[source].succeeded]
+        if unrun:
+            raise ResultsRefused(f"step {record.step!r} reads {recipes._listed(unrun)}, and no record before it "
+                                 "says that ran and made its table")
         if record.inputs or record.succeeded:
             if set(record.inputs) != set(step.inputs):
                 raise ResultsRefused(f"step {record.step!r}: its record's inputs aren't the step's "
@@ -522,7 +538,35 @@ def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, nee
         raise ResultsRefused(f"no record of {recipes._listed(missing)}, which the run needed")
 
 
-def _held_to_request(request: RunRequest, recipe: Recipe, step: Step, record: StepRun, isolated: bool) -> None:
+def _code_of_steps(request: RunRequest, steps: Iterable[Step]) -> dict[str, dict[str, str]]:
+    """For each of *steps*, by name, the code files a run of it runs (its file, its checks' and every file of
+    the request they import) with each one's fingerprint, worked out from the request's code alone, as a
+    runner given the request works it out. Reads the code; imports and runs none of it."""
+    with tempfile.TemporaryDirectory(prefix="latris-code-") as scratch:
+        paths = ProjectPaths(Path(scratch))
+        for name, text in request.code.items():
+            target = contained_path(paths.data_dir, paths.data_dir / name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8", newline="\n")
+        data_dir = paths.data_dir.resolve()
+        out: dict[str, dict[str, str]] = {}
+        for step in steps:
+            entries = [paths.data_dir / step.file, *(paths.data_dir / c.file for c in step.checks if c.file)]
+            out[step.name] = {name: _code_fingerprint(request.code[name])
+                              for name in (f.relative_to(data_dir).as_posix()
+                                           for f in step_identity.code_files(paths, entries))
+                              if name in request.code}
+        return out
+
+
+def _code_fingerprint(text: str) -> str:
+    return fingerprint_from_hex(hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+
+def _held_to_request(
+    request: RunRequest, recipe: Recipe, step: Step, record: StepRun, isolated: bool, code: Mapping[str, str],
+) -> None:
+    """Hold *record* to its *step* and the request; *code* is the step's code files, as the request has them."""
     if (record.step_id, record.recipe_id, record.recipe) != (step.id, recipe.id, recipe.name):
         raise ResultsRefused(f"step {record.step!r}: its record names another step or recipe by id")
     if record.params != step.params:
@@ -533,9 +577,16 @@ def _held_to_request(request: RunRequest, recipe: Recipe, step: Step, record: St
     if record.code is not None:
         for name, fingerprint in record.code.files.items():
             text = request.code.get(name)
-            if text is None or fingerprint_from_hex(hashlib.sha256(text.encode("utf-8")).hexdigest()) != fingerprint:
+            if text is None or _code_fingerprint(text) != fingerprint:
                 raise ResultsRefused(f"step {record.step!r}: data/{name}, which its record says it ran, isn't "
                                      "the code that was handed over")
+    if record.succeeded:  # a record that says it made a table says, whole, what code made it
+        if record.code is None:
+            raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't say what code ran")
+        missing = sorted(set(code) - set(record.code.files))
+        if missing:
+            raise ResultsRefused(f"step {record.step!r}: its record doesn't name data/{missing[0]}, which the step "
+                                 "runs, among the code it ran")
     if record.succeeded:
         if record.output is None or record.stored_as is None or record.output_type != "table" or record.rows is None:
             raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't describe a table")

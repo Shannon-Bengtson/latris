@@ -172,6 +172,26 @@ def test_a_runner_that_fails_gives_the_route_an_error_not_a_crash(
     assert client.get(f"{RUNS}/..%2Fx").status_code == 404
 
 
+def test_a_state_of_another_run_is_a_runner_error_and_the_run_stays_to_take(
+    client: TestClient, root: Path, runner: FakeRunner,
+) -> None:
+    from latris.schema.hosted_runs import RunState
+
+    run_id = client.post("/api/data/recipes/weekly/run").json()["run_id"]
+    other = RunState(run_id="run-9", state="failed", error="not this one")
+    real_state, real_cancel = runner.state, runner.cancel
+    runner.state = lambda _run_id: other  # type: ignore[method-assign]
+    runner.cancel = lambda _run_id: other  # type: ignore[method-assign]
+    for answer in (client.get(f"{RUNS}/{run_id}"), client.post(f"{RUNS}/{run_id}/cancel")):
+        assert answer.status_code == 502 and answer.json()["error"] == "runner_error"
+        assert "answered about run 'run-9'" in answer.json()["detail"]
+    runner.state, runner.cancel = real_state, real_cancel  # type: ignore[method-assign]
+    runner.start(run_id)
+    runner.finish(run_id)
+    assert client.get(f"{RUNS}/{run_id}").json()["state"] == "finished"
+    assert len(recipes.list_runs(root=root)) == 2
+
+
 def test_a_run_the_runner_says_failed_is_a_failed_run_with_its_reason(client: TestClient, runner: FakeRunner) -> None:
     run_id = client.post("/api/data/recipes/weekly/run").json()["run_id"]
     runner.inputs[run_id] = {fingerprint: b"other" for fingerprint in runner.inputs[run_id]}

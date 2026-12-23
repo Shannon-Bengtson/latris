@@ -402,7 +402,10 @@ state is asked for after it finishes, under the project's write lock:
 
 - each record must be of a step the run needed, once, under the step's own ids, name and settings, handed
   the request's data or the output of an earlier record, running the code that was sent; only the last
-  may have failed;
+  may have failed, and every step a record's step reads must have an earlier record that succeeded (a
+  failed record too: a run can't stop at a step it never reached);
+- a record that made a table must say what code made it, whole: every file of the request its step runs
+  (its own, its checks' and what they import), each matching the text that was sent;
 - each table asked for must be there, its bytes matching their fingerprint, and read as what its record
   describes: a table, of those rows and columns, with the step's key, and the record's own fingerprint;
 - only the tables asked for are stored: a recipe's outputs (or the one asked for) and its steps marked
@@ -413,7 +416,8 @@ state is asked for after it finishes, under the project's write lock:
 Results that fail any of this are refused whole: nothing is stored, and the run is `failed`, saying
 what was wrong. An accepted run of a recipe is recorded as `data run` records one (its records appended
 to `data/runs.jsonl` and committed); an accepted try leaves a draft, as `data step try` does, and nothing
-else. A runner that raises, or answers with something that isn't an answer, gives the route an error
+else. A runner that raises, or answers with something that isn't an answer (a state of another run
+among them), gives the route an error
 (`502`, `runner_error`), and the run can be asked for again. The server keeps a note of each run it
 handed over under `.graph-tooling/runs/`, on that machine only and never committed, until a day after
 the run ends.
