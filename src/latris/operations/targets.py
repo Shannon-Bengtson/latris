@@ -9,8 +9,9 @@ holds the entry writers to this module.
 
 ``operations/_resolve.py`` stays what it is: how a factor or a link is found
 by label, "From -> To", ID or prefix. This module uses it for those two kinds
-and adds the others: each by its ID or enough of its start, and a source or a
-dataset also by the name a person knows it by (its citation key, its name).
+and adds the others: each by its ID or enough of its start, and a source, a
+dataset or a step of a recipe also by the name a person knows it by (its
+citation key, its name, ``<recipe>/<step>``).
 Where a name could be two things, ``resolve`` says so and asks for the kind
 (``dataset:Survey``).
 """
@@ -153,6 +154,29 @@ def _threshold_ids(paths: ProjectPaths) -> dict[str, str]:
     return names_of(paths)
 
 
+def _steps(paths: ProjectPaths) -> list[tuple[str, str, str]]:
+    """(step ID, recipe name, step name) of every step of every recipe, read from the recipes' files."""
+    from latris.schema.recipes import Recipe
+
+    if not paths.data_recipes_dir.is_dir():
+        return []
+    recipes = [load_model(Recipe, file) for file in sorted(paths.data_recipes_dir.glob("*.yaml"))]
+    return [(step.id, recipe.name, step.name) for recipe in recipes for step in recipe.steps]
+
+
+def step_name(recipe: str, step: str) -> str:
+    """A step for a reader, and what a person types to name it: ``<recipe>/<step>``."""
+    return f"{recipe}/{step}"
+
+
+def _step_ids(paths: ProjectPaths) -> dict[str, str]:
+    return {step_id: step_name(recipe, step) for step_id, recipe, step in _steps(paths)}
+
+
+def _step_names(paths: ProjectPaths) -> dict[str, str]:
+    return {step_name(recipe, step).lower(): step_id for step_id, recipe, step in _steps(paths)}
+
+
 # Kind name → {id: name for a reader}, for the kinds found by ID. Tried in this order.
 _STORES = {
     "mapping": _mapping_ids,
@@ -165,6 +189,7 @@ _STORES = {
     "scenario": _scenario_ids,
     "test": _test_ids,
     "threshold": _threshold_ids,
+    "step": _step_ids,
 }
 
 
@@ -197,11 +222,13 @@ class _OneOfSeveral(str):
 
 
 # Kind name → {what a person calls one: its id}, for the kinds a person knows by a name that isn't in the
-# model map: a source by its citation key, a dataset or a scenario by its name (any case).
+# model map: a source by its citation key, a dataset or a scenario by its name (any case), a step as
+# ``<recipe>/<step>``.
 _NAMED: dict[str, tuple] = {
     "source": (_source_names, lambda q: q),
     "dataset": (_dataset_names, str.lower),
     "scenario": (_scenario_names, str.lower),
+    "step": (_step_names, str.lower),
 }
 assert {FACTOR.name, LINK.name, PROJECT.name} | set(_STORES) == {k.name for k in TARGET_KINDS}, (
     "every target kind in schema/targets.py needs a way to be found here"

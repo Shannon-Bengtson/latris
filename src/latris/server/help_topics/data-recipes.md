@@ -169,6 +169,14 @@ A step that made a grid has a view of its own: `latris data grid <recipe> <step>
 
 A table's fingerprint is worked out from its column names, types and values, in row and column order. The same table has the same fingerprint whether it was read from CSV, built in memory or read back from the store, and any change gives another. So two runs can be compared: the same recipe on the same data gives the same fingerprints.
 
+## Reviewing a step
+
+A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it.
+
+Checking a step means reviewing what it does: its code, settings, docstring, checks and key. `latris mature review weekly/filled --how code` records that you read the code; `--how behaviour` records that you looked at what a run of it did (`latris data view`), and needs a successful run of the step as it is now. Only a person reviews a step.
+
+A review covers the step as it was reviewed. Change a setting, a check, the key, the step's file or a file it imports, in Latris or in an editor, and the review no longer stands, nor does a sign-off about the step: the step reads as proposed until someone reviews it again. Installing other versions of packages doesn't undo a review; when the step's latest run used other versions than the run it was reviewed with, Latris says which, and running it again where it was reviewed settles whether that mattered. The report lists each step with how it stands, and what is recorded about it, beside the datasets.
+
 ## What a record does and doesn't say
 
 A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. 
