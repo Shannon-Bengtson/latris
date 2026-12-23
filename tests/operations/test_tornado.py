@@ -11,6 +11,7 @@ from latris.operations.uncertainty_problem import Problem
 from latris.repo.layout import ProjectPaths
 from latris.schema.attributes import ParameterUncertainty
 from latris.testing import build_example
+from tests.operations.technical_claims import technical_claims
 
 
 def _spec(lo: float, hi: float) -> ParameterUncertainty:
@@ -64,7 +65,6 @@ def test_surfaces(ft, monkeypatch):
     from latris.operations.formalisms import for_analysis
     from latris.operations.foundations import foundation_for_result
     from latris.operations.init import init_project
-    from latris.operations.interpret import extract_claims
     from latris.operations.share_link import export_spec
     from latris.server.app import create_app
 
@@ -76,7 +76,7 @@ def test_surfaces(ft, monkeypatch):
 
     md = render(ProjectPaths(root), model_type="fault_tree", ai=False, chart_markers=True)
     assert "Fault Tree: tornado of Loss of cooling" in md and "One-at-a-time sensitivity on the ranges" in md
-    assert any(c.startswith("Loss of cooling:") for c in extract_claims("sensitivity", "fault_tree", root=root))
+    assert any(c.startswith("Loss of cooling:") for c in technical_claims("sensitivity", "fault_tree", root=root))
     assert foundation_for_result("ft-tornado", "fault_tree").id == "tornado"
 
     _, spec = export_spec(model_type="fault_tree", root=root)

@@ -13,6 +13,7 @@ from latris.operations import _sampling, ranges, sd_montecarlo, uncertainty
 from latris.operations import analysis_results as ar
 from latris.operations import sd as sd_ops
 from latris.schema.attributes import ParameterUncertainty
+from tests.operations.technical_claims import technical_claims
 
 pytest.importorskip("scipy")
 
@@ -208,7 +209,6 @@ def test_a_threshold_that_cannot_be_read_is_refused(sd_bathtub_root, threshold, 
 def test_a_threshold_is_recorded_reported_and_run_again(sd_bathtub_root, monkeypatch):
     from latris.exporters.markdown import render
     from latris.operations import analyse_step, analysis_replay
-    from latris.operations.interpret import extract_claims
     from latris.repo.layout import ProjectPaths
 
     root = sd_bathtub_root
@@ -227,7 +227,7 @@ def test_a_threshold_is_recorded_reported_and_run_again(sd_bathtub_root, monkeyp
     report = render(ProjectPaths(root), model_type="sd", ai=False)
     assert "The share of the runs that meet each threshold" in report
     assert f"| Water < 60 liter | 10 years | {row['met']} of 40 | **{row['share']:.0%}** ± " in report
-    claims = extract_claims("answer_to_question", "sd", root=root)
+    claims = technical_claims("answer_to_question", "sd", root=root)
     assert any(c.startswith("Across the sampled runs, Water < 60 liter at 10 ") for c in claims)
 
     # Its definition carries the threshold, so running it again asks the same question.

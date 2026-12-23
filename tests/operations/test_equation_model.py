@@ -13,6 +13,7 @@ from latris.operations._sd_eval import ALGEBRAIC_FUNCTIONS, FUNCTIONS, EquationE
 from latris.operations.checks.structure import structure
 from latris.operations.init import init_project
 from latris.operations.units import display, with_units
+from tests.operations.technical_claims import technical_claims
 
 # Manning's equation for uniform flow in a rectangular channel.
 LABELS = ("Depth", "Width", "Slope", "Roughness", "Hydraulic radius", "Velocity", "Discharge")
@@ -391,14 +392,14 @@ def test_report_diagram_claims(built):
         assert f'"chart": "{chart}"' in md
     src = mermaid(ProjectPaths(root), model_type="equation_model")
     assert '(["Depth<br/>1.2 m"])' in src and '[["Discharge<br/>m³/s"]]' in src and src.count("-->") == 4
-    answer = extract_claims("answer_to_question", "equation_model", root=root)
+    answer = technical_claims("answer_to_question", "equation_model", root=root)
     assert any("Discharge = 8.64 m³/s at the reference values" in c for c in answer)
     structure = extract_claims("structural_summary", "equation_model", root=root)
     assert any("2 input(s) and 1 parameter(s) feed 2 formula(s)" in c for c in structure)
     gaps = extract_claims("evidence_gaps", "equation_model", root=root)
     assert any("Evidence coverage: 1/5 equation model quantities" in c and "1/5 verified" in c for c in gaps), gaps
     assert any("No valid range stated for: Velocity, Width" in c for c in gaps)
-    sens = extract_claims("sensitivity", "equation_model", root=root)
+    sens = technical_claims("sensitivity", "equation_model", root=root)
     assert any("1 of 3 input(s) and parameter(s) carry an uncertainty range" in c for c in sens)
     assert any("As Depth goes from" in c for c in sens) and not any("betweenness" in c for c in sens)
     limits = extract_claims("assumptions_limitations", "equation_model", root=root)

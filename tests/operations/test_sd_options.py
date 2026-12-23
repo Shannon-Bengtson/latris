@@ -10,6 +10,7 @@ from latris.operations import ranges
 from latris.operations import sd as sd_ops
 from latris.repo.layout import ProjectPaths
 from tests.conftest import build_sd_bathtub, build_with_template_identity, clone_project
+from tests.operations.technical_claims import technical_claims
 
 
 def _build(root: Path) -> Path:
@@ -63,12 +64,11 @@ def test_total_metric_integrates_over_the_run(options_root):
 
 def test_recorded_comparison_reaches_report_and_claims(options_root):
     from latris.exporters.results import render_results
-    from latris.operations.interpret import extract_claims
 
     sd_ops.record_compare(_run(options_root), root=options_root)
     lines = render_results(ProjectPaths(options_root))
     assert "#### Options compared under uncertainty: Water, final value" in lines
-    claims = extract_claims("answer_to_question", "sd", root=options_root)
+    claims = technical_claims("answer_to_question", "sd", root=options_root)
     assert any(c.startswith("Options compared on Water") for c in claims)
     assert any("More inflow — Water, final value:" in c and "higher in the median draw" in c
                and "vs the baseline (no scenario changes)" in c for c in claims)
@@ -267,7 +267,6 @@ def test_a_comparisons_thresholds_are_recorded_reported_and_run_again(options_ro
     from latris.exporters.results import render_results
     from latris.operations import analysis_results as ar
     from latris.operations.analysis_replay import compute, definitions
-    from latris.operations.interpret import extract_claims
 
     p = _run(options_root, thresholds=["Water < 60 at 10"])
     _, run_id = sd_ops.record_compare(p, root=options_root)
@@ -281,7 +280,7 @@ def test_a_comparisons_thresholds_are_recorded_reported_and_run_again(options_ro
     fast = next(r for r in p["options"] if r["name"] == "Faster drain")["thresholds"][0]
     assert any(line.startswith("| Faster drain | Water < 60 liter | 10 years | "
                                f"{fast['met']} of 60 | **{fast['share']:.0%}** ± ") for line in lines)
-    claims = extract_claims("confidence_assessment", "sd", root=options_root)
+    claims = technical_claims("confidence_assessment", "sd", root=options_root)
     assert any(c.startswith("Across the sampled draws under Faster drain, Water < 60 liter at 10 years: ")
                for c in claims)
 

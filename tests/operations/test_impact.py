@@ -14,6 +14,7 @@ from latris.operations import impact, toc
 from latris.operations import nodes as node_ops
 from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
+from tests.operations.technical_claims import technical_claims
 
 LEVEL, SLOPE = 5.0, 0.5  # true step and change of slope at the start
 
@@ -162,7 +163,6 @@ def test_build_spec_report_share_link_cli_and_route(project):
     from latris.cli.app import app
     from latris.exporters.markdown import render
     from latris.operations.formalisms import for_analysis
-    from latris.operations.interpret import extract_claims
     from latris.operations.share_link import export_spec
     from latris.repo.layout import ProjectPaths
     from latris.schema.build_spec import make_analysis
@@ -173,7 +173,7 @@ def test_build_spec_report_share_link_cli_and_route(project):
     md = render(ProjectPaths(project), model_type="theory_of_change", ai=False)
     assert "Theory of change: impact estimate" in md and "Step at the start" in md
     assert "Impact estimation: interrupted time series" in md  # foundations
-    answer = extract_claims("answer_to_question", "theory_of_change", root=project)
+    answer = technical_claims("answer_to_question", "theory_of_change", root=project)
     assert any(c.startswith("Interrupted time series for Attendance") for c in answer)
     _, spec = export_spec(model_type="theory_of_change", root=project)
     assert not [x for x in spec.analyses if x.kind == "toc_impact"]  # reads a dataset: carried instead

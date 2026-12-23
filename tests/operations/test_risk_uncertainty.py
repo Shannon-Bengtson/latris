@@ -19,6 +19,7 @@ from latris.operations.init import init_project
 from tests.operations import test_bow_tie as BT
 from tests.operations import test_event_tree as ET
 from tests.operations import test_fault_tree as FT
+from tests.operations.technical_claims import technical_claims
 
 
 def test_error_factor_lognormal_has_that_median_and_95th_percentile():
@@ -322,7 +323,7 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
     md = render(ProjectPaths(root), model_type="event_tree", ai=False)
     assert "Event tree: uncertainty (Monte Carlo)" in md and "Rank correlation" in md
     assert "Monte Carlo propagation of parameter uncertainty" in md  # foundations
-    sens = extract_claims("sensitivity", "event_tree", root=root)
+    sens = technical_claims("sensitivity", "event_tree", root=root)
     assert any(c.startswith("Fire (per year): 90% of 500 runs") for c in sens)
     gaps = extract_claims("open_questions", "event_tree", root=root)
     assert any("haven't been checked" in c for c in gaps)
