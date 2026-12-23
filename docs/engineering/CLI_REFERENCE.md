@@ -969,7 +969,10 @@ when it holds. Either takes its settings under `params`. `data recipe show` list
 
 `data run` refuses a recipe that doesn't pass that check before anything runs (exit 2). Otherwise it
 runs the steps the outputs need (or the one `--output`, which must be one of the recipe's outputs) in
-dependency order. Each step is handed its inputs as pandas tables, its own copies. What it returns must
+dependency order. Each step is handed its inputs as pandas tables, its own copies; an input the function
+annotates as a pyarrow dataset (`pyarrow.dataset.Dataset`) is handed lazily instead, as a scan over its
+stored table that reads only the columns and row groups the step uses (DATA.md → "A large table, lazily").
+What it returns must
 be a table (a pandas `DataFrame`; a named index becomes columns, an unnamed one is dropped) that
 reads back from Parquet as it was written (a category of numbers doesn't; the step fails, naming the
 column); it is stored in the data store as Parquet, and a record is appended to `data/runs.jsonl` and committed: the

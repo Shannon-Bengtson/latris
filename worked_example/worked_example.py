@@ -2994,13 +2994,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "remote", "set", "s3://access-key:secret-key@clean-air/data"], expect_fail=True)
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
-            "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
-            "band, average each band, and set each person against their band (a branch and a join). This one is "
-            "written through the library, all at once; further on, one is built by command, a step at a time.")
+            "keyword-only parameters are settings. Here four steps over the survey: put each person in an age "
+            "band, average each band, set each person against their band (a branch and a join), and keep the "
+            "oldest bands' heart health. This one is written through the library, all at once; further on, "
+            "one is built by command, a step at a time.")
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)
     (_steps_dir / "survey.py").write_text(
-        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n\n\n'
+        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n'
+        "import pyarrow.dataset as ds\n\n\n"
         "def banded(table, *, width=10):\n"
         '    """Each person\'s age band: the lower edge of a band `width` years wide."""\n'
         '    table["age_band"] = (table["Age"] // width * width).astype("int64")\n'
@@ -3016,10 +3018,15 @@ def build_example(ex: WorkedExample) -> None:
         "def bands_are_decades(output):\n"
         '    """A check: every age band starts on a decade. Returns the problems it finds, none when it holds."""\n'
         '    odd = sorted(set(output.loc[output["age_band"] % 10 != 0, "age_band"]))\n'
-        '    return [f"age bands that don\'t start on a decade: {odd}"] if odd else []\n',
+        '    return [f"age bands that don\'t start on a decade: {odd}"] if odd else []\n\n\n'
+        "def from_band(table: ds.Dataset, *, lowest, column):\n"
+        '    """`column` for the age bands from `lowest` up.\n\n'
+        '    The table is handed lazily: only what is asked for is read."""\n'
+        '    part = table.to_table(columns=["Age", "age_band", column], filter=ds.field("age_band") >= lowest)\n'
+        "    return part.to_pandas()\n",
         encoding="utf-8", newline="")
     from latris.operations import recipes as _recipes
-    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative"],
+    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative", "oldest"],
                            root=est_root, steps=[
         {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10},
          "rationale": "Decades: wide enough that each band holds over a hundred people.",
@@ -3031,6 +3038,8 @@ def build_example(ex: WorkedExample) -> None:
          "checks": [{"check": "rows-unchanged", "params": {"against": "table"}},
                     {"check": "no-new-missing", "params": {"against": "table", "columns": ["band_mean"]}},
                     {"run": "steps/survey.py:bands_are_decades"}]},
+        {"name": "oldest", "run": "steps/survey.py:from_band", "inputs": {"table": "banded"},
+         "params": {"lowest": 60, "column": "Heart health"}, "checks": [{"check": "no-new-missing"}]},
     ])
     ex.run(["data", "recipe", "list"])
     ex.run(["data", "recipe", "show", "heart-by-age"])
@@ -3043,7 +3052,11 @@ def build_example(ex: WorkedExample) -> None:
             "again gives the same ones. Each step lists checks, conditions held on every run's output: built-in "
             "ones by name (the join must keep every person and find every band its mean) and one of the "
             "project's own, a function that returns the problems it finds. The record has each check's result, "
-            "and what Latris saw the step read beyond what it was handed (nothing, here).")
+            "and what Latris saw the step read beyond what it was handed (nothing, here). The last step asks for "
+            "its table lazily, by annotating the input as a pyarrow dataset: it is handed a scan over the stored "
+            "table and reads only the columns and rows it keeps. Its record is like any other, its input's "
+            "fingerprint is the whole table's, and its check compares with the whole table, counted from the "
+            "store.")
     ex.run(["data", "run", "heart-by-age"])
     ex.note("Each record also holds what ran: the step's code (its file and every file of the project it "
             "imports), the environment (Python, the platform, each installed package's version) and a "

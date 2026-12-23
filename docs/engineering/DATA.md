@@ -409,6 +409,58 @@ in a way the runner doesn't see gets past it. An isolated run adds a wall around
 from outside the recipe's data is there to read. The rule's arrival raised the runner's rules
 (`step_identity.RULES`), so a result stored before it is run again once.
 
+### A large table, lazily
+
+A table read whole only to keep one year, one region or two columns wastes memory and time, and on a
+machine with a memory limit it fails. So a step can be handed a table **lazily**. It asks in its
+signature, where the rest of its contract is: the data input is annotated as a pyarrow dataset.
+
+```python
+import pyarrow.dataset as ds
+
+
+def one_year(table: ds.Dataset, *, year):
+    """One year's levels, read without the rest."""
+    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+```
+
+- **What it is handed** is a scan over the input's Parquet object in the store, and over nothing
+  else: that one file, by its exact path. Only the columns the step selects and the row groups its
+  filter can't rule out are read. A row group is skipped by the smallest and largest value it holds
+  of each column, so a filter saves most on a table stored in the order it filters by.
+- **What asks** is the annotation `pyarrow.dataset.Dataset` on an ordinary parameter, under whatever
+  name the file imports it. An input with any other annotation, or none, is a pandas table of the
+  step's own, as before. An annotation on a setting asks for nothing. The recipe file says nothing
+  about it: its format is unchanged.
+- **What it returns** is a table, like every step: the step turns what it read into pandas.
+- **The record is unchanged by laziness.** An input's fingerprint is the whole table's, however
+  little of it was read, and the output is fingerprinted and stored as any other. A step gives the
+  same output fingerprint lazily and eagerly.
+- **A check sees the whole input.** A check that compares the output with an input
+  (`rows-unchanged`, `no-new-missing`) is given the same facts of an input handed lazily as of one
+  handed whole: its rows and each column's missing values (a null, or a NaN in a column of floats),
+  counted from the scan a batch at a time before the step runs, so the whole table is never held
+  at once. They are counted only when such a check compares with that input, since counting reads
+  every row. The scan's own reads go through pyarrow, so the runner's listening sees none of them
+  (above, "What a step read").
+- **The object is checked first**, like any read from the store: its bytes are re-hashed against
+  their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
+- **A dataset** is in the store as the bytes it was registered with (a CSV or TSV file), not as a
+  Parquet table, so when a step asks for one lazily the runner reads it whole through the one
+  loader, puts its table in the store as Parquet, once a run, and scans that copy. That copy isn't
+  one of the step's own files (above): the scan reads it through pyarrow, which the runner doesn't
+  see, but a step that opens the copy itself is stopped like any other store object. So laziness
+  saves the most on what a step reads from another step; scanning a dataset without reading it
+  whole first is [#438](https://github.com/Shannon-Bengtson/latris/issues/438).
+- **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
+  stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
+  already used (`operations/recipes.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
+  they were.
+
+Grids are lazy by another route (dask, above): a step that asks for a grid, a dataset's or another
+step's, as a pyarrow dataset is refused, its record saying to leave the annotation off and be handed the
+grid lazily as xarray. Lazy table outputs aren't built.
+
 ### The record
 
 One per step, per run: the four identities; the output's fingerprint, type, shape and statistics; the

@@ -57,6 +57,10 @@ def peeks(field):
 
 def positive(grid):
     return [] if float(grid["tas"].min()) > 0 else ["a temperature isn't above zero"]
+
+
+def scans(field: "pyarrow.dataset.Dataset"):
+    return field.to_table().to_pandas()
 '''
 
 
@@ -500,3 +504,20 @@ def test_a_grid_replaced_by_a_table_keeps_its_tree_on_pull(root: Path, tmp_path:
     data_remote.set_remote(str(tmp_path / "remote"), root=clone)
     assert data_remote.pull(root=clone).ok and data_remote.missing_objects(clone) == []
     store.verify_tree(clone, grid_version.fingerprint)
+
+
+def test_a_grid_asked_for_as_a_pyarrow_dataset_is_refused_saying_how_a_grid_is_asked_for(root: Path) -> None:
+    """#396 meets #370: a table can be handed lazily as a pyarrow scan, a grid lazily as xarray. A step that
+    asks for a grid (a dataset, or another step's) as a pyarrow dataset is refused, and its record says why."""
+    _recipe(root, [{"name": "scan", "run": "steps/grid.py:scans", "inputs": {"field": "tas"}}], ["scan"],
+            name="direct")
+    run = recipes.run("direct", root=root)[0].runs[0]
+    assert not run.succeeded
+    assert "dataset 'tas' is a grid, and a grid can't be handed as a pyarrow dataset" in (run.error or "")
+    _recipe(root, [{"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}},
+                   {"name": "scan", "run": "steps/grid.py:scans", "inputs": {"field": "warm"}}], ["scan"],
+            name="after")
+    warm, scan = recipes.run("after", root=root)[0].runs
+    assert warm.succeeded
+    assert not scan.succeeded
+    assert "the output of step 'warm' is a grid" in (scan.error or "")
