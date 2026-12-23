@@ -3132,6 +3132,16 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "chart", "heart-by-age", "banded", "age_band", "--kind", "bar"])
     ex.run(["data", "chart", "heart-by-age", "banded", "Age", "Heart health"])
     ex.run(["data", "chart", "heart-rounded", "means", "age_band", "band_mean", "--kind", "line"])
+    ex.note("A step is a part of the project like a factor or a dataset, named <recipe>/<step>: a decision, an "
+            "assumption, a challenge, evidence or a sign-off can be about it. Checking a step is reviewing its "
+            "definition (its code, settings, docstring, checks and key), and the review says how it was made: "
+            "by reading the code, or by its behaviour, which needs a run of the step as it is now. A change to "
+            "any part of the definition clears the review, an edit to the code's file included; a different "
+            "environment doesn't, and the block says when the latest run used other versions.")
+    ex.run(["decision", "add", "Ages are banded by decade", "--target", "heart-by-age/banded",
+            "--rationale", "The survey's own tables report by decade."])
+    ex.run(["mature", "review", "heart-by-age/banded", "--how", "behaviour"])
+    ex.run(["provenance", "heart-by-age/banded"])
     ex.note("Nobody has to write a recipe's file by hand: it can be built by command, a change at a time, and "
             "each change is checked as `data recipe check` checks a recipe, so wiring that doesn't fit a function "
             "is refused before anything is written. Latris ships starter steps, templates; using one copies its "

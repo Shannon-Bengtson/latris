@@ -494,11 +494,26 @@ shown as reviewed under one set of versions and run under another, and a replay 
 mattered. Acceptance is cleared when the step, anything upstream of it, or the binding changes.
 
 **This is the provenance rule Latris has** ([PROVENANCE.md](PROVENANCE.md)), not a second one. A
-step, a recipe's output and a binding become targets. A step's origin and `checked` are the fields
+step is a target (`latris provenance <recipe>/<step>`). A recipe's output becomes one once its address is
+settled ([#463](https://github.com/Shannon-Bengtson/latris/issues/463); until then what is said about an
+output is said about its step), and a binding with [#368](https://github.com/Shannon-Bengtson/latris/issues/368). A step's origin and `checked` are the fields
 every target carries; a change clears the check, as a change to a dataset does today. Acceptance is a
 sign-off about a binding. "We took 1991–2020 as the baseline because…" is a decision about a step; a
 reviewer's objection is a challenge. Integrity and execution are facts of a run, and live on its
 record.
+
+**How a review is kept** (`operations/step_review.py`, `schema/recipes.py::Review`). `latris mature review
+<recipe>/<step> --how code|behaviour` writes the step's `checked`: who and when, `how` it was made,
+`definition` (the fingerprint of the function it runs and its code, as a run identifies a step's code;
+its settings and each check with its own; and its key) and `run_id` (the step's newest successful run as
+it is defined now, when there is one; a review by behaviour needs one). The review stands while the step's
+definition has that fingerprint. So `data step set` clears it in the file, and an edit to the step's file
+in an editor, to a file it imports, or to the recipe by hand clears it just the same: it is read as no
+longer standing, and so is a sign-off about the step. The step's name, what it reads and its rationale are
+not its definition (a command that changes them still clears the check, as a change to anything does).
+The environment isn't either: the run the review names holds the versions it was made under, and when the
+step's latest run used others, `latris provenance` and the report say which. The ladder places a step as it
+places everything: proposed, checked, signed off.
 
 ## Binding outputs to factors
 
@@ -604,7 +619,7 @@ into the worked example and its help topic with it.
 | 1 | **A store, and steps to run** | An object is named by its content's hash and kept outside git; every operation kept is a template with a test against an independently worked answer, and the order-dependent ones are right on a two-station table | [#355](https://github.com/Shannon-Bengtson/latris/issues/355), [#356](https://github.com/Shannon-Bengtson/latris/issues/356), [#357](https://github.com/Shannon-Bengtson/latris/issues/357) |
 | 2 | **Recipes and the runner, for tables** | A recipe of several steps runs; changing a setting, a line of step code, or a package version each changes a step's fingerprint; an unchanged rerun is served from the store; a recipe whose wiring doesn't fit its functions is refused; each step has its record; a recipe is built by command; objects round-trip to a remote | [#358](https://github.com/Shannon-Bengtson/latris/issues/358), [#359](https://github.com/Shannon-Bengtson/latris/issues/359), [#360](https://github.com/Shannon-Bengtson/latris/issues/360), [#362](https://github.com/Shannon-Bengtson/latris/issues/362), [#361](https://github.com/Shannon-Bengtson/latris/issues/361) |
 | 3 | **One system** | Registering a file puts its bytes in the store and a registration in git; no data file is tracked; every analysis reads through one loader and records the fingerprints it read; the old engine, action log, versions and their routes are gone (`cross-repo`) | [#363](https://github.com/Shannon-Bengtson/latris/issues/363) |
-| 4 | **Seeing and reviewing each step** | For a table: the output view, the change view with a key, exact statistics and the largest changes; a draft step shown, then kept or discarded; a step is a provenance target; a step test of each kind that applies runs, and the calendar test above fails on the day-of-year anomaly | [#364](https://github.com/Shannon-Bengtson/latris/issues/364), [#365](https://github.com/Shannon-Bengtson/latris/issues/365), [#366](https://github.com/Shannon-Bengtson/latris/issues/366), [#367](https://github.com/Shannon-Bengtson/latris/issues/367) |
+| 4 | **Seeing and reviewing each step** | For a table: the output view, the change view with a key, exact statistics and the largest changes; a draft step shown, then kept or discarded; a step is a provenance target; a step test of each kind that applies runs, and the calendar test above fails on the day-of-year anomaly | [#364](https://github.com/Shannon-Bengtson/latris/issues/364), [#365](https://github.com/Shannon-Bengtson/latris/issues/365), [#459](https://github.com/Shannon-Bengtson/latris/issues/459), [#367](https://github.com/Shannon-Bengtson/latris/issues/367) |
 | 5 | **Bindings and the trace** | A model with bound factors; estimation, calibration and tests against data read the binding; the report shows factor → output → steps and their review → datasets | [#368](https://github.com/Shannon-Bengtson/latris/issues/368), [#369](https://github.com/Shannon-Bengtson/latris/issues/369) |
 | 6 | **Grids and shapes** | Fingerprints and views for both | [#370](https://github.com/Shannon-Bengtson/latris/issues/370), [#371](https://github.com/Shannon-Bengtson/latris/issues/371) |
 | 7 | **The first whole case** | The spatial templates; one worked example from gridded fields and polygons to a bound table; the table of what the runner observes, completed | [#372](https://github.com/Shannon-Bengtson/latris/issues/372) |
