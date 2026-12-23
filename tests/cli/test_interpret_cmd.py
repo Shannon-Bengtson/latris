@@ -194,7 +194,7 @@ def test_stale_prose_is_flagged(loop: Path) -> None:
 def test_generate_prose_and_all(loop: Path) -> None:
     _prose("AI wrote this.")
     sec = _first(loop)
-    result = runner.invoke(app, ["interpret", "generate-prose", sec.id, "--yes"])
+    result = runner.invoke(app, ["interpret", "generate-prose", sec.id])
     assert result.exit_code == 0, result.output
     assert f"generated {sec.section_type}" in result.output
     assert "cost $0.0012" in result.output
@@ -249,3 +249,13 @@ def test_generate_prose_applies_the_completeness_gate_like_the_server(loop: Path
     assert detail["error"] == "gate_blocked" and detail["stage"] == "interpret"
     assert [i["kind"] for i in detail["items"]] == ["missing_variables"]
     assert load_interpretation(root=loop).sections[0].prose != "Should not be written."
+
+
+def test_the_ai_commands_take_no_yes_option(loop: Path) -> None:
+    """``--yes`` did nothing on these two (#446): it is gone, so passing it is an unknown option."""
+    sec = _first(loop)
+    for command in (["interpret", "generate-prose", sec.id], ["interpret", "generate-all"]):
+        for flag in ("--yes", "-y"):
+            result = runner.invoke(app, [*command, flag])
+            assert result.exit_code != 0, (command, flag)
+            assert "No such option" in result.output, result.output
