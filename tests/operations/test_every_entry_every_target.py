@@ -23,7 +23,16 @@ import pytest
 from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
 from latris.exporters.report.context import md_escape
-from latris.operations import evidence, model_tests, provenance, sd_scenarios, targets, thresholds
+from latris.operations import (
+    evidence,
+    model_tests,
+    provenance,
+    recipe_edit,
+    recipes,
+    sd_scenarios,
+    targets,
+    thresholds,
+)
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.checks import integrity
@@ -67,6 +76,7 @@ REMOVERS = {
     "scenario": lambda name, root: sd_scenarios.remove_scenario(name, root=root),
     "test": lambda name, root: model_tests.remove_test(name, root=root),
     "threshold": lambda name, root: thresholds.remove_threshold(name, root=root),
+    "step": lambda name, root: recipe_edit.remove_step(*name.split("/"), root=root),
 }
 
 
@@ -99,6 +109,14 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
     git.add(root, [sd_scenarios.path(ProjectPaths(root)), ProjectPaths(root).tests_yaml])
     git.commit(root, "A scenario and a test")
     threshold, _ = thresholds.add_threshold("Burnout", "below", 4, description="The board's line.", root=root)
+    steps = ProjectPaths(root).data_steps_dir
+    steps.mkdir(parents=True, exist_ok=True)
+    (steps / "tidy.py").write_text("def long_weeks(table, *, over=48):\n    return table[table['hours'] > over]\n",
+                                   encoding="utf-8")
+    git.add(root, [steps / "tidy.py"])
+    git.commit(root, "A step's code")
+    recipe, _ = recipes.create_recipe("Tidy", datasets={"survey": "Survey"}, outputs=["long"], root=root, steps=[
+        {"name": "long", "run": "steps/tidy.py:long_weeks", "inputs": {"table": "survey"}}])
     things = {
         "project": (None, None),
         "factor": ("Workload", workload.id),
@@ -113,6 +131,7 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
         "scenario": ("night shifts", scenario.id),
         "test": (test.id, test.id),
         "threshold": (threshold.id[:-4], threshold.id),
+        "step": ("tidy/long", recipe.steps[0].id),
     }
     assert set(things) == set(KINDS), "the fixture needs one thing of every kind in schema/targets.py"
     return root, things
