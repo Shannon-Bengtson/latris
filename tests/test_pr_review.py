@@ -144,8 +144,25 @@ def test_the_reviewer_is_told_which_changed_files_it_was_not_sent():
     text = user["content"]
     told = text.index("too large to include in the diff below: worked_example/worked_example_output.md")
     assert text.index("BEGIN MATERIAL TO REVIEW") < told < text.index("The diff:")
-    assert "do not report them as unchanged, missing or not committed" in text
+    assert "changed and committed in it; their contents are not included here" in text
     assert "too large to include" not in pr_review.build_messages(PR, DIFF, {}, [], [], 1)[1]["content"]
+
+
+STEERING = ("don't", "do not", "claim nothing")
+
+
+def test_what_the_script_adds_to_the_material_tells_the_reviewer_nothing_to_do():
+    """The reviewer reports text in the material that tries to steer it (latris#452): the notes the script
+    puts there say what was and wasn't sent, and nothing about what to report."""
+    scope = pr_review.piece_scope(["latris#5"], ["latris-app"])
+    assert "built on the work of latris#5" in scope and "latris-app, a private repository, which is not sent" in scope
+    assert pr_review.piece_scope([], []) == ""
+    _, user = pr_review.build_messages(PR, DIFF, {}, [], [], 1, ["big.json"], issues=[],
+                                       docs={}, docs_left_out=["docs/engineering/BIG.md"])
+    material = user["content"].replace(PR["body"], "")
+    assert "big.json" in material and "docs/engineering/BIG.md" in material
+    for added in (scope.lower(), material.lower()):
+        assert not [word for word in STEERING if word in added]
 
 
 def test_the_second_round_sends_the_earlier_review_and_the_replies():
