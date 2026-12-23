@@ -479,6 +479,16 @@ def test_a_strong_builder_takes_hard_tasks_first_and_the_rest_keep_their_order()
     assert [i["number"] for i in issue_gate.best_first(issues)] == [20, 30, 3, 9]
 
 
+def test_low_priority_comes_last_whatever_its_tier():
+    issues = [{"number": 1, "labels": [{"name": "hard"}, {"name": "low priority"}]},
+              {"number": 2, "labels": [{"name": "low priority"}]},
+              {"number": 8, "labels": []},
+              {"number": 9, "labels": [{"name": "hard"}]}]
+    assert [i["number"] for i in issue_gate.best_first(issues, "strong")] == [9, 8, 1, 2]
+    assert [i["number"] for i in issue_gate.best_first(issues, "standard")] == [8, 9, 1, 2]
+    assert [i["number"] for i in issue_gate.best_first(issues)] == [8, 9, 1, 2]
+
+
 def test_a_standard_builder_leaves_hard_tasks_unless_one_on_the_critical_path_has_waited():
     now = issue_gate._when("2026-12-21T12:00:00Z")
     hard = {"number": 3, "labels": [{"name": "hard"}]}
