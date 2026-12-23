@@ -45,6 +45,61 @@ def _render(p: dict[str, Any]) -> list[str]:
     return out
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _reader_names(names: list[str]) -> str:
+    from latris.operations.formalisms._psa import reader_list
+
+    return reader_list(names, most=4)
+
+
+def _reader_summary(p: dict[str, Any]) -> str:
+    if p["problems"]:
+        return "The matrix of hypotheses and evidence is incomplete, so it ranks nothing yet."
+    if not p["ranking"]:
+        return "There are no hypotheses to weigh."
+    leading = p["leading"]
+    if len(leading) > 1:
+        line = f"{_reader_names(leading)} fit the evidence equally well: the evidence doesn't tell them apart."
+    else:
+        top = p["ranking"][0]
+        against = "nothing counts against it" if not top["against"] else "the least evidence counts against it"
+        line = f"{leading[0]} fits the evidence best: {against}."
+    rest = [r["hypothesis"] for r in p["ranking"] if r["hypothesis"] not in leading]
+    if rest:
+        line += f" Then, in order: {_reader_names(rest)}."
+    return line
+
+
+def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    out["answer_to_question"].append(_reader_summary(p))
+    if p["problems"]:
+        return
+    for r in p["ranking"]:
+        if r["hypothesis"] not in p["leading"] and r["against"]:
+            out["answer_to_question"].append(f"Against {r['hypothesis']}: {_reader_names(r['against'])}.")
+    if p["linchpins"]:
+        out["sensitivity"].append(f"The ranking turns on {_reader_names([x['item'] for x in p['linchpins']])}: "
+                                  "if any one of them were wrong, the lead would change or be shared.")
+        unchecked = [x["item"] for x in p["linchpins"] if x["sources"] != "checked"]
+        if unchecked:
+            out["open_questions"].append(f"Check the sources behind these first, since the ranking turns on them: "
+                                         f"{_reader_names(unchecked)}.")
+    elif p["ranking"]:
+        out["sensitivity"].append("No single piece of evidence changes which hypothesis leads.")
+    if len(p["ranking"]) >= 2:
+        a, b = p["ranking"][0]["hypothesis"], p["ranking"][1]["hypothesis"]
+        out["implications"].append(f"Look next for evidence that would count against {a} but not {b}, or the "
+                                   "reverse: that is what would tell them apart.")
+    if p["non_diagnostic"]:
+        out["confidence_assessment"].append(f"Some evidence fits every hypothesis alike, so it doesn't help choose: "
+                                            f"{_reader_names(p['non_diagnostic'])}.")
+    if p.get("unverified_ratings"):
+        out["open_questions"].append("Some of the judgements of how each piece of evidence fits each hypothesis "
+                                     "haven't been checked.")
+
+
 def _charts(p: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return [("ach-matrix", {})] if p.get("matrix") else []
 
@@ -216,7 +271,7 @@ register(Formalism(
     results=(ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['ach-analysis']),
                         kind="ach-analysis", title="Competing hypotheses", render=_render, analysis="ach_analyse",
                         run=_run, definition=_definition, charts=_charts,
-                        chart_kinds=("ach-matrix",)),),
+                        chart_kinds=("ach-matrix",), reader_summary=_reader_summary, reader_claims=_reader_claims),),
     # The analysis reads each item's own citations (checked or not).
     fingerprint_files=lambda paths: [paths.evidence_yaml],
     spec_field="ach",

@@ -13541,6 +13541,42 @@ independently, each once per run.
 recorded · run analysis-run_01KE7… · commit e2f3e8f151
 ```
 
+_The same result for someone who has to decide something: the reader's form rounds the values, says how often each choice comes out best as a count with its percentage and a word, and names each input in words rather than as P(…)._
+
+### `latris results show analysis-run_01KE7A5TEHMB6XZ9DYN1K7YKSM --reader`
+
+```
+dt-psa · analysis-run_01KE7A5TEHMB6XZ9DYN1K7YKSM
+Over 2,000 runs of the uncertain inputs, License has the best expected value 
+(most likely about 90 $k; 90 in 100 runs fall between 74 and 110) and comes out 
+best in about 57 in 100 runs (57%, likely).
+
+Sensitivity
+- Over 2,000 runs of the uncertain inputs, License has the best expected value 
+(most likely about 90 $k; 90 in 100 runs fall between 74 and 110) and comes out 
+best in about 57 in 100 runs (57%, likely).
+
+Open questions
+- The ranges behind most of the uncertainty haven't been checked: Launched, high
+demand (payoff); Launched, low demand (payoff); and the chance that Demand is 
+High.
+
+Confidence assessment
+- The best choice isn't settled: Launch comes out best in about 43 in 100 runs 
+(43%, unlikely).
+
+Implications
+- Removing all of this uncertainty before choosing is worth at most about 31 $k;
+research costing more isn't worth it.
+- Of the uncertain inputs, learning Launched, high demand (payoff) and Launched,
+low demand (payoff) together is worth most: up to about 22 $k. A study costing 
+more than what learning an input is worth isn't worth doing.
+
+Assumptions limitations
+- Some inputs have no range and are held at one value, so the real uncertainty 
+is larger than shown.
+```
+
 _As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each option's expected value and the best option come out. The payoffs are in $k, which has no unit conversion, so a value in another currency is refused rather than converted._
 
 ### `latris contract init decision_tree`

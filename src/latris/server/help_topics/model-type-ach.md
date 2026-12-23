@@ -18,7 +18,7 @@ An evidence item can carry its own sources like any factor (`latris evidence add
 - flags evidence that isn't **diagnostic**. An item is diagnostic when it counts against some hypotheses more than others. One that counts equally against all of them, or against none (consistent with one and neutral to the rest is still against none), can't change the ranking, so it can't help you choose;
 - finds the **linchpins**: items without which the lead would change or be tied, with whether their sources were checked. Those are what to verify first.
 
-The result is recorded for the report and goes out of date when a rating, weight or source changes.
+The result is recorded for the report and goes out of date when a rating, weight or source changes. `latris results show <run> --reader` words it for someone who has to decide something: which hypothesis fits the evidence best and what counts against the others, without the inconsistency scores; which evidence the ranking turns on; and what would tell the leading two apart.
 
 ## Practical caution
 
