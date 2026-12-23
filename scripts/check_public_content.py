@@ -127,7 +127,8 @@ def scan_diff(diff: str, terms: list[Term]) -> list[Finding]:
 def scan_range(base: str, head: str, terms: list[Term]) -> list[Finding]:
     found = scan_diff(git("diff", "--no-color", "--unified=0", "--no-ext-diff", f"{base}...{head}"), terms)
     for sha in git("rev-list", f"{base}..{head}").split():
-        found += scan_text(git("log", "-1", "--format=%an <%ae>%n%B", sha), f"commit {sha[:9]} (its message or author)", terms)
+        found += scan_text(git("log", "-1", "--format=%an <%ae>%n%B", sha),
+                           f"commit {sha[:9]} (its message or author)", terms)
     return found
 
 
