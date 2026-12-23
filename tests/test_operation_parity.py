@@ -240,7 +240,36 @@ def _recipe(root: Path) -> None:
         {"name": "capped", "run": "steps/tidy.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 45},
          "key": ["row"]}])
     assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
+    _grid_recipe(root)
     _draft(root)
+
+
+def _grid_recipe(root: Path) -> None:
+    """A gridded dataset and a recipe whose one step warms it, run once: a grid to look at (`data grid`)."""
+    import tempfile
+
+    import numpy as np
+    import xarray as xr
+
+    from latris.operations import datasets, recipes
+    from latris.operations.specs.data import EXAMPLE_GRID_RECIPE, EXAMPLE_GRID_STEP
+    from latris.repo.layout import ProjectPaths
+
+    field = xr.Dataset(
+        {"tas": (("time", "lat", "lon"), 280.0 + np.arange(12.0).reshape(2, 2, 3), {"units": "K"})},
+        coords={"time": np.array(["2001-01-01", "2001-01-02"], dtype="datetime64[ns]"),
+                "lat": ("lat", [-10.0, 10.0], {"units": "degrees_north"}),
+                "lon": ("lon", [0.0, 120.0, 240.0], {"units": "degrees_east"})},
+        attrs={"Conventions": "CF-1.8"})
+    with tempfile.TemporaryDirectory() as folder:
+        field.to_netcdf(Path(folder) / "tas.nc", engine="h5netcdf")
+        datasets.add_dataset(Path(folder) / "tas.nc", name="tas", root=root)
+    (ProjectPaths(root).data_steps_dir / "warm.py").write_text(
+        "def warmer(field, *, by=1.0):\n    out = field.copy()\n    out['tas'] = field['tas'] + by\n"
+        "    return out\n", encoding="utf-8")
+    recipes.create_recipe(EXAMPLE_GRID_RECIPE, datasets={"tas": "tas"}, outputs=[EXAMPLE_GRID_STEP], root=root,
+                          steps=[{"name": EXAMPLE_GRID_STEP, "run": "steps/warm.py:warmer", "inputs": {"field": "tas"}}])
+    assert recipes.run(EXAMPLE_GRID_RECIPE, root=root)[0].succeeded
 
 
 def _draft(root: Path) -> None:

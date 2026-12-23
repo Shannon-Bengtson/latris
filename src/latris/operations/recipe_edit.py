@@ -274,10 +274,12 @@ def _run_of(paths: ProjectPaths, run: str) -> str:
 def add_step(
     recipe_query: str, name: str, *, template: str | None = None, run: str | None = None,
     inputs: Mapping[str, str] | None = None, params: Mapping[str, Any] | None = None,
-    key: Sequence[str] = (), rationale: str = "", ai: bool = False, root: Path | None = None,
+    key: Sequence[str] = (), rationale: str = "", keep: bool = False, ai: bool = False,
+    root: Path | None = None,
 ) -> tuple[Step, str]:
     """Add a step to *recipe*: from a template (its file copied into ``data/steps/`` when it isn't there) or
-    from a function already under ``data/steps/`` (``run``)."""
+    from a function already under ``data/steps/`` (``run``). *keep* marks it as one whose result is stored
+    though it is no output (a lazy grid it returns is then computed)."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     if (template is None) == (run is None):
@@ -291,7 +293,7 @@ def add_step(
     else:
         run = _run_of(paths, str(run))
     step = Step(id=new_id("step"), name=name, run=run, inputs=dict(inputs or {}), params=dict(params or {}),
-                key=list(key), **{**_origin(ai), "rationale": rationale})
+                key=list(key), keep=keep, **{**_origin(ai), "rationale": rationale})
     after = _with(recipe, steps=[*(s.model_dump() for s in recipe.steps), step.model_dump()])
     try:
         sha = _save(paths, after, subject=f"Recipe {recipe.name}: add step {name}",
@@ -307,10 +309,11 @@ def add_step(
 def set_step(
     recipe_query: str, step_query: str, *, inputs: Mapping[str, str] | None = None,
     params: Mapping[str, Any] | None = None, unset: Sequence[str] = (), key: Sequence[str] | None = None,
-    rationale: str | None = None, ai: bool = False, root: Path | None = None,
+    rationale: str | None = None, keep: bool | None = None, ai: bool = False, root: Path | None = None,
 ) -> tuple[Step, str]:
     """Change a step: set inputs and settings (adding or replacing each named), take settings out (*unset*),
-    replace its key or its rationale. A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
+    replace its key or its rationale, or say whether its result is kept though it is no output (*keep*).
+    A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     step = _step(recipe, step_query)
@@ -318,8 +321,8 @@ def set_step(
     if missing:
         raise ValueError(f"step {step.name!r} has no setting {', '.join(map(repr, missing))} to take out "
                          f"(settings: {', '.join(step.params) or 'none'})")
-    if not (inputs or params or unset or key is not None or rationale is not None):
-        raise ValueError("nothing to change: give --input, --set, --unset, --key or --rationale")
+    if not (inputs or params or unset or key is not None or rationale is not None or keep is not None):
+        raise ValueError("nothing to change: give --input, --set, --unset, --key, --rationale or --keep")
     new_params = {k: v for k, v in step.params.items() if k not in unset}
     new_params.update(params or {})
     changed = step.model_dump()
@@ -328,6 +331,8 @@ def set_step(
         changed["key"] = list(key)
     if rationale is not None:
         changed["rationale"] = rationale
+    if keep is not None:
+        changed["keep"] = keep
     changed["checked"] = None  # changing a thing clears a person's check of it (PROVENANCE.md → "One ladder")
     if ai:
         changed["origin"] = "ai-proposed"
@@ -335,7 +340,8 @@ def set_step(
     after = _with(recipe, steps=[new_step.model_dump() if s.id == step.id else s.model_dump() for s in recipe.steps])
     what = [*(f"input {k}={v}" for k, v in (inputs or {}).items()), *(f"set {k}" for k in (params or {})),
             *(f"unset {k}" for k in unset), *(["key"] if key is not None else []),
-            *(["rationale"] if rationale is not None else [])]
+            *(["rationale"] if rationale is not None else []),
+            *([f"keep: {str(keep).lower()}"] if keep is not None else [])]
     sha = _save(paths, after, subject=f"Recipe {recipe.name}: change step {step.name}",
                 body=f"step: {step.id}\n" + "\n".join(what), ai=ai)
     return new_step, sha

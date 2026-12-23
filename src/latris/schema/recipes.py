@@ -12,7 +12,7 @@ tests"). A step run records each one's result, and what the runner saw the step 
 A step run records its four identities (DATA.md → "What ran: four identities"): the data (``inputs``), the
 settings (``params``), the code (``CodeIdentity``) and the environment (``Environment``), and the step's
 ``fingerprint`` over them all with the runner's rules (``operations/step_identity.py``). A stored result is
-reused only when the whole fingerprint matches. Only tables are run so far.
+reused only when the whole fingerprint matches. A step makes a table or a grid (``schema/grids.py``).
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from typing_extensions import TypeAliasType
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
+from latris.schema.grids import GridSummary
 from latris.schema.ids import validate_id
 
 # A name a recipe gives something: the recipe itself (its file is named for it), a step, a dataset's local
@@ -40,7 +41,7 @@ Setting = TypeAliasType(  # type: ignore[misc]
     "Setting", "bool | int | float | str | None | list[Setting] | dict[str, Setting]",
 )
 
-DataType = Literal["table"]  # what a step produced; grids and shapes come with #370 and #371
+DataType = Literal["table", "grid"]  # what a step produced; shapes come with #371
 
 # The checks Latris has by name (``operations/step_checks.py`` says what each holds a table to).
 BUILT_IN_CHECKS = ("no-new-missing", "rows-unchanged", "key-unique", "columns-present", "in-range")
@@ -287,6 +288,13 @@ class StepRun(_Base):
     the fingerprint of its Parquet bytes), its type, rows, columns and each column's statistics. A step
     that raised has ``error`` and no output.
 
+    A run whose function returned a grid has ``output_type`` ``grid`` and describes it in ``grid``. Its
+    ``output`` is the grid's fingerprint (``operations/_grid_identity.py``) and ``stored_as`` its tree in the
+    store, as Zarr. ``lazy`` is True for a grid that was never computed for its own sake (a dask-backed one
+    from a step that is neither an output nor marked ``keep``): it has no ``output``, nothing stored and no
+    statistics, and a step that reads it records, as that input's fingerprint, the ``fingerprint`` of the run
+    that made it.
+
     ``checks`` holds the result of each check the step lists. When one failed the output is a failed one:
     ``succeeded`` is False and ``error`` names the checks, though the output is still described (so it can
     be looked at), and nothing reads it.
@@ -317,6 +325,8 @@ class StepRun(_Base):
     output_type: DataType | None = None
     rows: int | None = None
     columns: list[ColumnSummary] = Field(default_factory=list)
+    grid: GridSummary | None = None
+    lazy: bool = False
     checks: list[CheckResult] = Field(default_factory=list)
     observed: Observation | None = None
     isolated: bool = False

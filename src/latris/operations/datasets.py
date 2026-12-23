@@ -1,4 +1,4 @@
-"""Datasets: registering one, its column metadata, and reading a page or a column's statistics.
+"""Datasets: registering one (a table, or a grid), its column metadata, and reading a page or a column's statistics.
 
 A dataset's registration is committed (``data/datasets.yaml``); its bytes go to the data store, outside git
 (``repo/store.py``; docs/engineering/DATA.md → "No data in git"). Nothing here changes a dataset's bytes:
@@ -10,6 +10,7 @@ same name gives the dataset a new fingerprint, keeping the earlier ones in its h
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from latris.operations.commit import auto_commit
 from latris.repo import store
@@ -96,7 +97,12 @@ def add_dataset(
     reference: str | None = None,
     root: Path | None = None,
 ) -> tuple[Dataset, str | None]:
-    """Register a CSV/TSV file: its bytes go to the data store, its registration is committed.
+    """Register a file, or a folder: its bytes go to the data store, its registration is committed.
+
+    A CSV or TSV file is a table. A NetCDF file or a Zarr folder is a grid (``kind`` ``grid``; needs
+    ``latris[grid]``): its registration says what it holds (``Dataset.grid``: variables, dimensions, units,
+    calendar and coordinate system, read from the file where it follows the CF conventions, and what the file
+    doesn't say). A folder is stored as a tree: each file an object, and a manifest naming them.
 
     The registration records the bytes' fingerprint and size, when they were retrieved, where they came from
     (``location``, as the caller gives it; by default the file's path in the project, or its name when it is
@@ -106,14 +112,11 @@ def add_dataset(
     what was checked is no longer what is there. The same bytes again change nothing (no commit: ``None``).
     Nothing is written in the project's folders but the registration.
     """
-    from latris.operations._tables import format_of, infer_column_specs, read_table
-
     paths, library = _load_datasets(root)
     file_path = Path(file_path).resolve()
     if not file_path.exists():
         raise FileNotFoundError(f"File not found: {file_path}")
     came_from = location or _as_given(file_path, paths.root)
-    fmt = format_of(file_path.name)
     dataset_name = name if name is not None else file_path.stem
     if not dataset_name.strip():
         raise ValueError("Dataset name must not be empty")
@@ -123,10 +126,9 @@ def add_dataset(
 
         reference_id = get_reference(reference, root=paths.root).id
 
-    df = read_table(file_path, fmt)  # read first: a file that isn't a table is refused before anything is stored
-    columns = infer_column_specs(df)
-    fingerprint = store.put_file(paths.root, file_path)
-    size = store.size(paths.root, fingerprint)
+    read = _read_for_registration(paths.root, file_path)  # read first: what can't be read is refused, nothing stored
+    fingerprint, size, fmt, what = read["fingerprint"], read["size"], read["format"], read["what"]
+    facts = read["facts"]
     existing = next((d for d in library.entries if d.name == dataset_name), None)
 
     if existing is not None:
@@ -137,15 +139,15 @@ def add_dataset(
                                              rows=existing.rows))
         existing.fingerprint, existing.size, existing.retrieved_at = fingerprint, size, now_utc()
         existing.location, existing.format = came_from, fmt
-        existing.rows, existing.columns = len(df), columns
-        existing.schema_info = {"columns": [c.name for c in columns]}
+        for field, value in facts.items():
+            setattr(existing, field, value)
         if reference_id is not None:
             existing.reference_id = reference_id
         existing.checked = None  # what was checked is no longer what is there
         dump_model(library, paths.data_datasets_yaml)
         sha = auto_commit(
             paths.root,
-            subject=f'New version of dataset "{dataset_name}" ({len(df)} rows, {len(columns)} columns)',
+            subject=f'New version of dataset "{dataset_name}" ({what})',
             body=f"id: {existing.id}\nfingerprint: {fingerprint}\nwas: {existing.history[-1].fingerprint}",
             paths=[paths.data_datasets_yaml],
         )
@@ -161,20 +163,69 @@ def add_dataset(
         fingerprint=fingerprint,
         size=size,
         reference_id=reference_id,
-        schema_info={"columns": [c.name for c in columns]},
-        rows=len(df),
-        columns=columns,
+        **facts,
         **default_provenance(),
     )
     library.entries.append(dataset)
     dump_model(library, paths.data_datasets_yaml)
     sha = auto_commit(
         paths.root,
-        subject=f'Added dataset "{dataset_name}" ({len(df)} rows, {len(columns)} columns)',
+        subject=f'Added dataset "{dataset_name}" ({what})',
         body=f"id: {dataset.id}\nfingerprint: {fingerprint}\nfrom: {came_from}",
         paths=[paths.data_datasets_yaml],
     )
     return dataset, sha
+
+
+def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
+    """Read what is at *file_path* as the kind of data it is, store its bytes, and give what a registration
+    says of it: the bytes' fingerprint, size and format, the fields that describe it (``facts``), and a few
+    words for the commit (``what``). What can't be read is refused before anything is stored."""
+    from latris.operations import _grids
+
+    grid_format = _grids.format_of(file_path)
+    if file_path.is_dir() and grid_format is None:
+        raise ValueError(f"{file_path.name} is a folder that isn't a Zarr folder (it has no zarr.json or .zgroup): "
+                         "a dataset is a CSV or TSV file, a NetCDF file or a Zarr folder")
+    if grid_format is None:
+        from latris.operations._tables import format_of, infer_column_specs, read_table
+
+        fmt = format_of(file_path.name)
+        df = read_table(file_path, fmt)
+        columns = infer_column_specs(df)
+        fingerprint = store.put_file(root, file_path)
+        return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": fmt,
+                "what": f"{len(df)} rows, {len(columns)} columns",
+                "facts": {"kind": "table", "rows": len(df), "columns": columns, "grid": None, "files": None,
+                          "schema_info": {"columns": [c.name for c in columns]}}}
+
+    from latris.operations import _grid_identity
+
+    _grids.require_grid_libraries()
+    try:
+        opened = _grids.open_grid(file_path, grid_format)
+    except ValueError as exc:
+        raise ValueError(f"{file_path.name}: {exc}") from None
+    try:
+        grid = _grid_identity.as_grid(opened)
+        info = _grids.describe(grid, _grid_identity.grid_fingerprint(grid))
+    except _grid_identity.GridTypeError as exc:
+        raise ValueError(f"{file_path.name} can't be registered as a grid: {str(exc).removeprefix('it returned ')}"
+                         ) from None
+    finally:
+        opened.close()
+    files = None
+    if grid_format == "zarr":
+        fingerprint = store.put_tree(root, file_path)
+        size, files = store.tree_size(root, fingerprint), len(store.tree_files(root, fingerprint))
+    else:
+        fingerprint = store.put_file(root, file_path)
+        size = store.size(root, fingerprint)
+    return {"fingerprint": fingerprint, "size": size, "format": grid_format,
+            "what": f"a grid: {len(info.variables)} variable{'' if len(info.variables) == 1 else 's'} over "
+                    f"{', '.join(f'{d} ({n})' for d, n in info.dimensions.items()) or 'no dimensions'}",
+            "facts": {"kind": "grid", "rows": None, "columns": [], "grid": info, "files": files,
+                      "schema_info": None}}
 
 
 def remove_dataset(

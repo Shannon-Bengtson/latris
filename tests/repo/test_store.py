@@ -253,3 +253,88 @@ def test_chunks_stream_an_object_out(project: Path) -> None:
     assert len(parts) == 4 and b"".join(parts) == data
     with pytest.raises(store.MissingObjectError):
         store.chunks(project, _sha(b"absent"))
+
+
+# ── Trees: a folder as objects (#370) ──────────────────────────────────────────────────────────────────
+
+
+def _folder(base: Path) -> Path:
+    folder = base / "field.zarr"
+    (folder / "tas" / "c" / "0").mkdir(parents=True)
+    (folder / "zarr.json").write_bytes(b'{"zarr_format": 3}')
+    (folder / "tas" / "zarr.json").write_bytes(b'{"shape": [2]}')
+    (folder / "tas" / "c" / "0" / "0").write_bytes(b"\x00\x01chunk")
+    (folder / "tas" / "c" / "0" / "1").write_bytes(b"\x00\x01chunk")  # the same bytes as its neighbour
+    return folder
+
+
+def test_a_folder_is_stored_as_a_manifest_naming_each_file(project: Path, tmp_path: Path) -> None:
+    folder = _folder(tmp_path)
+    tree = store.put_tree(project, folder)
+    files = store.tree_files(project, tree)
+    assert [(f.path, f.fingerprint, f.size) for f in files] == [
+        ("tas/c/0/0", _sha(b"\x00\x01chunk"), 7), ("tas/c/0/1", _sha(b"\x00\x01chunk"), 7),
+        ("tas/zarr.json", _sha(b'{"shape": [2]}'), 14), ("zarr.json", _sha(b'{"zarr_format": 3}'), 18)]
+    assert store.tree_size(project, tree) == 46
+    # Three different files and the manifest: the two equal chunks are one object.
+    assert store.status(project).objects == 4
+    assert store.put_tree(project, folder) == tree  # the same folder, the same name
+    store.verify_tree(project, tree)
+    (folder / "tas" / "c" / "0" / "1").write_bytes(b"other")
+    assert store.put_tree(project, folder) != tree
+
+
+def test_a_tree_is_set_out_as_a_folder_while_it_is_read_and_removed_after(project: Path, tmp_path: Path) -> None:
+    folder = _folder(tmp_path)
+    tree = store.put_tree(project, folder)
+    with store.opened_tree(project, tree) as (out, files):
+        assert out.parent == ProjectPaths(project).store_tmp_dir
+        found = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+        assert found == sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+        assert sorted(f.relative_to(out).as_posix() for f in files) == found
+        assert all((out / name).read_bytes() == (folder / name).read_bytes() for name in found)
+    assert not out.exists() and list(ProjectPaths(project).store_tmp_dir.iterdir()) == []
+    store.verify_tree(project, tree)  # removing the folder set out took nothing from the objects
+    assert all(store.path(project, f.fingerprint).exists() for f in store.tree_files(project, tree))
+
+
+def test_a_tree_with_a_file_gone_or_changed_fails_verification(project: Path, tmp_path: Path) -> None:
+    tree = store.put_tree(project, _folder(tmp_path))
+    chunk = store.path(project, _sha(b"\x00\x01chunk"))
+    _writable(chunk)
+    chunk.write_bytes(b"changed")
+    with pytest.raises(store.CorruptObjectError):
+        store.verify_tree(project, tree)
+    chunk.unlink()
+    with pytest.raises(store.MissingObjectError):
+        store.verify_tree(project, tree)
+
+
+def test_an_object_that_is_no_manifest_is_not_read_as_a_tree(project: Path) -> None:
+    for data in (b"station,rain\na,1\n", b'{"files": 3}', b'{"files":{"../out":{"object":"' + _sha(b"x").encode()
+                 + b'","size":1}},"latris-tree":1}', b'{"files":{},"latris-tree":2}'):
+        with pytest.raises(store.CorruptObjectError, match="isn't the manifest of a stored folder"):
+            store.tree_files(project, store.put_bytes(project, data))
+    with pytest.raises(store.StoreError, match="isn't a folder"):
+        store.put_tree(project, project / "nothing-here")
+
+
+def test_a_scratch_folder_is_beside_the_objects_and_removed_after(project: Path) -> None:
+    with store.scratch_folder(project) as folder:
+        assert folder.is_dir() and folder.parent == ProjectPaths(project).store_tmp_dir
+        (folder / "x").write_bytes(b"x")
+    assert not folder.exists()
+
+
+def test_a_folder_left_set_out_by_a_stopped_process_is_swept_a_day_later(project: Path, tmp_path: Path) -> None:
+    tree = store.put_tree(project, _folder(tmp_path))
+    tmp = ProjectPaths(project).store_tmp_dir
+    left, recent = tmp / "tree-left", tmp / "tree-recent"
+    for folder in (left, recent):
+        folder.mkdir(parents=True)
+        (folder / "zarr.json").symlink_to(store.path(project, _sha(b'{"zarr_format": 3}')))
+    two_days = 2 * 24 * 60 * 60
+    os.utime(left, (left.stat().st_atime - two_days, left.stat().st_mtime - two_days))
+    with store.opened_tree(project, tree):
+        assert not left.exists() and recent.exists()
+    store.verify_tree(project, tree)  # the link went, not the object it pointed at
