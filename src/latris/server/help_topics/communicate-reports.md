@@ -26,7 +26,15 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 
 The **client** and **publication** packs are written for people outside the modelling work, and are grouped into parts in reading order: **Summary** (the answer, the model's size and the findings a person has checked; the client report's Summary starts with the opening described below), **The model** (the diagrams), **What the analysis shows** (current results, grouped by the kind of analysis in the order base-case, option comparison, uncertainty, sensitivity and so on, and the findings written up from them), **How confident we are** (confidence, contested links, what the person reviewed at each checkpoint of an AI-built model, assumptions and exclusions) and a **Technical appendix** (links, factors, evidence, methods and references). They show only what's ready for a reader: interpretation sections that have been written up (one section per heading, with a paragraph per model type), results computed on the model as it is now — with one line saying how many earlier ones there are — and approved findings. They leave out internal IDs, who recorded each assumption and when, and the change log. The review, workshop and audit packs keep everything.
 
-Every report words a probability on the project's scale of probability words, the one its Methods section cites (ICD 203's unless you chose another with `latris project set probability_scale <id>`; the project context topic has the choices). Changing the scale rewords the next report without running anything again.
+### Results in plain words
+
+The client and publication reports say each result in plain words under **What the analysis shows**: a probability as a count with its group ("about 81 in 100 cases like this (81%, very likely)"), a value rounded to what its spread supports, a range as "95 in 100 runs fall between 28 and 55". The same result's tables are in the **Technical appendix**, under *Results for the modeller*. The **workshop** report has a Results section in plain words alone; the **audit** and **review** reports show every result's tables, as they always have. A kind of result that has no plain wording yet is shown with its tables where it is. `latris results show <run> --reader` prints one result's plain wording.
+
+The interpretation sections someone deciding reads (the answer, how sure, what would change it, what to do, and the key findings) are written from the same plain wording of the results, and the AI drafting them is told to keep each number as worded, use one or two numbers a paragraph and no statistics terms. Text written before a section's claims changed to this wording shows as out of date: write it again in Interpret.
+
+### The probability words
+
+Every report words a probability on the project's scale of probability words, the one its Methods section cites (ICD 203's unless you chose another with `latris project set probability_scale <id>`; the project context topic has the choices). Changing the scale rewords the next report without running anything again. A client, publication or workshop report that uses one of the scale's words says what each word means in a **Probability words** section of its appendix (at the end of a workshop report): every word with the range it covers, what happens where the ranges meet or overlap, and the published source. A report that uses none of the words, or a project on the counts scale, has no such section.
 
 ### How the client report opens
 
@@ -48,9 +56,10 @@ A board reads the client report from the top, so what only a modeller needs is i
 - **Network measures** (betweenness, closeness and the rest). The table and how each measure is computed are in the appendix, under *Results for the modeller*. Above it, one sentence names the factors the shortest routes most often pass through.
 - **What the person reviewed.** For an AI-built model, the report names the checkpoints the person answered or had skipped and counts the rest; when they were asked at none it says so in one line. What happened at every checkpoint is in the appendix.
 - **Links in decisions and results.** A link written the way a command takes it, `From -> To`, reads "the link from From to To" throughout the client report.
+- **Results.** Each result's tables are in the appendix, under *Results for the modeller*; above it, the result is said in plain words (above, "Results in plain words").
 - **Methods and their sources** are in the appendix, under *Methods and foundations*.
 
-Nothing is left out: everything moved is in the appendix. The other packs print all of it where they always have.
+Nothing is left out: everything moved is in the appendix. The publication report keeps the results' tables for its appendix in the same way; the other packs print all of it where they always have.
 
 ## Export formats
 

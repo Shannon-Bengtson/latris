@@ -15,7 +15,6 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import EvidenceLog, ReferenceLibrary
 
-
 # What a section someone deciding reads is told about its claims (docs/engineering/REPORT-SURFACE.md → "The
 # reader's form"). Public, so its tests can hold the prompt to it.
 READER_FORM_NOTE = (

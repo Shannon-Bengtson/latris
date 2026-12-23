@@ -4033,7 +4033,11 @@ def build_example(ex: WorkedExample) -> None:
         "The section this registry generates, as a reader sees it in a report. "
         "`export md` prints the whole report to stdout (above it was written "
         "to files); the Methods and foundations section cites only the "
-        "formalisms this project selected, with their sources and limits."
+        "formalisms this project selected, with their sources and limits. "
+        "A client report says each result in words under What the analysis "
+        "shows and keeps its tables for the Technical appendix, under Results "
+        "for the modeller; where its text uses one of the project's probability "
+        "words, the appendix defines that scale under Probability words."
     )
     ex.run(["export", "md", "--pack", "client", "--no-ai", "--no-link"])
 
