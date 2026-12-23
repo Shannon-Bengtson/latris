@@ -94,13 +94,14 @@ def test_a_step_is_found_by_recipe_and_step_name_by_id_and_with_its_kind(project
         targets.resolve("wet/nothing", project)
 
 
-def test_a_recipes_output_is_addressed_as_its_steps_output(project: Path) -> None:
+def test_a_step_has_its_definition_to_name_and_an_output_is_its_step_for_now(project: Path) -> None:
+    """How a recipe's output is addressed is asked in #463: until then an output is named as its step."""
     totals = _step(project, "totals")
-    found = targets.resolve("wet/totals", project, attribute="output")
-    assert (found.target_id, found.attribute) == (totals.id, "output")
+    assert targets.resolve("wet/totals", project).target_id == totals.id  # an output of the recipe
     assert targets.resolve("wet/filled", project, attribute="definition").attribute == "definition"
-    with pytest.raises(ValueError, match="has no attribute 'colour'.*definition, output"):
-        targets.resolve("wet/filled", project, attribute="colour")
+    for other in ("output", "colour"):
+        with pytest.raises(ValueError, match=f"has no attribute '{other}'. It can be: definition"):
+            targets.resolve("wet/filled", project, attribute=other)
 
 
 def test_every_kind_of_entry_can_be_about_a_step_and_shows_in_its_block(project: Path) -> None:
@@ -109,14 +110,14 @@ def test_every_kind_of_entry_can_be_about_a_step_and_shows_in_its_block(project:
                                        rationale="The gauges report every wet day.", root=project)
     challenge, _ = provenance.add_entry("challenge", "Gauges fail in storms.", target="wet/filled", root=project)
     accepted, _ = provenance.add_entry("assumption", "Totals are per station.", target="wet/totals",
-                                       attribute="output", root=project)
+                                       attribute="definition", root=project)
     assert decision.target_id == challenge.target_id == step.id
-    assert (accepted.target_id, accepted.attribute) == (_step(project, "totals").id, "output")
+    assert (accepted.target_id, accepted.attribute) == (_step(project, "totals").id, "definition")
     block = pv.block("wet/filled", root=project)
     assert (block.kind, block.name, block.rung) == ("step", "wet/filled", "proposed")
     said = "\n".join(pv.block_lines(block))
     assert "Missing rain is no rain." in said and "Gauges fail in storms." in said
-    narrowed = pv.block("wet/totals", attribute="output", root=project)
+    narrowed = pv.block("wet/totals", attribute="definition", root=project)
     assert [v.id for v in narrowed.entries["assumption"]] == [accepted.id]
 
 
@@ -312,3 +313,88 @@ def test_the_diff_shows_a_steps_changes_its_review_and_its_entries(project: Path
     assert any("wet/filled" in s and "Gauges fail in storms." in s for s in mine)
     assert any(e.kind == "step_added" and "wet/doubled" in e.summary for e in events)
     assert not [e for e in events if e.kind == "file_changed" and "recipes" in e.path]
+
+
+# ── What the second review of this piece found ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("change", ["function", "checks", "setting", "code"])
+def test_a_run_of_another_definition_is_no_behaviour_to_have_reviewed(project: Path, change: str) -> None:
+    """A review by behaviour rests on a run of the step as it is now: the same function, settings, checks
+    and code, told by the run's own fingerprint."""
+    assert recipes.run("wet", root=project)[0].succeeded
+    if change == "function":
+        _edit(project, "filled", run="steps/rain.py:totals", params={})
+    elif change == "checks":
+        _edit(project, "filled", checks=[StepCheck(check="rows-unchanged")])
+    elif change == "setting":
+        _edit(project, "filled", params={"with_value": 4.0})
+    else:
+        _rewrite(project, "helpers.py", "max(value, 0.0)", "max(value, 0.1)")
+    with pytest.raises(ValueError, match="no successful run as it is defined now"):
+        maturity.mark_checked("wet/filled", how="behaviour", root=project)
+    assert _step(project).checked is None
+
+
+def test_a_key_changed_since_the_run_leaves_its_behaviour_the_one_reviewed(project: Path) -> None:
+    """A run doesn't read a step's key (a view does, to tell rows apart), so the run is still of the step
+    as it is defined: the review names it, and covers the key it was made with."""
+    outcome, _ = recipes.run("wet", root=project)
+    _edit(project, "filled", key=["station"])
+    maturity.mark_checked("wet/filled", how="behaviour", root=project)
+    review = _step(project).checked
+    assert review is not None and review.run_id == outcome.runs[0].id
+    _edit(project, "filled", key=["station", "day"], checked=review)  # the key changes after the review
+    assert maturity.rung("wet/filled", root=project) == "proposed"
+
+
+def test_a_ladder_read_at_another_commit_reads_the_steps_code_there(project: Path) -> None:
+    paths = ProjectPaths(project)
+    maturity.mark_checked("wet/filled", how="code", root=project)
+    _, sha = maturity.approve("wet/filled", root=project)
+    then = git.head_sha(project)
+    reviewed = _step(project)
+    _rewrite(project, "helpers.py", "max(value, 0.0)", "max(value, 0.1)")  # the working files move on
+    auto_commit(project, subject="Floor at 0.1", paths=[paths.data_steps_dir / "helpers.py"])
+
+    assert maturity.Ladder(paths).rung(reviewed) == "proposed"
+    there = maturity.Ladder(paths, ref=then)
+    assert there.rung(reviewed) == "signed-off" and there.check_stands(reviewed)
+    assert step_review.definition(paths, reviewed, ref=then) == reviewed.checked.definition  # type: ignore[union-attr]
+    assert step_review.definition(paths, reviewed) != reviewed.checked.definition  # type: ignore[union-attr]
+    # And the other way: at the commit before the change the review made after it doesn't cover the step.
+    maturity.mark_checked("wet/filled", how="code", root=project)
+    again = _step(project)
+    assert maturity.Ladder(paths).rung(again) == "checked"
+    assert not maturity.Ladder(paths, ref=then).check_stands(again)  # (the sign-off given there still stands there)
+
+
+def test_the_versions_note_names_python_the_platform_three_packages_and_counts_the_rest(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recipes.run("wet", root=project)
+    maturity.mark_checked("wet/filled", how="behaviour", root=project)
+    real = step_identity.environment()
+    packages = {**real.packages, **{f"aaa-made-up-{n}": "1.0" for n in range(5)}}
+    monkeypatch.setattr(step_identity, "environment", lambda: real.model_copy(
+        update={"python": "9.9.9", "platform": "Another-OS", "packages": packages}))
+    recipes.run("wet", root=project)
+    note = step_review.versions_note(ProjectPaths(project), _step(project))
+    assert f"Python {real.python} then, 9.9.9 in its latest run" in note
+    assert f"the platform {real.platform} then, Another-OS in its latest run" in note
+    assert [f"aaa-made-up-{n}" in note for n in range(5)] == [True, True, True, False, False]
+    assert note.endswith("; and 2 more packages)")
+
+
+def test_the_diff_says_when_only_what_produced_a_step_changed(project: Path) -> None:
+    before = git.head_sha(project)
+    paths = ProjectPaths(project)
+    _edit(project, "filled", source_id="interaction_01HZZZZZZZZZZZZZZZZZZZZZZZ", origin="ai-proposed")
+    auto_commit(project, subject="Say what produced the step", paths=[paths.data_recipe("wet")])
+    middle = git.head_sha(project)
+    _edit(project, "filled", source_id="interaction_01HYYYYYYYYYYYYYYYYYYYYYYY")
+    auto_commit(project, subject="Another call", paths=[paths.data_recipe("wet")])
+    assert [e.summary for e in diff_commits(project, before, middle)] == [
+        "Changed step wet/filled: its origin, what produced it"]
+    assert [e.summary for e in diff_commits(project, middle, git.head_sha(project))] == [
+        "Changed step wet/filled: what produced it"]

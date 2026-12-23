@@ -17,18 +17,23 @@ work out, as for everything else, and it asks here.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Literal
 
 from latris.operations import _actor, step_identity
+from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import iter_jsonl
 from latris.schema.fingerprint import fingerprint_from_hex
-from latris.schema.recipes import Environment, Review, Step, StepRun
+from latris.schema.recipes import CodeIdentity, Environment, Review, Step, StepRun
 
 How = Literal["code", "behaviour"]
 HOW_WORDS = {"code": "by reading its code", "behaviour": "by its behaviour"}
-_LISTED = 3  # how many differing versions a note names before it counts the rest
+_LISTED = 3  # how many differing packages a note names before it counts the rest
 
 
 def _code(paths: ProjectPaths, step: Step) -> dict[str, str]:
@@ -37,14 +42,34 @@ def _code(paths: ProjectPaths, step: Step) -> dict[str, str]:
     return dict(step_identity.code_identity(paths, [e for e in entries if e.is_file()], "").files)
 
 
-def definition(paths: ProjectPaths, step: Step) -> str:
+def definition(paths: ProjectPaths, step: Step, *, ref: str | None = None) -> str:
     """The fingerprint of what a review of *step* covers: the function it runs and its code, its settings
     (its ``params``, and each check it lists with its own), and its key. Not its name, what it reads, its
-    provenance or the environment."""
+    provenance or the environment.
+
+    With *ref*, of the step's code as committed there, read without a checkout: *step* is then the step as
+    that commit's recipe has it, so a ladder read at another version says how the step stood there."""
+    if ref is not None:
+        with _code_at(paths, ref) as there:
+            return definition(there, step)
     text = step_identity.canonical({
         "run": step.run, "key": list(step.key), **step_identity.settings_of(step), "code": _code(paths, step),
     })
     return fingerprint_from_hex(hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+
+@contextlib.contextmanager
+def _code_at(paths: ProjectPaths, ref: str) -> Iterator[ProjectPaths]:
+    """The project's step code as committed at *ref*, written to a temporary folder laid out as a project's
+    is, so a step's code is found and its imports followed there exactly as they are in the working files."""
+    steps = paths.data_steps_dir.relative_to(paths.root).as_posix()
+    with tempfile.TemporaryDirectory() as held:
+        there = Path(held)
+        for rel in git.list_files(paths.root, ref, [steps]):
+            file = there / rel
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(git.show_file(paths.root, ref, rel), encoding="utf-8", newline="")
+        yield ProjectPaths(there)
 
 
 def _runs(paths: ProjectPaths, step: Step) -> list[StepRun]:
@@ -53,9 +78,16 @@ def _runs(paths: ProjectPaths, step: Step) -> list[StepRun]:
 
 
 def _ran_as_defined(paths: ProjectPaths, step: Step, run: StepRun) -> bool:
-    """Whether *run* ran the step as it is defined now: the same settings and the same code."""
-    return (run.succeeded and run.params == step.params and run.code is not None
-            and dict(run.code.files) == _code(paths, step))
+    """Whether *run* ran the step as it is defined now: the same function, settings, checks and code.
+
+    Told by the run's own fingerprint (``step_identity.fingerprint``), worked out again for the step as it
+    is now with the data and the environment that run had: it matches only when everything else it covers
+    (the function named, the settings, each check with its own, every code file) is what ran. A step's key
+    isn't in it and needn't be: a run doesn't read the key, which only tells a view which row is which."""
+    if not run.succeeded or run.fingerprint is None or run.environment is None:
+        return False
+    now = step_identity.fingerprint(step, run.inputs, CodeIdentity(files=_code(paths, step)), run.environment)
+    return now == run.fingerprint
 
 
 def make(paths: ProjectPaths, step: Step, how: str | None, *, recipe: str = "") -> Review:
@@ -80,20 +112,23 @@ def make(paths: ProjectPaths, step: Step, how: str | None, *, recipe: str = "") 
                   definition=definition(paths, step), run_id=current[-1].id if current else None)
 
 
-def stands(paths: ProjectPaths, step: Step) -> bool:
-    """Whether the step's review still covers it: there is one, and the definition is the one reviewed."""
-    return step.checked is not None and step.checked.definition == definition(paths, step)
+def stands(paths: ProjectPaths, step: Step, *, ref: str | None = None) -> bool:
+    """Whether the step's review still covers it: there is one, and the definition is the one reviewed.
+    With *ref*, whether it covered the step as committed there (``definition``)."""
+    return step.checked is not None and step.checked.definition == definition(paths, step, ref=ref)
 
 
-def _differences(then: Environment, now: Environment) -> list[tuple[str, str, str]]:
-    """(what, its version then, its version now) for each part of the environment that differs."""
-    out = [(what, a, b) for what, a, b in (("Python", then.python, now.python),
-                                           ("the platform", then.platform, now.platform)) if a != b]
+def _differences(then: Environment, now: Environment) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+    """(what, its version then, its version now) for each part of the environment that differs: Python and
+    the platform, then the packages by name."""
+    base = [(what, a, b) for what, a, b in (("Python", then.python, now.python),
+                                            ("the platform", then.platform, now.platform)) if a != b]
+    packages = []
     for name in sorted(then.packages.keys() | now.packages.keys()):
         a, b = then.packages.get(name), now.packages.get(name)
         if a != b:
-            out.append((name, a or "not installed", b or "not installed"))
-    return out
+            packages.append((name, a or "not installed", b or "not installed"))
+    return base, packages
 
 
 def versions_note(paths: ProjectPaths, step: Step) -> str:
@@ -107,13 +142,14 @@ def versions_note(paths: ProjectPaths, step: Step) -> str:
     latest = runs[-1] if runs else None
     if reviewed is None or latest is None or reviewed.environment is None or latest.environment is None:
         return ""
-    differing = _differences(reviewed.environment, latest.environment)
-    if not differing:
+    base, packages = _differences(reviewed.environment, latest.environment)
+    if not base and not packages:
         return ""
-    named = "; ".join(f"{what} {a} then, {b} in its latest run" for what, a, b in differing[:_LISTED])
-    more = len(differing) - _LISTED
+    # Python and the platform are always named; then the first packages, and how many more there are.
+    named = "; ".join(f"{what} {a} then, {b} in its latest run" for what, a, b in [*base, *packages[:_LISTED]])
+    more = len(packages) - _LISTED
     return (f"reviewed under other versions than its latest run used ({named}"
-            + (f"; and {more} more" if more > 0 else "") + ")")
+            + (f"; and {more} more package{'' if more == 1 else 's'}" if more > 0 else "") + ")")
 
 
 def words(paths: ProjectPaths, step: Step, base: str) -> str:

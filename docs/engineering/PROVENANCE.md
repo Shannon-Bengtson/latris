@@ -77,8 +77,7 @@ by `tests/schema/test_declared_values.py`), and a name it doesn't declare is
 refused with the ones it does. Shared attributes (`description`, `polarity`,
 `confidence`) have no prefix. The choice of model type and a type's settings
 are attributes of the project (`model_type:<id>`, `settings:<id>`), since
-neither has an id of its own. A recipe's output is addressed the same way:
-it is its step's `output`.
+neither has an id of its own.
 
 Where a kind has one attribute, an entry needn't name it. Where it has
 several, an entry about the whole thing leaves it out, except evidence,
@@ -413,7 +412,7 @@ and a failing test.
 | An agent at the command line | Named on the entry, beside the responsible person |
 | Renaming a scenario | Results refer to it by id and follow a rename (`latris scenario rename`) |
 | A dataset's columns | Not targets yet: the dataset as a whole first |
-| A step of a recipe | A target, named `<recipe>/<step>`; its check is a review of its definition, which says how it was made and holds while the definition is unchanged; a recipe's output is its step's `output` ([#459](https://github.com/Shannon-Bengtson/latris/issues/459)) |
+| A step of a recipe | A target, named `<recipe>/<step>`; its check is a review of its definition, which says how it was made and holds while the definition is unchanged ([#459](https://github.com/Shannon-Bengtson/latris/issues/459)). How a recipe's output is addressed: [#463](https://github.com/Shannon-Bengtson/latris/issues/463) |
 | Taken from elsewhere | Keeps its fields and entries, so its rung comes with it; the import is recorded once; a check says whose model it was made in |
 | How far a thing is accepted | One ladder; who checked or signed, and in what role, says whether it was independent or external |
 | The records a `source_id` points at | One read shape and one resolver |
