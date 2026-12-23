@@ -169,7 +169,7 @@ A table's fingerprint is worked out from its column names, types and values, in 
 
 ## Reviewing a step
 
-A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it. The table a step gives has no name of its own: what you want to say about an output, say about the step that makes it.
+A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it. The table a step gives has no name of its own: record a decision, an assumption, a question or a challenge about an output on the step that makes it. A sign-off on a step is about the step (what it does), not an acceptance of the table it gives.
 
 Checking a step means reviewing what it does: its code, settings, docstring, checks and key. `latris mature review weekly/filled --how code` records that you read the code; `--how behaviour` records that you looked at what a run of it did (`latris data view`), and needs a successful run of the step as it is now. Only a person reviews a step.
 
