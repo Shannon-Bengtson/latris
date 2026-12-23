@@ -312,7 +312,7 @@ def test_report_claims_spec_round_trip_cli_and_routes(release):
                             "--error-factor", "2"])
     assert r.exit_code == 0, r.output
     r = runner.invoke(app, ["range", "set", "-t", "event_tree", "Gas release", "uniform", "--min", "0.01", "--max", "0.04",
-                            "--verified"])
+                            "--checked"])
     assert r.exit_code == 0, r.output
     r = runner.invoke(app, ["analyse", "uncertainty", "-t", "event_tree", "--runs", "500", "--target", "Fire",
                             "--threshold", "Fire < 1"])

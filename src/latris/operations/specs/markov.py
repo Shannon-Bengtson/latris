@@ -77,7 +77,7 @@ class MarkovCycles(BaseModel):
 class MarkovProvenance(BaseModel):
     source_id: str | None = Opt(None, "--source", help="Source ID the value comes from.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked it against its source.")
+    checked: bool = Opt(False, "--checked", help="A person has checked it against its source.")
     notes: str | None = Opt(None, "--notes")
 
 
@@ -189,7 +189,7 @@ class MarkovRewardInput(MarkovCycles):
     utility: float | None = Opt(None, "--utility", help="Utility weight per year (1 = full health, 0 = dead).")
     source_id: str | None = Opt(None, "--source", help="Source ID the values come from.")
     origin: ProvenanceOrigin | None = Opt(None, "--origin", help=ORIGIN_HELP)
-    checked: bool | None = Opt(None, "--checked/--unchecked", "--verified/--unverified",
+    checked: bool | None = Opt(None, "--checked/--unchecked",
                                help="A person has checked it against its source.")
     notes: str | None = Opt(None, "--notes")
 

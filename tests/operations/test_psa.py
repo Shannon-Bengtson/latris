@@ -210,7 +210,7 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Demand if launched -> Launched, high", "beta", "--mean", "0.4",
                             "--sd", "0.1", "--rationale", "survey of 200"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Launched, high", "normal", "--mean", "500", "--sd", "100", "--verified"])
+    r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Launched, high", "normal", "--mean", "500", "--sd", "100", "--checked"])
     assert r.exit_code == 0, r.output
     r = runner.invoke(app, ["analyse", "uncertainty", "-t", "decision_tree", "--runs", "500"])
     assert r.exit_code == 0, r.output

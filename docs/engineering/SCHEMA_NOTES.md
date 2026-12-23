@@ -760,7 +760,7 @@ folding them together loses that. Three rules, each with a test
 - **Unchecked or contested is weak.** `EntryBase.is_weak` is what the
   sensitivity and importance results flag.
 
-Operations and routes take `checked: bool` (the CLI's `--verified`, a
+Operations and routes take `checked: bool` (the CLI's `--checked`, a
 build spec's `verified:`) and store the `Check`; result payloads carry
 `"checked": true | false`. `checked` is the second rung of the one
 ladder (proposed, checked, signed off); see "The ladder" above.

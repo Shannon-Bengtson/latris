@@ -2735,7 +2735,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Probabilities carry where they came from. Only one has been checked by a person.")
     ex.run(["ref", "add", "pumpdata", "--title", "Pump reliability data (illustrative)", "--year", "2015"])
     ex.run(["ft", "probability", "Pump A mechanical failure", "0.02", "--source", "pumpdata",
-            "--origin", "data-derived", "--verified", "--notes", "per year of operation"])
+            "--origin", "data-derived", "--checked", "--notes", "per year of operation"])
     ex.run(["ft", "probability", "Pump B mechanical failure", "0.02", "--source", "pumpdata",
             "--origin", "data-derived"])
     for _n in ("Supply 1 fails", "Supply 2 fails", "Supply 3 fails"):
@@ -2849,7 +2849,7 @@ def build_example(ex: WorkedExample) -> None:
                      ("Pressure relief valve", "0.01"), ("Gas detection", "0.1"), ("Emergency shutdown", "0.05"),
                      ("Bypass permit", "0.5")):
         ex.run(["bowtie", "barrier", _n, "--pfd", _pfd, "--source", "lopa-generic-values"])
-    ex.run(["bowtie", "barrier", "Pressure relief valve", "--verified"])
+    ex.run(["bowtie", "barrier", "Pressure relief valve", "--checked"])
     ex.note("A consequence can carry the frequency it must stay below. The analysis then says whether the target "
             "is met and, if not, the failure probability one more independent layer would need; it also gives "
             "each threat's own contribution and the frequencies with no credit for the prevention barriers.")
@@ -2861,7 +2861,7 @@ def build_example(ex: WorkedExample) -> None:
             "--rationale", "generic LOPA value; site test records not reviewed"])
     ex.run(["range", "set", "--type", "bow_tie",
             "Overpressure", "triangular", "--min", "0.2", "--mode", "0.5", "--max", "1",
-            "--source", "site-incident-log", "--verified"])
+            "--source", "site-incident-log", "--checked"])
     ex.run(["range", "set", "--type", "bow_tie", "Gas detection", "--median", "0.1", "--error-factor", "3"])
     ex.run(["analyse", "uncertainty", "--type", "bow_tie", "--runs", "5000"])
     ex.note("Called through a contract, the bow-tie answers 'what if?' directly. A barrier holds two inputs "
@@ -2905,7 +2905,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["et", "show"])
     ex.note("Branch probabilities carry their source. An undetected release grows larger, so ignition is likelier "
             "on that branch: a conditional value. The initiating frequency cites the bow-tie analysis above.")
-    ex.run(["et", "probability", "Gas detected", "0.9", "--source", "lopa-generic-values", "--verified"])
+    ex.run(["et", "probability", "Gas detected", "0.9", "--source", "lopa-generic-values", "--checked"])
     ex.run(["et", "probability", "Isolation succeeds", "0.95", "--source", "lopa-generic-values"])
     ex.run(["et", "probability", "Ignition", "0.1", "--origin", "human-elicited"])
     ex.run(["et", "probability", "Ignition", "0.3", "--given", "Gas detected=no", "--origin", "human-elicited"])
@@ -3318,7 +3318,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["mcda", "criterion", "Travel time", "--extend"])
     for _o, _cost, _travel, _beds in (("Riverside", 45, 25, 300), ("North Park", 55, 15, 320),
                                       ("Old Depot", 60, 30, 250)):
-        ex.run(["mcda", "score", _o, "Build cost", str(_cost), "--source", "cost-plan-v2", "--verified"])
+        ex.run(["mcda", "score", _o, "Build cost", str(_cost), "--source", "cost-plan-v2", "--checked"])
         ex.run(["mcda", "score", _o, "Travel time", str(_travel), "--source", "transport-model"])
         ex.run(["mcda", "score", _o, "Bed capacity", str(_beds)])
     ex.run(["check", "structure", "--type", "mcda"])
@@ -3728,7 +3728,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["eq", "input", "Bed slope", "0.001", "dimensionless", "--min", "0.0001", "--max", "0.01"])
     ex.run(["eq", "input", "Bank height", "3", "m"])
     ex.run(["eq", "parameter", "Roughness", "0.035", "s/m**(1/3)", "--min", "0.025", "--max", "0.05",
-            "--source", "chow1959", "--verified", "--notes", "Natural stream, some weeds and stones."])
+            "--source", "chow1959", "--checked", "--notes", "Natural stream, some weeds and stones."])
     ex.note("Formulas name the other quantities by label, lower case with underscores, and say the units they "
             "give. Setting one adds the links it reads to the model map.")
     ex.run(["eq", "formula", "Flow area", "channel_width * flow_depth", "m**2"])
@@ -3744,7 +3744,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["edge", "remove", "Bed slope -> Bank height"])
     ex.run(["check", "structure", "--type", "equation_model"], expect_fail=True)
     ex.run(["eq", "formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness", "m/s",
-            "--source", "manning1891", "--verified", "--notes", "Uniform, fully turbulent flow."])
+            "--source", "manning1891", "--checked", "--notes", "Uniform, fully turbulent flow."])
     ex.note("The units now agree. What is left: the model doesn't yet say which quantity it is for.")
     ex.run(["check", "structure", "--type", "equation_model"], expect_fail=True)
     ex.run(["eq", "role", "Discharge", "output"])

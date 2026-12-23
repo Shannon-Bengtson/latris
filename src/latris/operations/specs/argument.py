@@ -55,7 +55,7 @@ class ArgumentLinkInput(BaseModel):
     notes: str | None = Opt(None, "--notes")
     source_id: str | None = Opt(None, "--source", help="Source ID for the inference.")
     origin: ProvenanceOrigin | None = Opt(None, "--origin", help=ORIGIN_HELP)
-    checked: bool | None = Opt(None, "--checked/--unchecked", "--verified/--unverified",
+    checked: bool | None = Opt(None, "--checked/--unchecked",
                                help="A person has reviewed this link.")
 
 
@@ -84,7 +84,7 @@ class ArgumentClaimInput(BaseModel):
     rationale: str | None = Opt(None, "--rationale", help="Why.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
     source_id: str | None = Opt(None, "--source")
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has reviewed this assessment.")
+    checked: bool = Opt(False, "--checked", help="A person has reviewed this assessment.")
 
     @field_validator("assessment", mode="before")
     @classmethod

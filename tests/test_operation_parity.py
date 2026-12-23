@@ -869,3 +869,19 @@ def test_every_api_schema_has_a_name_of_its_own() -> None:
 
     names = create_app(project_root=None).openapi()["components"]["schemas"]
     assert sorted(n for n in names if n.startswith("latris__")) == []
+
+
+def test_a_persons_check_has_one_option_name() -> None:
+    """A person's check is ``--checked`` on every command (#445): no operation also names it
+    ``--verified`` (or ``--unverified``), the second name it once had. ``--verified-by`` (who built a
+    model) is another option."""
+    from latris.operations.spec import cli_form
+
+    second_names = []
+    for op in OPERATIONS.values():
+        for field_name, info in op.inputs.model_fields.items():
+            for decl in cli_form(info).get("flags", []):
+                names = [n.strip() for n in decl.split("/")]
+                if any(n in ("--verified", "--unverified") for n in names):
+                    second_names.append(f"{op.name}.{field_name}: {decl}")
+    assert second_names == [], second_names

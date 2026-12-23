@@ -134,7 +134,7 @@ class ProbabilityInput(BaseModel):
                                                   "repeatable.")
     source_id: str | None = Opt(None, "--source", help="Where it came from (a reference, a fault-tree run, …).")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the value.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
     _text = field_validator("given", mode="before")(classmethod(lambda cls, v: _answers(v)))
@@ -158,7 +158,7 @@ class FrequencyInput(BaseModel):
     source_id: str | None = Opt(None, "--source", help="Where it came from (a reference, a bow-tie or fault-tree "
                                                        "run).")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the value.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
 
