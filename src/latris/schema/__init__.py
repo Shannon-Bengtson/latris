@@ -68,6 +68,7 @@ from latris.schema.findings import (
     FindingSourceType,
 )
 from latris.schema.fingerprint import Fingerprint, fingerprint_of, validate_fingerprint
+from latris.schema.grids import GridCoordinate, GridInfo, GridSummary, GridVariable, GridVariableSummary
 from latris.schema.ids import IDKind, id_timestamp, new_id, parse_id, validate_id
 from latris.schema.interpretation import (
     INTERPRET_SECTION_IDS,
@@ -165,6 +166,11 @@ __all__ = [
     "Step",
     "StepRun",
     "Fingerprint",
+    "GridCoordinate",
+    "GridInfo",
+    "GridSummary",
+    "GridVariable",
+    "GridVariableSummary",
     "fingerprint_of",
     "validate_fingerprint",
     "AIActor",

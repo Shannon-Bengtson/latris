@@ -125,13 +125,15 @@ holds each form to it with property tests).
 | A number at the precision its spread supports | `rounded` | "41 kt" |
 | A probability as a count, the group named, beside the percentage | `count` | "about 84 in 100 patients with both signs (84%)" |
 | A range in words | `spread` | "most likely about 41 kt; 95 in 100 runs fall between 28 and 55" |
+| A range alone, for a central value outside it (the mean of a skewed run) | `between` | "90 in 100 runs fall between 0 and 50" |
+| A count of things (runs, cycles), in full | `whole` | "2,000" |
 | A change as an absolute, the relative figure only beside it | `change` | "from 2 in 100 to 4 in 100 (twice as likely)" |
 | A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
 | A probability as a count, its percentage and the word together | `chance` | "about 27 in 100 cases (27%, unlikely)" |
 | A difference between probabilities in percentage points | `points` | "8.2 percentage points" |
 | How often something happens, as a count over a round number of years | `frequency` | "about 5 times in 100 years"; "2.5 times a year" |
 | The round number a probability is counted out of | `out_of` | 10,000 for 0.0012 |
-| A number someone set (a threshold), never rounded | `given` | "0.0025" |
+| A number someone set (a threshold, a cycle's length), as written: never rounded, thousands separated, never an exponent | `given` | "0.0025"; "1,250 USD" |
 
 The rules, each a constant or a few lines in the module:
 
@@ -209,10 +211,15 @@ the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
 carries the other probability model types), and so do the fault tree's, the event tree's and the
 bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)),
+the decision tree's and the Markov model's analyses and probabilistic sensitivity analyses, analysis of
+competing hypotheses and process tracing ([#436](https://github.com/Shannon-Bengtson/latris/issues/436)),
 and every other model type's kinds and the shared analyses (tornado, global sensitivity, network
-measures, influence, survival) ([#408](https://github.com/Shannon-Bengtson/latris/issues/408)). Results
+measures, influence, survival) ([#408](https://github.com/Shannon-Bengtson/latris/issues/408)). An
+input's notation is put in words there too ("the chance that Demand is High", "the chance of going from
+Healthy to Sick each cycle"), and a list too long for a sentence ends "and others" rather than with a
+count the result doesn't hold. Results
 that aren't probabilities follow the same rules: a value is `rounded` to what its spread supports, with
-its units; a range is a `spread` in words; what drives a result (a tornado's widest bar, a global
+its units (at most three figures, enough to tell a decision's options apart where they can be); a range is a `spread` in words; what drives a result (a tornado's widest bar, a global
 sensitivity's largest share, a Monte Carlo's strongest driver) is named in words, its statistic left in
 the technical form; a network measure or an influence class is said by factor name, the measure unnamed.
 Their tests (`tests/operations/test_reader_claims_*.py`) hold each claim, on a library model where one

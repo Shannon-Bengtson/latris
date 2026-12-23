@@ -217,7 +217,6 @@ class GenerateInput(BaseModel):
     section: str = Arg(help=SECTION_HELP)
     model_type: str | None = Opt(None, "--model-type", help=MODEL_TYPE_HELP)
     model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
-    yes: bool = Opt(False, "--yes", "-y", hidden=True, help="Accepted for symmetry; interpret prompts auto-approve.")
 
 
 @operation("interpret.generate-prose", cli="interpret generate-prose",
@@ -241,7 +240,6 @@ def generate_prose(inp: GenerateInput, ctx: OpContext) -> Done[Generated]:
 
 class GenerateAllInput(BaseModel):
     model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
-    yes: bool = Opt(False, "--yes", "-y", hidden=True, help="Accepted for symmetry; interpret prompts auto-approve.")
 
 
 @operation("interpret.generate-all", cli="interpret generate-all", route=("POST", "/api/interpret/generate-all"),

@@ -75,6 +75,16 @@ latris data step propose weekly dry_days --description "Keep the days with no ra
 
 The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
 
+When a recipe has grown by many small steps (several hand edits one after another, say), you can replace a run of them with one step, and be sure the data comes out the same:
+
+```bash
+latris data step combine weekly fix_jan fix_feb fix_mar        # hand edits (set_cells) on one key: Latris writes the one step
+latris data step combine weekly tidy dedupe --run steps/clean.py:tidy_and_dedupe
+latris data step propose weekly fix_mar --combine fix_jan --combine fix_feb --combine fix_mar   # or have the AI write it
+```
+
+The steps must follow one another, each reading only the one before it; only the last may be read by other steps or be one of the recipe's results. The combined step takes the last one's name and place, so everything that read it reads the new one. Latris runs both the new step and the old ones on the same data and tells you whether the results are **identical**; if they aren't, it shows the first difference (a column, or a cell by its row's key). It is a draft like any other, and `data step keep` keeps it only when the results were identical, replacing the old steps with it. When the steps are hand edits on the same key, each edit keeps its rationale, and a later edit of the same cell wins.
+
 A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
 
 ## Checking a recipe
@@ -179,9 +189,19 @@ A check that compares the output with a lazy input, such as `rows-unchanged` or 
 
 Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
 
+A step that made a grid has a view of its own: `latris data grid <recipe> <step>` (see the Gridded Data topic).
+
 ## Fingerprints
 
 A table's fingerprint is worked out from its column names, types and values, in row and column order. The same table has the same fingerprint whether it was read from CSV, built in memory or read back from the store, and any change gives another. So two runs can be compared: the same recipe on the same data gives the same fingerprints.
+
+## Reviewing a step
+
+A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it.
+
+Checking a step means reviewing what it does: its code, settings, docstring, checks and key. `latris mature review weekly/filled --how code` records that you read the code; `--how behaviour` records that you looked at what a run of it did (`latris data view`), and needs a successful run of the step as it is now. Only a person reviews a step.
+
+A review covers the step as it was reviewed. Change a setting, a check, the key, the step's file or a file it imports, in Latris or in an editor, and the review no longer stands, nor does a sign-off about the step: the step reads as proposed until someone reviews it again. Installing other versions of packages doesn't undo a review; when the step's latest run used other versions than the run it was reviewed with, Latris says which, and running it again where it was reviewed settles whether that mattered. The report lists each step with how it stands, and what is recorded about it, beside the datasets.
 
 ## What a record does and doesn't say
 

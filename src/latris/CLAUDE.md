@@ -109,7 +109,7 @@ step's run goes through the runner with `_Running.record` off, so it is appended
 `.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. `data step
 propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) has the AI write a draft that has
 no run (`DraftStep.run` is None): it parses the model's code with `ast`, never imports it, so it has a route;
-`keep_step` refuses a draft nobody has tried. A data input annotated as a pyarrow dataset is handed lazily,
+`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. A data input annotated as a pyarrow dataset is handed lazily,
 as a scan over its one object in the store (`_lazy_inputs`, `_scan`); the record is the same either way, so
 never record or fingerprint anything by how an input was handed. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
@@ -137,14 +137,33 @@ boils a table down to exact counts, a thinned line or a fixed sample, says which
 from those numbers alone, with no colours of its own beyond an input's grey; `chart_table` takes any table.
 Design: `docs/engineering/DATA.md`.
 
+**Grids** (the `grid` extra; DATA.md → "Grids"). A dataset of kind `grid` (a NetCDF file, a Zarr folder) is
+read by `operations/_grids.py` alone (`open_grid`: how times, fill values and calendars are read is fixed
+there, because the fingerprint is of what a step is handed), described by `describe` (CF; what the file
+doesn't say goes in `not_found`, never a guess) and summarised by `summarise` (every cell, a slab at a time;
+area weights on a latitude–longitude grid). A grid's fingerprint and the comparison of two grids are defined
+once, in `operations/_grid_identity.py`: change either only with its `RULES`, since recorded fingerprints
+stop matching. Nothing there or in the runner may load a whole grid: read values through `slabs`. The runner
+tells a grid by what a step returned (`_grid_identity.is_grid`), stores it as Zarr in a tree of the store
+(`repo/store.put_tree`, read back through `opened_tree`), and leaves a lazy one uncomputed unless
+`_Running.computes(step)` (an output, `keep`, checks, the draft being tried): its record is `lazy`, the next
+step is handed the live object (`_Running.live`) and records the fingerprint of the run that made it, and a
+reused lazy step is called again only when a step that reads it runs (`calling_again`, which records
+nothing). The files a step may read while it runs include those of the grids it was handed, through lazy
+steps too (`_own_objects`). `operations/grid_view.py` is a grid step's view (`data grid`), apart from the
+table's so that `StepView` keeps one shape; it reads records and stored grids and runs nothing, so it has a
+route. A fingerprint that names a tree is listed by a function in `data_remote.TREES`, so push and pull carry
+the files its manifest lists.
+
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
 registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
-same name are a new version with the earlier in `history`) and never changes the bytes. Everything that
+same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
+`Dataset.grid` saying what it holds) and never changes the bytes. Everything that
 reads data, an analysis, a test or a view, reads it through `operations/data_access.py` (`load`), which
 takes a dataset or a recipe's output (`<recipe>/<output>`) and returns the table and the fingerprint it
-read; never build a path to a data file. A result records what it read: a payload's `dataset` is
+read (a grid is refused there, saying to reduce it to a table in a step); never build a path to a data file. A result records what it read: a payload's `dataset` is
 `Loaded.described()`, and `record_result` turns it into the run's `input_fingerprints`, which
 `analysis_results.is_stale` compares. Design: `docs/engineering/DATA.md`.
 
@@ -170,8 +189,11 @@ resolve by ID, prefix, or the two labels as `From -> To`.
 
 Evidence, assumptions, decisions, questions, challenges and sign-offs
 are about a target: the model, a factor, a link, a finding, a mapping,
-a milestone, a version, a source, a dataset, a result, a saved scenario, a test or a
+a milestone, a version, a source, a dataset, a result, a saved scenario, a test, a
 decision threshold (`schema/thresholds.py`, stored with the project; `operations/thresholds.py`)
+or a step of a recipe (`<recipe>/<step>`; its check is a review of its definition, which
+`operations/step_review.py` defines and `operations/maturity.py` reads: a step's code can change
+without Latris, so the review records what it covered and holds while that is unchanged)
 (`schema/targets.py`, the registry; every `IDKind` is placed there). A
 new kind of target is a registry entry, a way to find it in
 `operations/targets.py` and a way to open it in `operations/maturity.py`;

@@ -16,6 +16,12 @@ line; the first write here adds it to a project that lacks it), so nothing in it
 A recipe's run keeps each step's output here (``operations/recipes.py``), and a dataset's bytes are here
 (``operations/datasets.py``; read through ``operations/data_access.py``). Remotes are #361.
 
+**A folder is stored as a tree** (a Zarr folder, a grid a step made): each of its files is an object, and
+one more object, the tree's **manifest**, lists each file's path in the folder with its fingerprint and size.
+The manifest's fingerprint names the tree (``put_tree``). A tree is read through ``opened_tree``, which sets
+the folder out again for as long as it is being read: links to the objects where the system allows them,
+copies where it doesn't.
+
 Objects travel to and from a remote through ``repo/store_remote.py``, which reads and writes the remote's
 folder and comes here for this one's: ``chunks`` streams an object out, and ``receive`` takes one in only
 when what arrived has the fingerprint it was asked for.
@@ -25,7 +31,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
+import shutil
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -222,6 +230,144 @@ def chunks(root: Path, fingerprint: str) -> Iterator[bytes]:
             yield from _chunks_from(fh)
 
     return read()
+
+
+# ── Trees: a folder as objects ─────────────────────────────────────────────────────────────────────────
+
+_TREE = "latris-tree"  # the key a manifest starts with, holding the version of its layout
+_MANIFEST_START = b'{"files":'  # how every manifest begins: its keys are written sorted
+_STALE = 24 * 60 * 60  # seconds after which a folder set out for reading and never removed is swept
+
+
+@dataclass(frozen=True)
+class TreeFile:
+    """One file of a tree: its path in the folder (forward slashes), its object and its size in bytes."""
+
+    path: str
+    fingerprint: str
+    size: int
+
+
+def put_tree(root: Path, folder: Path) -> str:
+    """Store every file under *folder* and a manifest listing them; return the manifest's fingerprint, which
+    names the tree. The same files at the same paths give the same tree, whatever order they are found in."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise StoreError(f"{folder.name} isn't a folder, so it can't be stored as a tree")
+    files: dict[str, dict[str, object]] = {}
+    for file in sorted(p for p in folder.rglob("*") if p.is_file()):
+        fingerprint = put_file(root, file)
+        files[file.relative_to(folder).as_posix()] = {"object": fingerprint, "size": size(root, fingerprint)}
+    manifest = json.dumps({_TREE: 1, "files": files}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return put_bytes(root, manifest.encode("utf-8"))
+
+
+def tree_files(root: Path, fingerprint: str) -> list[TreeFile]:
+    """The files of the tree *fingerprint* names, by path. ``MissingObjectError`` when the manifest isn't
+    here; ``CorruptObjectError`` when the object isn't a tree's manifest."""
+    target = path(root, fingerprint)
+    try:
+        with open(target, "rb") as fh:  # told by its first bytes, so a large object that isn't one is never read whole
+            if fh.read(len(_MANIFEST_START)) != _MANIFEST_START:
+                raise ValueError("not a manifest")
+        manifest = json.loads(target.read_bytes().decode("utf-8"))
+        if manifest[_TREE] != 1:
+            raise ValueError("another layout")
+        return [TreeFile(name, entry["object"], int(entry["size"]))
+                for name, entry in sorted(manifest["files"].items())
+                if is_fingerprint(entry["object"]) and _inside(name)]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise CorruptObjectError(fingerprint, "it isn't the manifest of a stored folder") from None
+
+
+def _inside(name: str) -> bool:
+    """Whether a manifest's path stays inside the folder: a manifest that arrived from a remote mustn't
+    place a file anywhere else."""
+    parts = name.split("/")
+    if not name or name.startswith("/") or "\\" in name or ":" in name or any(p in ("", ".", "..") for p in parts):
+        raise ValueError(f"a path that leaves the folder: {name!r}")
+    return True
+
+
+def tree_size(root: Path, fingerprint: str) -> int:
+    """The total size in bytes of a tree's files."""
+    return sum(f.size for f in tree_files(root, fingerprint))
+
+
+def verify_tree(root: Path, fingerprint: str) -> None:
+    """Re-hash the manifest and every file of the tree; raise as ``verify`` does for the first that fails
+    (``MissingObjectError`` for one that isn't here)."""
+    verify(root, fingerprint)
+    for file in tree_files(root, fingerprint):
+        verify(root, file.fingerprint)
+
+
+@contextlib.contextmanager
+def opened_tree(root: Path, fingerprint: str) -> Iterator[tuple[Path, tuple[Path, ...]]]:
+    """Set the tree out as a folder to read, for as long as the block lasts: the folder, and the path of
+    each file in it. Read them, never write them.
+
+    Each file is a link to its object where the system allows one (nothing is copied), and a copy where it
+    doesn't. This doesn't re-hash the objects; ``verify_tree`` does. The folder is removed afterwards, and
+    one a stopped process left behind is removed a day later."""
+    files = tree_files(root, fingerprint)
+    tmp = ProjectPaths(root).store_tmp_dir
+    tmp.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(dir=tmp, prefix="tree-"))
+    _sweep(tmp, folder)
+    try:
+        placed: list[Path] = []
+        for file in files:
+            source = path(root, file.fingerprint)
+            target = folder.joinpath(*file.path.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.symlink(source, target)
+            except (OSError, NotImplementedError):  # no links here (Windows without the right): a copy
+                shutil.copyfile(source, target)
+            placed.append(target)
+        yield folder, tuple(placed)
+    finally:
+        _remove_folder(folder)
+
+
+def _remove_folder(folder: Path) -> None:
+    """Remove a folder set out for reading: its links (never what they point at) or its copies."""
+    for file in sorted((p for p in folder.rglob("*")), reverse=True):
+        with contextlib.suppress(OSError):
+            if file.is_symlink() or file.is_file():
+                if not file.is_symlink():
+                    os.chmod(file, stat.S_IRUSR | stat.S_IWUSR)
+                file.unlink()
+            else:
+                file.rmdir()
+    with contextlib.suppress(OSError):
+        folder.rmdir()
+
+
+def _sweep(tmp: Path, newest: Path) -> None:
+    """Remove the folders set out for reading that are a day older than *newest*, the one just made (its
+    time on the filesystem is the "now" here, so nothing reads the clock)."""
+    with contextlib.suppress(OSError):
+        cutoff = newest.stat().st_mtime - _STALE
+        for old in tmp.glob("tree-*"):
+            with contextlib.suppress(OSError):
+                if old != newest and old.is_dir() and old.stat().st_mtime < cutoff:
+                    _remove_folder(old)
+
+
+@contextlib.contextmanager
+def scratch_folder(root: Path) -> Iterator[Path]:
+    """An empty folder beside the objects to write a folder into before it is stored (``put_tree``); removed
+    afterwards, with whatever is in it."""
+    paths = ProjectPaths(root)
+    _ensure_ignored(paths)
+    paths.store_tmp_dir.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(dir=paths.store_tmp_dir, prefix="write-"))
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ── Checking ───────────────────────────────────────────────────────────────────────────────────────────

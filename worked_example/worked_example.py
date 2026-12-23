@@ -3145,6 +3145,16 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "chart", "heart-by-age", "banded", "age_band", "--kind", "bar"])
     ex.run(["data", "chart", "heart-by-age", "banded", "Age", "Heart health"])
     ex.run(["data", "chart", "heart-rounded", "means", "age_band", "band_mean", "--kind", "line"])
+    ex.note("A step is a part of the project like a factor or a dataset, named <recipe>/<step>: a decision, an "
+            "assumption, a challenge, evidence or a sign-off can be about it. Checking a step is reviewing its "
+            "definition (its code, settings, docstring, checks and key), and the review says how it was made: "
+            "by reading the code, or by its behaviour, which needs a run of the step as it is now. A change to "
+            "any part of the definition clears the review, an edit to the code's file included; a different "
+            "environment doesn't, and the block says when the latest run used other versions.")
+    ex.run(["decision", "add", "Ages are banded by decade", "--target", "heart-by-age/banded",
+            "--rationale", "The survey's own tables report by decade."])
+    ex.run(["mature", "review", "heart-by-age/banded", "--how", "behaviour"])
+    ex.run(["provenance", "heart-by-age/banded"])
     ex.note("Nobody has to write a recipe's file by hand: it can be built by command, a change at a time, and "
             "each change is checked as `data recipe check` checks a recipe, so wiring that doesn't fit a function "
             "is refused before anything is written. Latris ships starter steps, templates; using one copies its "
@@ -3218,6 +3228,82 @@ def build_example(ex: WorkedExample) -> None:
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
     ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is "
+            "registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system "
+            "from the file where it follows the CF conventions, and lists what the file doesn't say rather than "
+            "guess it. Here the temperature has no units, so that is said.")
+    import xarray as _xr
+
+    _t, _la, _lo = _np.meshgrid(_np.arange(5.0), _np.arange(4.0), _np.arange(6.0), indexing="ij")
+    _field = _xr.Dataset(
+        {"tas": (("time", "lat", "lon"), (285 + 2 * _np.sin(_t) - 0.1 * _la ** 2 + 0.05 * _lo).round(2),
+                 {"standard_name": "air_temperature"})},
+        coords={"time": _pd.date_range("2024-01-01", periods=5),
+                "lat": ("lat", [-45.0, -15.0, 15.0, 45.0], {"units": "degrees_north"}),
+                "lon": ("lon", _np.arange(0.0, 360.0, 60.0), {"units": "degrees_east"})},
+        attrs={"Conventions": "CF-1.8"})
+    _grid_file = Path(_tempfile.gettempdir()) / "latris_demo_temperature.nc"
+    _field.to_netcdf(_grid_file, engine="h5netcdf")
+    ex.run(["data", "add", str(_grid_file), "--name", "temperature", "--description",
+            "Synthetic daily air temperature on a coarse grid."])
+    ex.run(["data", "show", "temperature"])
+    (est_root / "data" / "steps" / "climate.py").write_text(
+        '"""Steps for the temperature grid: plain functions on xarray objects."""\n\n\n'
+        "def in_celsius(field):\n"
+        '    """Air temperature in degrees Celsius, from kelvin. Nothing is computed here: the grid stays lazy."""\n'
+        "    out = field.copy()\n"
+        '    out["tas"] = field["tas"] - 273.15\n'
+        '    out["tas"].attrs = {"standard_name": "air_temperature", "units": "degC"}\n'
+        "    return out\n\n\n"
+        "def heatwave(field, *, day, lat, lon, by):\n"
+        '    """One cell on one day raised by `by` degrees; everything else as it was."""\n'
+        "    out = field.load().copy(deep=True)\n"
+        '    out["tas"].loc[dict(time=day, lat=lat, lon=lon)] += by\n'
+        "    return out\n\n\n"
+        "def daily_mean(field):\n"
+        '    """The mean over the grid each day, as a table (unweighted: a step someone would refine)."""\n'
+        '    return field["tas"].mean(["lat", "lon"]).to_dataframe().reset_index()\n',
+        encoding="utf-8", newline="")
+    ex.note("A step is handed a grid as an xarray object, lazily, and makes one by returning one. A grid that is "
+            "still lazy when its step returns it is computed only when it is for something: an output, a step "
+            "with checks, or one marked --keep, as celsius is here so that it can be looked at.")
+    ex.run(["data", "recipe", "new", "heat"])
+    ex.run(["data", "recipe", "add-dataset", "heat", "temperature"])
+    ex.run(["data", "step", "add", "heat", "celsius", "--run", "steps/climate.py:in_celsius",
+            "--input", "field=temperature", "--keep"])
+    ex.run(["data", "step", "add", "heat", "spiked", "--run", "steps/climate.py:heatwave", "--input", "field=celsius",
+            "--set", "day='2024-01-03'", "--set", "lat=15.0", "--set", "lon=120.0", "--set", "by=9.5"])
+    ex.run(["data", "step", "add", "heat", "passed", "--run", "steps/climate.py:in_celsius", "--input", "field=spiked"])
+    ex.run(["data", "step", "add", "heat", "daily", "--run", "steps/climate.py:daily_mean", "--input", "field=passed"])
+    ex.run(["data", "recipe", "output", "heat", "spiked"])
+    ex.run(["data", "recipe", "output", "heat", "daily"])
+    ex.note("The run stores each grid as Zarr in the data store, under the grid's own fingerprint (its values, "
+            "dimensions, coordinates and attributes, whatever file holds it). The step called passed is neither "
+            "an output nor kept, so its grid is handed on uncomputed and its record says lazy.")
+    ex.run(["data", "run", "heat"])
+    ex.note("A grid step's view: statistics over every cell (the mean weighted by cell area, since this is a "
+            "latitude-longitude grid), a slice at one time, the series at one cell, and, against the grid the "
+            "step read, the largest changes and where they are. Nothing was chosen, so it opens on the one "
+            "cell the step changed.")
+    ex.run(["data", "grid", "heat", "spiked"])
+    ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
+    ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
+    ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("A recipe that grows by many small hand edits can be tidied: consecutive steps replaced by one, kept "
+            "only when the data comes out identical. Here a second hand edit goes in before the first, then the "
+            "two are combined. Both are set_cells on the same key, so no code is needed: Latris writes the one "
+            "step, each edit keeping its rationale, runs it and the two it replaces on the same data, and "
+            "compares their outputs' fingerprints.")
+    ex.run(["data", "step", "add", "heart-corrected", "checked", "--template", "set_cells",
+            "--input", "table=means", "--set", "key=age_band", "--key", "age_band",
+            "--set", "edits=[{key: 30, column: band_mean, value: 50.0, rationale: 'An example of a second "
+            "correction: the forms for the thirties give 50.0.'}]"])
+    ex.run(["data", "step", "set", "heart-corrected", "corrected", "--input", "table=checked"])
+    _out = ex.run(["data", "step", "combine", "heart-corrected", "checked", "corrected", "--sample", "3",
+                   "--listed", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
+    ex.run(["data", "recipe", "show", "heart-corrected"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")
@@ -3504,6 +3590,13 @@ def build_example(ex: WorkedExample) -> None:
             "settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about "
             "two thirds of resolving everything, so a single good study would do most of the work.")
     ex.run(["analyse", "uncertainty", "--type", "decision_tree", "--runs", "2000"])
+    ex.note("The same result for someone who has to decide something: the reader's form rounds the values, says "
+            "how often each choice comes out best as a count with its percentage and a word, and names each input "
+            "in words rather than as P(…).")
+    from latris.operations import analysis_results as _ar_dt
+
+    _dt_psa = next(run for run, _hidden, _stale in _ar_dt.list_results(root=dt_root) if run.result_kind == "dt-psa")
+    ex.run(["results", "show", _dt_psa.id, "--reader"])
     ex.note("As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each "
             "option's expected value and the best option come out. The payoffs are in $k, which has no unit "
             "conversion, so a value in another currency is refused rather than converted.")
@@ -3960,7 +4053,7 @@ def build_example(ex: WorkedExample) -> None:
     from latris.operations.interpret import load_interpretation
     interp_store = load_interpretation(root=ex.root)
     if interp_store.sections:
-        ex.run(["interpret", "generate-prose", interp_store.sections[0].id, "--yes"])
+        ex.run(["interpret", "generate-prose", interp_store.sections[0].id])
     ex.note(
         "No AI key? An agent (or a person) can write a section from its claims: "
         "`interpret show` lists what the model supports, `interpret set-prose` saves the text."

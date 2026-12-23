@@ -22,16 +22,17 @@ from __future__ import annotations
 
 import ast
 import hashlib
-from collections.abc import Mapping
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from latris.operations import recipe_drafts, recipe_edit, recipes
+from latris.operations import recipe_drafts, recipe_edit, recipes, step_combine
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.schema import new_id
-from latris.schema.recipes import DraftStep, Recipe, Step, valid_name
+from latris.schema.recipes import Combination, DraftStep, Recipe, Step, valid_name
 
 if TYPE_CHECKING:
     from latris.ai.proposals.data import ProposedStep
@@ -86,11 +87,14 @@ def templates() -> list[str]:
 
 
 def propose_step(
-    recipe_query: str, name: str, description: str, *, inputs: Mapping[str, str] | None = None,
-    model: str | None = None, root: Path | None = None,
+    recipe_query: str, name: str, description: str | None, *, inputs: Mapping[str, str] | None = None,
+    combine: Sequence[str] = (), model: str | None = None, root: Path | None = None,
 ) -> Proposed:
     """Ask the configured model to write step *name* of a recipe from *description*, and keep its answer as a
     draft step, ``ai-proposed``, that nothing has run. *inputs* fixes what some of its data arguments read.
+    With *combine*, the step replaces those consecutive steps (``operations/step_combine.py``): it takes the
+    last one's name, reads what the first one read, and the model is shown each one's code and settings, to
+    write one step that makes the same table; trying it (``data step combine … --run``) says whether it does.
     Refused (``ValueError``) before any call when the name is taken or not a step's name, and after it when the
     answer can't be used, leaving no draft and no file."""
     from latris.ai.call import run_call
@@ -100,9 +104,23 @@ def propose_step(
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     valid_name(name, "step")
-    recipe_edit._name_free(recipe, name, what="step")
-    if not description.strip():
+    combination: Combination | None = None
+    replaces: str | None = None
+    if combine:
+        named = step_combine.consecutive(recipe, combine)
+        if name != named[-1].name:
+            raise ValueError(f"a step that replaces steps {', '.join(s.name for s in named)} takes the name of the "
+                             f"last of them, so what reads it reads the new one: propose it as {named[-1].name!r}")
+        combination = Combination(steps=[s.id for s in named], names=[s.name for s in named],
+                                  basis=recipe_drafts._basis(paths, recipe, named[-1], named[-1].id))
+        replaces = named[-1].id
+        inputs = {**named[0].inputs, **(inputs or {})}
+        description = _combining(paths, named, description)
+    else:
+        recipe_edit._name_free(recipe, name, what="step")
+    if not (description or "").strip():
         raise ValueError("say what the step should do: --description TEXT")
+    assert description is not None
     fixed = dict(inputs or {})
     known = set(recipe.datasets) | {s.name for s in recipe.steps}
     unknown = sorted(v for v in fixed.values() if v not in known)
@@ -116,7 +134,8 @@ def propose_step(
 
     answer = ProposedStep.model_validate(outcome.proposal_json or {})
     try:
-        draft = _draft(paths, recipe, name, answer, fixed, interaction_id=outcome.interaction_id)
+        draft = _draft(paths, recipe, name, answer, fixed, interaction_id=outcome.interaction_id,
+                       replaces=replaces, combines=combination)
     except ValueError as exc:
         _rejected(paths, outcome.interaction_id, str(exc))
         raise ValueError(f"the model's answer can't be used, so there is no draft: {exc}") from exc
@@ -135,9 +154,31 @@ def _rejected(paths: ProjectPaths, interaction_id: str, why: str) -> None:
 # ── Making the answer a draft ──────────────────────────────────────────────────────────────────────────
 
 
+def _combining(paths: ProjectPaths, steps: Sequence[Step], description: str | None) -> str:
+    """What the model is asked when a step is to replace *steps*: the person's words, if any, then each step's
+    function, settings and code, in order."""
+    lines = [description.strip()] if description and description.strip() else []
+    lines.append(f"This step replaces the recipe's consecutive steps {', '.join(s.name for s in steps)}: it must make "
+                 f"exactly the table the last of them makes (the same columns, types, rows and values), from what "
+                 f"the first reads. They run in this order:")
+    shown: set[str] = set()
+    for step in steps:
+        reads = ", ".join(f"{a}={s}" for a, s in step.inputs.items())
+        lines.append(f"- step {step.name}: runs {step.run}, reads {reads}, settings "
+                     f"{json.dumps(step.params, sort_keys=True, default=str)}")
+        if step.file not in shown:
+            shown.add(step.file)
+            try:
+                text = (paths.data_dir / step.file).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                text = "(its file can't be read)"
+            lines.append(f"  The code of data/{step.file}:\n```python\n{text.rstrip()}\n```")
+    return "\n".join(lines)
+
+
 def _draft(
     paths: ProjectPaths, recipe: Recipe, name: str, answer: ProposedStep, fixed: Mapping[str, str], *,
-    interaction_id: str,
+    interaction_id: str, replaces: str | None = None, combines: Combination | None = None,
 ) -> DraftStep:
     """Check *answer* and keep it as a draft step. Writes the step's file (a template's copy, or the code) only
     once everything else about it holds, and takes it out again when the recipe check refuses it."""
@@ -146,6 +187,11 @@ def _draft(
     if clash:
         raise ValueError(f"it changed input {clash[0]!r}, which was given as {fixed[clash[0]]!r}")
     wiring = {**proposed_inputs, **fixed}
+    if combines is not None:
+        first = recipe_edit._step(recipe, combines.steps[0])
+        other = sorted(set(wiring.values()) - set(first.inputs.values()))
+        if other:
+            raise ValueError(f"it reads {other[0]!r}, which step {first.name!r}, the first it replaces, doesn't")
     params = recipe_edit.parse_settings(answer.settings)
     template: recipe_edit.Template | None = None
     text: str | None = None
@@ -165,7 +211,10 @@ def _draft(
         run = f"steps/{file.name}:{answer.function}"
     step = Step(id=new_id("step"), name=name, run=run, inputs=wiring, params=params, key=list(answer.key),
                 origin="ai-proposed", source_id=interaction_id, rationale=answer.rationale)
-    after = recipe_drafts.with_draft(recipe, step, None)
+    if combines is not None:  # it stands where the last step it replaces stood, and keeps what that one kept
+        last = recipe_edit._step(recipe, combines.steps[-1])
+        step = step.model_copy(update={"keep": last.keep, "checks": list(last.checks)})
+    after = recipe_drafts.with_draft(recipe, step, replaces)
     written: dict[str, str] = {}
     copied: list[Path] = []
     try:
@@ -179,9 +228,9 @@ def _draft(
         wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
         if wrong:
             raise ValueError("; ".join(p.message for p in wrong))
-        draft = DraftStep(id=new_id("draft"), recipe_id=recipe.id, recipe=recipe.name, step=step, replaces=None,
-                          basis=recipe_drafts._basis(paths, recipe, step, None), run=None, written=written,
-                          copied=[f.relative_to(paths.data_dir).as_posix() for f in copied])
+        draft = DraftStep(id=new_id("draft"), recipe_id=recipe.id, recipe=recipe.name, step=step, replaces=replaces,
+                          basis=recipe_drafts._basis(paths, recipe, step, replaces), run=None, written=written,
+                          copied=[f.relative_to(paths.data_dir).as_posix() for f in copied], combines=combines)
         recipe_drafts._write(paths, draft)
     except BaseException:
         for f in copied:  # nothing is kept of an answer that couldn't be used
