@@ -23,7 +23,7 @@ What "the same" means here:
 
 **In chunks.** A numeric variable's values are read a slab at a time along its first dimension, so a grid
 larger than memory can be fingerprinted; the slabs' sizes don't change the result. Dates, durations and
-text are read whole (they are coordinates, in practice).
+text are read in slabs too (dates and durations twice more, since their unit is that of all their values).
 
 ``compare`` sets two grids against each other at two levels: **identical** (one fingerprint) or
 **equivalent** (the same variables on the same dimensions and coordinates, values within a stated
@@ -185,37 +185,51 @@ def _number_bytes(values: np.ndarray) -> bytes:
     return out.tobytes()
 
 
-def _instants(variable: Any) -> list[bytes]:
+def _instants(variable: Any, cells: int = SLAB_CELLS) -> Iterator[bytes]:
     """Dates or durations as whole counts of the coarsest unit that holds them all, and that unit; a missing
-    one (NaT) is said by a mask and counted as zero."""
+    one (NaT) is said by a mask and counted as zero. Read a slab at a time, in three passes (the unit, the
+    mask, the counts), so the bytes are the same as for the whole variable read at once."""
     import numpy as np
 
-    values = np.asarray(variable.values)
-    unit = np.datetime_data(values.dtype)[0]
+    unit = np.datetime_data(variable.dtype)[0]
     if unit not in _UNITS:
         raise GridTypeError(f"variable {variable.name!r} counts time in {unit!r}; use seconds or finer")
-    missing = np.isnat(values)
-    counts = values.astype("int64").astype("<i8")
-    counts[missing] = 0
-    for coarser in _UNITS[_UNITS.index(unit) + 1:]:
-        if (counts % 1000).any():
-            break
-        counts, unit = counts // 1000, coarser
-    if missing.all():
-        unit = "s"
-    return [unit.encode("ascii") + b"\n", missing.astype("uint8").tobytes(), counts.tobytes()]
+
+    def counted(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        missing = np.isnat(values)
+        counts = values.astype("int64").astype("<i8")
+        counts[missing] = 0
+        return missing, counts
+
+    finer = _UNITS.index(unit)
+    coarsest, anything = len(_UNITS) - 1, False
+    for _, values in slabs(variable, cells):
+        missing, counts = counted(np.asarray(values))
+        anything = anything or not missing.all()
+        steps = 0
+        while finer + steps < coarsest and not (counts % 1000 ** (steps + 1)).any():
+            steps += 1
+        coarsest = finer + steps
+    if not anything:
+        coarsest = len(_UNITS) - 1  # every value missing: counted in seconds
+    shrink = 1000 ** (coarsest - finer)
+    yield _UNITS[coarsest].encode("ascii") + b"\n"
+    for _, values in slabs(variable, cells):
+        yield counted(np.asarray(values))[0].astype("uint8").tobytes()
+    for _, values in slabs(variable, cells):
+        yield (counted(np.asarray(values))[1] // shrink).tobytes()
 
 
-def _strings(variable: Any) -> list[bytes]:
-    parts: list[bytes] = []
-    for value in variable.values.ravel().tolist():
-        if value is None:
-            parts.append(struct.pack("<q", -1))
-            continue
-        raw = (value.decode("utf-8", errors="replace") if isinstance(value, bytes) else str(value)).encode("utf-8")
-        parts.append(struct.pack("<q", len(raw)))
-        parts.append(raw)
-    return parts
+def _strings(variable: Any, cells: int = SLAB_CELLS) -> Iterator[bytes]:
+    """Text, each value its length and its UTF-8 bytes (a missing one, length -1), a slab at a time."""
+    for _, values in slabs(variable, cells):
+        for value in values.ravel().tolist():
+            if value is None:
+                yield struct.pack("<q", -1)
+                continue
+            raw = (value.decode("utf-8", errors="replace") if isinstance(value, bytes) else str(value)).encode("utf-8")
+            yield struct.pack("<q", len(raw))
+            yield raw
 
 
 def grid_fingerprint(grid: Any, *, cells: int = SLAB_CELLS) -> str:
@@ -237,9 +251,9 @@ def grid_fingerprint(grid: Any, *, cells: int = SLAB_CELLS) -> str:
         _text(digest, kind)
         _text(digest, _canonical(dict(variable.attrs)))
         if kind in ("datetime", "timedelta"):
-            parts: Any = _instants(grid[name])
+            parts: Any = _instants(grid[name], cells)
         elif kind == "string":
-            parts = _strings(grid[name])
+            parts = _strings(grid[name], cells)
         else:
             parts = (_number_bytes(block) for _, block in slabs(variable, cells))
         for part in parts:
@@ -465,7 +479,8 @@ def compare(
                     gone = np.isnan(xf) != np.isnan(yf)
                     gap = np.abs(yf - xf)
                     differs = (xf != yf) & ~(np.isnan(xf) & np.isnan(yf))
-                beyond = differs & (gap > limit)
+                # An infinity against anything else is beyond any tolerance: there the limit is infinite too.
+                beyond = differs & ((gap > limit) | np.isinf(xf) | np.isinf(yf))
             beyond = (beyond & ~np.isnan(gap)) | gone
             done.cells_changed += int(np.count_nonzero(differs))
             done.other_changes += int(np.count_nonzero(gone))
