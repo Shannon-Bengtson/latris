@@ -11,6 +11,7 @@ import pytest
 import xarray as xr
 from typer.testing import CliRunner
 
+from latris.cli import data_cmd
 from latris.cli.app import app
 
 runner = CliRunner()
@@ -32,7 +33,9 @@ def spiked(field):
 @pytest.fixture
 def project(empty_project_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(empty_project_root)
-    monkeypatch.setenv("COLUMNS", "200")
+    # Wide enough that no line or table cell wraps. Set on the console itself: it is made when the CLI is
+    # imported, and COLUMNS set here would come too late to change it.
+    monkeypatch.setattr(data_cmd.console, "width", 200)
     grid = xr.Dataset(
         {"tas": (("time", "lat", "lon"), 280.0 + np.arange(18.0).reshape(3, 2, 3))},
         coords={"time": pd.date_range("2001-01-01", periods=3),
