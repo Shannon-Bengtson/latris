@@ -372,7 +372,10 @@ an edit to the project's copy changes what it holds.
 
 **The report** says how many of the project's steps have tests, and under
 "What was not tested" names each recipe output that rests on a step with
-none (the output's own step and every step upstream of it).
+none (the output's own step and every step upstream of it). A step test that
+fails and that nobody has accepted is listed in the interpretation's limits
+of every model type of the project, as a model's own failed test is in its
+type's: the data stands under them all (`test_state.limits`).
 
 Guarded by `tests/operations/test_step_tests.py` and
 `tests/step_templates/test_shipped_tests.py`.
