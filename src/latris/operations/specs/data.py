@@ -885,6 +885,9 @@ class DraftShown(_Shown):
     rows: int | None
     checks: list[CheckResult]
     observed: list[Seen]  # what the runner saw it read beyond what it was handed: evidence, not every read
+    combines: list[str] = []  # the steps a combined draft replaces, in order (`data step combine`); else empty
+    identical: bool | None = None  # a tried combined draft: whether its output is the last of those steps'
+    difference: str | None = None  # where a combined draft's output first differs from theirs, in words
 
 
 class DraftTried(_Shown):
@@ -916,6 +919,11 @@ def _draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
         shown = shown.model_copy(update=dict(
             succeeded=run.succeeded, error=run.error, output=run.output, rows=run.rows, checks=run.checks,
             observed=run.observed.seen if run.observed is not None else []))
+    combined = draft.combines
+    if combined is not None:
+        shown = shown.model_copy(update=dict(
+            combines=combined.names, difference=combined.difference,
+            identical=None if run is None else combined.output is not None and run.output == combined.output))
     return shown
 
 
@@ -966,10 +974,14 @@ def step_try(inp: StepTryInput, ctx: OpContext) -> Done[DraftTried]:
 
 class StepProposeInput(BaseModel):
     recipe: str = Arg(help="Recipe name or ID.")
-    name: str = Arg(help="The new step's name, unique in the recipe.")
-    description: str = Opt(..., "--description", help="What the step should do, in your words.")
+    name: str = Arg(help="The new step's name, unique in the recipe; with --combine, the last combined step's.")
+    description: str | None = Opt(None, "--description", help="What the step should do, in your words. Needed "
+                                  "unless --combine says it.")
     inputs: list[str] = Opt([], "--input", help="ARG=NAME: the function's data argument ARG reads the dataset or "
                             "step NAME (repeatable); the model chooses the rest.")
+    combine: list[str] = Opt([], "--combine", help="A step the new one replaces (repeatable, in order): the model "
+                             "writes one step making what these consecutive steps make; try it with `data step "
+                             "combine`.")
     model: str | None = Opt(None, "--model", "-m", help="The AI model to use (default: the project's).")
 
 
@@ -997,13 +1009,15 @@ def step_propose(inp: StepProposeInput, ctx: OpContext) -> Done[StepProposed]:
     function under data/steps/ that follows the step contract (data inputs as ordinary parameters, settings
     keyword-only, a docstring a person can read). The answer is held to the recipe check, as `data step add`
     is, and kept as a draft that is ai-proposed and points at the AI call (recorded in ai/interactions.jsonl).
-    Nothing runs: try it with `data step try`, then keep or discard it. An answer that can't be used leaves no
-    draft and no file, and says why."""
+    Nothing runs: try it with `data step try`, then keep or discard it. With --combine (repeatable, in order),
+    the step replaces those consecutive steps: it takes the last one's name, the model is shown each one's code
+    and settings, and `data step combine` tries it and says whether its output is identical. An answer that
+    can't be used leaves no draft and no file, and says why."""
     from latris.operations import recipe_edit, step_proposals
 
     proposed = step_proposals.propose_step(inp.recipe, inp.name, inp.description,
-                                           inputs=recipe_edit.parse_pairs(inp.inputs, "input"), model=inp.model,
-                                           root=ctx.root)
+                                           inputs=recipe_edit.parse_pairs(inp.inputs, "input"), combine=inp.combine,
+                                           model=inp.model, root=ctx.root)
     from latris.repo.project import require_project
 
     step = proposed.draft.step
@@ -1051,3 +1065,49 @@ def step_drafts(inp: DraftsInput, ctx: OpContext) -> list[DraftShown]:
     from latris.operations import recipe_drafts
 
     return [_draft_shown(d, ctx) for d in recipe_drafts.list_drafts(inp.recipe, root=ctx.root)]
+
+
+class StepCombineInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    steps: list[str] = Arg(help="The consecutive steps to replace with one, in order (names or IDs): each but "
+                           "the first reads only the one before it.")
+    run: str | None = Opt(None, "--run", help="The combined step's function under data/steps/, as FILE:FUNCTION. "
+                          "Leave it out when every step runs set_cells on the same key: Latris writes the "
+                          "combined set_cells itself.")
+    inputs: list[str] = Opt([], "--input", help="ARG=NAME: the function's data argument ARG reads the dataset or "
+                            "step NAME (repeatable); by default it reads what the first step read.")
+    settings: list[str] = Opt([], "--set", help="KEY=VALUE: a setting, read as YAML reads a value (repeatable).")
+    key: list[str] | None = Opt(None, "--key", help="A column that identifies a row of its output (repeatable); "
+                                "by default the last step's key.")
+    rationale: str | None = Opt(None, "--rationale", help="Why the step is there.")
+    sample: int = Opt(SAMPLE_ROWS, "--sample", ge=0, le=MOST, help="How many rows of each table to show.")
+    listed: int = Opt(LISTED, "--listed", ge=0, le=MOST, help="How many of the largest changes to list.")
+
+
+# No route: trying the combined step runs the project's own code, as `data step try` does (docs/engineering/DATA.md
+# → "Where it runs").
+@operation("data.step.combine", cli="data step combine", route=None, step=STEP, mutates=True, output=DraftTried,
+           fails_when=lambda r: 0 if r.draft.succeeded and r.draft.identical else 1,
+           examples=[{"recipe": EXAMPLE_RECIPE, "steps": ["numbered", "capped"],
+                      "run": "steps/tidy.py:numbered_and_capped", "settings": ["most=45"]}])
+def step_combine(inp: StepCombineInput, ctx: OpContext) -> Done[DraftTried]:
+    """Try one step in place of several consecutive steps of a recipe, as a draft, and say whether its output is
+    identical to theirs.
+
+    The steps are named in order; each but the first reads only the one before it, and only the last may be
+    read by other steps, be an output, be marked keep or have checks. The combined step takes the last one's
+    name, place, key and checks, and reads what the first one read. Its code is --run; when every step runs
+    the set_cells template on the same key, leave --run out and Latris writes one set_cells with all their
+    edits (a later edit of a cell wins; each edit keeps its rationale). Both it and the steps it replaces run
+    on the same inputs (an earlier run is reused when it still matches), and the answer says whether the
+    fingerprints of their outputs are identical (draft.identical) and, when not, the first difference. `data
+    step keep` keeps it only when they are identical, removing the steps it replaces. Nothing is recorded or
+    committed. Exits non-zero when the step failed or its output isn't identical."""
+    from latris.operations import recipe_edit, step_combine
+
+    tried = step_combine.combine_step(
+        inp.recipe, inp.steps, run=inp.run, inputs=recipe_edit.parse_pairs(inp.inputs, "input"),
+        params=recipe_edit.parse_settings(inp.settings), key=inp.key, rationale=inp.rationale, ai=_ai(ctx),
+        sample=inp.sample, listed=inp.listed, root=ctx.root)
+    return Done(DraftTried(draft=_draft_shown(tried.draft, ctx), view=tried.view, reused=tried.reused,
+                           ran=tried.ran), None)

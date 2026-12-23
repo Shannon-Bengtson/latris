@@ -3276,6 +3276,21 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
     ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
     ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("A recipe that grows by many small hand edits can be tidied: consecutive steps replaced by one, kept "
+            "only when the data comes out identical. Here a second hand edit goes in before the first, then the "
+            "two are combined. Both are set_cells on the same key, so no code is needed: Latris writes the one "
+            "step, each edit keeping its rationale, runs it and the two it replaces on the same data, and "
+            "compares their outputs' fingerprints.")
+    ex.run(["data", "step", "add", "heart-corrected", "checked", "--template", "set_cells",
+            "--input", "table=means", "--set", "key=age_band", "--key", "age_band",
+            "--set", "edits=[{key: 30, column: band_mean, value: 50.0, rationale: 'An example of a second "
+            "correction: the forms for the thirties give 50.0.'}]"])
+    ex.run(["data", "step", "set", "heart-corrected", "corrected", "--input", "table=checked"])
+    _out = ex.run(["data", "step", "combine", "heart-corrected", "checked", "corrected", "--sample", "3",
+                   "--listed", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
+    ex.run(["data", "recipe", "show", "heart-corrected"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")
