@@ -173,7 +173,7 @@ A step is a part of your project like a factor or a dataset, named `<recipe>/<st
 
 Checking a step means reviewing what it does: its code, settings, docstring, checks and key. `latris mature review weekly/filled --how code` records that you read the code; `--how behaviour` records that you looked at what a run of it did (`latris data view`), and needs a successful run of the step as it is now. Only a person reviews a step.
 
-A review covers the step as it was reviewed. Change a setting, a check, the key, the step's file or a file it imports, in Latris or in an editor, and the review no longer stands, nor does a sign-off about the step: the step reads as proposed until someone reviews it again. Installing other versions of packages doesn't undo a review; when the step's latest run used other versions than the run it was reviewed with, Latris says which, and running it again where it was reviewed settles whether that mattered. The report lists what is recorded about each step beside the datasets.
+A review covers the step as it was reviewed. Change a setting, a check, the key, the step's file or a file it imports, in Latris or in an editor, and the review no longer stands, nor does a sign-off about the step: the step reads as proposed until someone reviews it again. Installing other versions of packages doesn't undo a review; when the step's latest run used other versions than the run it was reviewed with, Latris says which, and running it again where it was reviewed settles whether that mattered. The report lists each step with how it stands, and what is recorded about it, beside the datasets.
 
 ## What a record does and doesn't say
 

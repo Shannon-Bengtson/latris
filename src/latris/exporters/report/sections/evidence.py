@@ -190,7 +190,24 @@ def section_datasets(rep: ReportContext) -> None:
                 )
         rep.out.append("")
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
-        recorded_about(rep, _steps(rep), "step", "What is recorded about each step of a recipe")
+        _recipe_steps(rep)
+
+
+def _recipe_steps(rep: ReportContext) -> None:
+    """The steps that prepare the project's data, each with how it stands: who wrote it and a person's
+    review of it (how it was made, and the versions when its latest run used others); then what is
+    recorded about each. Left out when the project has no recipe."""
+    from latris.operations import provenance_view as pv
+
+    steps = _steps(rep)
+    if not steps:
+        return
+    rep.out += ["### Steps of recipes", "", "| Step | Runs | How it stands |", "|------|------|---------------|"]
+    for step, block in zip(steps, pv.blocks(steps, "step", root=rep.paths.root), strict=True):
+        standing = pv.block_standing(block, for_reader=rep.reader)
+        rep.out.append(f"| {md_escape(block.name)} | `{step.run}` | {md_escape(standing)} |")
+    rep.out.append("")
+    recorded_about(rep, steps, "step", "What is recorded about each step of a recipe")
 
 
 def _steps(rep: ReportContext) -> list:

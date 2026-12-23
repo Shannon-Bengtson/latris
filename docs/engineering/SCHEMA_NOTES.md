@@ -451,7 +451,7 @@ or leaves out one it can.
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` |
 | The data store's remote (a place, never a credential; see DATA.md → "No data in git") | `DataRemote` | `data/remote.yaml` |
 | A dataset's bytes, a step's output | *(content-addressed objects, outside git)* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
-| Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s; one file per recipe) | `data/recipes/<name>.yaml` |
+| Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s and, once a person has reviewed it, its `Review` under `checked`: `author`, `at`, `how` (`code` or `behaviour`), `definition` (the fingerprint of what was reviewed) and `run_id` (the run it was made with); one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
 | Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read) | `data/runs.jsonl` |
 | Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`, `input_fingerprints`) | `analysis/runs.jsonl` |
