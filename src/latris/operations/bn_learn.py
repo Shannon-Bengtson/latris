@@ -111,7 +111,7 @@ def learn_cpts(
     from latris.operations import data_access
 
     loaded = data_access.load(dataset, paths)
-    from latris.operations import bindings as binding_ops
+    from latris.operations import _bindings as binding_ops
 
     bound = {n: b for n, b in binding_ops.bound(paths, loaded.ref).items() if n in bn_nodes}
     df, rows_used, rows_dropped = _load_mapped_dataframe(substrate, loaded.table, bn_nodes, ss_map, bound)

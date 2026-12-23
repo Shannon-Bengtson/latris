@@ -408,6 +408,21 @@ def _choice_on_both_sides(paths: ProjectPaths, model_type: str, observe: dict[st
     return observe, {**other, "observe": theirs}
 
 
+def _observed_column(paths: ProjectPaths, dataset_id: str, column: str, target_id: str,
+                     entities: list[Any]) -> tuple[str, str | None]:
+    """The column a test against data compares its output with, and the binding it came from when it did:
+    the one named, or else the one the output's factor is bound to in this data, or else one named like
+    the factor."""
+    if column:
+        return column, None
+    from latris.operations import _bindings
+
+    binding = _bindings.bound(paths, dataset_id).get(target_id)
+    if binding is not None:
+        return binding.column, binding.id
+    return next(e.label for e in entities if e.id == target_id), None
+
+
 def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
                 data: dict[str, Any] | None) -> DataSetup | None:
     """What a test against data reads, from what a caller named: the dataset as it is now, the split, and a
@@ -433,15 +448,9 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
         raise ValueError("fitting for a test needs rows held out: say the split (the time after which rows are "
                          "held out, or --split), and the model is fitted on the other rows")
     sampled = design in ("holdout", "k-fold")
-    # No column named: the one the output's factor is bound to in this data, or else one named like it.
-    from latris.operations import bindings as binding_ops
-
-    binding = None if column else binding_ops.bound(paths, read.ref).get(target.target_id)
+    column, binding_id = _observed_column(paths, read.ref, column, target.target_id, entities)
     setup = DataSetup(
-        dataset_id=read.ref, dataset_fingerprint=read.fingerprint, time=time,
-        column=column or (binding.column if binding is not None else
-                          next(e.label for e in entities if e.id == target.target_id)),
-        binding_id=binding.id if binding is not None else None,
+        dataset_id=read.ref, dataset_fingerprint=read.fingerprint, time=time, column=column, binding_id=binding_id,
         also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
         where={str(k): str(v) for k, v in (data.get("where") or {}).items()},
         split=DataSplit(
@@ -476,7 +485,7 @@ def _independence(paths: ProjectPaths, observe: dict[str, Any],
     given = [resolve_entity(str(name), entities) for name in said.get("given") or []]
     read = data_access.load(str(said["dataset"]), paths)
     overrides = {resolve_entity(name, entities).id: col for name, col in (said.get("columns") or {}).items()}
-    from latris.operations import bindings as binding_ops
+    from latris.operations import _bindings as binding_ops
 
     bound = {f: b for f, b in binding_ops.bound(paths, read.ref).items() if f not in overrides}
     columns = _map_columns(read.table, [x, y, *given], overrides, bound)

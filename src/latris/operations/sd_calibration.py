@@ -258,15 +258,16 @@ def calibrate(
         if time not in df.columns:
             raise CalibrationError(f"the dataset has no column {time!r} (time)")
         df = df[df[time].astype(float).isin(only_times)]
-    from latris.operations import bindings as binding_ops
+    from latris.operations import _bindings as binding_ops
 
     bound = {} if columns else binding_ops.bound(paths, loaded.ref)
     series = _observed(df, model, substrate, time, columns or {}, bound)
     read_bound = {s["id"]: bound[s["id"]] for s in series if s["id"] in bound}
     warnings: list[str] = []
     for vid, binding in read_bound.items():
-        own = binding_ops.units_differ(paths, binding)
-        if own:  # a bound column is read as it is: said, so nobody takes it for converted
+        own = (model.unit_text.get(vid) or "").strip()
+        if binding.units and own and binding.units.strip() != own:
+            # a bound column is read as it is: said, so nobody takes it for converted
             warnings.append(f"{model.labels[vid]} is in {own} and its bound column {binding.column} in "
                             f"{binding.units}: the column is compared as it is, not converted")
     _check_data(model, series, scale, len(params), warnings)

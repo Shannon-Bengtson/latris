@@ -155,7 +155,7 @@ def _threshold_ids(paths: ProjectPaths) -> dict[str, str]:
 
 
 def _binding_ids(paths: ProjectPaths) -> dict[str, str]:
-    from latris.operations.bindings import names_of
+    from latris.operations._bindings import names_of
 
     return names_of(paths)
 

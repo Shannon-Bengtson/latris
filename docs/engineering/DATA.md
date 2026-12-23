@@ -526,18 +526,18 @@ units. Analyses and tests read it; the units are checked against the factor's; i
 is about; and the report traces it, **factor → output → steps and their review → datasets**, and says
 which factors rest on data and which on judgement alone.
 
-**As built** (`schema/bindings.py`, `operations/bindings.py`; the stored shape is SCHEMA_NOTES.md →
+**As built** (`schema/bindings.py`, `operations/bindings.py`, `operations/_bindings.py`; the stored shape is SCHEMA_NOTES.md →
 "Bindings"). `latris data bind <factor> <recipe>/<output> --column NAME [--units U]` makes one, of a
 recipe's output or of a registered dataset; `data binding list` and `data binding remove` are the others. A
 factor has one binding (one for each of its values, where `--attribute` names one). The readers, effect
-estimation, SD calibration, BN learning and the tests against data, ask `bindings.bound` for the data they
+estimation, SD calibration, BN learning and the tests against data, ask `_bindings.bound` for the data they
 were given: a factor bound to a column of that data is read from it when no column is named, a named column
 wins, and each says in its answer and its record which bindings it read. A bound column is read as it is;
 whether units that differ and convert should be converted is
 [#473](https://github.com/Shannon-Bengtson/latris/issues/473).
 
 A binding is a target, and acceptance is a sign-off about it. What the sign-off covers is
-`bindings.upstream`: the step that makes the output and every step upstream of it, each by its definition
+`_bindings.upstream`: the step that makes the output and every step upstream of it, each by its definition
 (what a review covers, `step_review.definition`) and by what it reads, the datasets they start from by
 their fingerprints, and whether the step is still an output. So it lapses on a change to any of them,
 however made, as "Trust" says. `check integrity` reports a binding to a column the output no longer has.

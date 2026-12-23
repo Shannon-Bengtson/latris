@@ -29,9 +29,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from latris.operations import bindings as _bindings
+from latris.operations import _bindings, step_review
 from latris.operations import provenance as _entries
-from latris.operations import step_review
 from latris.operations._actor import author as _author
 from latris.operations._actor import check as _check
 from latris.operations.commit import auto_commit
@@ -348,7 +347,11 @@ def _open_kept_apart(kind: str, tid: str, paths: ProjectPaths) -> tuple[list[Any
         return _open_step(tid, paths)
     if kind == "binding":
         held = _bindings.load(paths)
-        return [b for b in held if b.id == tid], paths.data_bindings_yaml, lambda: _bindings.save(paths, held)
+
+        def save() -> None:
+            _bindings.save(paths, held)
+
+        return [b for b in held if b.id == tid], paths.data_bindings_yaml, save
     if kind == "threshold":
         from latris.schema import ProjectFoundation
 

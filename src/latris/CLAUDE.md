@@ -173,10 +173,11 @@ decision threshold (`schema/thresholds.py`, stored with the project; `operations
 or a step of a recipe (`<recipe>/<step>`; its check is a review of its definition, which
 `operations/step_review.py` defines and `operations/maturity.py` reads: a step's code can change
 without Latris, so the review records what it covered and holds while that is unchanged)
-or a binding of data to a factor (`schema/bindings.py`, `data/bindings.yaml`; `operations/bindings.py`:
-a sign-off about one is the acceptance of an output for a factor, and covers `bindings.upstream`, the
-state of every step and dataset the bound column is made from; the analyses and tests that read data
-ask `bindings.bound` for the data they were given and say which bindings they read)
+or a binding of data to a factor (`schema/bindings.py`, `data/bindings.yaml`; `operations/bindings.py`
+makes and removes one, and `operations/_bindings.py` reads them, kept apart for the resolver, the ladder
+and the analyses to import: a sign-off about one is the acceptance of an output for a factor, and covers
+`_bindings.upstream`, the state of every step and dataset the bound column is made from; the analyses and
+tests that read data ask `_bindings.bound` for the data they were given and say which bindings they read)
 (`schema/targets.py`, the registry; every `IDKind` is placed there). A
 new kind of target is a registry entry, a way to find it in
 `operations/targets.py` and a way to open it in `operations/maturity.py`;

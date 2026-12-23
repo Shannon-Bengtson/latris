@@ -241,9 +241,9 @@ def test_units_that_cannot_be_read_as_the_factors_are_refused_naming_both(growth
     assert bindings.list_bindings(root=growth) == []
 
     same = bindings.bind("Population", "counts", "pop", units="kiloperson", root=growth)[0]
-    assert same.units == "kiloperson" and bindings.units_differ(ProjectPaths(growth), same) is None
+    assert same.units == "kiloperson"
     scaled = bindings.bind("Population", "counts", "pop", units="person", root=growth)[0]  # converts: accepted
-    assert bindings.units_differ(ProjectPaths(growth), scaled) == "kiloperson"
+    assert scaled.units == "person" and scaled.id == same.id
     assert bindings.bind("Population", "counts", "pop", root=growth)[0].units == ""  # none given: nothing to check
 
 

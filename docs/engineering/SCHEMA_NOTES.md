@@ -242,7 +242,7 @@ It carries the provenance fields (its `origin`, its `checked`, the `author`
 and the `agent` that wrote it), is a target, and stands on the ladder.
 **Accepting** an output for a factor is a sign-off about the binding. What
 that sign-off covers is more than the binding's own fields
-(`operations/bindings.upstream`): for a recipe's output, the step that
+(`operations/_bindings.upstream`): for a recipe's output, the step that
 makes it and every step upstream of it, each by its definition (what a
 review of it covers) and by what it reads, each dataset they start from by
 the fingerprint of its bytes, and whether the step is still an output; for
@@ -260,7 +260,7 @@ kt) are accepted and **nothing is converted**: an analysis reads the column
 as it is and says so ([#473](https://github.com/Shannon-Bengtson/latris/issues/473)
 asks whether it should convert).
 
-**Who reads one** (`operations/bindings.bound`): effect estimation, SD
+**Who reads one** (`operations/_bindings.bound`): effect estimation, SD
 calibration, BN learning and the tests against data, for the data they are
 given. A factor bound to a column of *that* data is read from the column
 when no column is named for it; a column named explicitly wins, and a

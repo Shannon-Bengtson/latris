@@ -40,7 +40,7 @@ def _cases(paths: ProjectPaths, data: DataSetup) -> tuple[Any, dict[str, list[st
     missing = sorted(labels.get(n, n) for n in nodes if n not in states)
     if missing:
         raise ValueError(f"set the states of {', '.join(missing)} before testing the network against data")
-    from latris.operations import bindings as binding_ops
+    from latris.operations import _bindings as binding_ops
 
     stored = data_access.load(data.dataset_id, paths).table
     bound = {n: b for n, b in binding_ops.bound(paths, data.dataset_id).items() if n in nodes}

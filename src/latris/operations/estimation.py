@@ -326,7 +326,7 @@ def estimate(
     loaded = data_access.load(dataset, paths)
     df = loaded.table
     overrides = {resolve_entity(k, substrate.entities).id: v for k, v in (columns or {}).items()}
-    from latris.operations import bindings as binding_ops
+    from latris.operations import _bindings as binding_ops
 
     bound = {f: b for f, b in binding_ops.bound(paths, loaded.ref).items() if f not in overrides}
     colmap = _map_columns(df, substrate.entities, overrides, bound)
