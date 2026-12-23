@@ -425,11 +425,11 @@ def _bindings(paths: ProjectPaths) -> list[dict[str, Any]]:
 
 
 def _check_bindings(check: _Pass) -> None:
-    """A binding says a column of some data measures a factor. One whose factor is gone, whose data is
-    gone (the dataset removed, the step removed or no longer an output of its recipe) or whose data no
-    longer has the column measures nothing, and every analysis that would have read it falls back to the
-    columns' names: each is listed so the binding is made again or removed. An output never run yet has
-    no columns to compare, and is left alone."""
+    """A binding says a column of some data measures a factor. One whose factor is gone, or whose data is
+    gone (the dataset removed, the step removed or no longer an output of its recipe), is kept (it is what
+    the person said) and listed, a warning, so it is made again or removed: nothing reads it. One whose
+    data no longer has the column is an error: an analysis of that data stops on it. An output never run
+    yet has no columns to compare, and is left alone."""
     from latris.operations import bindings as binding_ops
 
     where = check.paths.data_bindings_yaml
@@ -441,7 +441,7 @@ def _check_bindings(check: _Pass) -> None:
                       "or bind the factor that replaced it)", where, ids)
         name = binding_ops.dataset_name(check.paths, data)
         if name is None:
-            check.add("error", "binding_data_removed",
+            check.add("warning", "binding_data_removed",
                       f"a binding reads column {column!r} of data that is no longer there: the dataset was "
                       "removed, or the step was removed or is no longer an output of its recipe "
                       "(`latris data bind` it to what replaced it, or `latris data binding remove`)", where, ids)

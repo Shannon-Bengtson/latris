@@ -101,7 +101,8 @@ def _find(ref: str, bindings: list[Binding], labels: dict[str, str]) -> Binding:
              if ("_" in ref or len(ref) >= _MIN_PREFIX)
              and (b.id.startswith(ref) or b.id.partition("_")[2].startswith(ref))]
     if not found:
-        found = [b for b in bindings if ref and (b.factor_id == ref or labels.get(b.factor_id, "").lower() == ref.lower())]
+        found = [b for b in bindings
+                 if ref and (b.factor_id == ref or labels.get(b.factor_id, "").lower() == ref.lower())]
     if len(found) == 1:
         return found[0]
     if found:
