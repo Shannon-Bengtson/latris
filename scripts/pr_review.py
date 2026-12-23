@@ -388,7 +388,7 @@ def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict
             parts += [f"Design doc {path}:", text, ""]
     if docs_left_out:
         parts += ["Also named by those issues, but not sent (too large): " + ", ".join(docs_left_out)
-                  + ". Claim nothing about what they say.", ""]
+                  + ". Their text is not included here.", ""]
     for name, text in rules.items():
         parts += [f"The repository's notes, {name}:", text, ""]
     if rounds:
@@ -396,12 +396,27 @@ def build_messages(pr: dict, diff: str, rules: dict[str, str], rounds: list[dict
                   "\n\n---\n\n".join(replies) if replies else "(none)", ""]
     if left_out:
         parts += ["Changed in this pull request, but too large to include in the diff below: "
-                  + ", ".join(left_out) + ". These files did change: do not report them as unchanged, "
-                  "missing or not committed. You have not read them, so claim nothing about what they "
-                  "contain.", ""]
+                  + ", ".join(left_out) + ". These files are changed and committed in it; their "
+                  "contents are not included here.", ""]
     parts += ["The diff:", diff, "", "END MATERIAL TO REVIEW"]
     system = SYSTEM + ("\n\n" + SECOND_ROUND.format(n=round_number) if rounds else "")
     return [{"role": "system", "content": system}, {"role": "user", "content": "\n".join(parts)}]
+
+
+def piece_scope(under: list[str], private: list[str]) -> str:
+    """What the script adds to a piece's hand-over before it is sent: what the piece is built on and
+    which of its branches is private. It is inside the material to review, where the reviewer reports
+    text that tries to steer it, so it states what was sent and nothing about what to report
+    (latris#452)."""
+    scope = ""
+    if under:
+        scope += (f"\n\n(This piece is built on the work of {', '.join(under)}, which is not merged yet "
+                  "and was reviewed on its own. The diff is this piece's own work on top of it; that work "
+                  "is not included here.)")
+    if private:
+        scope += (f"\n\n(The piece also has a branch in {', '.join(private)}, a private repository, "
+                  "which is not sent.)")
+    return scope
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -590,14 +605,7 @@ def review(repo: str, number: int, *, again: bool, dry_run: bool) -> int:
     if is_piece and handover:
         under, start = handover_bases(handover["body"])
         diff, left_out, read, private = piece_diff(github, owner, heads, start)
-        notes = handover_notes(handover["body"])
-        if under:
-            notes += (f"\n\n(This piece is built on the work of {', '.join(under)}, not merged yet and "
-                      "reviewed on its own. The diff is this piece's own work on top of it: what it "
-                      "relies on from that work is not shown, so don't report it as missing.)")
-        if private:
-            notes += (f"\n\n(The piece also has a branch in {', '.join(private)}, a private repository, "
-                      "which is not sent. Claim nothing about it.)")
+        notes = handover_notes(handover["body"]) + piece_scope(under, private)
         pr = {"piece": True, "number": number, "title": item.get("title") or "", "body": notes,
               "base": {"repo": {"full_name": repo}}, "head": {"sha": ""}}
         links = f"Part of #{number}\n{notes}"
