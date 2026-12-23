@@ -83,9 +83,9 @@ help from `/api/help/topics`); `init` makes a folder on this machine; and an API
 through a route. A command built from an operation (`operations/spec.py`) gives the same JSON as its route;
 the `ai call <prompt>` shortcuts are `ai call run <Prompt>` under a short name.
 
-`--verified`, on the commands that set a value, records that you have
+`--checked`, on the commands that set a value, records that you have
 checked it: the value is stored with `checked` (your name and the time).
-Setting or editing the value again without `--verified` clears that, and a
+Setting or editing the value again without `--checked` clears that, and a
 session an AI agent drives is refused the flag: only a person checks (a
 build with `--verified-by human --confirmed-by-person` is how an agent
 records what a person checked and told it).
@@ -1201,9 +1201,9 @@ latris toc level <node> <input|activity|output|short_term_outcome|long_term_outc
 latris toc levels                              # factors by level, and any without one
 latris toc analyse [--no-record]                 # pathways activity → impact; per-link evidence status + assumptions
 latris assumption add "<why the step happens>" --target "From -> To"   # counted per link by the check
-latris toc prior "From -> To" <p> [--source ID] [--origin …] [--verified] [--notes …]   # process tracing: prior (default 0.5)
+latris toc prior "From -> To" <p> [--source ID] [--origin …] [--checked] [--notes …]   # process tracing: prior (default 0.5)
 latris toc test "From -> To" <name> --if-true <P(E|holds)> --if-false <P(E|doesn't)> [--found|--not-found]
-               [--description …] [--source ID] [--verified] [--notes …] [--clear-found]   # add / update a test
+               [--description …] [--source ID] [--checked] [--notes …] [--clear-found]   # add / update a test
 latris toc remove-test "From -> To" <name>
 latris toc tests                               # every link's prior and tests, as recorded
 latris toc trace [--no-record]                 # posterior per link, pathway confidence, most informative next test
@@ -1236,7 +1236,7 @@ are in the tree. `ft analyse` is recorded as an `AnalysisRun`
 ```bash
 latris ft event <node> <top_event|intermediate_event|basic_event|undeveloped_event>
 latris ft gate <event> <and|or|vote> [--k K]          # vote: at least K of the inputs
-latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--verified] [--notes]
+latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--checked] [--notes]
 latris ft show                                        # the tree from the top event down
 latris check structure --type fault_tree              # structure; exits 1 until complete
 latris ft analyse [--max-order N] [--no-record]       # cut sets, SPOFs, exact P(top), importance
@@ -1253,9 +1253,9 @@ provenance. `bowtie analyse` is recorded as an `AnalysisRun` (`bt-analysis`).
 ```bash
 latris bowtie element <node> <hazard|top_event|threat|consequence|barrier|escalation_factor>
 latris bowtie barrier <barrier> [--type passive_hardware|active_hardware|active_hardware_human|human]
-                      [--status in_place|degraded|not_in_place] [--owner] [--pfd P] [--source] [--origin] [--verified]
-latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [--notes]
-latris bowtie target <consequence> <per_year> [--source] [--origin] [--verified] [--notes]   # the frequency it must stay below
+                      [--status in_place|degraded|not_in_place] [--owner] [--pfd P] [--source] [--origin] [--checked]
+latris bowtie frequency <threat> <per_year> [--source] [--origin] [--checked] [--notes]
+latris bowtie target <consequence> <per_year> [--source] [--origin] [--checked] [--notes]   # the frequency it must stay below
 latris bowtie show                                    # line by line
 latris check structure --type bow_tie                 # structure; exits 1 until complete
 latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier;
@@ -1275,8 +1275,8 @@ latris et element <node> <initiating_event|functional_event|end_state>
 latris et order <heading> <heading> ...               # left to right
 latris et sequence <end_state> "Heading=yes" "Heading=no" ...   # one path; same answers replace it
 latris et remove-sequence "Heading=yes" ...
-latris et probability <heading> <p_yes> [--given "Heading=no" ...] [--source] [--origin] [--verified]
-latris et frequency <initiating_event> <per_year> [--source] [--origin] [--verified]
+latris et probability <heading> <p_yes> [--given "Heading=no" ...] [--source] [--origin] [--checked]
+latris et frequency <initiating_event> <per_year> [--source] [--origin] [--checked]
 latris et show                                        # sequences table (· = not asked)
 latris check structure --type event_tree              # complete tree? exits 1 until it is
 latris et analyse [--no-record]                       # sequence and end-state probabilities / frequencies
@@ -1292,8 +1292,8 @@ roles; weights, directions, scales and scores are stored with provenance.
 ```bash
 latris mcda element <node> <option|criterion>
 latris mcda criterion <criterion> [--weight W] [--direction higher|lower] [--worst X --best Y] [--extend|--hold] [--units U]
-                      [--source] [--origin] [--verified] [--notes]      # only what you give changes
-latris mcda score <option> <criterion> <value> [--source] [--origin] [--verified] [--notes]
+                      [--source] [--origin] [--checked] [--notes]      # only what you give changes
+latris mcda score <option> <criterion> <value> [--source] [--origin] [--checked] [--notes]
 latris mcda show                                      # options × criteria matrix with weights
 latris check structure --type mcda                    # weights, directions, every score; exits 1 until complete
 latris mcda analyse [--no-record]                     # ranking, contributions, dominance, weight thresholds
@@ -1308,7 +1308,7 @@ are ordinary citations on it. `ach analyse` is recorded (`ach-analysis`).
 ```bash
 latris ach element <node> <hypothesis|evidence_item>
 latris ach item <item> [--credibility high|medium|low] [--relevance high|medium|low] [--notes]
-latris ach rate <item> <hypothesis> <CC|C|N|I|II> [--rationale] [--origin] [--verified]
+latris ach rate <item> <hypothesis> <CC|C|N|I|II> [--rationale] [--origin] [--checked]
 latris ach show                                       # items × hypotheses matrix
 latris check structure --type ach                     # every pair rated? exits 1 until so
 latris ach analyse [--no-record]                      # ranking by evidence against, linchpins, non-diagnostic items
@@ -1323,8 +1323,8 @@ payoffs are stored with provenance. `dt analyse` is recorded (`dt-analysis`);
 
 ```bash
 latris dt element <node> <decision|chance|terminal>
-latris dt branch "Parent -> Child" [--label L] [-p P] [--value V] [--source] [--origin] [--verified]
-latris dt payoff <terminal> <value> [--source] [--origin] [--verified] [--notes]
+latris dt branch "Parent -> Child" [--label L] [-p P] [--value V] [--source] [--origin] [--checked]
+latris dt payoff <terminal> <value> [--source] [--origin] [--checked] [--notes]
 latris dt share-chance <chance node> <name>            # same name: one uncertainty under different choices
 latris dt settings [--objective maximise|minimise] [--units U]
 latris dt show                                         # the tree with expected values; → marks best choices
@@ -1345,14 +1345,14 @@ recorded (`markov-survival`).
 
 ```bash
 latris markov element <node> <state|strategy>
-latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--verified]
+latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--checked]
 latris markov remove-transition "From -> To" [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # the value for exactly these cycles
 latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--source]
 latris markov remove-hazard "From -> To" [--strategy S]
 latris markov hazard "From -> To" --hazard-ratio HR --strategy S   # proportional hazards on the shared hazard
 latris markov fit-survival <dataset> --time COL --event COL [--group COL] [--reference G] [--distribution D ...]
                            [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges] [--clock model|state]] [--no-record]
-latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--verified]
+latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--checked]
 latris markov remove-reward <state> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # its cost and utility
 latris markov start <state> <proportion>
 latris markov settings                         # the horizon, discounting, counting, WTP and units
@@ -1378,8 +1378,8 @@ its citations, an open challenge on a link an objection to the inference.
 ```bash
 latris argument element <node> <conclusion|claim|question>
 latris argument link "Premise -> Claim" [--relation supports|attacks] [--reason NAME] [--warrant W]
-                     [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--verified]
-latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--verified]
+                     [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--checked]
+latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--checked]
 latris argument show
 latris check structure --type argument_map
 latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections (answered by a claim, or only dismissed by a person's rejection), linchpins
@@ -1395,9 +1395,9 @@ state a valid range; analyses report values outside it. `evaluate`, the sweep
 `eq-monte-carlo`). Design: [EQUATION_MODEL.md](EQUATION_MODEL.md).
 
 ```bash
-latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq formula <node> "<formula>" <units> [--output | --role computed|output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
+latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--checked] [--notes]
+latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--checked] [--notes]
+latris eq formula <node> "<formula>" <units> [--output | --role computed|output] [--source] [--origin] [--checked] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
 latris eq show

@@ -114,7 +114,7 @@ class RangeSetInput(RangeNames):
     rationale: str = Opt("", "--rationale", help="Why this range (e.g. 'trial, 95% CI 0.04–0.08').")
     source_id: str | None = Opt(None, "--source", help="Source ID backing the range.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the range.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the range.")
 
 
 # The distribution's parameters: the fields `range set` adds to what names the value, but for its provenance.
@@ -230,7 +230,7 @@ class RangeCorrelateInput(RangePairInput):
     rationale: str = Opt("", "--rationale", help="Why they move together (e.g. 'both from the ARC trial').")
     source_id: str | None = Opt(None, "--source", help="Source ID backing it.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked it.")
+    checked: bool = Opt(False, "--checked", help="A person has checked it.")
 
 
 @operation("range.correlate", cli="range correlate", route=("POST", "/api/ranges/correlation"), step=STEP,

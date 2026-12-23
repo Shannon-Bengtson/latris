@@ -8629,10 +8629,10 @@ _Probabilities carry where they came from. Only one has been checked by a person
 added reference pumpdata · commit 6be4c82205
 ```
 
-### `latris ft probability Pump A mechanical failure 0.02 --source pumpdata --origin data-derived --verified --notes per year of operation`
+### `latris ft probability Pump A mechanical failure 0.02 --source pumpdata --origin data-derived --checked --notes per year of operation`
 
 ```
-set P(Pump A mechanical failure) = 0.02 · commit aa4290f6ce
+set P(Pump A mechanical failure) = 0.02 · commit 267cc4fb3d
 ```
 
 ### `latris ft probability Pump B mechanical failure 0.02 --source pumpdata --origin data-derived`
@@ -9488,11 +9488,11 @@ set barrier Bypass permit: human, in_place, pfd 0.5, owner Shift supervisor ·
 commit ee39e8db98
 ```
 
-### `latris bowtie barrier Pressure relief valve --verified`
+### `latris bowtie barrier Pressure relief valve --checked`
 
 ```
 set barrier Pressure relief valve: passive_hardware, in_place, pfd 0.01, owner 
-Maintenance lead · commit 7afbb3584f
+Maintenance lead · commit 6647144c0e
 ```
 
 _A consequence can carry the frequency it must stay below. The analysis then says whether the target is met and, if not, the failure probability one more independent layer would need; it also gives each threat's own contribution and the frequencies with no credit for the prevention barriers._
@@ -9567,10 +9567,10 @@ range Pressure relief valve ~ lognormal(mean=0.02664, sd=0.06578, max=1) ·
 commit ba8edb929c
 ```
 
-### `latris range set --type bow_tie Overpressure triangular --min 0.2 --mode 0.5 --max 1 --source site-incident-log --verified`
+### `latris range set --type bow_tie Overpressure triangular --min 0.2 --mode 0.5 --max 1 --source site-incident-log --checked`
 
 ```
-range Overpressure ~ triangular(min=0.2, mode=0.5, max=1) · commit ad1fb2da45
+range Overpressure ~ triangular(min=0.2, mode=0.5, max=1) · commit e658c6952b
 ```
 
 ### `latris range set --type bow_tie Gas detection --median 0.1 --error-factor 3`
@@ -9923,10 +9923,10 @@ From Loss of containment
 
 _Branch probabilities carry their source. An undetected release grows larger, so ignition is likelier on that branch: a conditional value. The initiating frequency cites the bow-tie analysis above._
 
-### `latris et probability Gas detected 0.9 --source lopa-generic-values --verified`
+### `latris et probability Gas detected 0.9 --source lopa-generic-values --checked`
 
 ```
-set P(Gas detected=yes) = 0.9 · commit 114b11a11e
+set P(Gas detected=yes) = 0.9 · commit ecea785a86
 ```
 
 ### `latris et probability Isolation succeeds 0.95 --source lopa-generic-values`
@@ -11973,11 +11973,11 @@ set criterion node_01KE7916J59YG18SX01GJXS9N2: weight 30, lower, scale 40–10 �
 commit 2c62092be2
 ```
 
-### `latris mcda score Riverside Build cost 45 --source cost-plan-v2 --verified`
+### `latris mcda score Riverside Build cost 45 --source cost-plan-v2 --checked`
 
 ```
 set node_01KE7916J11MN0XKV7THM9MZMP on node_01KE7916J4ZJVE0D3F871BCSXJ = 45 · 
-commit 796639b1af
+commit a0c234b329
 ```
 
 ### `latris mcda score Riverside Travel time 25 --source transport-model`
@@ -11994,11 +11994,11 @@ set node_01KE7916J11MN0XKV7THM9MZMP on node_01KE7916J6TQY67GDAJ8P86RKQ = 300 ·
 commit ca7381d4f8
 ```
 
-### `latris mcda score North Park Build cost 55 --source cost-plan-v2 --verified`
+### `latris mcda score North Park Build cost 55 --source cost-plan-v2 --checked`
 
 ```
 set node_01KE7916J21A621JNQN9ZXZENZ on node_01KE7916J4ZJVE0D3F871BCSXJ = 55 · 
-commit eb03800be7
+commit 24949f7f77
 ```
 
 ### `latris mcda score North Park Travel time 15 --source transport-model`
@@ -12015,11 +12015,11 @@ set node_01KE7916J21A621JNQN9ZXZENZ on node_01KE7916J6TQY67GDAJ8P86RKQ = 320 ·
 commit 56268055b9
 ```
 
-### `latris mcda score Old Depot Build cost 60 --source cost-plan-v2 --verified`
+### `latris mcda score Old Depot Build cost 60 --source cost-plan-v2 --checked`
 
 ```
 set node_01KE7916J3MGC78EVZ627AX557 on node_01KE7916J4ZJVE0D3F871BCSXJ = 60 · 
-commit e7c94291d9
+commit 55ac43d91d
 ```
 
 ### `latris mcda score Old Depot Travel time 30 --source transport-model`
@@ -15090,10 +15090,10 @@ input Bed slope = 0.001 · commit 77fd015dd1
 input Bank height = 3 m · commit c515d5a30b
 ```
 
-### `latris eq parameter Roughness 0.035 s/m**(1/3) --min 0.025 --max 0.05 --source chow1959 --verified --notes Natural stream, some weeds and stones.`
+### `latris eq parameter Roughness 0.035 s/m**(1/3) --min 0.025 --max 0.05 --source chow1959 --checked --notes Natural stream, some weeds and stones.`
 
 ```
-parameter Roughness = 0.035 s/m^(1/3) · commit 30f6e95a97
+parameter Roughness = 0.035 s/m^(1/3) · commit 1e579b7974
 ```
 
 _Formulas name the other quantities by label, lower case with underscores, and say the units they give. Setting one adds the links it reads to the model map._
@@ -15181,11 +15181,11 @@ formula <factor> "<formula>" <units> --output`). (eq_no_output)
 declared units are m/s (eq_units)
 ```
 
-### `latris eq formula Velocity hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness m/s --source manning1891 --verified --notes Uniform, fully turbulent flow.`
+### `latris eq formula Velocity hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness m/s --source manning1891 --checked --notes Uniform, fully turbulent flow.`
 
 ```
 formula Velocity = hydraulic_radius ** (2/3) * SQRT(bed_slope) / roughness (in 
-m/s) · commit 98ce6a1f63
+m/s) · commit c502eb0ab0
 ```
 
 _The units now agree. What is left: the model doesn't yet say which quantity it is for._

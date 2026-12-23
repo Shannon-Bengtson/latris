@@ -55,7 +55,7 @@ Closing a record is a person's call, and so is removing one. Remove is for a mis
 
 ## Checked values
 
-Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it (see *Where a Thing Came From, and Who Has Checked It*). Marking a value checked (`--verified` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.
+Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it (see *Where a Thing Came From, and Who Has Checked It*). Marking a value checked (`--checked` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.
 
 ## Proposed, checked, signed off
 

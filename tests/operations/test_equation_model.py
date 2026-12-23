@@ -491,7 +491,7 @@ def test_cli(project):
     run("input", "Depth", "1.2", "m", "--min", "0.2", "--max", "3")
     run("input", "Width", "8", "m")
     run("input", "Slope", "0.001", "dimensionless")
-    run("parameter", "Roughness", "0.035", "s/m**(1/3)", "--source", "chow1959", "--verified")
+    run("parameter", "Roughness", "0.035", "s/m**(1/3)", "--source", "chow1959", "--checked")
     run("formula", "Hydraulic radius", "width * depth / (width + 2 * depth)", "m")
     run("formula", "Velocity", "hydraulic_radius ** (2/3) * SQRT(slope) / roughness", "m/s", "--source", "manning1891")
     assert "(in m³/s)" in run("formula", "Discharge", "velocity * width * depth", "m**3/s")
