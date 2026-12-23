@@ -3178,6 +3178,30 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "recipe", "check", "heart-corrected"])
     ex.run(["data", "run", "heart-corrected"])
     ex.run(["data", "view", "heart-corrected", "corrected"])
+    ex.note("A step is tested as a model is: against a case with a known answer. A test of a step says what "
+            "the step is given (a few rows written in the test, a fixture file of the project, or a registered "
+            "dataset), what is read from its output (a column's value at a key, or a statistic of the column) "
+            "and a criterion. Using the set_cells template brought its own tests with it, as tests of the step "
+            "it was added for; nothing has run them yet.")
+    ex.run(["test", "list"])
+    _two_people = 'table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}]'
+    ex.run(["test", "add", "limiting-case", "--step", "heart-by-age/banded", "--given", _two_people,
+            "--column", "age_band", "--where", "Age=39", "--equals", "30",
+            "--rationale", "A person of 39 is in their thirties: a band is named by its lower edge."])
+    ex.run(["test", "add", "monotonic", "--step", "heart-by-age/banded", "--given", _two_people,
+            "--column", "age_band", "--statistic", "max", "--across", "table.Age=1..2", "--expect", "increases",
+            "--rationale", "Older people are never put in a younger band."])
+    ex.note("The kinds that need only an input and an output apply to a step: direction, monotonic, magnitude, "
+            "extreme-condition and limiting-case. Another kind is refused, with why.")
+    ex.run(["test", "add", "response-size", "--step", "heart-by-age/banded", "--given", _two_people,
+            "--column", "age_band", "--max", "2", "--rationale", "Not a kind a step has."], expect_fail=True)
+    ex.note("Running the tests runs the step's function on what each test hands it, under the same rule as a "
+            "recipe's run (a step that opens a file it wasn't handed is stopped). A step test runs from the "
+            "command line only: it runs the project's own code.")
+    ex.run(["test", "run"])
+    ex.run(["test", "show", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-2].id])
+    ex.note("A run stands while the step is as it was: change its code, a setting, a check or its key and its "
+            "tests read as not run, until they are run again (`latris test run --stale`).")
     ex.note("A step can be tried before it joins the recipe: a draft runs on its inputs, without changing the "
             "recipe, and answers with what it made and changed and whether its checks held. Nothing of a try is "
             "recorded or committed, and no report shows it. Here, bands five years wide instead of ten, tried "

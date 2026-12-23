@@ -76,6 +76,34 @@ A comparison test holds the model to a result from somewhere else.
 
 Name inputs and outputs by their factor labels. `--change` moves an input by an amount (`+20%`, `-5`), `--set` sets it to a value or observes a state (`"Air quality=poor"`), and `--do` makes a state so (an intervention). For a time series, `--metric` says which number to read (`final`, `peak`, `mean`, `at:10`); for a probability, `--state` says which state. Every test needs a `--rationale`: why the model must behave this way.
 
+## Testing a step of a recipe
+
+A step that prepares data turns inputs into outputs, as a model does, so you can hold it to a known answer the same way. This is what catches a step that runs, looks plausible and is wrong: an anomaly step that matches days by day of the year, for instance, is off from March onward in every year, and its average is still zero. Give it a temperature that depends only on the calendar day, where the right answer is zero everywhere, and the test fails.
+
+`latris test add limiting-case --step climate/anomaly --given temperature=tests/fixtures/calendar.csv --given-dates temperature=date --column anomaly --statistic max-abs --equals 0 --tolerance 1e-9 --rationale "A temperature that depends only on the calendar day has an anomaly of zero."`
+
+- `--step` names the step, as `<recipe>/<step>`.
+- `--given` says what each data input of the step is handed. That is a few rows written in the command (`--given 'rain=[{"station": "a", "mm": 2.0}, {"station": "a", "mm": 6.0}]'`), a CSV or Parquet file in the project (keep it small, and commit it with the project), or a registered dataset (`--given rain=dataset:rain`). `--given-dates temperature=date` reads a column of rows or of a CSV file as dates. The test never reads the recipe's own data, so every input is given.
+- `--column` is the column of the step's output to read, and `--where "station=a"` keeps only the rows with that value (repeat it for more columns). With a `--statistic` the test reads that of those rows: `min`, `max`, `mean`, `median`, `sum`, `std`, `max-abs` (the largest size whatever the sign, which is zero only when every value is), `count`, `missing` or `distinct`. With none, `--where` must name one row, and the test reads its value.
+- The step runs with the settings it has in the recipe. `--set "scale=2"` gives a setting another value for the test, and `--change "rain.mm=+20%"` moves a column of an input (or a setting that is a number) by an amount.
+
+Five kinds apply to a step, with the criteria they have for a model:
+
+- **Direction:** with a `--set` or `--change` in place, the reading goes up, down, or stays (`--expect`).
+- **Monotonic:** across a range, the reading only rises or only falls. `--across "days=1..30"` takes a setting across the range; `--across "rain.mm=0.5..2"` multiplies a column of an input by each factor in it ("more rainfall never lowers the catchment total").
+- **Magnitude:** the reading lies within `--min` and `--max` ("a share stays between 0 and 1").
+- **Extreme condition** and **limiting case:** the reading takes a known value (`--equals`, with `--tolerance`).
+
+The other kinds are about a model and are refused for a step, with the reason.
+
+A step test is a test like any other: it is listed, run, confirmed, edited, waived and retired with the rest, and it can carry evidence and assumptions. Its run stands while the step is as it was. Change the step's code, a setting, a check or its key, or the fixture file or dataset the test hands it, and the test reads as not run until you run it again.
+
+Running a step test runs the step's code, so it is done on the command line (`latris test run`). In the app, step tests are listed with where they stand, and running the tests leaves them as they are. While its function runs, a step may not open a file it wasn't handed, connect to anything or start a program, as in a recipe's run: a test of a step that does is inconclusive and says what the step did.
+
+**A template's tests come with it.** Each starter step Latris ships has tests with known answers. When you add a step from a template (`latris data step add … --template lag`), they are added as tests of that step, set by the template and not yet run. Run them with `latris test run`: they pass on the template as shipped, and if you edit your copy so that it does something else, the one that no longer holds fails.
+
+The report says how many of the project's steps have tests, and names each recipe output that rests on a step with none.
+
 ## Tests against data
 
 A test against data holds the model to observations it was not fitted to. System dynamics models, Bayesian networks and Markov models have `held-out-fit`; causal DAGs have implied independences and refutations (below).
