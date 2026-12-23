@@ -514,17 +514,21 @@ def _reader_loops(p: dict[str, Any], out: dict[str, list[str]]) -> None:
                 f"weak: {links}.")
 
 
-def claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[str]]:
+def claims_by_section(model_type: str, paths: ProjectPaths, *, for_reader: bool = False) -> dict[str, list[str]]:
     """Claims per interpretation section from the current (non-stale) results of ``model_type``, worded on
     the project's scale of probability words: a claim that carries a word changes when the scale does, so
-    prose written against it shows as out of date."""
+    prose written against it shows as out of date.
+
+    ``for_reader``: each result whose kind has a reader's form gives its reader's claims
+    (``ResultKind.reader_claims``) in place of its technical ones, for the sections someone deciding reads
+    (``InterpretSectionSpec.reader_form``); a kind with none yet gives its technical claims."""
     from latris.operations import reader
 
     with reader.using(reader.for_project(paths.root)):
-        return _claims_by_section(model_type, paths)
+        return _claims_by_section(model_type, paths, for_reader)
 
 
-def _claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[str]]:
+def _claims_by_section(model_type: str, paths: ProjectPaths, for_reader: bool = False) -> dict[str, list[str]]:
     from collections import defaultdict
 
     from latris.operations.analysis_results import base_kind, report_results
@@ -546,7 +550,9 @@ def _claims_by_section(model_type: str, paths: ProjectPaths) -> dict[str, list[s
             from latris.operations import formalisms
 
             found = formalisms.result_kind(kind)
-            if found and found[1].claims:
+            if found and for_reader and found[1].reader_claims:
+                found[1].reader_claims(p, out)
+            elif found and found[1].claims:
                 found[1].claims(p, out)
             threshold_results.claims(p, out)
         except (KeyError, TypeError, ValueError, IndexError):

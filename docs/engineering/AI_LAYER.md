@@ -490,7 +490,16 @@ for the compose staging area.
 `InterpretEvidenceCoverage`, `InterpretAnswer`,
 `InterpretImplications`, `InterpretConfidence`,
 `InterpretOpenQuestions` — generate audience-targeted prose for each
-interpretation section type.
+interpretation section type. The sections someone deciding reads (the
+answer, the confidence assessment, sensitivity, implications and key
+findings: `InterpretSectionSpec.reader_form`) are given each recorded
+result's reader's form as their claims (`ResultKind.reader_claims`, where
+the kind has one), and their prompt is told to write from the claims as
+worded: every number kept exactly as a claim gives it, at most one or two
+numbers a paragraph, no statistics terms, a probability as a count with
+its group named (`READER_FORM_NOTE` in `ai/context/interpret.py`). The
+wording itself is never the prompt's: it is `operations/reader.py`'s
+(REPORT-SURFACE.md → "The reader's form").
 
 **Configure prompt** (1): `SuggestEdgePolarities` — propose CLD/FCM
 edge polarities or weights from evidence and model context.
