@@ -15,7 +15,8 @@ how it reads, and what its run stands on.
   person's review of a step reads them (``operations/step_review.definition``), and the bytes of a fixture
   file or the version of a dataset the test hands it.
 - **Running one runs the project's code**, so it happens only where a recipe may run: the command line.
-  ``model_tests.run_tests(steps=False)`` (what the server passes) leaves step tests as they stand. The
+  ``model_tests.run_tests`` runs them only when told it may (``steps=True``, which the command alone
+  passes); a route, a build or any other caller leaves step tests as they stand. The
   step's function runs as the runner runs it (``operations/_observe.py``): a step that opens a file,
   connects or starts a process is stopped, and the run is inconclusive.
 - **A template's own tests come with it** (``step_templates/_tests.yaml``): ``for_template`` writes them as

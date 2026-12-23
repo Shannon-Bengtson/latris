@@ -932,15 +932,16 @@ def _questions_after(paths: ProjectPaths, results: list[tuple[ModelTest, ModelTe
 
 
 def run_tests(
-    refs: list[str] | None = None, *, stale_only: bool = False, steps: bool = True, root: Path | None = None
+    refs: list[str] | None = None, *, stale_only: bool = False, steps: bool = False, root: Path | None = None
 ) -> tuple[list[Standing], str | None]:
     """Run the tests named (every active test when none is), or only those not run since something they
     read changed. Each run is recorded with the model it ran on. Returns where each test now stands and
     the commit (None when there was nothing to run). Anyone may run a test, an AI agent included.
 
     A test of a step runs the project's own step code, which only the command line does
-    (docs/engineering/DATA.md → "Where it runs"). With *steps* False (what the server passes), a step test
-    that is named is refused, and running every test leaves the step tests as they stand."""
+    (docs/engineering/DATA.md → "Where it runs"): *steps* says the caller may, and only `latris test run`
+    on the command line passes it. Without it (a route, a build, any other caller) a step test that is named
+    is refused, and running every test leaves the step tests as they stand."""
     import latris
 
     paths = require_project(root)

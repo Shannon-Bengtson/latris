@@ -50,7 +50,7 @@ def test_every_shipped_test_passes_on_its_template_as_shipped(project: Path) -> 
         recipe_edit.add_step("tidy", f"a_{name}", template=name, inputs={"table": "series"},
                              params=_settings(name), root=project)
     shipped = sum(len(step_tests.template_tests(name)) for name in TEMPLATES)
-    found, _ = model_tests.run_tests(root=project)
+    found, _ = model_tests.run_tests(steps=True, root=project)
     assert len(found) == shipped
     assert [(s.test.statement, s.run.detail) for s in found if s.state != "passed"] == []
 
@@ -75,13 +75,13 @@ def test_a_template_s_tests_come_with_it_in_the_commit_that_adds_the_step(projec
 def test_a_shipped_test_fails_once_the_project_s_copy_does_something_else(project: Path) -> None:
     recipe_edit.add_step("tidy", "bounded", template="clip", inputs={"table": "series"},
                          params={"column": "x", "lower": 0}, root=project)
-    assert {s.state for s in model_tests.run_tests(root=project)[0]} == {"passed"}
+    assert {s.state for s in model_tests.run_tests(steps=True, root=project)[0]} == {"passed"}
     file = ProjectPaths(project).data_steps_dir / "clip.py"
     text = file.read_text(encoding="utf-8")
     assert "lower=lower" in text
     file.write_text(text.replace("lower=lower", "lower=None"), encoding="utf-8")
     assert {s.state for s in model_tests.standings(root=project)} == {"not-run"}  # the step changed
-    states = {s.test.statement: s.state for s in model_tests.run_tests(root=project)[0]}
+    states = {s.test.statement: s.state for s in model_tests.run_tests(steps=True, root=project)[0]}
     assert states == {"clip: no value is left below the lower bound": "failed",
                       "clip: no value is left above the upper bound": "passed"}
 

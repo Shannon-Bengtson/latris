@@ -138,7 +138,7 @@ def _of_rain(root: Path, kind: str, step: str = "total", **said):
 
 
 def _run(root: Path, test) -> model_tests.Standing:
-    found, _ = model_tests.run_tests([test.id], root=root)
+    found, _ = model_tests.run_tests([test.id], steps=True, root=root)
     return found[0]
 
 
@@ -374,7 +374,7 @@ def test_a_run_stands_only_while_the_step_s_definition_is_as_it_was(project: Pat
     # A change to the step's code, in an editor: both steps live in the file, so neither run stands.
     _rewrite(project, "data/steps/rain.py", "times a scale", "multiplied by a scale")
     assert set(states().values()) == {"not run since the step or the test changed"}
-    assert model_tests.run_tests(stale_only=True, root=project)[0][0].state == "passed"
+    assert model_tests.run_tests(stale_only=True, steps=True, root=project)[0][0].state == "passed"
     assert set(states().values()) == {"passed"}
 
 
@@ -512,6 +512,10 @@ def test_a_server_never_runs_a_step_test(project: Path) -> None:
     assert [t["state"] for t in every.json()["result"]["tests"] if t["subject"]] == ["not-run"]
     assert model_tests.runs(ProjectPaths(project)) == [] or all(
         r.test_id != test.id for r in model_tests.runs(ProjectPaths(project)))
+    # Nor does any other caller that doesn't say it may: the default leaves step tests alone.
+    assert model_tests.run_tests(root=project) == ([], None)
+    with pytest.raises(ValueError, match="from the command line"):
+        model_tests.run_tests([test.id], root=project)
     # Writing one runs nothing, so it has its route.
     made = client.post("/api/tests", json={
         "kind": "magnitude", "step": "wet/share", "given": ['rain=[{"station": "a", "mm": 1.0}]'],

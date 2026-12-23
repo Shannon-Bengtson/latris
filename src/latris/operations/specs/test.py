@@ -603,7 +603,7 @@ def run(inp: TestRunInput, ctx: OpContext) -> Done[TestsRan]:
 
     # A test of a step runs the project's own step code, which the command line does and a server doesn't
     # (as `data run`: DATA.md → "Where it runs").
-    found, sha = model_tests.run_tests(list(inp.tests), stale_only=inp.stale, steps=ctx.surface != "server",
+    found, sha = model_tests.run_tests(list(inp.tests), stale_only=inp.stale, steps=ctx.surface == "cli",
                                        root=ctx.root)
     every = _all(False, ctx)
     return Done(TestsRan(ran=[TestView.model_validate(model_tests.describe(s)) for s in found],
