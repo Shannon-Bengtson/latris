@@ -16262,7 +16262,7 @@ interpret-section_01  open_questions (model)  state=claims_only  claims=9
 prose=0c
 ```
 
-### `latris interpret generate-prose interpret-section_01KE7DKP2EZ20RAC3PY84BFH9S --yes`
+### `latris interpret generate-prose interpret-section_01KE7DKP2EZ20RAC3PY84BFH9S`
 
 ```
 generated structural_summary · interaction interaction_01KE7DKP… · cost —
@@ -19413,8 +19413,8 @@ a497432b1e 2026-01-05 Demo Runner · Start elicitation session (delphi)
 9ccfbeb3f1 2026-01-05 Demo Runner · Edit interpretation: answer_to_question
 43dbdbd47b 2026-01-05 Demo Runner · Write (AI agent) interpretation: 
 answer_to_question
-1614e53651 2026-01-05 Demo Runner · Generate interpretation: structural_summary
-21b8ab6c56 2026-01-05 Demo Runner · AI interaction interaction_01KE7DKP…: 
+4a2f5ac534 2026-01-05 Demo Runner · Generate interpretation: structural_summary
+afbfc40f19 2026-01-05 Demo Runner · AI interaction interaction_01KE7DKP…: 
 approved
 ```
 

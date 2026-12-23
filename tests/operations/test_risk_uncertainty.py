@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from latris.operations import _sampling as smp
 from latris.operations import bow_tie as bt
 from latris.operations import edges as edge_ops
 from latris.operations import event_tree as et
@@ -26,12 +27,12 @@ def test_error_factor_lognormal_has_that_median_and_95th_percentile():
     from latris.operations._sampling import Sampler
     from latris.schema.attributes import ParameterUncertainty
 
-    params = ru.error_factor_lognormal(1e-3, 10)
+    params = smp.error_factor_lognormal(1e-3, 10)
     s = Sampler(ParameterUncertainty(target_id="x", distribution="lognormal", params=params))
     assert s.quantile(0.5) == pytest.approx(1e-3, rel=1e-6)
     assert s.quantile(0.95) == pytest.approx(1e-2, rel=1e-6)
     with pytest.raises(ValueError, match="greater than 1"):
-        ru.error_factor_lognormal(1e-3, 1)
+        smp.error_factor_lognormal(1e-3, 1)
 
 
 # ── fault tree ──────────────────────────────────────────────────────
@@ -65,7 +66,7 @@ def test_ft_monte_carlo_matches_independent_sampling(cooling):
     assert top["point"] == pytest.approx(point)
     # Independent estimate of the mean: power-loss term exact, pumps by numpy sampling.
     rng = np.random.default_rng(0)
-    pa_par = ru.error_factor_lognormal(0.01, 3)
+    pa_par = smp.error_factor_lognormal(0.01, 3)
     sig = math.sqrt(math.log(1 + (pa_par["sd"] / pa_par["mean"]) ** 2))
     pa = np.minimum(np.exp(rng.normal(math.log(0.01), sig, 400000)), 1)
     pb = rng.uniform(0.01, 0.03, 400000)
@@ -189,7 +190,7 @@ def test_bowtie_monte_carlo(gas):
     assert p["primary"] == "Loss of containment (per year)"
     assert top["point"] == pytest.approx(point["top"])
     # f_top is linear in each input here; the mean follows the inputs' means (lognormal mean > median)
-    pr = ru.error_factor_lognormal(0.01, 10)["mean"]
+    pr = smp.error_factor_lognormal(0.01, 10)["mean"]
     expect = point["top"] - 0.5 * 0.01 + 0.5 * pr  # overpressure mean 0.5 unchanged, relief valve mean pr
     assert top["mean"] == pytest.approx(expect, rel=0.05)
     fire = next(o for o in p["outputs"] if o["output"] == "Fire (per year)")
@@ -240,7 +241,7 @@ def test_event_tree_monte_carlo_with_conditional_probability(release):
     labels = {d["input"] for d in p["drivers"]}
     assert labels == {"P(Ignition=yes | Gas detected=no)", "Gas release (frequency)"}
     # frequency and beta independent: E[fire] = E[f] · (P(det)·P(no iso)·0.1 + P(no det)·E[beta])
-    f_mean = ru.error_factor_lognormal(0.02, 3)["mean"]
+    f_mean = smp.error_factor_lognormal(0.02, 3)["mean"]
     expect = f_mean * (0.9 * 0.05 * 0.1 + 0.1 * 0.3)
     assert fire["mean"] == pytest.approx(expect, rel=0.05)
     total = sum(o["mean"] for o in p["outputs"])

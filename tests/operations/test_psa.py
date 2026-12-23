@@ -7,6 +7,7 @@ from statistics import NormalDist
 
 import pytest
 
+from latris.operations import _sampling as smp
 from latris.operations import formalisms, markov, markov_psa, monte_carlo, psa, ranges
 from latris.repo.layout import ProjectPaths
 from tests.operations import test_decision_tree as DT
@@ -17,16 +18,16 @@ mk_project = MK.project
 
 
 def test_moments_give_that_mean_and_sd():
-    a = psa.moments("beta", 0.1, 0.02)
+    a = smp.moments("beta", 0.1, 0.02)
     mean = a["alpha"] / (a["alpha"] + a["beta"])
     var = a["alpha"] * a["beta"] / ((a["alpha"] + a["beta"]) ** 2 * (a["alpha"] + a["beta"] + 1))
     assert mean == pytest.approx(0.1) and math.sqrt(var) == pytest.approx(0.02)
-    g = psa.moments("gamma", 3000, 600)
+    g = smp.moments("gamma", 3000, 600)
     assert g["shape"] * g["scale"] == pytest.approx(3000) and math.sqrt(g["shape"]) * g["scale"] == pytest.approx(600)
     with pytest.raises(ValueError, match="below"):
-        psa.moments("beta", 0.5, 0.6)
+        smp.moments("beta", 0.5, 0.6)
     with pytest.raises(ValueError, match="beta or gamma"):
-        psa.moments("normal", 1, 1)
+        smp.moments("normal", 1, 1)
 
 
 # ── decision tree ───────────────────────────────────────────────────
@@ -66,7 +67,7 @@ def test_dt_probability_range_moves_the_whole_uncertainty(dt_project):
     # Demand is one uncertainty: licensing takes the same sampled P(high) as launching.
     assert out["License"]["mean"] == pytest.approx(90, abs=0.5) and out["License"]["p95"] > out["License"]["p5"]
     # Launch (700p − 200) beats License (100p + 50) iff p > 5/12.
-    a = psa.moments("beta", 0.4, 0.1)
+    a = smp.moments("beta", 0.4, 0.1)
     assert out["Launch"]["p_best"] == pytest.approx(stats.beta(a["alpha"], a["beta"]).sf(5 / 12), abs=0.02)
     (drv,) = p["drivers"]
     assert drv["input"] == "P(Demand = High)" and drv["spearman"] < -0.9
