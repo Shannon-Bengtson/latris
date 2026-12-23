@@ -376,11 +376,13 @@ def _label_at(timeline: list[dict]) -> dt.datetime:
 
 
 def best_first(issues: list[dict], tier: str | None = None) -> list[dict]:
-    """``priority`` first, then the oldest; a strong builder takes ``hard`` tasks before the rest."""
-    def key(issue: dict) -> tuple[int, int, int]:
+    """``priority`` first, then the oldest; a strong builder takes ``hard`` tasks before the rest.
+    ``low priority`` comes after everything else, whatever its tier."""
+    def key(issue: dict) -> tuple[int, int, int, int]:
         labels = {label["name"] for label in issue.get("labels", [])}
+        low_last = 1 if "low priority" in labels else 0
         hard_first = 0 if tier == "strong" and HARD in labels else 1
-        return (hard_first, 0 if "priority" in labels else 1, issue["number"])
+        return (low_last, hard_first, 0 if "priority" in labels else 1, issue["number"])
     return sorted(issues, key=key)
 
 
