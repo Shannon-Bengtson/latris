@@ -23,11 +23,12 @@ every operation has a route. Templates are Latris's own code and are imported to
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import importlib
 import inspect
 import pkgutil
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -262,6 +263,29 @@ def _template_file(paths: ProjectPaths, template: Template) -> tuple[str, list[P
     return f"steps/{template.name}.py:{template.function}", copied
 
 
+@contextlib.contextmanager
+def template_tests(paths: ProjectPaths, recipe: Recipe, step: Step, template: str | None) -> Iterator[list[Path]]:
+    """Inside, the tests *template* ships are in the test register as tests of *step* (DATA.md →
+    "Templates": a template comes with its tests), and what is yielded is the file to commit with the step
+    (nothing when there is no template, or it ships no tests). A change refused inside leaves the register
+    as it was."""
+    from latris.operations import model_tests
+
+    register = model_tests.with_template_tests(paths, recipe, step, template) if template else None
+    if register is None:
+        yield []
+        return
+    before = paths.tests_yaml.read_bytes() if paths.tests_yaml.exists() else None
+    try:
+        yield [model_tests.save(paths, register)]
+    except BaseException:
+        if before is None:
+            paths.tests_yaml.unlink(missing_ok=True)
+        else:
+            paths.tests_yaml.write_bytes(before)
+        raise
+
+
 def _run_of(paths: ProjectPaths, run: str) -> str:
     """A step's ``run`` as the recipe writes it: ``steps/clean.py:tidy``; ``clean.py:tidy`` is read as the same
     when there is a ``data/steps/clean.py``."""
@@ -294,9 +318,10 @@ def add_step(
                 key=list(key), **{**_origin(ai), "rationale": rationale})
     after = _with(recipe, steps=[*(s.model_dump() for s in recipe.steps), step.model_dump()])
     try:
-        sha = _save(paths, after, subject=f"Recipe {recipe.name}: add step {name}",
-                    body=f"step: {step.id}\nrun: {run}" + (f"\ntemplate: {template}" if template else ""),
-                    ai=ai, files=copied)
+        with template_tests(paths, after, step, template) as tests:
+            sha = _save(paths, after, subject=f"Recipe {recipe.name}: add step {name}",
+                        body=f"step: {step.id}\nrun: {run}" + (f"\ntemplate: {template}" if template else ""),
+                        ai=ai, files=[*copied, *tests])
     except ValueError:
         for file in copied:  # nothing is kept of a refused change
             file.unlink(missing_ok=True)

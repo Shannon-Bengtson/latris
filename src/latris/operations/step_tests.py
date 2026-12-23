@@ -173,14 +173,16 @@ def _input(name: str, contract: Any, option: str) -> dict[str, str]:
                      f"inputs as input.column (its inputs: {data}); got {name!r}")
 
 
-def subject_from(paths: ProjectPaths, said: dict[str, Any]) -> tuple[StepSubject, Observation]:
+def subject_from(paths: ProjectPaths, said: dict[str, Any],
+                 of: tuple[Recipe, Step] | None = None) -> tuple[StepSubject, Observation]:
     """A step test's subject from what a caller named: ``{step, given, changes, sweep, column, where,
     statistic, params, template}``. ``step`` is ``<recipe>/<step>``; ``given`` maps each data argument of
     the step to ``{rows | file | dataset, dates}``; each of ``changes`` is ``{name, to | by}`` and ``sweep``
-    ``{name, low, high, points}``, where ``name`` is a setting or ``input.column``."""
+    ``{name, low, high, points}``, where ``name`` is a setting or ``input.column``. *of* is the step
+    itself, when the caller holds it (one being added, not yet in its recipe's file)."""
     from latris.operations import recipes
 
-    recipe, step = named_step(paths, str(said.get("step") or ""))
+    recipe, step = of or named_step(paths, str(said.get("step") or ""))
     contract = recipes._read_contract(paths, step)
     given = {str(k): _given(paths, str(k), v) for k, v in (said.get("given") or {}).items()}
     unknown = sorted(set(given) - set(contract.data))

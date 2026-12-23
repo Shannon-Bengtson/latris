@@ -1,0 +1,507 @@
+# The tests each template ships with (docs/engineering/DATA.md → "Templates"). Using a template copies
+# them into the project as tests of the step it was added for (`latris test list`), where `latris test
+# run` runs them on the project's own copy of the code: they pass on the template as shipped, and say so
+# when an edit changes what it does.
+#
+# One entry per template, each a list of tests written as a step test is (MODEL_TESTING.md → "Tests of a
+# step"): `kind`, `statement`, `rationale`, what the step is `given` (rows, for its one input `table`), its
+# settings for the test (`params`: the test's own, not the project's), what is read from the output
+# (`column`, `where`, `statistic`) and the criterion (`equals`, `tolerance`, `min`, `max`, `expect`).
+# `tests/step_templates/test_shipped_tests.py` holds every template to having at least one, and each to
+# passing on the template as shipped.
+
+add_rows:
+  - kind: limiting-case
+    statement: "add_rows: one row added to two makes three"
+    rationale: Adding rows changes nothing but the number of rows, by the number added.
+    given: {table: {rows: [{id: 1, x: 1.0}, {id: 2, x: 2.0}]}}
+    params: {key: [id], rows: [{id: 3, x: 5.0}], rationale: A row for the test.}
+    column: x
+    statistic: count
+    equals: 3
+  - kind: limiting-case
+    statement: "add_rows: the added row holds the values it was given"
+    rationale: A row is added as written.
+    given: {table: {rows: [{id: 1, x: 1.0}, {id: 2, x: 2.0}]}}
+    params: {key: [id], rows: [{id: 3, x: 5.0}], rationale: A row for the test.}
+    column: x
+    where: {id: "3"}
+    equals: 5
+
+aggregate:
+  - kind: limiting-case
+    statement: "aggregate: a group's total is the sum of its rows"
+    rationale: 1 + 3 + 6 is 10, and no row of another group is counted.
+    given: {table: {rows: [{g: a, x: 1.0}, {g: a, x: 3.0}, {g: a, x: 6.0}, {g: b, x: 10.0}, {g: b, x: 20.0}]}}
+    params: {by: [g], column: x, statistic: sum, shape: groups, into: total}
+    column: total
+    where: {g: a}
+    equals: 10
+  - kind: limiting-case
+    statement: "aggregate: with shape rows, every row keeps its place and carries its group's result"
+    rationale: Five rows in, five rows out.
+    given: {table: {rows: [{g: a, x: 1.0}, {g: a, x: 3.0}, {g: a, x: 6.0}, {g: b, x: 10.0}, {g: b, x: 20.0}]}}
+    params: {by: [g], column: x, statistic: sum, shape: rows, into: total}
+    column: total
+    statistic: count
+    equals: 5
+
+bin_values:
+  - kind: limiting-case
+    statement: "bin_values: two bins of equal width split 0 to 10 at 5"
+    rationale: 1 and 2 fall in the lower bin, 9 and 10 in the upper.
+    given: {table: {rows: [{x: 0.0}, {x: 1.0}, {x: 2.0}, {x: 9.0}, {x: 10.0}]}}
+    params: {column: x, bins: 2, into: bin}
+    column: bin
+    statistic: distinct
+    equals: 2
+
+cast_column:
+  - kind: limiting-case
+    statement: "cast_column: text that writes whole numbers becomes those numbers"
+    rationale: "'1', '2' and '3' add up to 6 once they are numbers."
+    given: {table: {rows: [{n: "1"}, {n: "2"}, {n: "3"}]}}
+    params: {column: n, to: integer}
+    column: n
+    statistic: sum
+    equals: 6
+
+change_case:
+  - kind: limiting-case
+    statement: "change_case: 'a' and 'A' are the same value in upper case"
+    rationale: Two of the three rows then hold A.
+    given: {table: {rows: [{s: a}, {s: A}, {s: b}]}}
+    params: {column: s, case: upper}
+    column: s
+    where: {s: A}
+    statistic: count
+    equals: 2
+
+clip:
+  - kind: extreme-condition
+    statement: "clip: no value is left below the lower bound"
+    rationale: A value below the bound is raised to it.
+    given: {table: {rows: [{x: -5.0}, {x: 3.0}, {x: 50.0}]}}
+    params: {column: x, lower: 2, upper: 5}
+    column: x
+    statistic: min
+    equals: 2
+  - kind: extreme-condition
+    statement: "clip: no value is left above the upper bound"
+    rationale: A value above the bound is lowered to it.
+    given: {table: {rows: [{x: -5.0}, {x: 3.0}, {x: 50.0}]}}
+    params: {column: x, lower: 2, upper: 5}
+    column: x
+    statistic: max
+    equals: 5
+
+cumulative_sum:
+  - kind: limiting-case
+    statement: "cumulative_sum: a group's last running total is the group's total"
+    rationale: 1 + 3 + 6 is 10.
+    given: &series {table: {rows: [{g: a, t: 1, x: 1.0}, {g: a, t: 2, x: 3.0}, {g: a, t: 3, x: 6.0}, {g: b, t: 1, x: 10.0}, {g: b, t: 2, x: 20.0}]}}
+    params: {column: x, order: t, by: [g], into: running}
+    column: running
+    where: {g: a, t: "3"}
+    equals: 10
+  - kind: limiting-case
+    statement: "cumulative_sum: a total never carries over from another group"
+    rationale: The second group starts again from its own first value.
+    given: *series
+    params: {column: x, order: t, by: [g], into: running}
+    column: running
+    where: {g: b, t: "1"}
+    equals: 10
+
+date_parts:
+  - kind: limiting-case
+    statement: "date_parts: 29 February 2024 is in month 2"
+    rationale: A leap day is a day of February.
+    given: {table: {rows: [{d: "2024-02-29"}, {d: "2023-12-31"}], dates: [d]}}
+    params: {column: d, parts: [year, month, day]}
+    column: d_month
+    where: {d_year: "2024"}
+    equals: 2
+
+deduplicate:
+  - kind: limiting-case
+    statement: "deduplicate: a row that repeats another is removed, and no other"
+    rationale: Three rows, one a repeat, leave two.
+    given: {table: {rows: [{g: a, x: 1.0}, {g: a, x: 1.0}, {g: b, x: 1.0}]}}
+    params: {}
+    column: x
+    statistic: count
+    equals: 2
+
+difference:
+  - kind: limiting-case
+    statement: "difference: a row's difference is its value minus the one before it in its group"
+    rationale: 6 minus 3 is 3.
+    given: *series
+    params: {column: x, order: t, by: [g], into: change}
+    column: change
+    where: {g: a, t: "3"}
+    equals: 3
+  - kind: limiting-case
+    statement: "difference: a group's first row has no difference"
+    rationale: There is nothing before it in its group, and another group's value is never used.
+    given: *series
+    params: {column: x, order: t, by: [g], into: change}
+    column: change
+    statistic: missing
+    equals: 2
+
+fill_missing:
+  - kind: limiting-case
+    statement: "fill_missing: forward carries the last value present to the row after it"
+    rationale: The value before the gap is 3.
+    given: {table: {rows: [{g: a, t: 1, x: 3.0}, {g: a, t: 2, x: null}, {g: b, t: 1, x: null}, {g: b, t: 2, x: 7.0}]}}
+    params: {column: x, order: t, by: [g], method: forward}
+    column: x
+    where: {g: a, t: "2"}
+    equals: 3
+  - kind: limiting-case
+    statement: "fill_missing: a gap at the start of a group stays missing going forward"
+    rationale: Nothing comes before it in its group, and another group's value is never used.
+    given: {table: {rows: [{g: a, t: 1, x: 3.0}, {g: a, t: 2, x: null}, {g: b, t: 1, x: null}, {g: b, t: 2, x: 7.0}]}}
+    params: {column: x, order: t, by: [g], method: forward}
+    column: x
+    statistic: missing
+    equals: 1
+
+fill_value:
+  - kind: limiting-case
+    statement: "fill_value: no cell of the column is left missing"
+    rationale: Every missing cell gets the value.
+    given: {table: {rows: [{x: 1.0}, {x: null}, {x: 4.0}]}}
+    params: {column: x, value: 0}
+    column: x
+    statistic: missing
+    equals: 0
+  - kind: limiting-case
+    statement: "fill_value: filling with zero leaves the total as it was"
+    rationale: The cells that had a value keep it.
+    given: {table: {rows: [{x: 1.0}, {x: null}, {x: 4.0}]}}
+    params: {column: x, value: 0}
+    column: x
+    statistic: sum
+    equals: 5
+
+filter_rows:
+  - kind: limiting-case
+    statement: "filter_rows: greater than 2 keeps 3 and 4, and not 2"
+    rationale: A value equal to the bound doesn't pass a strict test.
+    given: {table: {rows: [{x: 1.0}, {x: 2.0}, {x: 3.0}, {x: 4.0}]}}
+    params: {column: x, test: gt, value: 2}
+    column: x
+    statistic: min
+    equals: 3
+
+label_encode:
+  - kind: limiting-case
+    statement: "label_encode: two different values get the numbers 0 and 1"
+    rationale: The numbers start at 0 and each value has one.
+    given: {table: {rows: [{g: a}, {g: b}, {g: a}]}}
+    params: {column: g, into: code}
+    column: code
+    statistic: max
+    equals: 1
+
+lag:
+  - kind: limiting-case
+    statement: "lag: a row holds the value one step earlier in its group"
+    rationale: Before 3 comes 1.
+    given: *series
+    params: {column: x, order: t, by: [g], into: before}
+    column: before
+    where: {g: a, t: "2"}
+    equals: 1
+  - kind: limiting-case
+    statement: "lag: a group's first row has no earlier value"
+    rationale: A value never comes from another group.
+    given: *series
+    params: {column: x, order: t, by: [g], into: before}
+    column: before
+    statistic: missing
+    equals: 2
+
+log:
+  - kind: limiting-case
+    statement: "log: the logarithm of 100 to base 10 is 2"
+    rationale: Ten squared is a hundred.
+    given: {table: {rows: [{x: 1.0}, {x: 10.0}, {x: 100.0}]}}
+    params: {column: x, base: 10, into: lg}
+    column: lg
+    statistic: max
+    equals: 2
+    tolerance: 1.0e-12
+  - kind: extreme-condition
+    statement: "log: the logarithm of 1 is 0"
+    rationale: Anything to the power nought is one.
+    given: {table: {rows: [{x: 1.0}, {x: 10.0}, {x: 100.0}]}}
+    params: {column: x, base: 10, into: lg}
+    column: lg
+    statistic: min
+    equals: 0
+    tolerance: 1.0e-12
+
+melt:
+  - kind: limiting-case
+    statement: "melt: two columns of two rows become four rows"
+    rationale: One row per column for every row of the table.
+    given: {table: {rows: [{id: 1, x: 1.0, y: 10.0}, {id: 2, x: 2.0, y: 20.0}]}}
+    params: {keep: [id], columns: [x, y]}
+    column: value
+    statistic: count
+    equals: 4
+  - kind: limiting-case
+    statement: "melt: no value is lost or repeated"
+    rationale: 1 + 2 + 10 + 20 is 33.
+    given: {table: {rows: [{id: 1, x: 1.0, y: 10.0}, {id: 2, x: 2.0, y: 20.0}]}}
+    params: {keep: [id], columns: [x, y]}
+    column: value
+    statistic: sum
+    equals: 33
+
+normalise:
+  - kind: extreme-condition
+    statement: "normalise: the lowest value becomes 0"
+    rationale: (min - min) / (max - min) is 0.
+    given: {table: {rows: [{x: 2.0}, {x: 4.0}, {x: 10.0}]}}
+    params: {column: x, into: scaled}
+    column: scaled
+    statistic: min
+    equals: 0
+  - kind: extreme-condition
+    statement: "normalise: the highest value becomes 1"
+    rationale: (max - min) / (max - min) is 1.
+    given: {table: {rows: [{x: 2.0}, {x: 4.0}, {x: 10.0}]}}
+    params: {column: x, into: scaled}
+    column: scaled
+    statistic: max
+    equals: 1
+
+one_hot:
+  - kind: limiting-case
+    statement: "one_hot: a value's column holds 1 in each row that had it"
+    rationale: Two of the three rows hold a.
+    given: {table: {rows: [{g: a}, {g: b}, {g: a}]}}
+    params: {column: g}
+    column: g_a
+    statistic: sum
+    equals: 2
+
+percent_change:
+  - kind: limiting-case
+    statement: "percent_change: from 1 to 3 is a change of 2, as a fraction of the earlier value"
+    rationale: (3 - 1) / 1 is 2.
+    given: *series
+    params: {column: x, order: t, by: [g], into: change}
+    column: change
+    where: {g: a, t: "2"}
+    equals: 2
+  - kind: limiting-case
+    statement: "percent_change: a group's first row has no change"
+    rationale: There is no earlier value in its group.
+    given: *series
+    params: {column: x, order: t, by: [g], into: change}
+    column: change
+    statistic: missing
+    equals: 2
+
+pivot:
+  - kind: limiting-case
+    statement: "pivot: one row per value of the index"
+    rationale: Four rows of two times and two groups become two rows.
+    given: {table: {rows: [{t: 1, g: a, x: 1.0}, {t: 1, g: b, x: 10.0}, {t: 2, g: a, x: 3.0}, {t: 2, g: b, x: 20.0}]}}
+    params: {index: [t], columns: g, values: [x]}
+    column: t
+    statistic: count
+    equals: 2
+
+rank:
+  - kind: extreme-condition
+    statement: "rank: the lowest value has rank 1"
+    rationale: Ranks start at 1.
+    given: {table: {rows: [{x: 30.0}, {x: 10.0}, {x: 20.0}]}}
+    params: {column: x, into: place}
+    column: place
+    where: {x: "10"}
+    equals: 1
+  - kind: extreme-condition
+    statement: "rank: the highest of three values has rank 3"
+    rationale: With no ties, the ranks are 1 to the number of rows.
+    given: {table: {rows: [{x: 30.0}, {x: 10.0}, {x: 20.0}]}}
+    params: {column: x, into: place}
+    column: place
+    where: {x: "30"}
+    equals: 3
+
+ratio:
+  - kind: limiting-case
+    statement: "ratio: 6 divided by 4 is 1.5"
+    rationale: The numerator over the denominator, row by row.
+    given: {table: {rows: [{a: 6.0, b: 4.0}, {a: 1.0, b: 1.0}]}}
+    params: {numerator: a, denominator: b, into: share}
+    column: share
+    statistic: max
+    equals: 1.5
+
+remove_columns:
+  - kind: limiting-case
+    statement: "remove_columns: the columns kept hold what they held"
+    rationale: Removing a column changes no other.
+    given: {table: {rows: [{x: 1.0, y: 5.0}, {x: 2.0, y: 6.0}]}}
+    params: {columns: [y]}
+    column: x
+    statistic: sum
+    equals: 3
+
+remove_missing:
+  - kind: limiting-case
+    statement: "remove_missing: the rows with a missing value go, and no other"
+    rationale: One row of three has a missing value.
+    given: {table: {rows: [{x: 1.0, y: 5.0}, {x: null, y: 6.0}, {x: 3.0, y: 7.0}]}}
+    params: {}
+    column: y
+    statistic: sum
+    equals: 12
+
+remove_outliers:
+  - kind: limiting-case
+    statement: "remove_outliers: a value far outside the quartiles is removed"
+    rationale: 100 is more than 1.5 interquartile ranges above the upper quartile of 1, 2, 3, 4, 100.
+    given: {table: {rows: [{x: 1.0}, {x: 2.0}, {x: 3.0}, {x: 4.0}, {x: 100.0}]}}
+    params: {column: x}
+    column: x
+    statistic: max
+    equals: 4
+
+remove_rows:
+  - kind: limiting-case
+    statement: "remove_rows: the row with the key given is removed, and no other"
+    rationale: Three rows less one leave two, holding 1 and 4.
+    given: {table: {rows: [{id: 1, x: 1.0}, {id: 2, x: 2.0}, {id: 3, x: 4.0}]}}
+    params: {key: [id], keys: [2], rationale: A row for the test.}
+    column: x
+    statistic: sum
+    equals: 5
+
+rename_columns:
+  - kind: limiting-case
+    statement: "rename_columns: a renamed column holds what it held"
+    rationale: Only the name changes.
+    given: {table: {rows: [{x: 1.0}, {x: 2.0}]}}
+    params: {names: {x: amount}}
+    column: amount
+    statistic: sum
+    equals: 3
+
+reorder_columns:
+  - kind: limiting-case
+    statement: "reorder_columns: a moved column holds what it held"
+    rationale: Only the order of the columns changes.
+    given: {table: {rows: [{x: 1.0, y: 5.0}, {x: 2.0, y: 6.0}]}}
+    params: {columns: [y, x]}
+    column: x
+    statistic: sum
+    equals: 3
+
+replace_values:
+  - kind: limiting-case
+    statement: "replace_values: each value that equals a key becomes that key's value, and no other changes"
+    rationale: "'n/a' becomes 'none', so two of the three rows hold 'none'."
+    given: {table: {rows: [{s: n/a}, {s: none}, {s: wet}]}}
+    params: {column: s, replacements: {n/a: none}}
+    column: s
+    where: {s: none}
+    statistic: count
+    equals: 2
+
+rolling:
+  - kind: limiting-case
+    statement: "rolling: the mean over a row and the one before it"
+    rationale: The mean of 3 and 6 is 4.5.
+    given: *series
+    params: {column: x, order: t, by: [g], window: 2, statistic: mean, into: smooth}
+    column: smooth
+    where: {g: a, t: "3"}
+    equals: 4.5
+
+round_values:
+  - kind: limiting-case
+    statement: "round_values: with halves even, 2.5 rounds to 2 and 3.5 to 4"
+    rationale: A half goes to the even neighbour, so 2.5 + 3.5 rounds to 2 + 4.
+    given: {table: {rows: [{x: 2.5}, {x: 3.5}]}}
+    params: {column: x, decimals: 0, halves: even}
+    column: x
+    statistic: sum
+    equals: 6
+
+set_cells:
+  - kind: limiting-case
+    statement: "set_cells: the cell named by its key holds the new value"
+    rationale: An edit finds its row by key.
+    given: {table: {rows: [{id: 1, x: 1.0}, {id: 2, x: 2.0}]}}
+    params: {key: [id], edits: [{key: 2, column: x, value: 9.0}], rationale: A cell for the test.}
+    column: x
+    where: {id: "2"}
+    equals: 9
+  - kind: limiting-case
+    statement: "set_cells: no other cell changes"
+    rationale: 1 + 9 is 10.
+    given: {table: {rows: [{id: 1, x: 1.0}, {id: 2, x: 2.0}]}}
+    params: {key: [id], edits: [{key: 2, column: x, value: 9.0}], rationale: A cell for the test.}
+    column: x
+    statistic: sum
+    equals: 10
+
+sort_rows:
+  - kind: limiting-case
+    statement: "sort_rows: sorting moves rows and changes none"
+    rationale: The values add up to what they did.
+    given: {table: {rows: [{x: 3.0}, {x: 1.0}, {x: 2.0}]}}
+    params: {by: [x]}
+    column: x
+    statistic: sum
+    equals: 6
+
+split_string:
+  - kind: limiting-case
+    statement: "split_string: the first part of each value is what comes before the delimiter"
+    rationale: "'a,b' and 'a,c' both start with a."
+    given: {table: {rows: [{s: "a,b"}, {s: "a,c"}]}}
+    params: {column: s}
+    column: s_0
+    statistic: distinct
+    equals: 1
+
+standardise:
+  - kind: limiting-case
+    statement: "standardise: the z-scores have a mean of 0"
+    rationale: Subtracting the mean leaves a mean of zero.
+    given: {table: {rows: [{x: 2.0}, {x: 4.0}, {x: 9.0}]}}
+    params: {column: x, into: z}
+    column: z
+    statistic: mean
+    equals: 0
+    tolerance: 1.0e-12
+  - kind: limiting-case
+    statement: "standardise: the z-scores have a standard deviation of 1"
+    rationale: Dividing by the sample standard deviation leaves one of 1.
+    given: {table: {rows: [{x: 2.0}, {x: 4.0}, {x: 9.0}]}}
+    params: {column: x, into: z}
+    column: z
+    statistic: std
+    equals: 1
+    tolerance: 1.0e-12
+
+trim:
+  - kind: limiting-case
+    statement: "trim: values that differ only by spaces at their ends become one value"
+    rationale: "' a', 'a ' and 'a' are all a."
+    given: {table: {rows: [{s: " a"}, {s: "a "}, {s: a}]}}
+    params: {columns: [s]}
+    column: s
+    statistic: distinct
+    equals: 1

@@ -649,10 +649,11 @@ def _add_step_test(paths: ProjectPaths, k: test_kinds.Kind, statement: str | Non
     return _record(paths, test, (source or "").strip() or None)
 
 
-def add_template_tests(paths: ProjectPaths, recipe: str, step: str, template: str) -> Path | None:
-    """Write the tests a template ships with as tests of the step it was copied in for, in the register's
-    file, and return that file for the caller's commit (None when the template ships none). They are
-    imported, not anyone's expectation here: nothing runs until the tests are run."""
+def with_template_tests(paths: ProjectPaths, recipe: Any, step: Any, template: str) -> ModelTestRegister | None:
+    """The register with the tests *template* ships added as tests of *step* (of *recipe*, which need not
+    be written yet): what the caller that adds the step writes and commits with it (``save``). None when
+    the template ships none. They are imported, not anyone's expectation here, and nothing runs until the
+    tests are run."""
     from latris.operations import step_tests
 
     shipped = step_tests.template_tests(template)
@@ -664,7 +665,7 @@ def add_template_tests(paths: ProjectPaths, recipe: str, step: str, template: st
         k = test_kinds.kind(said["kind"])
         subject, reads = step_tests.subject_from(paths, {
             **{key: said.get(key) for key in ("given", "changes", "sweep", "column", "where", "statistic")},
-            "params": said.get("params") or {}, "step": f"{recipe}/{step}", "template": template})
+            "params": said.get("params") or {}, "template": template}, of=(recipe, step))
         test = ModelTest(
             id=new_id("test"), model_type="", kind=k.name, statement=said["statement"], observe=reads,
             subject=subject, rationale=said["rationale"], origin="imported", author=author,
@@ -672,6 +673,11 @@ def add_template_tests(paths: ProjectPaths, recipe: str, step: str, template: st
                                                                              "tolerance")}))
         step_tests.prepare(test, paths)
         register.tests.append(test)
+    return register
+
+
+def save(paths: ProjectPaths, register: ModelTestRegister) -> Path:
+    """Write the register and return its file, for a caller that commits it with something else."""
     return _save(paths, register)
 
 
@@ -1074,7 +1080,7 @@ def remove_test(ref: str, *, root: Path | None = None) -> tuple[ModelTest, str]:
 
 __all__ = [
     "Standing",
-    "add_template_tests",
+    "with_template_tests",
     "add_test",
     "confirm_test",
     "definition",
