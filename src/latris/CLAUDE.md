@@ -233,7 +233,12 @@ rounding to what the spread supports, a probability as a count beside its
 percentage, a range and a change in words, and a word beside a probability
 from a published scale (`SCALES`; a new scale is one entry, and the methods
 registry lists it from there). Don't round for a reader or pick a
-probability word anywhere else, and never in a prompt. Design:
+probability word anywhere else, and never in a prompt. Where it is shown is
+declared, not branched on: a pack's `PackConfig.results_form` (the report's
+Results section; `exporters/report/scale.py` defines the project's scale in
+the appendix of a report that uses its words) and an interpretation section's
+`InterpretSectionSpec.reader_form` (its claims, and its prompt's
+`READER_FORM_NOTE`). Design:
 `docs/engineering/REPORT-SURFACE.md` → "The reader's form".
 
 ## Root parameter convention

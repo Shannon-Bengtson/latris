@@ -600,7 +600,18 @@ that no person has reviewed; a link written `From -> To` in a decision or a
 result reads "the link from From to To". They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
-earlier ones. `--report-url` adds a link to the
+earlier ones. `client` and `publication` show each result in its reader's
+form (its summary worded for someone deciding, as `results show --reader`
+gives it) under What the analysis shows, and its tables in the Technical
+appendix, under Results for the modeller; `workshop` has a Results section
+in the reader's form alone; `audit` and `review` show the tables as they
+always have. A kind with no reader's form yet is shown with its tables where
+it is. A `client`, `publication` or `workshop` report whose text uses one of
+the project's probability words defines that scale (each word with its
+range, the rule at the bands' edges, and its source) in a Probability words
+section of its appendix, or at the end of a workshop report; a report with
+none of the words, or of a project on the `counts` scale, has no such
+section. `--report-url` adds a link to the
 hosted copy of the report in the footer; it defaults to the link recorded
 when the project was shared, if any. `--no-ai` writes the narrative
 preamble without attempting an AI call.

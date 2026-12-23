@@ -19,10 +19,15 @@ def section_results(rep: ReportContext) -> None:
 
         model_types = [rep.model_type] if rep.model_type else None
         detail: list[str] = []
-        if rep.detail_last:
+        if rep.results_form != "technical" or rep.detail_last:
+            # The reader's form where the results are; the technical form kept for the appendix when the
+            # pack has one for it (``PackConfig.results_form``).
             lines, detail = render_results_for_reader(
-                rep.paths, model_types=model_types, chart_markers=rep.chart_markers, show_ids=rep.show_ids
+                rep.paths, model_types=model_types, chart_markers=rep.chart_markers, show_ids=rep.show_ids,
+                reader_form=rep.results_form != "technical", technical_kept=rep.results_form != "reader",
             )
+            if rep.results_form == "reader":
+                detail = []
         else:
             lines = render_results(
                 rep.paths,
@@ -51,7 +56,7 @@ def section_results(rep: ReportContext) -> None:
         recorded_about(rep, scenarios, "scenario", "What is recorded about each scenario")
         if len(rep.out) > at and not lines:
             rep.out[at:at] = ["## Scenarios", ""]
-        if rep.detail_last:
+        if detail:
             # The results only a modeller reads: the pack's parts place them in its appendix.
             rep.begin("results_detail")
             rep.out.extend(detail)

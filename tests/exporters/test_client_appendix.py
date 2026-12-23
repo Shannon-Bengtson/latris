@@ -197,12 +197,22 @@ def test_the_checkpoints_answered_or_skipped_are_named_and_the_rest_counted(proj
 def test_the_other_packs_keep_everything_where_it_was(project, pack: str) -> None:
     report = _render(project[0], pack)
     assert COUNT not in report and "The author was not asked" not in report
-    assert "checkpoint by checkpoint" not in report and "Results for the modeller" not in report
+    assert "checkpoint by checkpoint" not in report
     assert "the loop also runs by other routes" not in report
     if "diagram" in PACKS[pack].sections:
         assert "(+1 alternative route)" in report.split("Feedback loops:", 1)[1].split("\n## ", 1)[0]
-    if "results" in PACKS[pack].sections:
-        assert "| Factor | In | Out | Betweenness |" in report.split("## Results", 1)[1].split("\n## ", 1)[0]
+    table = "| Factor | In | Out | Betweenness |"
+    if PACKS[pack].results_form == "technical":
+        assert "Results for the modeller" not in report
+        if "results" in PACKS[pack].sections:
+            assert table in report.split("## Results", 1)[1].split("\n## ", 1)[0]
+    elif PACKS[pack].results_form == "reader_then_technical":
+        # A pack that words results for a reader keeps their technical form for its appendix (#409).
+        above, appendix = _split(report)
+        assert table not in above and table in _part(appendix, "Results for the modeller")
+    else:
+        # The workshop pack words results for a reader throughout: it has no appendix to keep the tables in.
+        assert table not in report and "Results for the modeller" not in report
     if "decisions" in PACKS[pack].sections:
         assert "**Keep Shift length -> Burnout as it is**" in report
     if "person_input" in PACKS[pack].sections:

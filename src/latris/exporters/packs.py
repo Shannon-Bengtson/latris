@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,14 @@ class PackConfig:
     # measures, the checkpoints one by one), the opening counts the links an AI proposed that nobody has
     # reviewed, and a link written "From -> To" is put in words. The pack's parts place the chunks.
     modeller_detail_last: bool = False
+    # How the Results section words each result (docs/engineering/REPORT-SURFACE.md → "The reader's form"):
+    # "technical", as a modeller checks it; "reader", in its reader's form throughout (``ResultKind.reader_summary``);
+    # "reader_then_technical", the reader's form where the result is and the technical form in the appendix,
+    # under ``MODELLER_RESULTS`` (the ``results_detail`` chunk, which the pack's parts place). A result kind
+    # with no reader's form yet is shown in its technical form where it is. A pack that words results for a
+    # reader also defines the project's scale of probability words (the ``probability_scale`` chunk, in the
+    # appendix where the pack has one, else at the end) whenever its text outside the appendix uses one.
+    results_form: Literal["technical", "reader", "reader_then_technical"] = "technical"
 
 
 # Pieces of a section a part can place on its own (see ``PackConfig.parts``): the person's own expectation
@@ -37,7 +46,11 @@ class PackConfig:
 # at every checkpoint (from "person_input").
 DETAIL_CHUNKS = ("diagram_detail", "results_detail", "person_input_detail")
 
-PART_CHUNKS = ("intuition", "interpretation_analysis", "interpretation_confidence", *DETAIL_CHUNKS)
+# What a pack that words results for a reader adds when its text uses a probability word: the project's scale
+# defined (``PackConfig.results_form``).
+SCALE_CHUNK = "probability_scale"
+
+PART_CHUNKS = ("intuition", "interpretation_analysis", "interpretation_confidence", *DETAIL_CHUNKS, SCALE_CHUNK)
 
 SUMMARY, THE_MODEL, ANALYSIS, CONFIDENCE, APPENDIX = (
     "Summary",
@@ -109,10 +122,11 @@ PACKS: dict[str, PackConfig] = {
             (CONFIDENCE, ("testing", "interpretation_confidence", "contested", "person_input", "assumptions",
                           "exclusions")),
             (APPENDIX, ("edges", "nodes", "diagram_detail", "results_detail", "evidence", "decisions",
-                        "person_input_detail", "modelling_approach", "methods", "references")),
+                        "person_input_detail", "modelling_approach", "methods", SCALE_CHUNK, "references")),
         ),
         opening=DECISION_OPENING,
         modeller_detail_last=True,
+        results_form="reader_then_technical",
     ),
     "audit": PackConfig(
         name="audit",
@@ -129,8 +143,9 @@ PACKS: dict[str, PackConfig] = {
     "workshop": PackConfig(
         name="workshop",
         audience="a working session with stakeholders",
-        purpose="structure, assumptions, open questions and session notes",
-        sections=["foundation", "structure", "history", "diagram", "nodes", "edges", "assumptions", "questions", "sessions", "person_input"],  # noqa: E501
+        purpose="structure, what the results say in words, assumptions, open questions and session notes",
+        sections=["foundation", "structure", "history", "diagram", "results", "nodes", "edges", "assumptions", "questions", "sessions", "person_input"],  # noqa: E501
+        results_form="reader",
     ),
     "publication": PackConfig(
         name="publication",
@@ -143,8 +158,10 @@ PACKS: dict[str, PackConfig] = {
             (THE_MODEL, ("diagram",)),
             (ANALYSIS, ("results", "interpretation_analysis")),
             (CONFIDENCE, ("testing", "interpretation_confidence", "contested", "person_input")),
-            (APPENDIX, ("modelling_approach", "methods", "edges", "nodes", "evidence", "references")),
+            (APPENDIX, ("modelling_approach", "methods", SCALE_CHUNK, "results_detail", "edges", "nodes", "evidence",
+                        "references")),
         ),
+        results_form="reader_then_technical",
     ),
 }
 

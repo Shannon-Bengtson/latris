@@ -91,7 +91,10 @@ def test_reader_packs_show_current_results_once_and_count_the_earlier_ones(sd_ba
     sd_ops.record_simulation(sd_ops.simulate(**SETTINGS, root=root), root=root)
     sd_ops.record_simulation(sd_ops.simulate(**{**SETTINGS, "dt": 0.5}, root=root), root=root)
     md = markdown.render(require_project(root), pack="client", ai=False)
-    assert md.count("#### Simulation") == 1 and "Feedback loop dominance" not in md
+    # Once in words where the results are, and once in full in the appendix (#409).
+    above, appendix = md.split("\n## Technical appendix\n", 1)
+    assert above.count("\n##### Simulation") == 1 and appendix.count("\n#### Simulation") == 1
+    assert "Feedback loop dominance" not in md
     assert "_1 result from an earlier version of this model isn't shown. They're kept in the project's " \
         "analysis history._" in md
     review = markdown.render(require_project(root), pack="review", ai=False)
@@ -124,20 +127,29 @@ def test_sd_gets_interpretation_sections_with_claims_from_results(sd_bathtub_roo
     assert not skipped
     assert {s.section_type for s in store.sections if s.model_type == "sd"} >= {"answer_to_question", "sensitivity"}
 
+    # The answer and sensitivity are read by someone deciding: their claims are the results' reader's form
+    # (#409), and the technical claims are unchanged beside them.
     answer = extract_claims("answer_to_question", "sd", root=root)
-    assert any(c.startswith("Simulation (baseline): Water goes from 100 to") for c in answer)
-    assert any(c.startswith("Scenario Faster drain (Drain Rate 0.1 1/year → 0.2 1/year): Water ends at") for c in answer)
+    assert any(c.startswith("Between 0 and 10 years, Water goes from 100 liter to") for c in answer)
+    assert any(c.startswith("With Faster drain (Drain Rate set to 0.2 1/year instead of 0.1 1/year), Water ends at")
+               for c in answer)
     sens = extract_claims("sensitivity", "sd", root=root)
-    assert any("in 95% of runs" in c for c in sens)
-    assert any(c.startswith("Across their stated uncertainty ranges, Water's final value is most sensitive to Drain Rate")
-               for c in sens)
+    assert any("95 in 100 runs fall between" in c for c in sens)
+    assert any(c.startswith("Of the values with a stated range, Drain Rate moves Water's final value most") for c in sens)
+    from latris.operations.result_claims import claims_by_section
+
+    technical = claims_by_section("sd", require_project(root))
+    assert any(c.startswith("Simulation (baseline): Water goes from 100 to") for c in technical["answer_to_question"])
+    assert any(c.startswith("Scenario Faster drain (Drain Rate 0.1 1/year → 0.2 1/year): Water ends at")
+               for c in technical["answer_to_question"])
+    assert any("in 95% of runs" in c for c in technical["sensitivity"])
     questions = extract_claims("open_questions", "sd", root=root)
     assert any("Faster drain's values are AI-proposed" in c for c in questions)
     assert any(c.startswith("Loop B1 dominates for a period but rests on weak links") for c in questions)
 
     # Results computed before a model change stop producing claims.
     sd_ops.set_constant("Inflow Rate", 7, "liter/year", root=root)
-    assert not any("Simulation (baseline)" in c for c in extract_claims("answer_to_question", "sd", root=root))
+    assert not any("Between 0 and 10 years" in c for c in extract_claims("answer_to_question", "sd", root=root))
 
 
 def test_a_scenarios_rationale_is_shown_from_new_and_earlier_results(sd_bathtub_root):

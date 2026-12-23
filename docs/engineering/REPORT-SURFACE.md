@@ -222,12 +222,33 @@ percentile, elasticity and the like).
 A frequency is a count over a round number of years, with no percentage and no word from a scale: a
 frequency isn't a probability, and turning it into one takes an assumption the analysis didn't make
 (decided in [#453](https://github.com/Shannon-Bengtson/latris/issues/453), 2026-12-22: not for now). A
-Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". The report's Results section,
-the interpretation's claims and the prompts that draft from those claims
-still show the checker's form, not the reader's; where they word a
-probability (a process trace's posterior), the word is on the project's
-scale ("One scale per project", above). FOUNDATIONS.md → "Numbers worded
-for a reader" has the sources.
+Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". FOUNDATIONS.md → "Numbers
+worded for a reader" has the sources.
+
+**Where the reader's form is shown**
+([#409](https://github.com/Shannon-Bengtson/latris/issues/409)). A report pack says how its Results
+section words results (`PackConfig.results_form`): `client` and `publication` show each result's
+reader's form (its heading, its charts and `reader_summary`) where the results are and its technical form
+(tables, run date, notes) in the Technical appendix, under "Results for the modeller" (the
+`results_detail` chunk); `workshop` shows the reader's form alone, in a Results section of its own;
+`audit` and `review` keep the technical form. A kind with no reader's form yet is shown in its technical
+form where it is, in every pack. Each chart is drawn once, beside the reader's form. The interpretation
+sections someone deciding reads (`InterpretSectionSpec.reader_form`: the answer, the confidence
+assessment, sensitivity, implications and key findings) take each result's `reader_claims` in place of
+its claims (`result_claims.claims_by_section(..., for_reader=True)`), so prose written against the
+technical claims shows as out of date like any whose claims changed; the other sections keep the
+technical claims. Their prompt is told to write from the claims as worded (AI_LAYER.md → "Interpret
+prompts"). Where the technical form words a probability (a process trace's posterior), the word is on
+the project's scale too ("One scale per project", above).
+
+**The scale, defined in the report.** A report that words results for a reader and whose text outside
+its appendix uses one of the project's scale's words, matched as whole words in any case, defines the
+scale in a section of its own, "Probability words" (`exporters/report/scale.py`; the `probability_scale`
+chunk): each band's word and range in whole percent, the scale's rule at its edges (`Scale.edges`) and
+its reference, all read from `operations/reader.py`'s registry. The client and publication packs place it
+in their appendix; the workshop pack, which has none, at its end. A report without any of the words, or
+of a project on `counts`, has none. The Methods section still cites the scale where a shown result is
+worded with it (above).
 
 ## The aggregate report
 

@@ -166,6 +166,17 @@ def claims(payload: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["implications"].append(claim)
 
 
+def reader_claims(payload: dict[str, Any], out: dict[str, list[str]]) -> None:
+    """The base case's statements against the thresholds as the reader's form words them (``operations/reader.py``),
+    for the interpretation sections someone deciding reads: "In the base case it holds: Fish stock is 42 kt, 12 kt
+    above the line (Fish stock above 30 kt at time 10)." The threshold itself is as it was given."""
+    for row in payload.get("decision_thresholds") or []:
+        said = _base_words(row)
+        claim = f"{said[0].upper()}{said[1:]} ({row['statement']})."
+        out["answer_to_question"].append(claim)
+        out["implications"].append(claim)
+
+
 # ── the report's sentence per threshold ──────────────────────────────
 
 

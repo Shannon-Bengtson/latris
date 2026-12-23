@@ -241,8 +241,8 @@ the change log.
 section, including decisions, sign-offs, sessions and data.
   - review: for a reviewer checking the model — the model with its evidence, 
 open challenges and questions, and findings.
-  - workshop: for a working session with stakeholders — structure, assumptions, 
-open questions and session notes.
+  - workshop: for a working session with stakeholders — structure, what the 
+results say in words, assumptions, open questions and session notes.
   - publication: for a paper or public write-up — the model, evidence, findings,
 interpretation and full references, without internal IDs.
   Board-ready prose: The client and publication packs include an interpretation:
@@ -1097,7 +1097,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - With the Latris connector available (mcp.latris.app chat tools: `create_model`, `get_report`, ...), use it instead of the CLI: its `report_url` is a short link to share. `latris link` is for when there is no connector.
 - What you get where: the open-source library (`pip install "latris"`) is the engine and CLI — every analysis, a Markdown report with a Mermaid sketch, and `latris link`. The Latris app (app.latris.app — free account, nothing to install) adds the hosted interactive report (typeset figure, result charts, interpretation — what a board reads), the visual editor, Word reports, review packs reviewers fill in, the scrollytelling story, and saved models with short links. A `latris link` link IS the shareable report: send it as it is — don't build a wrapper page or a separate document around it.
 - Giving the model to a person: `latris link` prints a link that opens it in the Latris app (app.latris.app) as a hosted report with the full figure, which they can share or save to a free account (editor, Word). Making it needs no network — the model travels inside the link — so it works from sandboxes with no network to latris.app; opening it needs app.latris.app. The link never stops working; the short report address it opens lasts 30 days unless the model is saved, and saving gives a short link that doesn't expire. Source checks and extracts travel and are re-verified when the link opens (a check whose quote isn't found goes back to unchecked), and prose about the evidence shows as out of date where the copy differs; approvals, resolved challenges and sign-offs don't travel, so don't send a link whose prose says findings were approved; see (docs/engineering/SHARE_LINK.md). The copy keeps each thing's origin and each check as it was made (who, when, in which model); a spec you build yourself as an agent keeps the origins and brings no check with it.
-- Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
+- Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The client and publication packs say each result in plain words (its reader's form, as `latris results show <run> --reader` prints it) and keep its tables for the Technical appendix, the workshop pack has the plain words alone, and a report that uses a probability word defines the project's scale of them in its appendix. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
 - Registering data: `latris data add <file.csv|.tsv> [--name N] [--location WHERE] [--reference KEY]` puts the file's bytes in the project's data store, outside git, and commits the dataset's registration (fingerprint, size, when retrieved, where from, the reference it is cited by, columns). The same name with changed bytes is a new version (a new fingerprint, the earlier kept in its history, a person's check cleared); nothing edits a dataset in place. Every analysis and test that reads data takes a recipe's output wherever it takes a dataset, as `<recipe>/<output>` (e.g. `--dataset weekly/filled`), and records the fingerprint of what it read, so its result reads as out of date once that changes. Bytes missing from the store stop the command, naming the dataset, its fingerprint and where it came from; changed bytes are refused.
 - Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `data step propose <recipe> <name> --description TEXT [--input ARG=NAME]` has the configured AI model write the step (a template with its settings, or a function under `data/steps/`) as a draft that is `ai-proposed`, points at the AI call and has run nothing, to be tried before it can be kept, an unusable answer leaving no draft and saying why; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used, and with `--json` describes each setting for a form: `name`, `type` (`column`, `columns`, `integer`, `number`, `text`, `boolean`, `choice` or `value`), `required`, `default`, `choices` and `help`), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. `latris data chart <recipe> <step> <column>...` charts a step's output (`--input` beside its input, in grey, on the same bins or axes) as a Plotly figure in `--json`, with its numbers: one number a histogram, one category a bar, a time and numbers a line, two numbers a scatter (`--kind` for another); histogram and bar counts are over every row, a long line is thinned keeping peaks and dips, a large scatter is a fixed sample, and the chart says which. A step is a provenance target named `<recipe>/<step>` (`latris provenance weekly/filled`; entries take `--target weekly/filled`); a person reviews it with `latris mature review <recipe>/<step> --how code|behaviour` (by reading its code, or by what a run of it did), the review covers its code, settings, docstring, checks and key and no longer stands once any of them changes, and a different environment doesn't clear it. A record says what ran, not that it is right: test a step against a case with a known answer.
 
@@ -8988,10 +8988,15 @@ probability that needs the event):
   6.   - Supply 2 fails: 0.17 (value not verified)
   7. The most important values nobody has verified yet: Control fault, Pump B 
 mechanical failure — check these first.
-  8. Loss of cooling: 90% of 5000 runs between 0.000576 and 0.00623 (median 
-0.00142, mean 0.00225, point estimate 0.0012); most of the spread comes from 
-Control fault (rank correlation 0.79); 3 input(s) held at their point value; 
-Loss of cooling < 0.001: 29% of runs (1471 of 5000; ±0.6 points).
+  8. Control fault is part of the ways that make up 42% of the chance of Loss of
+cooling: its probability hasn't been checked.
+  9. Pump B mechanical failure is part of the ways that make up 33% of the 
+chance of Loss of cooling: its probability hasn't been checked.
+  10. Pump A mechanical failure is part of the ways that make up 33% of the 
+chance of Loss of cooling.
+  11. How many times Loss of cooling happens in 10,000 cases: most likely about 
+12; 90 in 100 runs fall between 5.8 and 62.
+  12. The spread comes mostly from the chance of "Control fault".
 
 Prose
 (mock interpretation prose) The structural analysis shows three feedback loops, 
@@ -9725,6 +9730,17 @@ Gas detection.
 relief valve.
   4. Barriers degraded or not in place: Corrosion inhibitor.
   5. Barriers nobody owns: Emergency shutdown.
+  6. Another independent barrier would help most on the line from Impact damage 
+to Loss of containment, the line from Corrosion to Loss of containment, the line
+from Overpressure to Loss of containment and the line from Loss of containment 
+to Toxic exposure.
+  7. Gas detection guards more than one line, so one failure there opens every 
+line it is on.
+  8. Nothing controls what weakens a barrier here: Relief valve not tested, 
+which weakens Pressure relief valve.
+  9. Not fully in place yet: Corrosion inhibitor.
+  10. To meet the target for Fire, a further independent barrier would have to 
+fail no more than about 8 in 100 times it is needed (8%).
 
 Prose
 (empty)
@@ -10171,6 +10187,16 @@ detected=yes, Isolation succeeds=yes (100%).
 detected=no, Ignition=no (63%).
   9. EVENT_TREE: Jet fire: 0.00069 per year, mostly through Gas detected=no, 
 Ignition=yes (87%).
+  10. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
+release, in about 86 in 100 cases (86%, very likely); Loss of containment itself
+is expected 2 times in 100 years.
+  11. EVENT_TREE: Where Loss of containment ends, the likeliest first:
+  12.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
+very likely), which is about 17 times in 1,000 years.
+  13.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment 
+(11%, very unlikely), which is about 22 times in 10,000 years.
+  14.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
+no chance), which is about 7 times in 10,000 years.
 
 Prose
 (empty)
@@ -12199,6 +12225,10 @@ state=claims_only
 Claims
   1. The choice holds unless the weight on Build cost moves from 50% to 61%.
   2. Dominated options can be set aside whatever the weights: Old Depot.
+  3. The choice holds unless the weight on Build cost moves from about 50% to 
+about 61% of the total.
+  4. Whatever the weights, Old Depot can be set aside: another option is at 
+least as good on every criterion and better on one.
 
 Prose
 (empty)
@@ -14486,10 +14516,13 @@ monetary benefit of New drug over Standard care depends most on P(Healthy →
 Sick) (rank correlation +0.90); New drug cost < 16000 £: 65% of runs (651 of 
 1000; ±1.5 points); New drug QALY > 9 QALY: 72% of runs (721 of 1000; ±1.4 
 points).
-  4. Morris screening of net monetary benefit of New drug over Standard care 
-over 60 runs (10 trajectories): most influential P(Healthy → Sick) (μ* 6.2e+04),
-P(Healthy → Sick) under New drug (μ* 2.99e+04), Sick cost (μ* 875); interacting 
-or non-linear: Sick cost, Sick utility, P(Sick → Dead), cycle 1 in the state.
+  4. The inputs that move net monetary benefit of New drug over Standard care 
+most are the chance of going from Healthy to Sick each cycle, the chance of 
+going from Healthy to Sick each cycle under New drug and Sick cost, in that 
+order.
+  5. How much Sick cost, Sick utility and the chance of going from Sick to Dead 
+each cycle, cycle 1 in the state move net monetary benefit of New drug over 
+Standard care depends on the other inputs, or isn't in proportion to the change.
 
 Prose
 (empty)
@@ -18053,7 +18086,7 @@ the code it describes win, and this page is wrong.
   Brown.
 ```
 
-_The section this registry generates, as a reader sees it in a report. `export md` prints the whole report to stdout (above it was written to files); the Methods and foundations section cites only the formalisms this project selected, with their sources and limits._
+_The section this registry generates, as a reader sees it in a report. `export md` prints the whole report to stdout (above it was written to files); the Methods and foundations section cites only the formalisms this project selected, with their sources and limits. A client report says each result in words under What the analysis shows and keeps its tables for the Technical appendix, under Results for the modeller; where its text uses one of the project's probability words, the appendix defines that scale under Probability words._
 
 ### `latris export md --pack client --no-ai --no-link`
 
@@ -18290,7 +18323,7 @@ Feedback loops:
 
 ### Results
 
-The latest run of each analysis on this model, by the kind of analysis. Every value a run changed or sampled is listed with where it came from.
+The latest run of each analysis on this model, by the kind of analysis, each said in words; the figures behind it are kept for the modeller.
 
 #### Structural analysis
 
@@ -18298,166 +18331,27 @@ The shortest routes from one factor to another most often pass through PM2.5 Loa
 
 ##### Fuzzy Cognitive Map: influence and dependence
 
-_Run 2026-01-05 13:30 UTC._
-
-Influence and dependence of 25 factors: 7 influential, 2 relay, 6 dependent, 10 autonomous; the map has no feedback, so the indirect figures count every chain of links, of any length (the longest has 5); 13 factor(s) change class once indirect links count.
-
-| Class | Factors | Reads as |
-|---|---|---|
-| influential | Transport Policy, Emission Rate, Urban Sources, Emission, Green Infrastructure, Vehicle Emissions, Reference Load | acts on much, acted on by little: a driver, set from outside the rest of the map |
-| relay | PM2.5 Load, Air Quality Index | acts on much and is acted on by much: a change here is passed on and comes back |
-| dependent | Stagnation Effect, Respiratory Health, Dispersal, Perceived Load, Regional Air, Clinic Visits | acted on by much, acts on little: where the map's effects arrive |
-| autonomous | Dispersal Rate, Industrial Emissions, One Year, Perception Delay, Atmospheric Dispersion, Cyber Attack, Grid Failure, Service Outage, Winter Inversion, Receptor Exposure | little of either: weakly tied to the rest of the map |
-
-| Factor | Acts on | Acted on by | Direct class | Influence | Dependence | Class |
-|---|---|---|---|---|---|---|
-| Transport Policy | 2 | 0 | influential | 17.6% | 0.0% | influential |
-| Emission Rate | 1 | 0 | influential | 11.8% | 0.0% | influential |
-| Urban Sources | 1 | 0 | influential | 11.8% | 0.0% | influential |
-| Emission | 1 | 2 | relay | 10.3% | 2.9% | influential (changed) |
-| Green Infrastructure | 2 | 1 | relay | 8.8% | 1.5% | influential (changed) |
-| PM2.5 Load | 3 | 1 | relay | 8.8% | 4.4% | relay |
-| Vehicle Emissions | 1 | 1 | relay | 5.9% | 1.5% | influential (changed) |
-| Reference Load | 1 | 0 | influential | 4.4% | 0.0% | influential |
-| Air Quality Index | 2 | 2 | relay | 4.4% | 5.9% | relay |
-| Dispersal Rate | 1 | 0 | influential | 2.9% | 0.0% | autonomous (changed) |
-| Industrial Emissions | 1 | 0 | influential | 2.9% | 0.0% | autonomous (changed) |
-| Stagnation Effect | 1 | 2 | relay | 2.9% | 7.4% | dependent (changed) |
-| One Year | 1 | 0 | influential | 1.5% | 0.0% | autonomous (changed) |
-| Perception Delay | 1 | 0 | influential | 1.5% | 0.0% | autonomous (changed) |
-| Atmospheric Dispersion | 1 | 1 | relay | 1.5% | 1.5% | autonomous (changed) |
-| Respiratory Health | 1 | 2 | relay | 1.5% | 10.3% | dependent (changed) |
-| Dispersal | 1 | 3 | relay | 1.5% | 16.2% | dependent (changed) |
-| Cyber Attack | 0 | 0 | autonomous | 0.0% | 0.0% | autonomous |
-| Grid Failure | 0 | 0 | autonomous | 0.0% | 0.0% | autonomous |
-| Service Outage | 0 | 0 | autonomous | 0.0% | 0.0% | autonomous |
-| Winter Inversion | 0 | 1 | dependent | 0.0% | 1.5% | autonomous (changed) |
-| Receptor Exposure | 0 | 1 | dependent | 0.0% | 2.9% | autonomous (changed) |
-| Perceived Load | 0 | 2 | dependent | 0.0% | 7.4% | dependent |
-| Regional Air | 0 | 1 | dependent | 0.0% | 17.6% | dependent |
-| Clinic Visits | 0 | 2 | dependent | 0.0% | 19.1% | dependent |
-
-Acts on and acted on by count a factor's own links. Influence and dependence are its share of what leaves it and what reaches it, counting every chain of links, of any length (the longest has 5). A factor is high on either when it is above the mean of the factors. Every link counts the same: its sign, weight or strength is not read.
+Transport Policy, Emission Rate, Urban Sources and others (7 in all) drive the map: they act on much and are acted on by little.
 
 #### Base-case analysis
 
 ##### Simulation (in every run: Dispersal Rate=1.6 1/year): baseline vs Clean transport
 
-_Run 2026-01-05 12:20 UTC._
-
-Simulated 0–10 year (euler).
-
-- **Clean transport** — Electrified buses and freight: Emission Rate 120 tonne/year → 6.5 tonne/month. _Policy target: one-third cut_ (entered, not yet reviewed)
-
-| Variable | Start → end | Peak (at) | Clean transport: end (change) |
-|---|---|---|---|
-| PM2.5 Load (tonne) | 20 → 149.9 | 149.9 (t=10) | 74.18 (-75.77, -50.5%) |
-| Dispersal (tonne/year) | 29.44 → 120 | 120 (t=10) | 77.73 (-42.23, -35.2%) |
-| Emission (tonne/year) | 120 → 120 | 120 (t=0) | 78 (-42, -35%) |
-| Perceived Load (tonne) | 20 → 149.1 | 149.1 (t=10) | 73.3 (-75.82, -50.8%) |
-| Stagnation Effect (dimensionless) | 0.92 → 0.5 | 0.92 (t=0) | 0.6549 (+0.1549, +31%) |
+Between 0 and 10 years, PM2.5 Load goes from 20 tonne to 150 tonne.
 
 ##### Steady state
 
-_Run 2026-01-05 13:30 UTC._
-
-Fuzzy cognitive map: most active Transport Policy 0.66, Green Infrastructure 0.66, Service Outage 0.66 (settled after 12 steps).
-
-| Factor | Activation (0–1) | Scenario |
-|---|---|---|
-| Transport Policy | 0.659 |  |
-| Green Infrastructure | 0.659 |  |
-| Service Outage | 0.659 |  |
-| Grid Failure | 0.659 |  |
-| Cyber Attack | 0.659 |  |
-| Clinic Visits | 0.659 |  |
-| PM2.5 Load | 0.659 |  |
-| Emission | 0.659 |  |
-| Dispersal | 0.659 |  |
-| Emission Rate | 0.659 |  |
-| Dispersal Rate | 0.659 |  |
-| Urban Sources | 0.659 |  |
-| Regional Air | 0.659 |  |
-| Stagnation Effect | 0.659 |  |
-| Reference Load | 0.659 |  |
-| Perceived Load | 0.659 |  |
-| Perception Delay | 0.659 |  |
-| Winter Inversion | 0.659 |  |
-| One Year | 0.659 |  |
-| Industrial Emissions | 0.659 |  |
-| Atmospheric Dispersion | 0.659 |  |
-| Receptor Exposure | 0.659 |  |
-| Air Quality Index | 0.6549 |  |
-| Respiratory Health | 0.5356 |  |
-| Vehicle Emissions | 0.4909 |  |
-
-Each factor's own previous level is added to what its links bring (the rule of Stylios & Groumpos); Kosko's rule, without it, settles at different levels.
+Where the map settles, Transport Policy ends highest (about 0.66 on a scale from 0 to 1) and Vehicle Emissions lowest (about 0.49).
 
 ##### Structure of the map
 
-_Run 2026-01-05 13:30 UTC._
-
-Fuzzy cognitive map structure: 25 factors, 23 links, density 0.038; 2 transmitter(s), 1 receiver(s), 2 ordinary; most central: Air Quality Index.
-
-| Index | Value |
-|---|---|
-| Factors (N) | 25 |
-| Links (C) | 23 |
-| Density, C / (N(N − 1)) | 0.03833 |
-| Links per factor, C / N | 0.92 |
-| Transmitters (T) | 2 |
-| Receivers (R) | 1 |
-| Ordinary | 2 |
-| Complexity, R / T | 0.5 |
-| Hierarchy index (0 democratic, 1 hierarchical) | 0.00113 |
-
-| Factor | Outdegree | Indegree | Centrality | Role |
-|---|---|---|---|---|
-| Air Quality Index | 0.6 | 1.2 | 1.8 | ordinary |
-| Vehicle Emissions | 0.7 | 0.8 | 1.5 | ordinary |
-| Transport Policy | 0.8 | 0 | 0.8 | transmitter |
-| Respiratory Health | 0 | 0.6 | 0.6 | receiver |
-| Green Infrastructure | 0.5 | 0 | 0.5 | transmitter |
-| Service Outage | 0 | 0 | 0 | unconnected |
-| Grid Failure | 0 | 0 | 0 | unconnected |
-| Cyber Attack | 0 | 0 | 0 | unconnected |
-| Clinic Visits | 0 | 0 | 0 | unconnected |
-| PM2.5 Load | 0 | 0 | 0 | unconnected |
-| Emission | 0 | 0 | 0 | unconnected |
-| Dispersal | 0 | 0 | 0 | unconnected |
-| Emission Rate | 0 | 0 | 0 | unconnected |
-| Dispersal Rate | 0 | 0 | 0 | unconnected |
-| Urban Sources | 0 | 0 | 0 | unconnected |
-| Regional Air | 0 | 0 | 0 | unconnected |
-| Stagnation Effect | 0 | 0 | 0 | unconnected |
-| Reference Load | 0 | 0 | 0 | unconnected |
-| Perceived Load | 0 | 0 | 0 | unconnected |
-| Perception Delay | 0 | 0 | 0 | unconnected |
-| Winter Inversion | 0 | 0 | 0 | unconnected |
-| One Year | 0 | 0 | 0 | unconnected |
-| Industrial Emissions | 0 | 0 | 0 | unconnected |
-| Atmospheric Dispersion | 0 | 0 | 0 | unconnected |
-| Receptor Exposure | 0 | 0 | 0 | unconnected |
-
-Outdegree and indegree are the summed sizes of the weights a factor sends and receives; centrality is their sum. A transmitter only sends, a receiver only receives.
-
-19 link(s) have no weight: each is counted as a link and adds nothing to a degree (the link from Green Infrastructure to Respiratory Health, the link from Vehicle Emissions to Air Quality Index, the link from Air Quality Index to Clinic Visits, the link from Respiratory Health to Clinic Visits, the link from Urban Sources to Emission…).
-
-20 factor(s) have no weighted link and are none of the three roles.
+The map has 25 factors joined by 23 links; Transport Policy and Green Infrastructure only drive others; Respiratory Health is only driven.
 
 #### Option comparison
 
 ##### Options compared under uncertainty: PM2.5 Load, total over the run (summed over year)
 
-_Run 2026-01-05 12:20 UTC._
-
-PM2.5 Load, total over the run (summed over year) (tonne × year). Every option ran on the same 60 sampled draws of the uncertain values (Dispersal Rate, Emission Rate; lhs, seed 1234), so each difference from its reference is measured draw by draw (positive: higher than the reference). The baseline is the model with no scenario changes. 'Central values' is the run with every value at its stated value; with skewed ranges the median draw can sit away from it.
-
-| Option | Median | 95% of draws | Central values | Compared with | Difference (median, 95%) | Draws lower / higher |
-|---|---|---|---|---|---|---|
-| Baseline (no scenario changes) | 1043 | 476.4–1491 | 1051 | — | — | — |
-| Clean transport | 475.1 | 310.7–931.8 | 463.1 | baseline | -542.4 (-762.4 to -144.6) | 100% / 0% |
-| Clean transport and trees | 373.9 | 373.9–373.9 | 373.9 | Clean transport | -101.2 (-557.9 to +63.25) | 83% / 17% |
+Options compared on PM2.5 Load, total over the run (summed over year), across 60 draws of the uncertain values.
 
 _16 results from earlier versions of this model aren't shown. They're kept in the project's analysis history._
 
@@ -18692,6 +18586,49 @@ _Where sources disagree, or someone has challenged the link and it isn't resolve
 
 ### Results for the modeller
 
+#### Fuzzy Cognitive Map: influence and dependence
+
+_Run 2026-01-05 13:30 UTC._
+
+Influence and dependence of 25 factors: 7 influential, 2 relay, 6 dependent, 10 autonomous; the map has no feedback, so the indirect figures count every chain of links, of any length (the longest has 5); 13 factor(s) change class once indirect links count.
+
+| Class | Factors | Reads as |
+|---|---|---|
+| influential | Transport Policy, Emission Rate, Urban Sources, Emission, Green Infrastructure, Vehicle Emissions, Reference Load | acts on much, acted on by little: a driver, set from outside the rest of the map |
+| relay | PM2.5 Load, Air Quality Index | acts on much and is acted on by much: a change here is passed on and comes back |
+| dependent | Stagnation Effect, Respiratory Health, Dispersal, Perceived Load, Regional Air, Clinic Visits | acted on by much, acts on little: where the map's effects arrive |
+| autonomous | Dispersal Rate, Industrial Emissions, One Year, Perception Delay, Atmospheric Dispersion, Cyber Attack, Grid Failure, Service Outage, Winter Inversion, Receptor Exposure | little of either: weakly tied to the rest of the map |
+
+| Factor | Acts on | Acted on by | Direct class | Influence | Dependence | Class |
+|---|---|---|---|---|---|---|
+| Transport Policy | 2 | 0 | influential | 17.6% | 0.0% | influential |
+| Emission Rate | 1 | 0 | influential | 11.8% | 0.0% | influential |
+| Urban Sources | 1 | 0 | influential | 11.8% | 0.0% | influential |
+| Emission | 1 | 2 | relay | 10.3% | 2.9% | influential (changed) |
+| Green Infrastructure | 2 | 1 | relay | 8.8% | 1.5% | influential (changed) |
+| PM2.5 Load | 3 | 1 | relay | 8.8% | 4.4% | relay |
+| Vehicle Emissions | 1 | 1 | relay | 5.9% | 1.5% | influential (changed) |
+| Reference Load | 1 | 0 | influential | 4.4% | 0.0% | influential |
+| Air Quality Index | 2 | 2 | relay | 4.4% | 5.9% | relay |
+| Dispersal Rate | 1 | 0 | influential | 2.9% | 0.0% | autonomous (changed) |
+| Industrial Emissions | 1 | 0 | influential | 2.9% | 0.0% | autonomous (changed) |
+| Stagnation Effect | 1 | 2 | relay | 2.9% | 7.4% | dependent (changed) |
+| One Year | 1 | 0 | influential | 1.5% | 0.0% | autonomous (changed) |
+| Perception Delay | 1 | 0 | influential | 1.5% | 0.0% | autonomous (changed) |
+| Atmospheric Dispersion | 1 | 1 | relay | 1.5% | 1.5% | autonomous (changed) |
+| Respiratory Health | 1 | 2 | relay | 1.5% | 10.3% | dependent (changed) |
+| Dispersal | 1 | 3 | relay | 1.5% | 16.2% | dependent (changed) |
+| Cyber Attack | 0 | 0 | autonomous | 0.0% | 0.0% | autonomous |
+| Grid Failure | 0 | 0 | autonomous | 0.0% | 0.0% | autonomous |
+| Service Outage | 0 | 0 | autonomous | 0.0% | 0.0% | autonomous |
+| Winter Inversion | 0 | 1 | dependent | 0.0% | 1.5% | autonomous (changed) |
+| Receptor Exposure | 0 | 1 | dependent | 0.0% | 2.9% | autonomous (changed) |
+| Perceived Load | 0 | 2 | dependent | 0.0% | 7.4% | dependent |
+| Regional Air | 0 | 1 | dependent | 0.0% | 17.6% | dependent |
+| Clinic Visits | 0 | 2 | dependent | 0.0% | 19.1% | dependent |
+
+Acts on and acted on by count a factor's own links. Influence and dependence are its share of what leaves it and what reaches it, counting every chain of links, of any length (the longest has 5). A factor is high on either when it is above the mean of the factors. Every link counts the same: its sign, weight or strength is not read.
+
 #### Fuzzy Cognitive Map: network measures
 
 _Run 2026-01-05 13:30 UTC._
@@ -18737,6 +18674,122 @@ How each measure is computed here:
 - **Eigenvector.** Direction, sign and weight ignored: a factor scores high when its neighbours do. Worked out inside each connected part and scaled so the part's highest is 1: compare within a part, not across parts. 0 for a factor with no link.
 - **Reach.** Reach: the factors a chain of directed links leads to from it. Reached by: the factors with a chain to it. Outcomes reached: how many of the model's outcomes are in its reach.
 - **Community.** Groups with more links inside than expected by chance: greedy modularity (Clauset, Newman & Moore), direction, sign and weight ignored. A community never spans unconnected parts; a factor with no link is its own.
+
+#### Simulation (in every run: Dispersal Rate=1.6 1/year): baseline vs Clean transport
+
+_Run 2026-01-05 12:20 UTC._
+
+Simulated 0–10 year (euler).
+
+- **Clean transport** — Electrified buses and freight: Emission Rate 120 tonne/year → 6.5 tonne/month. _Policy target: one-third cut_ (entered, not yet reviewed)
+
+| Variable | Start → end | Peak (at) | Clean transport: end (change) |
+|---|---|---|---|
+| PM2.5 Load (tonne) | 20 → 149.9 | 149.9 (t=10) | 74.18 (-75.77, -50.5%) |
+| Dispersal (tonne/year) | 29.44 → 120 | 120 (t=10) | 77.73 (-42.23, -35.2%) |
+| Emission (tonne/year) | 120 → 120 | 120 (t=0) | 78 (-42, -35%) |
+| Perceived Load (tonne) | 20 → 149.1 | 149.1 (t=10) | 73.3 (-75.82, -50.8%) |
+| Stagnation Effect (dimensionless) | 0.92 → 0.5 | 0.92 (t=0) | 0.6549 (+0.1549, +31%) |
+
+#### Steady state
+
+_Run 2026-01-05 13:30 UTC._
+
+Fuzzy cognitive map: most active Transport Policy 0.66, Green Infrastructure 0.66, Service Outage 0.66 (settled after 12 steps).
+
+| Factor | Activation (0–1) | Scenario |
+|---|---|---|
+| Transport Policy | 0.659 |  |
+| Green Infrastructure | 0.659 |  |
+| Service Outage | 0.659 |  |
+| Grid Failure | 0.659 |  |
+| Cyber Attack | 0.659 |  |
+| Clinic Visits | 0.659 |  |
+| PM2.5 Load | 0.659 |  |
+| Emission | 0.659 |  |
+| Dispersal | 0.659 |  |
+| Emission Rate | 0.659 |  |
+| Dispersal Rate | 0.659 |  |
+| Urban Sources | 0.659 |  |
+| Regional Air | 0.659 |  |
+| Stagnation Effect | 0.659 |  |
+| Reference Load | 0.659 |  |
+| Perceived Load | 0.659 |  |
+| Perception Delay | 0.659 |  |
+| Winter Inversion | 0.659 |  |
+| One Year | 0.659 |  |
+| Industrial Emissions | 0.659 |  |
+| Atmospheric Dispersion | 0.659 |  |
+| Receptor Exposure | 0.659 |  |
+| Air Quality Index | 0.6549 |  |
+| Respiratory Health | 0.5356 |  |
+| Vehicle Emissions | 0.4909 |  |
+
+Each factor's own previous level is added to what its links bring (the rule of Stylios & Groumpos); Kosko's rule, without it, settles at different levels.
+
+#### Structure of the map
+
+_Run 2026-01-05 13:30 UTC._
+
+Fuzzy cognitive map structure: 25 factors, 23 links, density 0.038; 2 transmitter(s), 1 receiver(s), 2 ordinary; most central: Air Quality Index.
+
+| Index | Value |
+|---|---|
+| Factors (N) | 25 |
+| Links (C) | 23 |
+| Density, C / (N(N − 1)) | 0.03833 |
+| Links per factor, C / N | 0.92 |
+| Transmitters (T) | 2 |
+| Receivers (R) | 1 |
+| Ordinary | 2 |
+| Complexity, R / T | 0.5 |
+| Hierarchy index (0 democratic, 1 hierarchical) | 0.00113 |
+
+| Factor | Outdegree | Indegree | Centrality | Role |
+|---|---|---|---|---|
+| Air Quality Index | 0.6 | 1.2 | 1.8 | ordinary |
+| Vehicle Emissions | 0.7 | 0.8 | 1.5 | ordinary |
+| Transport Policy | 0.8 | 0 | 0.8 | transmitter |
+| Respiratory Health | 0 | 0.6 | 0.6 | receiver |
+| Green Infrastructure | 0.5 | 0 | 0.5 | transmitter |
+| Service Outage | 0 | 0 | 0 | unconnected |
+| Grid Failure | 0 | 0 | 0 | unconnected |
+| Cyber Attack | 0 | 0 | 0 | unconnected |
+| Clinic Visits | 0 | 0 | 0 | unconnected |
+| PM2.5 Load | 0 | 0 | 0 | unconnected |
+| Emission | 0 | 0 | 0 | unconnected |
+| Dispersal | 0 | 0 | 0 | unconnected |
+| Emission Rate | 0 | 0 | 0 | unconnected |
+| Dispersal Rate | 0 | 0 | 0 | unconnected |
+| Urban Sources | 0 | 0 | 0 | unconnected |
+| Regional Air | 0 | 0 | 0 | unconnected |
+| Stagnation Effect | 0 | 0 | 0 | unconnected |
+| Reference Load | 0 | 0 | 0 | unconnected |
+| Perceived Load | 0 | 0 | 0 | unconnected |
+| Perception Delay | 0 | 0 | 0 | unconnected |
+| Winter Inversion | 0 | 0 | 0 | unconnected |
+| One Year | 0 | 0 | 0 | unconnected |
+| Industrial Emissions | 0 | 0 | 0 | unconnected |
+| Atmospheric Dispersion | 0 | 0 | 0 | unconnected |
+| Receptor Exposure | 0 | 0 | 0 | unconnected |
+
+Outdegree and indegree are the summed sizes of the weights a factor sends and receives; centrality is their sum. A transmitter only sends, a receiver only receives.
+
+19 link(s) have no weight: each is counted as a link and adds nothing to a degree (the link from Green Infrastructure to Respiratory Health, the link from Vehicle Emissions to Air Quality Index, the link from Air Quality Index to Clinic Visits, the link from Respiratory Health to Clinic Visits, the link from Urban Sources to Emission…).
+
+20 factor(s) have no weighted link and are none of the three roles.
+
+#### Options compared under uncertainty: PM2.5 Load, total over the run (summed over year)
+
+_Run 2026-01-05 12:20 UTC._
+
+PM2.5 Load, total over the run (summed over year) (tonne × year). Every option ran on the same 60 sampled draws of the uncertain values (Dispersal Rate, Emission Rate; lhs, seed 1234), so each difference from its reference is measured draw by draw (positive: higher than the reference). The baseline is the model with no scenario changes. 'Central values' is the run with every value at its stated value; with skewed ranges the median draw can sit away from it.
+
+| Option | Median | 95% of draws | Central values | Compared with | Difference (median, 95%) | Draws lower / higher |
+|---|---|---|---|---|---|---|
+| Baseline (no scenario changes) | 1043 | 476.4–1491 | 1051 | — | — | — |
+| Clean transport | 475.1 | 310.7–931.8 | 463.1 | baseline | -542.4 (-762.4 to -144.6) | 100% / 0% |
+| Clean transport and trees | 373.9 | 373.9–373.9 | 373.9 | Clean transport | -101.2 (-557.9 to +63.25) | 83% / 17% |
 
 ### Evidence
 
