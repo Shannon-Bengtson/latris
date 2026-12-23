@@ -283,6 +283,13 @@ def test_a_comparisons_thresholds_are_recorded_reported_and_run_again(options_ro
     claims = technical_claims("confidence_assessment", "sd", root=options_root)
     assert any(c.startswith("Across the sampled draws under Faster drain, Water < 60 liter at 10 years: ")
                for c in claims)
+    from latris.operations.interpret import extract_claims
+
+    # The sections someone deciding reads carry no technical statement of the threshold (#409).
+    worded = [c for s in ("answer_to_question", "confidence_assessment", "sensitivity", "implications")
+              for c in extract_claims(s, "sd", root=options_root)]
+    assert not any(c.startswith("Across the sampled draws under") for c in worded)
+    assert any("below 60 liter" in c and "Faster drain" in c for c in worded)
 
     spec = next(d for d in definitions(root=options_root) if d.kind == "compare"
                 and d.thresholds == ["Water < 60 at 10"])

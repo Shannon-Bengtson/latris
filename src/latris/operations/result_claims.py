@@ -552,9 +552,11 @@ def _claims_by_section(model_type: str, paths: ProjectPaths, for_reader: bool = 
             found = formalisms.result_kind(kind)
             if found and for_reader and found[1].reader_claims:
                 found[1].reader_claims(p, out)
-            elif found and found[1].claims:
-                found[1].claims(p, out)
-            threshold_results.claims(p, out)
+                threshold_results.reader_claims(p, out)
+            else:
+                if found and found[1].claims:
+                    found[1].claims(p, out)
+                threshold_results.claims(p, out)
         except (KeyError, TypeError, ValueError, IndexError):
             continue  # an unreadable result contributes no claims rather than a wrong one
         out["open_questions"].extend(outdated)

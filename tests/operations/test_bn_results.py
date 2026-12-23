@@ -165,6 +165,10 @@ def test_thresholds_through_the_step_report_claims_and_spec(flood: Path, monkeyp
     assert "The share of the runs that meet each threshold" in md and "P(Flood = yes) <= 1" in md
     answer = technical_claims("answer_to_question", "bn", root=flood)
     assert any(c.startswith("Across the sampled runs, P(Flood = yes) < 0.5:") for c in answer)
+    # The sections someone deciding reads carry no technical statement and no P(…) notation (#409).
+    worded = [c for s in ("answer_to_question", "confidence_assessment", "sensitivity", "implications")
+              for c in extract_claims(s, "bn", root=flood)]
+    assert worded and not any(c.startswith("Across the sampled runs, P(") or "P(" in c for c in worded)
     bad = CliRunner().invoke(app, ["analyse", "uncertainty", "-t", "bn", "--target", "Flood", "--runs", "20",
                                    "--threshold", "Flood < 50"])
     assert bad.exit_code != 0 and "between 0 and 1" in bad.output

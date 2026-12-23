@@ -24,7 +24,7 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 
 ## Reports for readers
 
-The **client** and **publication** packs are written for people outside the modelling work, and are grouped into parts in reading order: **Summary** (the answer, the model's size and the findings a person has checked; the client report's Summary starts with the opening described below), **The model** (the diagrams), **What the analysis shows** (current results, grouped by the kind of analysis in the order base-case, option comparison, uncertainty, sensitivity and so on, and the findings written up from them), **How confident we are** (confidence, contested links, what the person reviewed at each checkpoint of an AI-built model, assumptions and exclusions) and a **Technical appendix** (links, factors, evidence, methods and references). They show only what's ready for a reader: interpretation sections that have been written up (one section per heading, with a paragraph per model type), results computed on the model as it is now — with one line saying how many earlier ones there are — and approved findings. They leave out internal IDs, who recorded each assumption and when, and the change log. The review, workshop and audit packs keep everything.
+The **client** and **publication** packs are written for people outside the modelling work, and are grouped into parts in reading order: **Summary** (the answer, the model's size and the findings a person has checked; the client report's Summary starts with the opening described below), **The model** (the diagrams), **What the analysis shows** (current results, grouped by the kind of analysis in the order base-case, option comparison, uncertainty, sensitivity and so on, and the findings written up from them), **How confident we are** (confidence, contested links, what the person reviewed at each checkpoint of an AI-built model, assumptions and exclusions) and a **Technical appendix** (links, factors, evidence, methods and references). They show only what's ready for a reader: interpretation sections that have been written up (one section per heading, with a paragraph per model type), results computed on the model as it is now — with one line saying how many earlier ones there are — and approved findings. They leave out internal IDs, who recorded each assumption and when, and the change log. The review and audit packs keep everything; the workshop pack keeps the record too, but says the results in plain words only, without their tables (below).
 
 ### Results in plain words
 
@@ -59,7 +59,7 @@ A board reads the client report from the top, so what only a modeller needs is i
 - **Results.** Each result's tables are in the appendix, under *Results for the modeller*; above it, the result is said in plain words (above, "Results in plain words").
 - **Methods and their sources** are in the appendix, under *Methods and foundations*.
 
-Nothing is left out: everything moved is in the appendix. The publication report keeps the results' tables for its appendix in the same way; the other packs print all of it where they always have.
+Nothing is left out: everything moved is in the appendix. The publication report keeps the results' tables for its appendix in the same way. The workshop report has no appendix and shows the results in plain words without their tables; the review and audit reports print all of it where they always have.
 
 ## Export formats
 

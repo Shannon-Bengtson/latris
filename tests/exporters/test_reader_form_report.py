@@ -204,3 +204,29 @@ def test_prose_written_from_the_technical_claims_is_out_of_date(asia: Path) -> N
     written, _ = update_prose(section.id, "Bronchitis is the likely cause.", written_against=before, root=asia)
     assert written.is_stale(extract_claims("answer_to_question", section.model_type, root=asia))
     assert "_Out of date: the model has changed since this was written" in _render(asia, "client")
+
+
+def test_a_word_only_in_the_appendix_defines_no_scale(asia: Path) -> None:
+    """A chunk the pack places in its appendix is left out of the scan even when a section above begins it, as
+    the Results section begins the results kept for the modeller (``rep.begin("results_detail")``): each
+    ``begin`` starts a chunk of its own."""
+    from types import SimpleNamespace
+
+    from latris.exporters.packs import SCALE_CHUNK
+    from latris.exporters.report.assemble import _define_scale
+
+    out: list[str] = []
+    starts: list[tuple[str, int]] = []
+    rep = SimpleNamespace(out=out, paths=ProjectPaths(asia), parted=True,
+                          begin=lambda name: starts.append((name, len(out))))
+    rep.begin("results")
+    out += ["## Results", "", "Bronchitis is yes in about 81 in 100 cases.", ""]
+    rep.begin("results_detail")  # begun inside the Results section, placed in the appendix
+    out += ["## Results for the modeller", "", "It is very likely.", ""]
+    _define_scale(rep, starts, PACKS["client"])
+    assert SCALE_CHUNK not in dict(starts) and f"## {HEADING}" not in out
+
+    out.append("Bronchitis is likely.")  # the same word, now in a chunk above the appendix
+    starts.append(("interpretation", len(out) - 1))
+    _define_scale(rep, starts, PACKS["client"])
+    assert SCALE_CHUNK in dict(starts) and f"## {HEADING}" in out

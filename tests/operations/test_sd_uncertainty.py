@@ -229,6 +229,13 @@ def test_a_threshold_is_recorded_reported_and_run_again(sd_bathtub_root, monkeyp
     assert f"| Water < 60 liter | 10 years | {row['met']} of 40 | **{row['share']:.0%}** ± " in report
     claims = technical_claims("answer_to_question", "sd", root=root)
     assert any(c.startswith("Across the sampled runs, Water < 60 liter at 10 ") for c in claims)
+    from latris.operations.interpret import extract_claims
+
+    worded = [c for s in ("answer_to_question", "confidence_assessment", "sensitivity", "implications")
+              for c in extract_claims(s, "sd", root=root)]
+    # The sections someone deciding reads have the threshold in the reader's form only (#409).
+    assert any(c.startswith("Water is below 60 liter after 10 years in ") and "in 100 runs" in c for c in worded)
+    assert not any(c.startswith("Across the sampled runs, Water < 60") for c in worded)
 
     # Its definition carries the threshold, so running it again asks the same question.
     definition = next(a for a in analysis_replay.definitions(root=root)
