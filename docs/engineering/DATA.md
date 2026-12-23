@@ -451,12 +451,36 @@ def one_year(table: ds.Dataset, *, year):
   whole first is [#438](https://github.com/Shannon-Bengtson/latris/issues/438).
 - **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
   stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
-  already used (`operations/recipes.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
+  already used (`operations/data_kinds.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
   they were.
 
 Grids are lazy by another route (dask, above): a step that asks for a grid, a dataset's or another
 step's, as a pyarrow dataset is refused, its record saying to leave the annotation off and be handed the
 grid lazily as xarray. Lazy table outputs aren't built.
+
+### A kind of data
+
+A step is handed tables and grids and returns one or the other, and more kinds follow (shapes). The runner
+itself doesn't tell them apart. Each kind has one place, a `Kind` in `operations/data_kinds.py`, and the
+runner asks it everything that differs:
+
+| The runner asks | A table | A grid |
+|---|---|---|
+| how a dataset or an earlier step's output is opened and handed over | pandas, a copy of the step's own; a scan over its stored object when asked for as a pyarrow dataset | xarray, lazily |
+| its fingerprint | the table's | the grid's; for a lazy one, that of the run that made it |
+| which files the step may read because of it | its stored object | the files of its tree, through lazy steps too |
+| what a built-in check compares with | its rows and missing values | nothing |
+| whether a step returned one | whatever no other kind recognises | an xarray dataset |
+| how the output is fingerprinted, stored and described in the record | Parquet, read back | Zarr, read back; left uncomputed when lazy and for nothing |
+| what its checks are held on | the table | what the store holds; a built-in check is refused |
+| whether a stored output is still there to reuse | its object | its tree |
+
+So a new kind is one `Kind`, registered, with its name added to the two closed lists a file can say
+(`Dataset.kind`, `StepRun.output_type`): the runner doesn't change
+(`tests/operations/test_data_kinds.py` runs a recipe through a kind the runner has never heard of). How a
+step asks for an input is the annotation on its parameter, which the runner reads and the kind
+interprets. What is fetched before a kind opens it, and what a host's runner sends in a kind's place, are
+asked of the same `Kind` when they are built.
 
 ### The record
 

@@ -109,8 +109,14 @@ step's run goes through the runner with `_Running.record` off, so it is appended
 `.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. `data step
 propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) has the AI write a draft that has
 no run (`DraftStep.run` is None): it parses the model's code with `ast`, never imports it, so it has a route;
-`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. A data input annotated as a pyarrow dataset is handed lazily,
-as a scan over its one object in the store (`_lazy_inputs`, `_scan`); the record is the same either way, so
+`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. **The runner never tests for a kind of data** (a table, a grid): each kind has one place, a `Kind` in
+`operations/data_kinds.py`, which says how an input of that kind is opened, handed over and fingerprinted, which files
+a step may read because of it, and how an output is recognised, fingerprinted, stored, described in its record, held to
+checks and verified before reuse. A new kind is one `Kind` registered there plus its name in `schema/` (`DatasetKind`,
+`DataType`); anything new the runner needs to know of a kind (fetching it, sending it to a host's runner) is a method on
+`Kind`, never a branch in `recipes.py` (`tests/operations/test_data_kinds.py`). The run's state (`Running`, which
+`recipes._Running` names) and the table's Parquet helpers live there too. A data input annotated as a pyarrow dataset is handed lazily,
+as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it); the record is the same either way, so
 never record or fingerprint anything by how an input was handed. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
@@ -144,13 +150,13 @@ doesn't say goes in `not_found`, never a guess) and summarised by `summarise` (e
 area weights on a latitude–longitude grid). A grid's fingerprint and the comparison of two grids are defined
 once, in `operations/_grid_identity.py`: change either only with its `RULES`, since recorded fingerprints
 stop matching. Nothing there or in the runner may load a whole grid: read values through `slabs`. The runner
-tells a grid by what a step returned (`_grid_identity.is_grid`), stores it as Zarr in a tree of the store
+tells a grid by what a step returned (`GridKind.made`), stores it as Zarr in a tree of the store
 (`repo/store.put_tree`, read back through `opened_tree`), and leaves a lazy one uncomputed unless
 `_Running.computes(step)` (an output, `keep`, checks, the draft being tried): its record is `lazy`, the next
 step is handed the live object (`_Running.live`) and records the fingerprint of the run that made it, and a
 reused lazy step is called again only when a step that reads it runs (`calling_again`, which records
 nothing). The files a step may read while it runs include those of the grids it was handed, through lazy
-steps too (`_own_objects`). `operations/grid_view.py` is a grid step's view (`data grid`), apart from the
+steps too (`_own_objects`, `GridKind.output_files`). `operations/grid_view.py` is a grid step's view (`data grid`), apart from the
 table's so that `StepView` keeps one shape; it reads records and stored grids and runs nothing, so it has a
 route. A fingerprint that names a tree is listed by a function in `data_remote.TREES`, so push and pull carry
 the files its manifest lists.
