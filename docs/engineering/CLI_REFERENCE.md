@@ -372,8 +372,7 @@ latris provenance [--kind <kind>] [--open]             # the register: every ent
 ```
 
 A step of a recipe is a target like the others, named `<recipe>/<step>` (`latris provenance weekly/filled`,
-`latris decision add "…" --target weekly/filled`); a recipe's output is its step's `output`
-(`--attribute output`). A step's check is a review of its definition: its code (its file, its checks' files
+`latris decision add "…" --target weekly/filled`). A step's check is a review of its definition: its code (its file, its checks' files
 and every project file they import), settings, docstring, checks and key. `--how` records how the review was
 made: `code` (the person read it) or `behaviour` (they looked at what a run of it did, so it needs a
 successful run of the step as it is defined now); nothing else takes `--how`, and a step isn't reviewed

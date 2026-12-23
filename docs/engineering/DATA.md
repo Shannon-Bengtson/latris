@@ -494,8 +494,9 @@ shown as reviewed under one set of versions and run under another, and a replay 
 mattered. Acceptance is cleared when the step, anything upstream of it, or the binding changes.
 
 **This is the provenance rule Latris has** ([PROVENANCE.md](PROVENANCE.md)), not a second one. A
-step and a recipe's output are targets (`latris provenance <recipe>/<step>`; the output is the step's
-`output`), and a binding becomes one with [#368](https://github.com/Shannon-Bengtson/latris/issues/368). A step's origin and `checked` are the fields
+step is a target (`latris provenance <recipe>/<step>`). A recipe's output becomes one once its address is
+settled ([#463](https://github.com/Shannon-Bengtson/latris/issues/463); until then what is said about an
+output is said about its step), and a binding with [#368](https://github.com/Shannon-Bengtson/latris/issues/368). A step's origin and `checked` are the fields
 every target carries; a change clears the check, as a change to a dataset does today. Acceptance is a
 sign-off about a binding. "We took 1991–2020 as the baseline because…" is a decision about a step; a
 reviewer's objection is a challenge. Integrity and execution are facts of a run, and live on its

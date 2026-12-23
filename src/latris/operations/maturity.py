@@ -178,7 +178,8 @@ class Ladder:
         if location:  # a dataset is its file as well as its description: a changed value changes it
             return _digest({"dataset": fingerprint_of(thing), "file": _file_digest(self._paths.root / location)})
         if isinstance(thing, Step):  # a step is its code as well as its entry in the recipe
-            return _digest({"step": fingerprint_of(thing), "definition": step_review.definition(self._paths, thing)})
+            definition = step_review.definition(self._paths, thing, ref=self._ref)
+            return _digest({"step": fingerprint_of(thing), "definition": definition})
         return fingerprint_of(thing)
 
     def about(self, target_id: str | None) -> list[Signoff]:
@@ -205,10 +206,11 @@ class Ladder:
         """Whether a person's check of ``thing`` holds. Changing a thing through Latris clears its check,
         so for most things one that is there holds. A step can change without Latris (its code is a file
         someone edits), so its check records what it covered and holds while that is unchanged
-        (``operations/step_review.py``)."""
+        (``operations/step_review.py``). On a ladder read at a ref, ``thing`` is the step as that commit's
+        recipe has it, and its code is read from that commit too."""
         if thing.checked is None:
             return False
-        return step_review.stands(self._paths, thing) if isinstance(thing, Step) else True
+        return step_review.stands(self._paths, thing, ref=self._ref) if isinstance(thing, Step) else True
 
     def rung(self, thing: Any) -> Maturity:
         if self.standing(thing):

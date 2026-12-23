@@ -613,7 +613,7 @@ def _diff_recipe(old: Any, new: Any, path: str) -> list[SemanticEvent]:
                                         target_id=step_id))
     parts = {"name": "its name", "run": "the function it runs", "inputs": "what it reads", "params": "its settings",
              "key": "its key", "checks": "its checks", "keep": "whether its result is kept",
-             "rationale": "the reason for it", "origin": "its origin"}
+             "rationale": "the reason for it", "origin": "its origin", "source_id": "what produced it"}
     for step_id in old_steps.keys() & new_steps.keys():
         was, now = old_steps[step_id], new_steps[step_id]
         changed = [words for field_, words in parts.items() if getattr(was, field_) != getattr(now, field_)]
