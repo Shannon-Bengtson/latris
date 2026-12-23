@@ -89,7 +89,7 @@ be addressed:
 | a scenario | `scenario_…` | `description`, `values` |
 | a test | `test_…` | `statement`, `criterion`, `failure` (what a waiver is a decision about) |
 | a decision threshold | `threshold_…` | `description`, `value` |
-| a step of a recipe | `step_…` | `definition` (what it does: its code, settings, docstring, checks and key). How a recipe's output is addressed is asked in [#463](https://github.com/Shannon-Bengtson/latris/issues/463) |
+| a step of a recipe | `step_…` | `definition` (what it does: its code, settings, docstring, checks and key) |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
@@ -97,6 +97,15 @@ A value a factor or link holds is named by its model type's own attribute
 it holds in `ModelTypeSpec.values`; `<type>:<name>` is refused when the
 type doesn't declare the name, and the refusal lists what it does. More
 may follow the name to narrow it (`event_tree:probability:pump=fails`).
+
+A recipe's output is not a kind of target and has no address of its own
+([#463](https://github.com/Shannon-Bengtson/latris/issues/463)): no `output` attribute on a step, no `output` kind. A decision, an
+assumption, a question or a challenge about an output is recorded about
+the step that makes it (`--target <recipe>/<step>`). Accepting an output is
+a sign-off about its binding to a factor ([#368](https://github.com/Shannon-Bengtson/latris/issues/368)),
+which lapses when the binding, the step or anything upstream of the step
+changes ([DATA.md](DATA.md) → "Trust"); an output bound to no factor has
+nothing to accept, since nothing in the model reads it.
 
 Every other ID kind is placed too, with the reason: entries, the records a
 `source_id` points at, and plumbing never are targets (`NOT_TARGETS`). A new
