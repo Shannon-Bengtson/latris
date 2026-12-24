@@ -39,7 +39,12 @@ def _list(rows: Any) -> None:
 
 
 def _bound(b: Any, sha: str | None) -> None:
-    console.print(f"[green]bound[/green] [bold]{escape(b.statement)}[/bold] ({b.id}){_sha(sha)}")
+    if getattr(b, "changed", False):
+        console.print(f"[green]changed[/green] the binding to [bold]{escape(b.statement)}[/bold] ({b.id}){_sha(sha)}")
+        console.print("  [dim]The factor was bound already: this is that binding, with what was recorded about it. "
+                      "It is no longer checked, and a sign-off about it no longer stands.[/dim]")
+    else:
+        console.print(f"[green]bound[/green] [bold]{escape(b.statement)}[/bold] ({b.id}){_sha(sha)}")
     console.print("  [dim]Analyses and tests of this data now read that column for the factor. Accept it with a "
                   "sign-off naming it by that ID: `latris signoff add \"…\" --role \"…\" --target <id>`.[/dim]")
 

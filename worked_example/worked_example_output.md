@@ -11965,15 +11965,7 @@ Exercise: column exercise_hours of heart-by-age/relative (hours)    written by a
   Sign-offs     Demo Runner, Lead modeller, 2026-01-05; tests then: 8 tests: 2 passed, 6 not run.
 ```
 
-_A factor has one binding: binding a bound factor is refused, so nothing is replaced by accident. One that is no longer wanted is removed, named by its ID or by its factor._
-
-### `latris data bind Exercise heart-by-age/relative --column Age`
-
-```
-error: Exercise is already bound, to column exercise_hours of 
-heart-by-age/relative: remove that binding first (`latris data binding remove 
-binding_01KE78EWR5ZRG8S3JZJEPE4ABN`), then bind it again
-```
+_A factor has one binding. Binding a bound factor changes that binding: it keeps its ID and everything recorded about it, and it is no longer checked or accepted, since the sign-off was about the column it read before. Binding it to what it already reads changes nothing and says so._
 
 ### `latris data bind Age heart-by-age/relative --column age_band`
 
@@ -11984,6 +11976,35 @@ bound Age: column age_band of heart-by-age/relative
 with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
 --target <id>`.
 ```
+
+### `latris data bind Age heart-by-age/relative --column Age`
+
+```
+changed the binding to Age: column Age of heart-by-age/relative 
+(binding_01KE78EWR8A520Q868X6EWP7YF) · commit 82d8988ea9
+  The factor was bound already: this is that binding, with what was recorded 
+about it. It is no longer checked, and a sign-off about it no longer stands.
+  Analyses and tests of this data now read that column for the factor. Accept it
+with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
+--target <id>`.
+```
+
+### `latris data binding list`
+
+```
+01KE78EWR5  Exercise: column exercise_hours of heart-by-age/relative (hours)  
+(accepted)
+01KE78EWR8  Age: column Age of heart-by-age/relative  (proposed)
+```
+
+### `latris data bind Age heart-by-age/relative --column Age`
+
+```
+error: Age: column Age of heart-by-age/relative is the binding already 
+(binding_01KE78EWR8A520Q868X6EWP7YF): nothing to change
+```
+
+_One that is no longer wanted is removed, named by its ID or by its factor._
 
 ### `latris data binding remove Age`
 

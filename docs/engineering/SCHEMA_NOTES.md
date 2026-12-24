@@ -236,10 +236,13 @@ stores, so a rename changes nothing), the `column`, and the column's
 `units` (as the person wrote them; empty when they gave none). Bindings
 are stored in `data/bindings.yaml` (`BindingRegister`), in the order they
 were made. A factor has one binding (one for each `attribute`): `latris
-data bind` on a bound factor is refused, naming the binding to remove first
-([#474](https://github.com/Shannon-Bengtson/latris/issues/474) asks whether it should
-change the binding instead). A binding changed in its file by hand is read
-as changed.
+data bind` on a bound factor changes that binding in place
+([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). It keeps its `id`
+and its place in the file, so every entry about it is still about it; its
+`dataset_id`, `column` and `units` are the new ones; its `checked` is
+cleared; and its `author`, `origin` and `agent` are those of whoever bound
+it now. A sign-off about it no longer stands, since its fingerprint has
+changed. A binding changed in its file by hand is read as changed too.
 
 It carries the provenance fields (its `origin`, its `checked`, the `author`
 and the `agent` that wrote it), is a target, and stands on the ladder.

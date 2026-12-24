@@ -1,4 +1,4 @@
-"""Bindings through the API (``/api/data/bindings``; #368): bound, listed, accepted, removed."""
+"""Bindings through the API (``/api/data/bindings``; #368): bound, listed, accepted, changed (#474), removed."""
 
 from __future__ import annotations
 
@@ -65,6 +65,28 @@ def test_a_factor_is_bound_listed_accepted_and_unbound_through_the_routes(client
     gone = client.delete(f"{BASE}/{made['id']}")
     assert gone.status_code == 200, gone.text
     assert gone.json()["result"]["id"] == made["id"] and client.get(BASE).json() == []
+
+
+def test_binding_a_bound_factor_through_the_route_changes_its_binding_and_says_so(client: TestClient) -> None:
+    first = client.post(BASE, json={"factor": "Rainfall", "dataset": "wet/filled", "column": "rain", "units": "mm"})
+    made = first.json()["result"]
+    assert made["changed"] is False
+    signed = client.post("/api/provenance/signoffs", json={"statement": "Accepted as the measure of rainfall",
+                                                "target": made["id"], "role": "Lead modeller"})
+    assert signed.status_code == 200, signed.text
+
+    again = client.post(BASE, json={"factor": "Rainfall", "dataset": "rain", "column": "rain", "units": "mm"})
+
+    assert again.status_code == 200, again.text
+    now = again.json()["result"]
+    assert again.json()["commit_sha"] and (now["id"], now["changed"]) == (made["id"], True)
+    assert (now["dataset"], now["statement"]) == ("rain", "Rainfall: column rain of rain (mm)")
+    assert (now["rung"], now["accepted"]) == ("proposed", False)  # the acceptance was of the other data
+    (listed,) = client.get(BASE).json()
+    assert listed["id"] == made["id"] and listed["dataset"] == "rain" and "changed" not in listed
+
+    same = client.post(BASE, json={"factor": "Rainfall", "dataset": "rain", "column": "rain", "units": "mm"})
+    assert same.status_code == 422 and "is the binding already" in same.text and "nothing to change" in same.text
 
 
 @pytest.mark.parametrize(("sent", "status", "said"), [
