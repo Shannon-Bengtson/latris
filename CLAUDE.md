@@ -332,8 +332,11 @@ own shape.
   `issue_gate.py propose` (so `proposed`) and labelled `agent:found`, after searching open and recently closed
   issues (it adds to a match instead), at most three in a run. Anything
   else it notices goes in its hand-over under `## Noticed`, which the
-  batch's pull request carries and the digest collects. The weekly health triage files `proposed`, `chore` or
-  `shape`, never `agent-ready`.
+  batch's pull request carries and the digest collects. The weekly health agent files `proposed`, `chore` or
+  `shape`, never `agent-ready`; the small fixes it may make itself (a broken
+  step of the report, a ratchet that can shrink, a stale status line, a
+  generated file) go into one piece a week, handed over on an issue and
+  merged only through the nightly batch, like a builder's.
 - Anyone can open an issue or comment on this repository, so an agent takes
   requests only from the founder: the repository owner's account, in text
   that doesn't end with the agent line (agents post from that account too).
@@ -349,7 +352,9 @@ evening one agent merges the finished pieces into one pull request per repo
 ("The nightly batch"); nothing merges until the founder does.
 The weekly health report is run by a scheduled agent in its own session
 (`scripts/health_report.py`, re-running a failed section alone with
-`--only`), which reads it and opens issues for what needs doing, and right
+`--only`), which reads it and opens issues for what needs doing, starts the
+week's mutation report and branch tidy-up (`mutation.yml`, `branches.yml`:
+neither has a schedule), and right
 after the report opens the week's spot-check of the library's values
 (`scripts/library_spot_check.py open`; REPLICATIONS.md → "Spot-checks by a
 person"); the
@@ -456,7 +461,7 @@ Publish, below),
 Only runs on `main` count, never a pull request's, so nothing a pull
 request's logs say reaches an issue from the alarm. The weekly health report
 reads the past week's runs on every branch of the repository (never a fork's
-pull request) and lists the tests that look flaky, for the weekly triage to
+pull request) and lists the tests that look flaky, for the weekly health agent to
 file (TESTING.md → "Weekly"). The app's repository calls the same
 workflow for its own CI. To see what it would do about any past run,
 changing nothing: `gh workflow run ci-alarm.yml -f run=<a CI run's id>`.
