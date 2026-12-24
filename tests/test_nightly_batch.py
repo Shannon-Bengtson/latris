@@ -310,7 +310,7 @@ def test_a_used_up_rate_limit_ends_the_script_saying_when_it_resets(monkeypatch)
         nb._pages("repos/x/y/issues")
     assert not isinstance(stopped.value, Exception)  # no ``except Exception`` reads it as "not there"
     monkeypatch.setattr(nb.subprocess, "run", lambda *a, **k: nb.subprocess.CompletedProcess(a, 1, stdout=""))
-    with pytest.raises(SystemExit, match=r"used up\. Every agent"):
+    with pytest.raises(SystemExit, match="didn't say when it resets.*don't retry for an hour"):
         nb._pages("repos/x/y/issues")
 
 

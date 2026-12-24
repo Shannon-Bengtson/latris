@@ -10,7 +10,7 @@ and hand it over on its issue. You merge the finished pieces into **one pull req
 so the founder reads one thing each morning and CI runs once (CLAUDE.md → "The nightly batch").
 `python scripts/nightly_batch.py pieces` (from the latris checkout) lists every piece and where it
 stands; a piece is **ready** when its newest hand-over still names its branches' heads. If it says
-GitHub's rate limit is used up, wait until the time it gives, then start: don't build a batch from
+GitHub's rate limit is used up, wait as long as it says, then start: don't build a batch from
 part of the pieces.
 
 You never merge to `main` or `master`, release, deploy or start a workflow other than latris's

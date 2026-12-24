@@ -306,9 +306,9 @@ def _gh(*argv: str, stdin: str | None = None) -> str:
         if "graphql" in argv or "rate limit" not in f"{err.stderr or ''}{err.stdout or ''}".lower():
             raise
         at = _reset_time()
-        raise RateLimited("GitHub's API rate limit for this account is used up"
-                          + (f"; it resets at {at}" if at else "")
-                          + ". Every agent shares it: don't retry before then.") from err
+        wait = (f"it resets at {at}. Every agent shares it: don't retry before then." if at else
+                "GitHub didn't say when it resets. It is hourly and every agent shares it: don't retry for an hour.")
+        raise RateLimited(f"GitHub's API rate limit for this account is used up; {wait}") from err
 
 
 def _gh_json(*argv: str) -> object:
