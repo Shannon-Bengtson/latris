@@ -394,7 +394,7 @@ def advisories(root: Path, polarity: dict[str, str] | None = None) -> list[Probl
     sharing its map with a loop map) links into stocks or that no equation uses, what compiling the
     model notes (the clock disagreeing with the flows), and links whose polarity the equations
     contradict (:func:`sign_conflicts`, given the links' ``polarity``). Never blocks a run."""
-    from latris.operations.membership import outside_links
+    from latris.operations.membership import left_out, outside_links
 
     paths = require_project(root)
     ctx = _validation_context(paths, load_model(Substrate, paths.conceptual_yaml))
@@ -407,10 +407,13 @@ def advisories(root: Path, polarity: dict[str, str] | None = None) -> list[Probl
         Problem(p.target_id, p.kind, p.message, "advisory", label=labels.get(p.target_id, p.target_id))
         for p in ctx.cache["sd_problems"] if p.severity == "advisory"
     ]
+    gone = left_out(ctx.paths, "sd")
+    ends = {e.id: e.from_id for e in ctx.substrate.edges}
     out += [
         Problem(edge_id, "outside_link",
-                f"{a} → {b} stays in the model map, outside the simulation: {a} has no SD role, so the "
-                "simulation doesn't use it.",
+                f"{a} → {b} stays in the model map, outside the simulation: "
+                + (f"{a} is left out of the simulation" if ends.get(edge_id) in gone else f"{a} has no SD role")
+                + ", so the simulation doesn't use it.",
                 "advisory", label=f"{a} → {b}")
         for edge_id, a, b in outside_links(ctx.paths, "sd")  # type: ignore[arg-type]
     ]
@@ -463,9 +466,9 @@ def _scope_ids(paths, substrate) -> tuple[list[str], list[str]]:
     from latris.operations.membership import check_scope
 
     scope = check_scope(paths, _MODEL_TYPE)
-    if scope is None:
-        return [e.id for e in substrate.entities], [e.id for e in substrate.edges]
-    return list(scope.entity_ids), list(scope.edge_ids)
+    # in the map's order, whatever the scope: a problem is reported at the same factor on every run
+    return ([e.id for e in substrate.entities if scope is None or e.id in scope.entity_ids],
+            [e.id for e in substrate.edges if scope is None or e.id in scope.edge_ids])
 
 
 # ── simulation ───────────────────────────────────────────────────────

@@ -73,8 +73,7 @@ def sensitivity(
     evidence_ids = {resolve_target(k, substrate): v for k, v in (evidence or {}).items()}
     do = {resolve_target(k, substrate): v for k, v in (interventions or {}).items()}
 
-    ss_map = {e.target_id: e.states for e in bn_ops.get_state_spaces(root=paths.root).entries}
-    base_map = bn_ops.effective_cpts(root=paths.root)
+    ss_map, base_map = bn_ops.network(paths)  # the factors in the network: what was left out isn't swept
     if do:
         both = sorted(set(do) & set(evidence_ids))
         if both:

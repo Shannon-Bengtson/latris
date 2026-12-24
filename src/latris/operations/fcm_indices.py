@@ -87,12 +87,14 @@ def fcm_indices(ids: list[str], links: Iterable[tuple[str, str, str]],
 def project_indices(root: Any = None) -> dict[str, Any]:
     """The project's map's indices as a result: factors named by label, most central first."""
     from latris.operations import formalisms
+    from latris.operations.membership import without_left_out
     from latris.repo.project import require_project
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
     paths = require_project(root)
-    substrate = load_model(Substrate, paths.conceptual_yaml)
+    # the fuzzy cognitive map as its check reads it: without what a person left out of it
+    substrate = without_left_out(paths, "fcm", load_model(Substrate, paths.conceptual_yaml))
     label = {e.id: e.label for e in substrate.entities}
     weights = {e.target_id: e.value for e in formalisms.link_values(paths, "weight").entries}
     payload = fcm_indices([e.id for e in substrate.entities],

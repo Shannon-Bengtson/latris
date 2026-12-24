@@ -106,6 +106,38 @@ unless a person leaves it out. Leaving out is recorded in the registry
 never undoes it; mapping the element again clears it. A view holds a link
 only with both its ends.
 
+**What is left out of a type is out of it for every reader**
+(`operations/membership.py`, the one rule for what a model type is made
+of). `membership.members` and `membership.check_scope` never include a
+factor or link left out of the type, nor a link with an end left out,
+whether or not anything is mapped to the type yet and whether or not it
+shares its map with another: a type that would read the whole map reads the
+whole map without them, and a Bayesian network or simulation doesn't count a
+factor left out of it however many states, roles or tables the factor holds
+there. So the structure check, result staleness, the interpretation's
+claims, the report's diagrams and the engines read the same set, and a
+cycle is cleared for a type that can't hold one by leaving a link out of
+that type alone. Leaving out removes nothing: the factor's states, tables,
+role and values are kept, and mapping it again restores the type as it was
+(putting an element back into a type that still reads the whole map maps the
+rest of the map with it, as opening the type does, so the type isn't reduced
+to that one element).
+
+**Nothing is computed quietly from what no longer fits.** A probability
+table conditioned on a factor left out of the network, or along a link left
+out of it, is not rewritten: the check reports it (`cpt_parent_left_out`,
+naming the factor) and every computation on the network is refused
+(`bn.network`) until the table is redone or the factor is put back. A system
+dynamics equation that names a factor left out of the simulation is reported
+the same way (`reference_left_out`) and the model doesn't compile. An
+analysis that reads the whole map on one type's behalf reads it without what
+was left out of that type (`membership.without_left_out`): a fuzzy cognitive
+map's run and indices, and the effect a DAG identifies (`analyse estimate`
+and its brief). The graph analyses that take no model type (`analyse d-sep`,
+`blanket`, `paths`, `adjustment-sets`, `propagate`) read the whole map;
+`analyse loops` does too, and says which types each loop lies in: not one a
+link of the loop was left out of.
+
 ### Continuity, not portability
 
 The right frame is **continuity**, not portability. What carries forward:

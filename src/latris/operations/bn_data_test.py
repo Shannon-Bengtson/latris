@@ -99,7 +99,7 @@ def evaluate(paths: ProjectPaths, data: DataSetup, target_id: str, held_out: lis
     from latris.operations import _bn_engine
 
     df, parents, states, _ = _cases(paths, data)
-    cpts = dict(bn_ops.effective_cpts(root=paths.root))
+    cpts = dict(bn_ops.network(paths)[1])  # refuses a table that depends on a factor left out of the network
     training = df[[not out for out in held_out]]
     if data.split.fit:
         model = DiscreteBayesianNetwork()
