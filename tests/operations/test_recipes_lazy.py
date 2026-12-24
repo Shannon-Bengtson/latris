@@ -15,7 +15,7 @@ import pandas as pd
 import pyarrow.dataset as pads
 import pytest
 
-from latris.operations import datasets, recipes
+from latris.operations import data_kinds, datasets, recipes
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.schema import StepRun
@@ -185,7 +185,7 @@ def _base(base: Path) -> Path:
 
 @pytest.fixture
 def root(built_once, monkeypatch) -> Path:
-    monkeypatch.setattr(recipes, "ROW_GROUP_ROWS", PER_YEAR)  # a row group per year, in a table this small
+    monkeypatch.setattr(data_kinds, "ROW_GROUP_ROWS", PER_YEAR)  # a row group per year, in a table this small
     return built_once(_base)
 
 
@@ -236,7 +236,7 @@ def scanned(monkeypatch) -> list[pads.Dataset]:
         handed.append(real(project, stored_as))
         return handed[-1]
 
-    monkeypatch.setattr(recipes, "_scan", scan)
+    monkeypatch.setattr(data_kinds, "_scan", scan)
     return handed
 
 
@@ -429,7 +429,7 @@ def test_changed_bytes_in_the_store_are_never_scanned(root: Path, monkeypatch) -
         target.write_bytes(bytes(data))
         return real(project, stored_as)
 
-    monkeypatch.setattr(recipes, "_scan", changed_first)
+    monkeypatch.setattr(data_kinds, "_scan", changed_first)
     outcome, _ = recipes.run("changed", root=root)
     assert [r.step for r in outcome.runs] == ["kept", "year"]
     assert outcome.runs[0].succeeded and not outcome.runs[1].succeeded
@@ -446,7 +446,7 @@ def test_a_dataset_the_store_does_not_keep_fails_the_step_that_asked_lazily(root
         table["site"] = table["site"].astype("category")
         return table
 
-    monkeypatch.setattr(recipes, "_dataset_table", with_a_category)
+    monkeypatch.setattr(data_kinds, "_dataset_table", with_a_category)
     _recipe(root, "unkept", [{"name": "year", "run": "steps/river.py:one_year_lazily",
                               "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
     outcome, _ = recipes.run("unkept", root=root)
