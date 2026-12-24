@@ -544,7 +544,7 @@ def file_hold(issue: dict, repo: str, found: list[dict], built_on: list[str],
     notes, held = [], []
     for other in nightly_batch.overlaps(name, files, found, {f"{name}#{issue['number']}", *built_on}, now):
         if other["stale"]:
-            notes.append(f"{other['issue']} holds nothing: no push and no mark for "
+            notes.append(f"{other['issue']} holds nothing: no commit of its own and no mark for "
                          f"{nightly_batch.STALE.days} days (stale)")
             continue
         if other["unread"]:
@@ -559,8 +559,8 @@ def file_hold(issue: dict, repo: str, found: list[dict], built_on: list[str],
             notes)
 
 
-def candidates(repo: str, tier: str | None = None, notes: list[str] | None = None
-               ) -> tuple[list[dict], list[tuple[dict, str]]]:
+def candidates(repo: str, tier: str | None = None, notes: list[str] | None = None,
+               now: dt.datetime | None = None) -> tuple[list[dict], list[tuple[dict, str]]]:
     """The ``agent-ready`` issues a builder may take, best first, and the rest with why not. A taken
     issue carries ``on``: the open pieces it is to be built on (empty for most). ``tier`` is the
     builder's: ``strong`` takes ``hard`` tasks first, ``standard`` leaves them to the strong builders.
@@ -605,7 +605,7 @@ def candidates(repo: str, tier: str | None = None, notes: list[str] | None = Non
     notes = notes if notes is not None else []
 
     graphql = True
-    now = dt.datetime.now(dt.UTC)
+    now = now or dt.datetime.now(dt.UTC)
     for issue in best_first(_open_ready(repo), tier):
         timeline = _timeline(repo, issue["number"])
         edited = touched = None
@@ -654,7 +654,8 @@ def clashes(issue: dict, repo: str, found: list[dict], built_on: list[str], now:
         piece = by_issue[other["issue"]]
         if other["stale"]:
             continue
-        fresh = piece["state"] == "building" and not any(piece.get("files", {}).values()) and not piece["unread"]
+        fresh = (piece["state"] == "building" and not piece["unread"]
+                 and not any(piece.get("ahead", {}).values()))  # no commit of its own, empty or not
         if fresh and nightly_batch.first(me, piece) == mine:
             continue  # claimed at the same moment, and later in the queue: it steps back
         why = "comes first in the queue" if fresh else (
@@ -663,19 +664,25 @@ def clashes(issue: dict, repo: str, found: list[dict], built_on: list[str], now:
     return out
 
 
-def clear(repo: str, number: int) -> int:
-    """Run by a builder right after it claims a task's branch: 0 when the task is clear, else 1, after
-    stepping back: a comment on the issue saying why, and the claim's branch deleted where it holds no
-    commit of its own, so the task is offered again once the piece in its way is merged."""
+def clear(repo: str, number: int, now: dt.datetime | None = None) -> int:
+    """Run by a builder right after it claims a task's branch: 0 when the task is clear (it then marks
+    the piece as being worked on, so the claim has a date others can read), else 1, after stepping back:
+    a comment on the issue saying why, and the claim's branch deleted where it holds no commit of its own,
+    so the task is offered again once the piece in its way is merged."""
     owner, name = _owner(repo), repo.split("/")[1]
+    now = now or dt.datetime.now(dt.UTC)
     issue = _issue(repo, number)
     found = nightly_batch.read_files(nightly_batch.pieces(owner), owner)
     carry = nightly_batch.can_carry(found)
     states: dict[tuple[str, int], bool] = {}
     built = [ref for ref in builds_on(issue, repo, lambda r, n: _is_open(states, r, n)) if ref in carry]
-    problems = clashes(issue, repo, found, built, dt.datetime.now(dt.UTC))
+    problems = clashes(issue, repo, found, built, now)
+    _, said = file_hold(issue, repo, found, built, now)
+    for note in said:
+        print(f"note: {note}")
     if not problems:
         print(f"{name}#{number} is clear: no open piece holds a file its task names.")
+        _comment(repo, number, f"{nightly_batch.WORKING}\nA builder is working on this piece now." + SIGNATURE)
         return 0
     branch = nightly_batch.branch_for(name, number)
     freed = []
@@ -683,7 +690,7 @@ def clear(repo: str, number: int) -> int:
         mine = next((p for p in found if p["issue"] == f"{name}#{number}"), None)
         if not mine or there not in mine["heads"]:
             continue
-        if mine["files"].get(there) == [] and there not in mine["unread"] and not mine["handover"]:
+        if mine["ahead"].get(there) == 0 and there not in mine["unread"] and not mine["handover"]:
             nightly_batch._gh("api", "-X", "DELETE", f"repos/{owner}/{there}/git/refs/heads/{branch}")
             freed.append(there)
     lines = ["Stepped back from this task: another builder's piece holds a file it names.",

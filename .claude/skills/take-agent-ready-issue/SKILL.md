@@ -109,7 +109,7 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    exists, someone else has it: choose the next. Right after the push, check that no builder that
    started with you claimed a task in the same files:
    `python scripts/issue_gate.py clear --repo Shannon-Bengtson/latris --issue <n>`. When it says
-   the task is clear, go on, and run it once more before your first push of work (a builder that
+   the task is clear (it marks the piece as being worked on for you), go on, and run it once more before your first push of work (a builder that
    claimed a task in the same files a moment after you may come first in the queue). Otherwise it has stepped back for you (a comment on the issue, and
    your empty branch deleted, so the task is offered again later): choose the next. Then claim each other issue you take into the
    piece: `python scripts/nightly_batch.py claim --issue latris#<m> --piece latris#<n>` (it marks

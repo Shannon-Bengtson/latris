@@ -48,8 +48,9 @@ def _no_github(monkeypatch):
     nb._DEFAULT.clear()
 
 
-def changes(files: dict[str, list[str]], pushed: str = RECENT, unread=()):
-    """A fake reader of what each head changes, by issue number, counting what it is asked."""
+def changes(files: dict[int, list[str]], committed: str = RECENT, unread=(), ahead: dict[int, int] | None = None):
+    """A fake reader of what each head changes, by issue number, counting what it is asked. A head has
+    one commit of its own when it changes a file, none otherwise, unless ``ahead`` says."""
     asked = []
 
     def read(repo: str, sha: str):
@@ -57,7 +58,8 @@ def changes(files: dict[str, list[str]], pushed: str = RECENT, unread=()):
         number = int(sha, 16)
         if number in unread:
             return None
-        return {"files": files.get(number, []), "pushed": pushed}
+        commits = (ahead or {}).get(number, 1 if files.get(number) else 0)
+        return {"files": files.get(number, []), "ahead": commits, "committed": committed if commits else ""}
     read.asked = asked  # type: ignore[attr-defined]
     return read
 
@@ -80,7 +82,7 @@ def test_a_task_names_the_whole_paths_of_files_under_where_to_look():
 def test_a_piece_holds_what_its_branch_changes_and_what_its_task_names():
     found = [piece(5, body=task("`src/latris/a.py`"), repos=("latris", "latris-app"))]
     by_repo = {"latris": ["src/latris/b.py", "README.md"], "latris-app": ["gui/src/x.ts"]}
-    nb.read_files(found, reader=lambda repo, _sha: {"files": by_repo[repo], "pushed": RECENT})
+    nb.read_files(found, reader=lambda repo, _sha: {"files": by_repo[repo], "ahead": 1, "committed": RECENT})
     assert nb.holds(found[0], "latris") == {"src/latris/a.py": "names", "src/latris/b.py": "changes"}
     assert nb.holds(found[0], "latris-app") == {"gui/src/x.ts": "changes"}  # its task names latris files
 
@@ -108,7 +110,7 @@ def _candidates(monkeypatch, issues: list[dict], found: list[dict], reader) -> t
     monkeypatch.setattr(nb, "pieces", lambda _owner: reads.append(1) or [dict(p) for p in found])
     monkeypatch.setattr(nb, "_changes", lambda _owner, repo, sha: reader(repo, sha))
     notes: list[str] = []
-    take, skip = issue_gate.candidates(REPO, notes=notes)
+    take, skip = issue_gate.candidates(REPO, notes=notes, now=NOW)
     assert len(reads) <= 1  # the pieces are read once a run
     return take, skip, notes
 
@@ -147,10 +149,26 @@ def test_a_stale_piece_holds_nothing_and_is_listed(monkeypatch):
     take, skip, notes = _candidates(monkeypatch, issues, found, changes({9: ["src/latris/repo/store.py"]}, old))
     assert [i["number"] for i in take] == [20] and not skip
     assert any("latris#9 holds nothing" in n and "stale" in n for n in notes)
-    # a push, or a mark, within STALE makes it hold again
-    assert not nb.stale(piece(9, active=old) | {"pushed": RECENT}, NOW)
-    assert nb.stale(piece(9, active=old) | {"pushed": old}, NOW)
-    assert not nb.stale(piece(9, active="") | {"pushed": ""}, NOW)  # nothing known: it holds
+    # a commit of its own, or a mark, within STALE makes it hold again
+    assert not nb.stale(piece(9, active=old) | {"committed": RECENT}, NOW)
+    assert nb.stale(piece(9, active=old) | {"committed": old}, NOW)
+
+
+def test_a_piece_with_nothing_readable_goes_by_its_issue_so_nothing_holds_for_ever():
+    unknown = piece(9, state="building", active="") | {"committed": "", "unread": ["latris"]}
+    assert not nb.stale(unknown | {"updated": RECENT}, NOW)
+    assert nb.stale(unknown | {"updated": "2026-12-01T10:00:00Z"}, NOW)
+    (other,) = nb.overlaps("latris", ["src/latris/x.py"], [unknown | {"updated": "2026-12-01T10:00:00Z",
+                                                                       "body": task("`src/latris/x.py`")}], now=NOW)
+    assert other["stale"]
+
+
+def test_an_empty_claim_on_an_old_commit_isnt_stale_once_marked():
+    """A claim branch has no commit of its own: the date of the commit it starts from says nothing, so it
+    isn't read; the working mark ``clear`` leaves is the claim's date."""
+    found = nb.read_files([piece(9, state="building", active="")], reader=changes({}))
+    assert found[0]["committed"] == ""
+    assert not nb.stale(found[0] | {"active": RECENT}, NOW)
 
 
 def test_a_piece_whose_changes_cant_be_read_holds_by_its_task_and_says_so(monkeypatch):
@@ -179,12 +197,16 @@ def test_the_reader_of_changes_caches_each_head(monkeypatch):
         asked.append(argv[1])
         if argv[1] == f"repos/{OWNER}/latris":
             return {"default_branch": "main"}
-        return {"files": [{"filename": "src/latris/x.py"}],
+        if argv[1].endswith("b" * 40):  # an empty claim: no commit of its own; the base's date isn't its own
+            return {"files": [], "ahead_by": 0, "commits": [],
+                    "merge_base_commit": {"commit": {"committer": {"date": "2026-11-01T00:00:00Z"}}}}
+        return {"files": [{"filename": "src/latris/x.py"}], "ahead_by": 1,
                 "commits": [{"commit": {"committer": {"date": RECENT}}}]}
     monkeypatch.setattr(nb, "_gh_json", gh_json)
     for _ in range(3):
-        assert nb._changes(OWNER, "latris", "a" * 40) == {"files": ["src/latris/x.py"], "pushed": RECENT}
+        assert nb._changes(OWNER, "latris", "a" * 40) == {"files": ["src/latris/x.py"], "ahead": 1, "committed": RECENT}
     assert asked == [f"repos/{OWNER}/latris", f"repos/{OWNER}/latris/compare/main...{'a' * 40}"]
+    assert nb._changes(OWNER, "latris", "b" * 40) == {"files": [], "ahead": 0, "committed": ""}
 
 
 # --- starting together --------------------------------------------------------------------------------
@@ -204,6 +226,16 @@ def test_of_two_tasks_claimed_together_the_first_in_the_queue_keeps_the_file():
     assert issue_gate.clashes(older, REPO, found, [], NOW)
 
 
+def test_a_claim_with_commits_that_change_nothing_isnt_fresh():
+    """An empty commit, or work that was reverted, is still work: the claim isn't treated as just made."""
+    mine = {"number": 20, "body": task("`src/latris/x.py`"), "labels": []}
+    found = nb.read_files([piece(20, state="building", body=mine["body"]),
+                           piece(30, state="building", body=task("`src/latris/x.py`"))],
+                          reader=changes({}, ahead={30: 2}))
+    (why,) = issue_gate.clashes(mine, REPO, found, [], NOW)
+    assert "latris#30 holds it and was claimed first and has work on it" in why
+
+
 def test_a_claimed_piece_with_work_on_it_keeps_its_file_against_a_newer_claim():
     newer_older_number = {"number": 20, "body": task("`src/latris/x.py`"), "labels": []}
     found = nb.read_files([piece(20, state="building", body=newer_older_number["body"]),
@@ -218,17 +250,27 @@ def test_clear_steps_back_says_so_and_frees_its_empty_claim(monkeypatch):
     found = [piece(20, state="building", body=task("`src/latris/x.py`")),
              piece(25, state="building", body=mine["body"])]
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: mine)
-    monkeypatch.setattr(nb, "pieces", lambda _owner: found)
-    monkeypatch.setattr(nb, "_changes", lambda _owner, repo, sha: {"files": [], "pushed": RECENT})
+    monkeypatch.setattr(nb, "pieces", lambda _owner: [dict(p) for p in found])  # read anew each run
+    ahead = {25: 0}
+    monkeypatch.setattr(nb, "_changes", lambda _owner, repo, sha: {"files": [], "ahead": ahead.get(int(sha, 16), 0),
+                                                                   "committed": ""})
     sent = []
-    monkeypatch.setattr(nb, "_gh", lambda *a, **k: sent.append(a) or "{}")
-    assert issue_gate.clear(REPO, 25) == 1
-    assert ("api", "-X", "DELETE", f"repos/{OWNER}/latris/git/refs/heads/agent/issue-25") in sent
-    comment = next(a for a in sent if "comments" in a[3])
-    assert comment[3] == f"repos/{REPO}/issues/25/comments"
+    monkeypatch.setattr(nb, "_gh", lambda *a, **k: sent.append((a, k.get("stdin") or "")) or "{}")
+    assert issue_gate.clear(REPO, 25, now=NOW) == 1
+    assert (("api", "-X", "DELETE", f"repos/{OWNER}/latris/git/refs/heads/agent/issue-25"), "") in sent
+    (comment,) = [(a, body) for a, body in sent if "comments" in a[3]]
+    assert comment[0][3] == f"repos/{REPO}/issues/25/comments" and "Stepped back" in comment[1]
+    # a claim with a commit of its own, even one that changes nothing, is never deleted
     sent.clear()
-    mine["number"] = 20
-    assert issue_gate.clear(REPO, 20) == 0 and not sent  # the first one keeps it, and posts nothing
+    ahead[25] = 1
+    assert issue_gate.clear(REPO, 25, now=NOW) == 1
+    assert not [a for a, _ in sent if "DELETE" in a] and "has work on it" in sent[0][1]
+    # the first one keeps it, and marks itself as being worked on, so the claim has a date
+    sent.clear()
+    ahead[25], mine["number"] = 0, 20
+    assert issue_gate.clear(REPO, 20, now=NOW) == 0
+    (mark,) = sent
+    assert mark[0][3] == f"repos/{REPO}/issues/20/comments" and mark[1].startswith(nb.WORKING)
 
 
 # --- sent back ----------------------------------------------------------------------------------------
@@ -238,7 +280,7 @@ def test_of_two_sent_back_pieces_in_one_file_only_the_first_is_reworked():
     b = piece(379, state="sent-back", body=task("`src/latris/repo/store.py`"))
     c = piece(400, state="ready", body=task("`src/latris/cli/main.py`"))
     nb.rework_order(nb.read_files([a, b, c], reader=changes({370: ["src/latris/operations/recipes.py"],
-                                                                     379: ["src/latris/operations/recipes.py"]})))
+                                                                     379: ["src/latris/operations/recipes.py"]})), NOW)
     assert a["goes_first"] and not b["goes_first"]
     assert b["shares"] == [{"issue": "latris#370", "repo": "latris", "first": "latris#370",
                             "files": ["src/latris/operations/recipes.py", "src/latris/repo/store.py"]}]
@@ -246,12 +288,32 @@ def test_of_two_sent_back_pieces_in_one_file_only_the_first_is_reworked():
     # the one the other waits on goes first, whatever the queue says
     a2 = piece(370, state="sent-back", body=task("`src/latris/repo/store.py`", waits="#379"), labels=["priority"])
     b2 = piece(379, state="sent-back", body=task("`src/latris/repo/store.py`"))
-    nb.rework_order(nb.read_files([a2, b2], reader=changes({})))
+    nb.rework_order(nb.read_files([a2, b2], reader=changes({})), NOW)
     assert b2["goes_first"] and not a2["goes_first"]
+
+
+def test_pieces_says_of_a_sent_back_piece_what_it_shares_what_is_stale_and_what_couldnt_be_read():
+    a = piece(370, state="sent-back", body=task("`src/latris/repo/store.py`"), labels=["priority"])
+    b = piece(379, state="sent-back", body=task("`src/latris/repo/store.py`"))
+    old = piece(300, state="building", body=task("`src/latris/repo/store.py`"), active="2026-11-01T00:00:00Z")
+    found = nb.read_files([a, b, old], reader=changes({}, unread={379}))
+    nb.rework_order(found, NOW)
+    lines = nb.rework_lines(b, found)
+    assert lines[0] == "shares `src/latris/repo/store.py` (latris) with latris#370: latris#370 goes first"
+    assert any(line.startswith("latris#300 holds files of this one but is stale") for line in lines)
+    assert any(line.startswith("latris#379: its changes couldn't be read in latris") for line in lines)
+    assert lines[-1].startswith("leave it")
+    assert nb.rework_lines(a, found)[-1] == "rework it now: it goes first"
+    # alone, with its own changes unread, it is told so beside "rework it now"
+    lone = piece(400, state="sent-back", body=task("The store."))
+    found = nb.rework_order(nb.read_files([lone], reader=changes({}, unread={400})), NOW)
+    lines = nb.rework_lines(lone, found)
+    assert lines[0].startswith("latris#400: its changes couldn't be read") and lines[-1].startswith("rework it now")
+    assert nb.rework_lines(piece(401), found) == []  # not sent back: nothing to say
 
 
 def test_a_sent_back_piece_sharing_nothing_is_reworked():
     a = piece(370, state="sent-back", body=task("`src/latris/repo/store.py`"))
     b = piece(379, state="ready", body=task("`src/latris/cli/main.py`"))
-    nb.rework_order(nb.read_files([a, b], reader=changes({})))
+    nb.rework_order(nb.read_files([a, b], reader=changes({})), NOW)
     assert a["goes_first"] and a["shares"] == []

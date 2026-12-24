@@ -549,11 +549,13 @@ builder runs `issue_gate.py clear`, and again before its first push of
 work: of two tasks just claimed that name one
 file, the one first in the queue (`priority`, then the oldest, whatever the
 tier) keeps it, and the other steps back, saying so on its issue and
-freeing its empty branch. For a sent-back piece, `pieces` names the open
+freeing its empty branch (`clear` marks a task that is clear as being
+worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
 pieces that hold the same files and which goes first (the one the other's
 `## Waits on` names, otherwise the queue's order); only that one is reworked
-now. A piece with no push and no mark for `nightly_batch.STALE` holds
-nothing, and is listed as stale.
+now. A piece with no commit of its own and no mark (hand-over, send-back,
+working) for `nightly_batch.STALE` holds nothing, and is listed as stale; one
+with neither goes by its issue's last change.
 
 Pieces are tested alone by their builders and together by the batch, and
 the release runs the sibling check and CI's full matrix on what `main`
