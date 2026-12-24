@@ -713,8 +713,14 @@ A binding is a target, and acceptance is a sign-off about it. What the sign-off 
 (what a review covers, `step_review.definition`) and by what it reads, the datasets they start from by
 their fingerprints, and whether the step is still an output. So it lapses on a change to any of them,
 however made, as "Trust" says. `check integrity` reports a binding to a column the output no longer has.
-The report lists each binding with how it stands; the trace itself is
-[#369](https://github.com/Shannon-Bengtson/latris/issues/369).
+The report lists each binding with how it stands, and then the trace
+([#369](https://github.com/Shannon-Bengtson/latris/issues/369); `operations/data_trace.py`): for each factor,
+whether it rests on data or on judgement alone, and for each binding, whether it is accepted and by whom, each
+step back from the output (its docstring's first line, where its code came from and who wrote it, its review
+and how it was made, its checks, its tests, and how its latest run was recorded: isolated, observed or
+unobserved) and the datasets at the top (where each came from, its fingerprint, and that its lineage is
+claimed), with what in the chain is unaccepted, unreviewed, untested, never run or failed named.
+`latris data trace <factor>` gives the same as JSON.
 
 ## Templates
 

@@ -101,6 +101,18 @@ The app doesn't copy lists or payloads from here:
   section from the same function, so a surface that draws its own figure
   per diagram (hosted page, Word, review pack) shows exactly the report's
   diagrams.
+- **`operations.data_trace.traces(paths)`**: the report's trace from each
+  factor back to its data (its datasets section, "From each factor to its
+  data"), as `FactorTrace` models, one per factor of the model map in the
+  model's order, and an empty list when nothing is bound. Each says whether
+  the factor rests on data or on judgement alone, and for each binding: its
+  acceptance and who gave it, the steps from the output upward (summary, code
+  origin, who wrote it, review, checks, tests, latest run and how it was
+  recorded) and the datasets at the top (where from, fingerprint, lineage
+  claimed), with `concerns` in words. `latris data trace <factor>` and
+  `GET /api/data/trace/{factor}` answer the same model for one factor, so a
+  surface that draws the trace its own way (a diagram, a page of the hosted
+  report) draws what the report says, and adds nothing of its own to it.
 - **`operations.elicitation.load_sessions(paths)`**: the recorded
   elicitation sessions a report lists. An index entry's `file_path` is
   relative to the project root, not the elicitations folder; `session_file`

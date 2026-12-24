@@ -1115,3 +1115,4 @@ def step_combine(inp: StepCombineInput, ctx: OpContext) -> Done[DraftTried]:
 
 # Bindings of data to factors (`data bind`, `data binding …`) are declared in their own module.
 from latris.operations.specs import _data_bindings  # noqa: E402, F401
+from latris.operations.specs import _data_trace  # noqa: E402, F401

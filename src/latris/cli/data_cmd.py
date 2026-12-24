@@ -720,3 +720,8 @@ command(step_app, "data.step.combine", human=_combined)
 from latris.cli import _data_bindings  # noqa: E402
 
 _data_bindings.register(app)
+
+# ---------- the trace from a factor to its data (`data trace`): in its own module ----------
+from latris.cli import _data_trace  # noqa: E402
+
+_data_trace.register(app)

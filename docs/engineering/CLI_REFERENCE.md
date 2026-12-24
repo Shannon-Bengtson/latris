@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -980,6 +980,7 @@ no route, as `data step try` has none; drafts are listed and discarded as any ot
 latris data bind <factor> <recipe>/<output> --column NAME [--units U] [--attribute NAME]   # which data measures the factor
 latris data binding list             # each binding: the factor, the data and column, how it stands, whether it is accepted
 latris data binding remove <binding> # by its ID or the factor it binds; its citations go with it, what was argued stays
+latris data trace <factor>           # the factor traced back to its data: output, steps, datasets, and what needs a look
 ```
 
 A **binding** says once which data measures a factor: a column of a recipe's output, or of a registered
@@ -1009,6 +1010,19 @@ which stands until the binding, the step that makes the output, or anything upst
 `latris check integrity` reports a binding to a column the output no longer has
 (`binding_column_missing`, an error), and one whose data or factor is gone (`binding_data_removed`,
 `binding_factor_removed`, warnings).
+
+`data trace <factor>` follows a factor back to its data ([DATA.md](DATA.md) → "Binding outputs to
+factors"): `rests_on` is `data` when it is bound and `judgement` when it isn't; each of its `bindings` gives
+the `statement`, the `data` and `column`, whether it is `accepted` and by whom (`accepted_by`, "Name (role)"
+for each sign-off that stands), its `steps` (the step that makes the output first, then upstream: each with
+its docstring's first line as `summary`, what it reads, `code` and `code_words` as `data step show` gives
+them, `origin`, whether a person's review stands and how it was made, its `checks` with what they found on
+its latest run, its `tests` and where each stands, and `latest_run` with how it was `recorded`:
+`isolated`, `observed` or `unobserved`) and its `datasets` (where each came from, its fingerprint, and
+`recorded: claimed`). `concerns` names, in words, what in the chain is not accepted, unreviewed, untested,
+never run, or whose latest run failed (a check that didn't hold named). It reads files and runs nothing, so
+it has a route: `GET /api/data/trace/{factor}`. The report's datasets section draws the same trace for
+every factor once anything is bound.
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,
