@@ -94,8 +94,8 @@ def test_a_step_is_found_by_recipe_and_step_name_by_id_and_with_its_kind(project
         targets.resolve("wet/nothing", project)
 
 
-def test_a_step_has_its_definition_to_name_and_an_output_is_its_step_for_now(project: Path) -> None:
-    """How a recipe's output is addressed is asked in #463: until then an output is named as its step."""
+def test_a_step_has_its_definition_to_name_and_an_output_is_spoken_of_through_its_step(project: Path) -> None:
+    """An output has no address of its own (#463): it is named as its step, and ``output`` is no attribute."""
     totals = _step(project, "totals")
     assert targets.resolve("wet/totals", project).target_id == totals.id  # an output of the recipe
     assert targets.resolve("wet/filled", project, attribute="definition").attribute == "definition"

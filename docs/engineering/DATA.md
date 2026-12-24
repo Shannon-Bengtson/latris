@@ -159,7 +159,9 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
   anomaly of zero: the test above). The same rules hold: a test is a target with its own provenance;
   a run stands only while the test and the step are as they were; a changed criterion is a different
   test; a failure a person accepts is a decision about it. The report says which steps have tests and
-  which have none.
+  which have none. A test says what the step is given (a small table written in it, a fixture file of the
+  project, or a registered dataset), what is read from its output (a column's value at a key, or a
+  column's statistic) and the criterion; MODEL_TESTING.md → "Tests of a step" has the format and the rules.
 
 ## The recipe
 
@@ -522,9 +524,9 @@ shown as reviewed under one set of versions and run under another, and a replay 
 mattered. Acceptance is cleared when the step, anything upstream of it, or the binding changes.
 
 **This is the provenance rule Latris has** ([PROVENANCE.md](PROVENANCE.md)), not a second one. A
-step is a target (`latris provenance <recipe>/<step>`). A recipe's output becomes one once its address is
-settled ([#463](https://github.com/Shannon-Bengtson/latris/issues/463); until then what is said about an
-output is said about its step), and a binding with [#368](https://github.com/Shannon-Bengtson/latris/issues/368). A step's origin and `checked` are the fields
+step is a target (`latris provenance <recipe>/<step>`). A recipe's output is not one and has no address of its own
+([#463](https://github.com/Shannon-Bengtson/latris/issues/463)): what is said about an output is said about
+its step, and accepting it is a sign-off about its binding, which becomes a target with [#368](https://github.com/Shannon-Bengtson/latris/issues/368). A step's origin and `checked` are the fields
 every target carries; a change clears the check, as a change to a dataset does today. Acceptance is a
 sign-off about a binding. "We took 1991–2020 as the baseline because…" is a decision about a step; a
 reviewer's objection is a challenge. Integrity and execution are facts of a run, and live on its
@@ -556,7 +558,9 @@ which factors rest on data and which on judgement alone.
 
 Latris ships a few starter steps, each with its tests, its checks and its choices written down. Using
 one copies it into the project, so a project holds every line it runs and a later Latris can't change
-it underneath. A record says "from template X, version N, unmodified" by comparing code, or "edited
+it underneath. Its tests come with it (`step_templates/_tests.yaml`): they are written into the project's
+test register as tests of the step it was added for, and `latris test run` runs them on the project's
+copy ([MODEL_TESTING.md](MODEL_TESTING.md) → "Tests of a step"). A record says "from template X, version N, unmodified" by comparing code, or "edited
 from", with the edit. A template claims a tested behaviour over the inputs it says it supports, and
 nothing wider.
 

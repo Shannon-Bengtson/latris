@@ -12,6 +12,7 @@ from pathlib import Path
 from latris.operations import formalisms
 from latris.operations.commit import auto_commit
 from latris.operations.interpret_registry import (
+    INTERPRET_SECTION_REGISTRY,
     MODEL_WIDE,
     MODEL_WIDE_SECTIONS,
     get_section_spec,
@@ -228,9 +229,11 @@ def extract_claims(
         return []
     claims = extractor(model_type, paths)
     # What recorded runs show (simulations, scenarios, uncertainty, loops, queries).
+    # A section someone deciding reads takes each result's reader's form (``InterpretSectionSpec.reader_form``).
     from latris.operations.result_claims import claims_by_section
 
-    extra = claims_by_section(model_type, paths).get(section_type, [])
+    spec = INTERPRET_SECTION_REGISTRY.get(section_type)
+    extra = claims_by_section(model_type, paths, for_reader=bool(spec and spec.reader_form)).get(section_type, [])
     if section_type in ("assumptions_limitations", "open_questions"):
         # A failed test nobody has accepted limits what the results can be used for, and it is open.
         from latris.operations import test_state

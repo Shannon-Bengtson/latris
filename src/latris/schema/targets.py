@@ -78,9 +78,9 @@ THRESHOLD = TargetKind(
 )
 
 # A step of a recipe (DATA.md → "Trust"), named ``<recipe>/<step>``. ``definition`` is what the step does: its
-# code, settings, docstring, checks and key, which a review of it covers. How a recipe's output is addressed
-# (it has no ID of its own) is asked in #463: until it is answered, what is said about an output is said
-# about its step.
+# code, settings, docstring, checks and key, which a review of it covers. A recipe's output is not a kind of
+# target and a step has no ``output`` attribute (#463): what is said about an output is said about its
+# step, and accepting it is a sign-off about its binding to a factor (#368).
 STEP = TargetKind(name="step", id_kind="step", words="a step of a recipe", attributes=("definition",))
 
 TARGET_KINDS: tuple[TargetKind, ...] = (

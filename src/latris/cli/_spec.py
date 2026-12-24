@@ -83,6 +83,8 @@ def _parameters(op: Operation) -> list[inspect.Parameter]:
     params: list[inspect.Parameter] = []
     for name, info in op.inputs.model_fields.items():
         form = cli_form(info)
+        if form.get("route_only"):
+            continue
         ann, extra = _typer_type(info.annotation)
         required = info.is_required()
         default: Any = ... if required else info.get_default(call_default_factory=True)

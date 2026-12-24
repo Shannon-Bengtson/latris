@@ -375,10 +375,14 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
 
         evidence_file, _ = drop_evidence_about(paths, removed)
         files += [evidence_file] if evidence_file is not None else []
-    sha = recipe_edit._save(paths, after, ai=proposed, subject=subject,
-                            body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
-                                 f"output: {draft.run.output}{replaced}",
-                            files=files)
+    # A step kept from a template comes with the template's tests, as one added from it does; a combined step
+    # is no different (its code is usually the project's own, and then nothing comes).
+    template = recipe_edit.code_origin(paths, draft.step).template
+    with recipe_edit.template_tests(paths, after, draft.step, template) as tests:
+        sha = recipe_edit._save(paths, after, ai=proposed, subject=subject,
+                                body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
+                                     f"output: {draft.run.output}{replaced}",
+                                files=[*files, *tests])
     paths.data_draft(draft.id).unlink(missing_ok=True)
     return draft, draft.step, sha
 
