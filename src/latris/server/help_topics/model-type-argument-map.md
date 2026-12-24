@@ -27,6 +27,10 @@ A claim's **grounds** are its ordinary sources: `latris evidence add <claim> des
 
 The result is recorded for the report with a diagram, and goes out of date when the map, a source or a challenge changes.
 
+## In the app
+
+The map is drawn on the Formalise canvas: the conclusion as a rounded box and each claim as a square one, with whether it stands under its name (a defeated claim is faded, an undecided one tinted). A link that objects says so, and premises that share a reason carry its name. Add the claims and the links in Build first. Then select a factor to make it the conclusion, a claim or the question, and to give your own assessment of a claim (accepted or rejected) with why. Select a link to say whether its premise supports or attacks the claim, to name the reason it belongs to, and to give its warrant and qualifier. A qualifier can be changed once given, but not taken away. In Analyse, **Does the conclusion stand?** runs the analysis and records it; the result opens from the list beside the canvas.
+
 ## Practical caution
 
 `latris results show <run> --reader` says in plain words whether the conclusion stands, what defeats a reason that fails, and which objections are still open.
