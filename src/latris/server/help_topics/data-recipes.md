@@ -99,7 +99,7 @@ A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows
 
 A step whose result is already stored isn't run again. Before a step runs, Latris works out what would run: the data it is handed, its settings and checks, its code (its file and every file of the project it imports) and the environment (the Python version, the platform and each installed package's version). When all of it matches an earlier successful run whose output is still in the store, the step is **reused**, and `latris data run` says so. So after you change a setting, a line of a step or a helper, a package or a dataset, only the steps that change touches run again. `--fresh` runs every step.
 
-Each step is handed its inputs as pandas tables. They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
+Each step is handed its inputs as pandas tables, unless it asks for one lazily (below). They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
 
 For each step Latris stores the output in the data store, outside git, and adds a record to `data/runs.jsonl`, which is committed: the step, the fingerprint of each input and of the output, the settings, how many rows, each column's type and statistics (missing and distinct values, smallest, largest, mean and spread), the result of each check, what Latris saw the step read, the step's code (each file, the project's commit and whether the files had uncommitted changes) and environment, the fingerprint over all of it, who ran it and how long it took. The record says what the code identity can't cover: code loaded by a name worked out while the step runs, and compiled libraries. If a step fails, the run stops there; the record holds the error, and the steps before it keep their records.
 
@@ -169,6 +169,22 @@ If more than one row of the output has the same key, the view is refused and nam
 
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
 
+## A large table, lazily
+
+A step that needs one year or two columns of a large table doesn't have to be handed all of it. Annotate the input as a pyarrow dataset, and the step is handed a scan over the stored table that reads only what the step selects:
+
+```python
+import pyarrow.dataset as ds
+
+
+def one_year(table: ds.Dataset, *, year):
+    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+```
+
+Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is read whole once a run to make the table the step scans, so the saving is greatest on what a step reads from another step.
+
+A check that compares the output with a lazy input, such as `rows-unchanged` or `no-new-missing`, compares with the whole table, as it would had the step been handed everything. Latris counts its rows and missing values from the store a part at a time, and only when such a check asks, since that reads every row.
+
 ## Charts of a step
 
 `latris data chart <recipe> <step> <column>...` charts what a step made. The kind follows from the columns you name: one number gives a histogram, one category a bar, a time and one or more numbers a line, and two numbers a scatter; `--kind` asks for another where it fits. `--input` draws the step's input beside its output, in grey, on the same bins, categories or axes, so you can see what the step did.
@@ -206,4 +222,4 @@ A factor has one binding. To bind it to another column or another output, remove
 ## What a record does and doesn't say
 
 A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. 
-Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Building one is not: the commands below edit files and run nothing, so the app can build a recipe too. Datasets are still read from their committed files.
+Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Building one is not: the commands below edit files and run nothing, so the app can build a recipe too.

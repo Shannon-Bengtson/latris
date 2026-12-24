@@ -109,7 +109,9 @@ step's run goes through the runner with `_Running.record` off, so it is appended
 `.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. `data step
 propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) has the AI write a draft that has
 no run (`DraftStep.run` is None): it parses the model's code with `ast`, never imports it, so it has a route;
-`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. Each step's output goes to the store as Parquet and a
+`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. A data input annotated as a pyarrow dataset is handed lazily,
+as a scan over its one object in the store (`_lazy_inputs`, `_scan`); the record is the same either way, so
+never record or fingerprint anything by how an input was handed. Each step's output goes to the store as Parquet and a
 `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
