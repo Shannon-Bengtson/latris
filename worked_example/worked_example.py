@@ -4208,6 +4208,13 @@ def build_example(ex: WorkedExample) -> None:
         "words, the appendix defines that scale under Probability words."
     )
     ex.run(["export", "md", "--pack", "client", "--no-ai", "--no-link"])
+    ex.note(
+        "Every pack's report has that structure, and so has a report made from chosen sections: the same "
+        "major sections in the same order, and each section in one place under them. `export sections` "
+        "lists it, with the packs that hold each section; an app that lets a person choose sections reads "
+        "the same list. With `--pack` it is laid out as that pack's report is."
+    )
+    ex.run(["export", "sections"])
 
     # ── 11d. Replications ────────────────────────────────────────────────
     ex.section(

@@ -41,7 +41,7 @@ one are by command group.
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding edit`, `finding list`, `finding remove`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret restore-prose`, `interpret sections`, `interpret set-prose`, `interpret show` |
-| Communicate: Report | `export md`, `results hide`, `results unhide` |
+| Communicate: Report | `export md`, `export sections`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
 | Communicate: Sharing | `export formats`, `export model`, `export spec`, `link`, `sync link`, `sync report-link` |
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
@@ -533,8 +533,21 @@ latris export dot --view system_map|cld|dag
 latris export spec [-m TYPE]                     # the model as a build spec (what a link carries; build --spec reads it)
 latris export model --format F                   # the model in a format another tool reads, on stdout
 latris export formats                            # the formats a model can be read from or written in
+latris export sections [--pack P] [-m TYPE]      # the report's major sections, and each section's place
 latris link [--model-type cld] [--app-url URL]   # a link that opens the model in the Latris app
 ```
+
+A report made from a pack or from chosen sections is laid out under the same major sections, in the same
+order (REPORT-SURFACE.md → "One structure"); `export md` with no `--pack` still prints every section in turn,
+with no major sections. `latris export sections` lists them: each major section's `name`, the
+`heading` the report prints (none for the title and context that open it) and its `sections`, each with its
+`id`, its `label` (the heading it prints), a `description`, the `packs` that hold it, `applies` (false, with
+`--model-type`, for a section a report of that model type can't have) and `former_ids` (names it had before,
+still read); then the `packs`, each with the sections it holds. `--pack` lays the structure out as that pack's
+report is: the client pack's opening in its Summary, under the opening's own headings. `GET
+/api/export/markdown` takes `pack`, `sections` (the ids to keep, in any order) or both: the pack says how the
+report is written, the sections what it holds, and a name that is no section is refused with the ones there
+are.
 
 `latris export model` writes the file to stdout and, on stderr, each thing the model holds that the format
 can't carry (`left_out` in the JSON); `latris export spec` carries everything. The formats come from one

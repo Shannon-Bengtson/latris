@@ -1,7 +1,8 @@
 """The Markdown report: a scannable draft a colleague can comment on.
 
-``render`` reads the project once into a ``ReportContext`` (``context.py``) and runs the sections a pack
-names, in the pack's order (``assemble.py``). The sections are grouped by what they are about
+``render`` reads the project once into a ``ReportContext`` (``context.py``), runs the sections a pack or a
+caller names (``assemble.py``) and lays them out under the report's major sections (``structure.py``: the
+one place that says where each section goes). The sections are grouped by what they are about
 (``sections/``); the diagrams and the written interpretation have their own modules.
 """
 

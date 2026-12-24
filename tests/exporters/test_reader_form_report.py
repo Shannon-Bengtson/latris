@@ -16,6 +16,7 @@ import pytest
 
 from latris.exporters import markdown
 from latris.exporters.packs import APPENDIX, PACKS
+from latris.exporters.report import structure
 from latris.exporters.report.scale import HEADING, uses_a_word
 from latris.operations import reader
 from latris.repo.layout import ProjectPaths
@@ -79,7 +80,7 @@ def test_a_reader_pack_words_the_results_and_keeps_the_tables_for_its_appendix(a
 
 def test_the_workshop_pack_words_the_results_throughout(asia: Path) -> None:
     report = _render(asia, "workshop")
-    results = report.split("\n## Results\n", 1)[1].split("\n## ", 1)[0]
+    results = report.split("\n### Results\n", 1)[1].split("\n## ", 1)[0]
     assert WORDED in results
     assert TABLE not in report and "Results for the modeller" not in report
 
@@ -147,8 +148,9 @@ def test_a_report_with_no_probability_word_defines_no_scale(tmp_path: Path, git_
 
 
 def test_the_workshop_pack_defines_the_scale_at_its_end(asia: Path) -> None:
+    """In its appendix, as every pack's is now that each is laid out under the major sections (#480)."""
     report = _render(asia, "workshop")
-    defined = report.split(f"\n## {HEADING}\n", 1)[1].split("\n---\n", 1)[0]
+    defined = report.split(f"\n## {APPENDIX}\n", 1)[1].split(f"\n### {HEADING}\n", 1)[1].split("\n---\n", 1)[0]
     _bands_and_source(defined, "icd203")
 
 
@@ -156,11 +158,11 @@ def test_every_pack_that_words_results_places_the_scale_in_its_appendix() -> Non
     from latris.exporters.packs import SCALE_CHUNK
 
     for name, pack in PACKS.items():
-        appendix = dict(pack.parts).get(APPENDIX, ())
+        appendix = dict(structure.parts(pack)).get(APPENDIX, ())
         if pack.results_form == "reader_then_technical":
             assert SCALE_CHUNK in appendix and "results_detail" in appendix, name
-        if pack.results_form == "technical":
-            assert SCALE_CHUNK not in appendix, name
+        # One structure for every pack: the scale's place is the appendix whether or not a pack defines one.
+        assert SCALE_CHUNK in appendix, name
 
 
 def test_a_word_is_found_only_as_a_whole_word() -> None:

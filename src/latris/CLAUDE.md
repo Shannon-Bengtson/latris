@@ -274,6 +274,15 @@ the appendix of a report that uses its words) and an interpretation section's
 `READER_FORM_NOTE`). Design:
 `docs/engineering/REPORT-SURFACE.md` → "The reader's form".
 
+## The report's structure
+
+`exporters/report/structure.py` is the one place that says where a report's sections go: the major sections
+in reading order, each section's place under one, its label and what it holds. `render` groups by it for
+every pack and for sections a caller chose, a pack (`exporters/packs.py`) says what it holds and never
+where, and `latris export sections` gives it to an app. A new section gets its place and its line there
+(`tests/exporters/test_report_structure.py` names what is missing); don't order sections anywhere else.
+Design: `docs/engineering/REPORT-SURFACE.md` → "One structure".
+
 ## Root parameter convention
 
 Operations accept `root: Path | None = None`. CLI passes `None`

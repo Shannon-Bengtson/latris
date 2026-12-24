@@ -36,11 +36,17 @@ class MarkdownResponse(PlainTextResponse):
 @router.get("/api/export/markdown", response_class=MarkdownResponse)
 def export_markdown(
     root: Root,
-    sections: list[str] | None = Query(default=None),
+    sections: list[str] | None = Query(default=None, description="The sections to keep (`GET /api/export/sections` "
+                                       "lists them); their order changes nothing. A name that is no section is "
+                                       "refused."),
+    pack: str | None = Query(default=None, description="The pack the report is written as. With `sections`, the "
+                             "pack's report holding those sections."),
     model_type: str | None = Query(default=None),
 ) -> PlainTextResponse:
+    """The report as Markdown, laid out under its major sections: a pack's, a pack's with the sections named,
+    or those sections in the technical form. With neither, every section in turn."""
     paths = ProjectPaths(root)
-    content = md_exporter.render(paths, sections=sections, model_type=model_type)
+    content = md_exporter.render(paths, pack=pack, sections=sections, model_type=model_type)
     return MarkdownResponse(content)
 
 

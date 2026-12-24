@@ -185,7 +185,13 @@ def test_the_other_packs_keep_their_interpretation_as_it_was(project: Path) -> N
     assert all(not config.opening for name, config in PACKS.items() if name != "client")
 
 
-def test_a_client_report_of_chosen_sections_is_not_parted_and_has_no_opening(project: Path) -> None:
+def test_a_client_report_of_chosen_sections_keeps_its_opening(project: Path) -> None:
+    """Sections chosen from the client pack are written as the pack writes them (#480): the opening under
+    its own headings, and a section left out gone with its heading, not marked as unwritten."""
     _write(project, "answer_to_question")
     out = md_exporter.render(ProjectPaths(project), pack="client", sections=["interpretation"], ai=False)
-    assert "The answer" not in out and "Answer to Modelling Question" in out
+    assert _headings(out, 2) == ["Summary"]
+    assert _headings(out, 3)[:4] == ["The answer", "How sure we are", "What would change it", "What to do"]
+    assert "Answer to Modelling Question" not in out
+    out = md_exporter.render(ProjectPaths(project), pack="client", sections=["answer_to_question"], ai=False)
+    assert _headings(out, 3) == ["The answer"]
