@@ -29,6 +29,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from latris.operations import _bindings, step_review
 from latris.operations import provenance as _entries
 from latris.operations._actor import author as _author
 from latris.operations._actor import check as _check
@@ -62,7 +63,9 @@ from latris.schema import (
     SignoffLog,
     Substrate,
 )
+from latris.schema.bindings import Binding
 from latris.schema.maturity import MATURITY_ORDER, RUNG_WORDS
+from latris.schema.recipes import Recipe, Step
 
 
 class _ParameterEntries(BaseModel):
@@ -175,6 +178,12 @@ class Ladder:
         location = getattr(thing, "location", None) if type(thing).__name__ == "Dataset" else None
         if location:  # a dataset is its file as well as its description: a changed value changes it
             return _digest({"dataset": fingerprint_of(thing), "file": _file_digest(self._paths.root / location)})
+        if isinstance(thing, Step):  # a step is its code as well as its entry in the recipe
+            definition = step_review.definition(self._paths, thing, ref=self._ref)
+            return _digest({"step": fingerprint_of(thing), "definition": definition})
+        if isinstance(thing, Binding):  # accepting a binding accepts what its column is made from
+            made_from = _bindings.upstream(self._paths, thing, ref=self._ref)
+            return _digest({"binding": fingerprint_of(thing), "upstream": made_from})
         return fingerprint_of(thing)
 
     def about(self, target_id: str | None) -> list[Signoff]:
@@ -197,10 +206,20 @@ class Ladder:
         current = self.fingerprint(thing)
         return [s for s in open_ if self.stands(s, thing, fingerprint=current)]
 
+    def check_stands(self, thing: Any) -> bool:
+        """Whether a person's check of ``thing`` holds. Changing a thing through Latris clears its check,
+        so for most things one that is there holds. A step can change without Latris (its code is a file
+        someone edits), so its check records what it covered and holds while that is unchanged
+        (``operations/step_review.py``). On a ladder read at a ref, ``thing`` is the step as that commit's
+        recipe has it, and its code is read from that commit too."""
+        if thing.checked is None:
+            return False
+        return step_review.stands(self._paths, thing, ref=self._ref) if isinstance(thing, Step) else True
+
     def rung(self, thing: Any) -> Maturity:
         if self.standing(thing):
             return "signed-off"
-        return "checked" if thing.checked is not None else "proposed"
+        return "checked" if self.check_stands(thing) else "proposed"
 
     def accepted(self, thing: Any) -> bool:
         """Whether a person stands behind ``thing``: it is checked, or signed off."""
@@ -258,7 +277,8 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone, a version, a source, a dataset, a result, a scenario, a test or a decision threshold "
+    "a milestone, a version, a source, a dataset, a result, a scenario, a test, a decision threshold, "
+    "a step of a recipe or a binding "
     "(a sign-off about the whole model is "
     "`latris signoff add`)"
 )
@@ -323,6 +343,15 @@ def _open_kept_apart(kind: str, tid: str, paths: ProjectPaths) -> tuple[list[Any
         register = load_model(ModelTestRegister, paths.tests_yaml)
         return [t for t in register.tests if t.id == tid], paths.tests_yaml, lambda: dump_model(
             register, paths.tests_yaml)
+    if kind == "step":
+        return _open_step(tid, paths)
+    if kind == "binding":
+        held = _bindings.load(paths)
+
+        def save() -> None:
+            _bindings.save(paths, held)
+
+        return [b for b in held if b.id == tid], paths.data_bindings_yaml, save
     if kind == "threshold":
         from latris.schema import ProjectFoundation
 
@@ -330,6 +359,17 @@ def _open_kept_apart(kind: str, tid: str, paths: ProjectPaths) -> tuple[list[Any
         return [t for t in foundation.decision_thresholds if t.id == tid], paths.project_yaml, lambda: dump_model(
             foundation, paths.project_yaml)
     raise ValueError(_NO_RUNG)
+
+
+def _open_step(tid: str, paths: ProjectPaths) -> tuple[list[Any], Path, Callable[[], None]]:
+    """A step, in whichever recipe's file holds it."""
+    files = sorted(paths.data_recipes_dir.glob("*.yaml")) if paths.data_recipes_dir.is_dir() else []
+    for file in files:
+        recipe = load_model(Recipe, file)
+        found = [s for s in recipe.steps if s.id == tid]
+        if found:
+            return found, file, lambda recipe=recipe, file=file: dump_model(recipe, file)  # type: ignore[misc]
+    return [], paths.data_recipes_dir, lambda: None
 
 
 def _open_scenario(tid: str, paths: ProjectPaths) -> tuple[list[Any], Path, Callable[[], None]]:
@@ -422,12 +462,21 @@ def propose(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
     return "proposed", sha
 
 
-def mark_checked(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
+def mark_checked(target: str, *, how: str | None = None, root: Path | None = None) -> tuple[Maturity, str]:
     """Record that a person has checked ``target``: who and when. Returns (rung, commit_sha); the rung is
-    ``signed-off`` when a sign-off about it already stands."""
+    ``signed-off`` when a sign-off about it already stands.
+
+    A step of a recipe is checked by reviewing its definition, and ``how`` says how that was done: ``code``
+    (by reading it) or ``behaviour`` (by what a run of it did). The review records what it covered
+    (``operations/step_review.py``). Nothing else takes ``how``."""
     paths = require_project(root)
     resolved_id, things, path, save = _resolve_open(target, paths)
-    made = _check(paths.root)
+    if isinstance(things[0], Step):
+        made: Any = step_review.make(paths, things[0], how, recipe=path.stem)
+    elif how is not None:
+        raise ValueError("`--how` says how a step of a recipe was reviewed; nothing else takes it")
+    else:
+        made = _check(paths.root)
     assert made is not None
     for thing in things:
         thing.checked = made
@@ -435,7 +484,7 @@ def mark_checked(target: str, *, root: Path | None = None) -> tuple[Maturity, st
     sha = auto_commit(
         paths.root,
         subject=f"Checked: {resolved_id[:20]}…",
-        body=f"target: {resolved_id}\nchecked by: {made.author.name}",
+        body=f"target: {resolved_id}\nchecked by: {made.author.name}" + (f"\nhow: {how}" if how else ""),
         paths=[path],
     )
     return Ladder(paths).rung(things[0]), sha

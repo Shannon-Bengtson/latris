@@ -58,7 +58,7 @@ class BowtieBarrierInput(BaseModel):
     pfd: float | None = Opt(None, "--pfd", help="Probability it fails when called on, in [0, 1].")
     source_id: str | None = Opt(None, "--source", help="Where the failure probability came from.")
     origin: ProvenanceOrigin | None = Opt(None, "--origin", help=ORIGIN_HELP)
-    checked: bool | None = Opt(None, "--checked/--unchecked", "--verified/--unverified",
+    checked: bool | None = Opt(None, "--checked/--unchecked",
                                help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
@@ -80,7 +80,7 @@ class BowtieFrequencyInput(BaseModel):
     frequency: float = Arg(help="How often it occurs, per year.", metavar="PER_YEAR")
     source_id: str | None = Opt(None, "--source", help="Where it came from (a reference key, a fault-tree run, …).")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the value.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
 
@@ -101,7 +101,7 @@ class BowtieTargetInput(BaseModel):
     frequency: float = Arg(help="The frequency it must stay below, per year.", metavar="PER_YEAR")
     source_id: str | None = Opt(None, "--source", help="Who set it (a reference key: a standard, a risk policy, …).")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the value.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
 

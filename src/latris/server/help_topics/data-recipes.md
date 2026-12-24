@@ -51,6 +51,8 @@ latris data recipe output weekly shared
 
 `latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
 
+A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
+
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 
 ### Trying a step first
@@ -75,6 +77,16 @@ latris data step propose weekly dry_days --description "Keep the days with no ra
 
 The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
 
+When a recipe has grown by many small steps (several hand edits one after another, say), you can replace a run of them with one step, and be sure the data comes out the same:
+
+```bash
+latris data step combine weekly fix_jan fix_feb fix_mar        # hand edits (set_cells) on one key: Latris writes the one step
+latris data step combine weekly tidy dedupe --run steps/clean.py:tidy_and_dedupe
+latris data step propose weekly fix_mar --combine fix_jan --combine fix_feb --combine fix_mar   # or have the AI write it
+```
+
+The steps must follow one another, each reading only the one before it; only the last may be read by other steps or be one of the recipe's results. The combined step takes the last one's name and place, so everything that read it reads the new one. Latris runs both the new step and the old ones on the same data and tells you whether the results are **identical**; if they aren't, it shows the first difference (a column, or a cell by its row's key). It is a draft like any other, and `data step keep` keeps it only when the results were identical, replacing the old steps with it. When the steps are hand edits on the same key, each edit keeps its rationale, and a later edit of the same cell wins.
+
 A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows` templates find a row by its key, never its position, and keep each edit's reason, so the correction survives a refreshed dataset and the report can say what was changed by hand, and why.
 
 ## Checking a recipe
@@ -87,7 +99,7 @@ A correction by hand is a step too: the `set_cells`, `add_rows` and `remove_rows
 
 A step whose result is already stored isn't run again. Before a step runs, Latris works out what would run: the data it is handed, its settings and checks, its code (its file and every file of the project it imports) and the environment (the Python version, the platform and each installed package's version). When all of it matches an earlier successful run whose output is still in the store (fetched from the project's remote first, when it isn't on this machine and the remote holds it), the step is **reused**, and `latris data run` says so. So after you change a setting, a line of a step or a helper, a package or a dataset, only the steps that change touches run again. `--fresh` runs every step.
 
-Each step is handed its inputs as pandas tables. They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
+Each step is handed its inputs as pandas tables, unless it asks for one lazily (below). They are its own copies, so a step that changes a table changes nobody else's. What it returns must be a table: a column with one type (text, numbers, dates, true or false). An index with a name becomes columns; one without is dropped. A category column of text is kept as it is; a category of numbers isn't kept by the store's file format, so the step fails and names the column: return it as plain numbers.
 
 For each step Latris stores the output in the data store, outside git, and adds a record to `data/runs.jsonl`, which is committed: the step, the fingerprint of each input and of the output, the settings, how many rows, each column's type and statistics (missing and distinct values, smallest, largest, mean and spread), the result of each check, what Latris saw the step read, the step's code (each file, the project's commit and whether the files had uncommitted changes) and environment, the fingerprint over all of it, who ran it and how long it took. The record says what the code identity can't cover: code loaded by a name worked out while the step runs, and compiled libraries. If a step fails, the run stops there; the record holds the error, and the steps before it keep their records.
 
@@ -131,7 +143,7 @@ def shares_add_up(output):
 
 The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
-A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to.
+A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to: `latris test add limiting-case --step weekly/shares --input 'table=[…]' --column share --statistic max --equals 1 --rationale "…"` hands the step a small table and holds a number of its output to the answer. "Testing a Model" → "Testing a step of a recipe" has the kinds and the options.
 
 ## What Latris saw a step read
 
@@ -157,17 +169,57 @@ If more than one row of the output has the same key, the view is refused and nam
 
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
 
+## A large table, lazily
+
+A step that needs one year or two columns of a large table doesn't have to be handed all of it. Annotate the input as a pyarrow dataset, and the step is handed a scan over the stored table that reads only what the step selects:
+
+```python
+import pyarrow.dataset as ds
+
+
+def one_year(table: ds.Dataset, *, year):
+    return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
+```
+
+Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is read whole once a run to make the table the step scans, so the saving is greatest on what a step reads from another step.
+
+A check that compares the output with a lazy input, such as `rows-unchanged` or `no-new-missing`, compares with the whole table, as it would had the step been handed everything. Latris counts its rows and missing values from the store a part at a time, and only when such a check asks, since that reads every row.
+
 ## Charts of a step
 
 `latris data chart <recipe> <step> <column>...` charts what a step made. The kind follows from the columns you name: one number gives a histogram, one category a bar, a time and one or more numbers a line, and two numbers a scatter; `--kind` asks for another where it fits. `--input` draws the step's input beside its output, in grey, on the same bins, categories or axes, so you can see what the step did.
 
 Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
 
+A step that made a grid has a view of its own: `latris data grid <recipe> <step>` (see the Gridded Data topic).
+
 ## Fingerprints
 
 A table's fingerprint is worked out from its column names, types and values, in row and column order. The same table has the same fingerprint whether it was read from CSV, built in memory or read back from the store, and any change gives another. So two runs can be compared: the same recipe on the same data gives the same fingerprints.
 
+## Reviewing a step
+
+A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it. The table a step gives has no name of its own: record a decision, an assumption, a question or a challenge about an output on the step that makes it. A sign-off on a step is about the step (what it does), not an acceptance of the table it gives.
+
+Checking a step means reviewing what it does: its code, settings, docstring, checks and key. `latris mature review weekly/filled --how code` records that you read the code; `--how behaviour` records that you looked at what a run of it did (`latris data view`), and needs a successful run of the step as it is now. Only a person reviews a step.
+
+A review covers the step as it was reviewed. Change a setting, a check, the key, the step's file or a file it imports, in Latris or in an editor, and the review no longer stands, nor does a sign-off about the step: the step reads as proposed until someone reviews it again. Installing other versions of packages doesn't undo a review; when the step's latest run used other versions than the run it was reviewed with, Latris says which, and running it again where it was reviewed settles whether that mattered. The report lists each step with how it stands, and what is recorded about it, beside the datasets.
+
+## Binding an output to a factor
+
+A **binding** says, once, which data measures a factor: `latris data bind "Heart health" survey/scored --column score --units points` says the factor Heart health is measured by the column `score` of the recipe output `survey/scored`. A registered dataset can be bound the same way, by its name. `latris data binding list` shows every binding, and `latris data binding remove <binding>` takes one away (name it by its ID, or by its factor).
+
+Once a factor is bound, the analyses and tests that read that data read its column without being told: effect estimation (`latris analyse estimate`), system dynamics calibration (`latris sd calibrate`), learning a Bayesian network's tables (`latris bn learn`) and the tests against data (`latris test add held-out-fit`, `implied-independence`, `refutation`). Each says in its answer and its record which bindings it read. A column you name yourself (`--column`) still wins, and a binding says nothing about other data: bind the factor to the output you analyse.
+
+Latris checks what it can when you bind. The output must have run, so its columns are known, and must have the column. Where the model gives the factor units, the column's units must convert to them; units that can't (kilograms for a factor in people) are refused, naming both. Units that convert but differ (tonnes for a factor in kilotonnes) are accepted, and the column is still read as it is, never converted: rescale it in a step if the analysis needs the factor's own units.
+
+A factor has one binding. To bind it to another column or another output, remove its binding first (`latris data binding remove`) and bind it again: binding a bound factor is refused, so nothing is replaced by accident.
+
+**Accepting an output for a factor** is a sign-off about the binding: `latris signoff add "Accepted as the measure of heart health" --role "Lead modeller" --target <binding ID>`. It covers the binding, the step that makes the output, every step upstream of it and the datasets they start from. Change any of them (a column, a setting, a line of step code, a dataset's bytes), in Latris or in an editor, and the acceptance no longer stands until someone accepts it again. Renaming a step or installing other package versions doesn't undo it. Like any part of the project, a binding can have decisions, assumptions, challenges and evidence recorded about it (`--target <binding ID>`), and `latris provenance <binding ID>` shows them. The report lists each binding with how it stands, beside the datasets.
+
+`latris check integrity` reports a binding whose column the output no longer has (an analysis of that output stops until the factor is bound again), and one whose factor or data has been removed.
+
 ## What a record does and doesn't say
 
 A record says what ran on what and what came out. It doesn't say the step is right: read the code, look at the statistics, and test the step against a case you know the answer to. 
-Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Building one is not: the commands below edit files and run nothing, so the app can build a recipe too. Datasets are still read from their committed files.
+Running a recipe is for the command line: it runs the project's own code, so the hosted app doesn't run one. Building one is not: the commands below edit files and run nothing, so the app can build a recipe too.

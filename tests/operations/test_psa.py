@@ -7,26 +7,28 @@ from statistics import NormalDist
 
 import pytest
 
+from latris.operations import _sampling as smp
 from latris.operations import formalisms, markov, markov_psa, monte_carlo, psa, ranges
 from latris.repo.layout import ProjectPaths
 from tests.operations import test_decision_tree as DT
 from tests.operations import test_markov as MK
+from tests.operations.technical_claims import technical_claims
 
 dt_project = DT.project
 mk_project = MK.project
 
 
 def test_moments_give_that_mean_and_sd():
-    a = psa.moments("beta", 0.1, 0.02)
+    a = smp.moments("beta", 0.1, 0.02)
     mean = a["alpha"] / (a["alpha"] + a["beta"])
     var = a["alpha"] * a["beta"] / ((a["alpha"] + a["beta"]) ** 2 * (a["alpha"] + a["beta"] + 1))
     assert mean == pytest.approx(0.1) and math.sqrt(var) == pytest.approx(0.02)
-    g = psa.moments("gamma", 3000, 600)
+    g = smp.moments("gamma", 3000, 600)
     assert g["shape"] * g["scale"] == pytest.approx(3000) and math.sqrt(g["shape"]) * g["scale"] == pytest.approx(600)
     with pytest.raises(ValueError, match="below"):
-        psa.moments("beta", 0.5, 0.6)
+        smp.moments("beta", 0.5, 0.6)
     with pytest.raises(ValueError, match="beta or gamma"):
-        psa.moments("normal", 1, 1)
+        smp.moments("normal", 1, 1)
 
 
 # ── decision tree ───────────────────────────────────────────────────
@@ -66,7 +68,7 @@ def test_dt_probability_range_moves_the_whole_uncertainty(dt_project):
     # Demand is one uncertainty: licensing takes the same sampled P(high) as launching.
     assert out["License"]["mean"] == pytest.approx(90, abs=0.5) and out["License"]["p95"] > out["License"]["p5"]
     # Launch (700p − 200) beats License (100p + 50) iff p > 5/12.
-    a = psa.moments("beta", 0.4, 0.1)
+    a = smp.moments("beta", 0.4, 0.1)
     assert out["Launch"]["p_best"] == pytest.approx(stats.beta(a["alpha"], a["beta"]).sf(5 / 12), abs=0.02)
     (drv,) = p["drivers"]
     assert drv["input"] == "P(Demand = High)" and drv["spearman"] < -0.9
@@ -210,7 +212,7 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Demand if launched -> Launched, high", "beta", "--mean", "0.4",
                             "--sd", "0.1", "--rationale", "survey of 200"])
     assert r.exit_code == 0, r.output
-    r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Launched, high", "normal", "--mean", "500", "--sd", "100", "--verified"])
+    r = runner.invoke(app, ["range", "set", "-t", "decision_tree", "Launched, high", "normal", "--mean", "500", "--sd", "100", "--checked"])
     assert r.exit_code == 0, r.output
     r = runner.invoke(app, ["analyse", "uncertainty", "-t", "decision_tree", "--runs", "500"])
     assert r.exit_code == 0, r.output
@@ -219,9 +221,16 @@ def test_dt_report_claims_spec_cli_and_routes(dt_project):
     md = render(ProjectPaths(root), model_type="decision_tree", ai=False)
     assert "Decision tree: probabilistic sensitivity analysis" in md and "Best in" in md
     assert "Probabilistic sensitivity analysis, acceptability curves" in md  # foundations
-    assert any(c.startswith("Over 500 runs, License") for c in extract_claims("sensitivity", "decision_tree",
-                                                                               root=root))
-    assert any("not settled" in c for c in extract_claims("confidence_assessment", "decision_tree", root=root))
+    assert any(c.startswith("Over 500 runs, License") for c in technical_claims("sensitivity", "decision_tree",
+                                                                                 root=root))
+    assert any("not settled" in c for c in technical_claims("confidence_assessment", "decision_tree", root=root))
+    # The sections someone deciding reads carry the reader's form, not the technical statement (#409).
+    worded = extract_claims("sensitivity", "decision_tree", root=root)
+    assert not any(c.startswith("Over 500 runs, License") for c in worded)
+    assert any(c.startswith("Over 500 runs of the uncertain inputs, License has the best expected value")
+               and " in 100 runs (" in c for c in worded)
+    assert any(c.startswith("The best choice isn't settled") and " in 100 runs (" in c
+               for c in extract_claims("confidence_assessment", "decision_tree", root=root))
 
     (run,) = [x.run for x in report_results(root=root) if x.run.result_kind == "dt-psa"]
     assert not is_stale(run, ProjectPaths(root))
@@ -514,5 +523,9 @@ def test_psa_thresholds_through_the_step_report_and_spec(mk_project):
     assert kind.definition(payload).thresholds == ["Base case cost < 145"]
     md = render(ProjectPaths(root), model_type="markov", ai=False)
     assert "The share of the runs that meet each threshold" in md and "Base case cost < 145" in md
-    assert any("Base case cost < 145:" in c for c in extract_claims("answer_to_question", "markov", root=root))
+    assert any("Base case cost < 145:" in c for c in technical_claims("answer_to_question", "markov", root=root))
+    # The answer someone deciding reads says the threshold in words, the share of runs as a count (#409).
+    worded = extract_claims("answer_to_question", "markov", root=root)
+    assert not any("Base case cost < 145:" in c for c in worded)
+    assert any("Base case cost is less than 145 in " in c and " in 100 runs (" in c for c in worded)
 

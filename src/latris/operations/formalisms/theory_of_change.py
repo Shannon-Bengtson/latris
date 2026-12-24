@@ -356,6 +356,58 @@ def _claims_trace(p: dict[str, Any], out: dict[str, list[str]]) -> None:
                                      + ", ".join(p["rests_on_unverified"][:5]) + ".")
 
 
+# ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
+
+
+def _reader_pathway(pw: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    held = reader.chance(pw["confidence"], "cases")
+    return (f"The pathway {' → '.join(pw['path'])} holds with a chance of {held}. Its "
+            f"weakest link, {pw['weakest']}, holds with a chance of {reader.chance(pw['weakest_posterior'], 'cases')}.")
+
+
+def _reader_summary_trace(p: dict[str, Any]) -> str:
+    from latris.operations import reader
+
+    if not p["pathways"]:
+        return "No pathway from activity to impact could be traced."
+    best = p["pathways"][0]
+    return (f"The most credible pathway, {' → '.join(best['path'])}, holds with a chance of "
+            f"{reader.chance(best['confidence'], 'cases')}, after the tests carried out so far.")
+
+
+def _reader_test(t: dict[str, Any]) -> str:
+    named = "" if t["test"] == t["type"] else f" ({t['test']})"
+    return f"a {t['type']} test that {'passed' if t['found'] else 'failed'}{named}"
+
+
+def _reader_claims_trace(p: dict[str, Any], out: dict[str, list[str]]) -> None:
+    from latris.operations import reader
+    from latris.operations.formalisms._psa import reader_list
+
+    out["answer_to_question"] += [_reader_pathway(pw) for pw in p["pathways"][:3]]
+    for lk in p["links"]:
+        done = [t for t in lk["tests"] if t["found"] is not None]
+        if done:
+            tests = "; ".join(_reader_test(t) for t in done)
+            out["confidence_assessment"].append(
+                f"That {lk['link']} holds: {reader.chance(lk['posterior'], 'cases')}. The tests took it "
+                f"{reader.change(lk['prior'], lk['posterior'], 'cases')}: {tests}.")
+    if p["untested"]:
+        out["open_questions"].append(f"Links on a pathway that no test has been carried out on: "
+                                     f"{reader_list(p['untested'], most=5)}.")
+    if p["next_test"]:
+        n = p["next_test"]
+        out["open_questions"].append(
+            f"The most informative test still to run is '{n['test']}' ({n['type']}) on {n['link']}: if found, the "
+            f"link would hold with a chance of {reader.chance(n['if_found'], 'cases')}; if not, "
+            f"{reader.chance(n['if_not_found'], 'cases')}.")
+    if p["rests_on_unverified"]:
+        out["open_questions"].append(f"Judgements in the tests that nobody has checked: "
+                                     f"{reader_list(p['rests_on_unverified'], most=5)}.")
+
+
 def _run_trace(a, root: Path) -> str:
     from latris.operations import process_tracing as pt
 
@@ -426,6 +478,7 @@ register(Formalism(
              ResultKind(step="analyse.base_case", tool=ChatTool(*_TOOLS['toc-process-trace']),
                         kind="toc-process-trace", title="Theory of change: process tracing", render=_render_trace,
                         analysis="toc_trace", run=_run_trace, definition=_definition_trace, claims=_claims_trace,
+                        reader_summary=_reader_summary_trace, reader_claims=_reader_claims_trace,
                         charts=_charts_trace, chart_kinds=("trace-dumbbell",))),
     fingerprint_files=_fingerprint,
     spec_field="toc",

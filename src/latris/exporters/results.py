@@ -84,7 +84,7 @@ def render_results(
     earlier results there are.
     """
     return _render_results(paths, model_types=model_types, chart_markers=chart_markers, show_ids=show_ids,
-                           current_only=current_only, in_words=False)[0]
+                           current_only=current_only, in_words=False, reader_form=False)[0]
 
 
 # The heading of the results a reader's report keeps for its appendix.
@@ -97,14 +97,21 @@ def render_results_for_reader(
     model_types: list[str] | None = None,
     chart_markers: bool = False,
     show_ids: bool = True,
+    reader_form: bool = False,
+    technical_kept: bool = True,
 ) -> tuple[list[str], list[str]]:
     """The Results section for a reader outside the modelling work, and what it keeps for the appendix.
 
     A result only a modeller reads (its kind sets ``ResultKind.in_words``) is said in a sentence where it
     would have been, under its step's heading, and is given in full in the second list, under
-    ``MODELLER_RESULTS``. Every other result is where :func:`render_results` puts it."""
+    ``MODELLER_RESULTS``. With ``reader_form``, so is every result whose kind has a reader's form
+    (``ResultKind.reader_summary``; docs/engineering/REPORT-SURFACE.md → "The reader's form"): its heading and
+    its summary in words where it is, its tables in the second list. Every other result is where
+    :func:`render_results` puts it. ``technical_kept=False``: the report keeps no technical form (it has no
+    appendix for it), so the section doesn't say it does; the second list is the caller's to drop."""
     return _render_results(paths, model_types=model_types, chart_markers=chart_markers, show_ids=show_ids,
-                           current_only=True, in_words=True)
+                           current_only=True, in_words=True, reader_form=reader_form,
+                           technical_kept=technical_kept)
 
 
 def _in_words(kind: str, p: dict[str, Any]) -> str | None:
@@ -120,6 +127,15 @@ def _in_words(kind: str, p: dict[str, Any]) -> str | None:
         return ""
 
 
+def _reader_summary(kind: str, p: dict[str, Any]) -> str | None:
+    """A result's summary in its reader's form, or ``None`` when its kind has none yet (or the payload can't
+    be worded), so the result is shown in its technical form."""
+    from latris.operations.result_claims import reader_for
+
+    summary, _ = reader_for(kind, p)
+    return summary or None
+
+
 def _render_results(
     paths: ProjectPaths,
     *,
@@ -128,12 +144,15 @@ def _render_results(
     show_ids: bool,
     current_only: bool,
     in_words: bool,
+    reader_form: bool,
+    technical_kept: bool = True,
 ) -> tuple[list[str], list[str]]:
     from latris.operations import reader
 
     with reader.using(reader.for_project(paths.root)):  # every word on the project's scale
         return _render_results_on_scale(paths, model_types=model_types, chart_markers=chart_markers,
-                                        show_ids=show_ids, current_only=current_only, in_words=in_words)
+                                        show_ids=show_ids, current_only=current_only, in_words=in_words,
+                                        reader_form=reader_form, technical_kept=technical_kept)
 
 
 def _thresholds_now(paths: ProjectPaths, results: list[Any]) -> tuple[list[Any], dict[str, list[str]]]:
@@ -160,6 +179,8 @@ def _render_results_on_scale(
     show_ids: bool,
     current_only: bool,
     in_words: bool,
+    reader_form: bool,
+    technical_kept: bool = True,
 ) -> tuple[list[str], list[str]]:
     from latris.operations.analysis_results import report_results
 
@@ -187,6 +208,8 @@ def _render_results_on_scale(
             "",
         ], detail
     out += [
+        ("The latest run of each analysis on this model, by the kind of analysis, each said in words"
+         + ("; the figures behind it are kept for the modeller." if technical_kept else ".")) if reader_form else
         "The latest run of each analysis on this model, by the kind of analysis. Every value a run changed or "
         "sampled is listed with where it came from.",
         "",
@@ -200,6 +223,11 @@ def _render_results_on_scale(
                                     show_ids=show_ids, level=3) + outdated.get(res.run.id, [])
             if not said:
                 continue
+        worded = _reader_summary(res.run.result_kind, res.payload) if reader_form and said is None else None
+        if worded is not None:
+            # Its charts are drawn once, beside its reader's form.
+            detail += render_result(res.run, res.payload, stale=res.stale, chart_markers=False,
+                                    show_ids=show_ids, level=3) + outdated.get(res.run.id, [])
         if this != step:
             step = this
             out += [f"### {_step_name(step)}", ""]
@@ -209,6 +237,10 @@ def _render_results_on_scale(
             # Under the step's heading, ahead of its results: after one, it would read as part of it.
             out[lead:lead] = [said, ""]
             lead += 2
+            continue
+        if worded is not None:
+            out += render_worded(res.run, res.payload, worded, chart_markers=chart_markers, level=4) + outdated.get(
+                res.run.id, [])
             continue
         out += render_result(res.run, res.payload, stale=res.stale, chart_markers=chart_markers,
                              show_ids=show_ids, level=4) + outdated.get(res.run.id, [])
@@ -267,6 +299,20 @@ def render_result(run: Any, p: dict[str, Any], *, stale: bool = False, chart_mar
     except (KeyError, TypeError, ValueError, IndexError):
         out += [f"_This result couldn't be shown ({run.output_summary})._", ""]
     return out
+
+
+def render_worded(run: Any, p: dict[str, Any], summary: str, *, chart_markers: bool = False,
+                  level: int = 4) -> list[str]:
+    """One result in its reader's form: its heading, its charts' markers and its summary in words
+    (``ResultKind.reader_summary``). Its tables, its run's date and its notes are the technical form's
+    (:func:`render_result`), which a report that words results for a reader keeps for its appendix. A report
+    for a reader shows only current results, so there is no out-of-date note to give."""
+    out = [f"{'#' * level} {result_heading(run.result_kind, p)}", ""]
+    out += imported_note(run)
+    if chart_markers:
+        for chart, extra in result_charts(run.result_kind, p):
+            out += _marker(run.id, chart, **extra)
+    return out + [summary, ""]
 
 
 def imported_note(run: Any) -> list[str]:

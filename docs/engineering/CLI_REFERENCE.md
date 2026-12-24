@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data chart`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -83,9 +83,9 @@ help from `/api/help/topics`); `init` makes a folder on this machine; and an API
 through a route. A command built from an operation (`operations/spec.py`) gives the same JSON as its route;
 the `ai call <prompt>` shortcuts are `ai call run <Prompt>` under a short name.
 
-`--verified`, on the commands that set a value, records that you have
+`--checked`, on the commands that set a value, records that you have
 checked it: the value is stored with `checked` (your name and the time).
-Setting or editing the value again without `--verified` clears that, and a
+Setting or editing the value again without `--checked` clears that, and a
 session an AI agent drives is refused the flag: only a person checks (a
 build with `--verified-by human --confirmed-by-person` is how an agent
 records what a person checked and told it).
@@ -340,6 +340,7 @@ time) and the sign-offs about it.
 ```bash
 latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
 latris mature review <target-id>     # checked: records you and the time on the thing
+latris mature review <recipe>/<step> --how code|behaviour   # a step of a recipe: a review of its definition
 latris mature approve <target-id> [--role ...] [--statement ...] [--rationale ...]   # signed off: writes a sign-off
 ```
 
@@ -369,6 +370,16 @@ latris provenance <target> [--attribute <attribute>]   # everything recorded abo
 latris provenance --model                              # ... about the model as a whole
 latris provenance [--kind <kind>] [--open]             # the register: every entry, with what each is about
 ```
+
+A step of a recipe is a target like the others, named `<recipe>/<step>` (`latris provenance weekly/filled`,
+`latris decision add "…" --target weekly/filled`). A step's check is a review of its definition: its code (its file, its checks' files
+and every project file they import), settings, docstring, checks and key. `--how` records how the review was
+made: `code` (the person read it) or `behaviour` (they looked at what a run of it did, so it needs a
+successful run of the step as it is defined now); nothing else takes `--how`, and a step isn't reviewed
+without it. The review records the fingerprint of the definition and stands while the step still has it, so
+a change to any part clears it, an edit to the code's file included, and a sign-off about the step lapses
+the same way. A different environment doesn't clear it: when the step's latest run used other versions
+than the run it was reviewed with, the block says which.
 
 `latris provenance <target>` prints the thing's block, in one order: how
 it came to be and whether a person has checked it, the reason for it, the
@@ -589,7 +600,18 @@ that no person has reviewed; a link written `From -> To` in a decision or a
 result reads "the link from From to To". They show only findings a person has checked or signed off,
 interpretation sections only once written up (merged across model types),
 and only results computed on the current model, with a line counting the
-earlier ones. `--report-url` adds a link to the
+earlier ones. `client` and `publication` show each result in its reader's
+form (its summary worded for someone deciding, as `results show --reader`
+gives it) under What the analysis shows, and its tables in the Technical
+appendix, under Results for the modeller; `workshop` has a Results section
+in the reader's form alone; `audit` and `review` show the tables as they
+always have. A kind with no reader's form yet is shown with its tables where
+it is. A `client`, `publication` or `workshop` report whose text uses one of
+the project's probability words defines that scale (each word with its
+range, the rule at the bands' edges, and its source) in a Probability words
+section of its appendix, or at the end of a workshop report; a report with
+none of the words, or of a project on the `counts` scale, has no such
+section. `--report-url` adds a link to the
 hosted copy of the report in the footer; it defaults to the link recorded
 when the project was shared, if any. `--no-ai` writes the narrative
 preamble without attempting an AI call.
@@ -724,7 +746,7 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+latris data add <file.csv|.tsv|.nc|folder.zarr> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
                                          # the bytes to the data store, the registration committed
 latris data list                         # name, rows, columns, fingerprint, where from
 latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
@@ -742,6 +764,24 @@ nothing (no commit; `--json` gives `commit_sha: null`). The app uploads a file i
 (`GET /api/datasets/{dataset}/preview`), a column's statistics (`GET /api/datasets/{dataset}/stats/{column}`)
 and a column's role and description (`PATCH /api/datasets/{dataset}/columns/{column}`) are read from the
 store. Nothing changes a dataset's bytes: data is prepared by a recipe (below).
+
+A NetCDF file or a Zarr folder is registered as a **grid** (`kind: grid`, `format: netcdf` or `zarr`; it
+needs the `grid` extra, `pip install "latris[grid]"`, which brings xarray, zarr, h5netcdf and dask). Its
+registration has no rows or columns; `grid` says what the file holds, read where it follows the CF
+conventions: `dimensions` with their lengths, `variables` and `coordinates` (each with its `dimensions`,
+`type`, `units`, `standard_name` and `long_name`; a coordinate also with its `axis`, one of `time`,
+`latitude`, `longitude` and `vertical`, its `calendar`, `minimum` and `maximum`), the `calendar`, the
+`coordinate_system` (`latitude_longitude`, or the file's `grid_mapping_name`), the `extent` (west, south,
+east, north, for a grid in latitude and longitude), `conventions`, and `not_found`: each thing the file
+doesn't say, in words (a variable without units, a dimension without a coordinate, no calendar named), which
+`data add` prints. `grid.fingerprint` is the grid's own fingerprint, over its values, dimensions,
+coordinates and attributes, the same whatever file holds it ([DATA.md](DATA.md) → "The identity of data").
+A file is one object in the store. A folder is stored as a tree: each file an object, and one more, the
+manifest, listing each file's path with its fingerprint and size; the dataset's `fingerprint` names the
+manifest, `files` counts the files and `size` is their total. A time coordinate in a calendar other than
+the standard one (`360_day`, `noleap`) is not decoded: a step is handed its numbers with their `units` and
+`calendar`, and `not_found` says so. A grid can't be read where a table is (an analysis, a page of rows): the
+command says to turn it into a table in a recipe's step.
 
 Every command and route that reads data (`analyse estimate` and `brief`, `bn learn`, `sd calibrate`,
 `markov fit-survival`, `toc impact`, `test add` with `--dataset`, the preview and statistics) reads it through one
@@ -807,15 +847,15 @@ many) and `missing` (the ones of those that aren't here), and prints each needed
 missing.
 
 A machine needn't hold every object. `data run` fetches from the remote what a step reads that isn't
-here (a registered dataset's bytes when the run first reads it, an earlier step's stored table just before
-the step runs) and the output of a step it reuses, each checked as it
+here (a registered dataset's bytes when the run first reads it, an earlier step's stored output just before
+the step runs; for a grid kept as a folder, every file of the folder) and the output of a step it reuses, each checked as it
 arrives; its answer lists them as `fetched` (their fingerprints). `data step try` fetches the same way for
 the steps a draft reads. A step whose output the remote can't
 give whole and unchanged isn't reused: it runs again. The environment variable `LATRIS_STORE_LIMIT` keeps the local store under a size: a
 number of bytes, or a number with a unit (`500MB`, `20GB`, `1.5TB` in thousands; `KiB`, `MiB`, `GiB`,
 `TiB` in 1024s); anything else is refused. It is this machine's setting and is never written into the
 project. Past it, a run removes the objects used longest ago, before each step and when it ends, but
-never one the step reads and never one the remote doesn't hold: the remote's copy is read and hashed
+never one the step reads, never one of a grid the run still has open, and never one the remote doesn't hold: the remote's copy is read and hashed
 before the one here goes. An object that was never pushed stays, and so does everything when no remote
 is set, so the store can stay over its limit.
 `data store status` shows it as `limit_bytes` (`null` when no limit is set) beside `total_bytes`, and
@@ -837,6 +877,7 @@ latris data recipe check <recipe>    # whether it can run, running nothing; exit
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
+latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]   # a step that made a grid: statistics, a slice, a series, what changed
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
@@ -846,9 +887,9 @@ latris data template list            # the starter steps Latris ships: name, ver
 latris data template show <template> # its docstring, data inputs, settings (type, default, choices, help) and version
 latris data recipe new <name>        # an empty recipe: no datasets, steps or outputs
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
-latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
-latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT]
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
 latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
@@ -916,6 +957,7 @@ Having the AI write a step from a description ([AI_LAYER.md](AI_LAYER.md) → "W
 
 ```bash
 latris data step propose <recipe> <name> --description TEXT [--input ARG=NAME…] [--model MODEL]
+latris data step propose <recipe> <last step> --combine <step> --combine <step>… [--description TEXT]
 ```
 
 `data step propose` asks the project's AI model to write the step: the use of a template Latris ships, with
@@ -928,7 +970,63 @@ it with `data step try` (the run it gives is in the message); `data step keep` r
 tried, and `data step discard` removes it with the file the model wrote, unless it was edited since. An
 answer that can't be used (no template and no code, code that isn't Python or lacks the function, wiring the
 recipe check refuses) leaves no draft and no file, exits 2 with the reason, and the call is recorded as
-rejected. It runs no project code, so it has a route: `POST /api/data/drafts`.
+rejected. It runs no project code, so it has a route: `POST /api/data/drafts`. With `--combine` (repeatable,
+in order) the step replaces those consecutive steps, as `data step combine` (below) does: `<name>` is the
+last of them, `--description` may be left out, and the model is shown each one's function, settings and
+code; try what it wrote with `data step combine … --run`.
+
+Combining consecutive steps into one ([DATA.md](DATA.md) → "Combining steps"):
+
+```bash
+latris data step combine <recipe> <step> <step>… [--run <file>:<function>] [--input ARG=NAME…] [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
+```
+
+`data step combine` tries, as a draft, one step in place of the named steps: consecutive, each but the first
+reading only the one before it, and only the last read by other steps, an output, marked `keep` or with
+checks. The draft takes the last step's name, place, key, checks and `keep` and reads what the first one read
+(`--input`, `--key` change those). Its code is `--run`; leave it out when every named step runs `set_cells`
+on the same key, and Latris writes one `set_cells` with all their edits (a later edit of a cell wins; each
+edit keeps its rationale). It answers as `data step try` does, and its `draft` also says which steps it
+`combines`, whether its output's fingerprint is `identical` to the last named step's on the same inputs, and
+the first `difference` when it isn't (a column, a column's type, the rows, or a cell by its column and row
+key). It exits 1 when the step failed or its output isn't identical. `data step keep` keeps a combined draft
+only when it was identical, replacing the named steps with it, and its commit names the steps it replaced.
+A combined draft is also discarded when a step it replaces changes (its code, or the data it reads). It has
+no route, as `data step try` has none; drafts are listed and discarded as any other.
+
+```
+latris data bind <factor> <recipe>/<output> --column NAME [--units U] [--attribute NAME]   # which data measures the factor
+latris data binding list             # each binding: the factor, the data and column, how it stands, whether it is accepted
+latris data binding remove <binding> # by its ID or the factor it binds; its citations go with it, what was argued stays
+```
+
+A **binding** says once which data measures a factor: a column of a recipe's output, or of a registered
+dataset (`<dataset>` in place of `<recipe>/<output>`), in the units given
+([DATA.md](DATA.md) → "Binding outputs to factors"; SCHEMA_NOTES.md → "Bindings"). `data bind` refuses a
+factor the model doesn't have, an output that has never run, a column the data doesn't have, and units that
+can't be read as the factor's own (it names both); it exits 2 with the reason. A factor has one binding:
+binding a bound factor is refused, naming the binding to remove first
+([#474](https://github.com/Shannon-Bengtson/latris/issues/474) asks whether it should change the binding instead). `--attribute` names one of the values a
+factor holds (`sd:constant`) where the column measures that and not the factor itself. The answer is the
+binding with its `factor` and `dataset` by name, its `statement`, its `rung`, `accepted` (a sign-off about
+it stands) and `column_present` (whether the data has the column now; null when that can't be said). They
+run no project code, so they have routes: `GET` and `POST /api/data/bindings`, `DELETE
+/api/data/bindings/{binding}`.
+
+`analyse estimate`, `sd calibrate`, `bn learn` and the tests against data (`test add held-out-fit`,
+`implied-independence`, `refutation`) read a factor's binding to the data they are given when no column is
+named for it; a column named explicitly wins. Each says which it read: `bindings` in the answer and the
+recorded result (the binding's `id`, the `factor_id` and `factor`, the `column`, the `units`), and in a
+test's setup. A bound column is read as it is, never converted
+([#473](https://github.com/Shannon-Bengtson/latris/issues/473)). An analysis whose bound column the data
+no longer has exits 2 and says so.
+
+A binding is a target: `latris provenance <binding ID>` shows what is recorded about it, and **accepting**
+an output for a factor is a sign-off about its binding (`latris signoff add "…" --role "…" --target <binding ID>`),
+which stands until the binding, the step that makes the output, or anything upstream of that step changes.
+`latris check integrity` reports a binding to a column the output no longer has
+(`binding_column_missing`, an error), and one whose data or factor is gone (`binding_data_removed`,
+`binding_factor_removed`, warnings).
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,
@@ -957,7 +1055,10 @@ when it holds. Either takes its settings under `params`. `data recipe show` list
 
 `data run` refuses a recipe that doesn't pass that check before anything runs (exit 2). Otherwise it
 runs the steps the outputs need (or the one `--output`, which must be one of the recipe's outputs) in
-dependency order. Each step is handed its inputs as pandas tables, its own copies. What it returns must
+dependency order. Each step is handed its inputs as pandas tables, its own copies; an input the function
+annotates as a pyarrow dataset (`pyarrow.dataset.Dataset`) is handed lazily instead, as a scan over its
+stored table that reads only the columns and row groups the step uses (DATA.md → "A large table, lazily").
+What it returns must
 be a table (a pandas `DataFrame`; a named index becomes columns, an unnamed one is dropped) that
 reads back from Parquet as it was written (a category of numbers doesn't; the step fails, naming the
 column); it is stored in the data store as Parquet, and a record is appended to `data/runs.jsonl` and committed: the
@@ -1031,6 +1132,51 @@ recipe; when a newer run of the step failed, the view is of the run before it an
 the error. In a cell, a missing value is `null`, a date its ISO text, and an infinite number the text
 `inf` or `-inf`. `--html FILE` also writes the same view as one self-contained page: no script, nothing
 fetched.
+
+**Grids in a recipe.** A dataset that is a grid reaches a step as an `xarray.Dataset`, lazily: nothing is
+read until the step or Latris asks for values, and then a chunk at a time. A step that returns a `Dataset`,
+or a `DataArray` with a name, made a grid: its record has `output_type: grid`, `grid` (its `dimensions`,
+`coordinates` and `variables`, each variable with `cells`, `missing`, `minimum`, `maximum`, `mean` and `std`
+over every cell, the mean and spread weighted by cell area where `area_weighted` is true: a variable on a
+latitude–longitude grid), `output` (the grid's own fingerprint) and `stored_as` (its tree in the store, as
+Zarr). A grid that is still lazy (dask-backed) when the step returns it is computed only when it is for
+something: the step is an output, is marked `--keep` (`data step add` or `data step set`), lists checks, or
+is the draft being tried. Otherwise its record says `lazy: true`, with no `output`, nothing stored and no
+statistics (`grid.computed` is false), and the step that reads it records the `fingerprint` of the run that
+made it. A lazy step whose fingerprint matches an earlier run isn't run again unless a step that reads it has
+to run. A built-in check holds a table to something and fails on a grid, saying so; a function check is
+handed the grid. `data push` and `data pull` carry a stored grid: its manifest, then each file it lists.
+
+`data grid` shows the grid a step made in its newest successful run ([DATA.md](DATA.md) → "Seeing each
+step"), reading the run's record and the stored grids and running no step (`GET
+/api/data/recipes/{recipe}/steps/{step}/grid`). It gives:
+
+- **the output**: its fingerprint, `dimensions`, `coordinates` and each variable's statistics, from the
+  run's record;
+- **a slice** of one variable (`--variable`; by default the one with the largest change, else the first by
+  name) across latitude and longitude (the variable's last two dimensions where the grid doesn't say which
+  those are), every other dimension fixed: `rows`, `columns`, `row_values`, `column_values` and `values`. A
+  grid with more than `--cells` values along a side (60 unless given, at most 400) is coarsened to fit, each
+  value the mean of a block of cells; `coarsened` and `how` say so;
+- **the series** of that variable at one cell along time (`points` and `values`), thinned beyond 2,000
+  points and labelled so;
+- **the change**, when the step reads one grid that shares the output's dimensions and coordinates: its
+  `level` (`identical`: one fingerprint; `equivalent`: every value within the tolerance, relative 1e-9;
+  `different`), `aligned` (what was lined up first: a coordinate in another order, dimensions in another
+  order, numbers of another width), `cells_compared`, `cells_changed`, `beyond_tolerance`, `other_changes`
+  (the changes with no size: to or from a missing value, text, dates) and `largest`: the largest differences between two numbers, each with its
+  variable, `where` (each dimension's coordinate value), `before`, `after` and `difference` (`--listed` is
+  how many, 10 unless given). Otherwise what the step read is listed beside the output and it isn't called a
+  change (`comparison` is `side_by_side` or `output_only`, and `explanation` says why: it reads several
+  grids, the grids don't share their coordinates, or what it read was a lazy grid nobody kept).
+
+`--at NAME=VALUE` (repeatable) says where: the slice is taken at that place along the dimension and the
+series at that cell, at the coordinate value nearest the one given (`--at time=2001-01-02 --at lat=-30`; a
+position from 0 for a dimension without a coordinate). What it leaves open is the place of the largest
+change, so a change in one cell of a large grid is what the view opens on; with no change, the first place
+along each dimension and the middle cell. Statistics, counts and the largest changes are over every cell
+(`whole_grid`); only the slice and the series are cut down (`sampled`). A step that made a table is refused
+(`data view` shows it), and so is one whose grid was lazy and never computed, saying to mark it `--keep`.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
@@ -1197,9 +1343,9 @@ latris toc level <node> <input|activity|output|short_term_outcome|long_term_outc
 latris toc levels                              # factors by level, and any without one
 latris toc analyse [--no-record]                 # pathways activity → impact; per-link evidence status + assumptions
 latris assumption add "<why the step happens>" --target "From -> To"   # counted per link by the check
-latris toc prior "From -> To" <p> [--source ID] [--origin …] [--verified] [--notes …]   # process tracing: prior (default 0.5)
+latris toc prior "From -> To" <p> [--source ID] [--origin …] [--checked] [--notes …]   # process tracing: prior (default 0.5)
 latris toc test "From -> To" <name> --if-true <P(E|holds)> --if-false <P(E|doesn't)> [--found|--not-found]
-               [--description …] [--source ID] [--verified] [--notes …] [--clear-found]   # add / update a test
+               [--description …] [--source ID] [--checked] [--notes …] [--clear-found]   # add / update a test
 latris toc remove-test "From -> To" <name>
 latris toc tests                               # every link's prior and tests, as recorded
 latris toc trace [--no-record]                 # posterior per link, pathway confidence, most informative next test
@@ -1232,7 +1378,7 @@ are in the tree. `ft analyse` is recorded as an `AnalysisRun`
 ```bash
 latris ft event <node> <top_event|intermediate_event|basic_event|undeveloped_event>
 latris ft gate <event> <and|or|vote> [--k K]          # vote: at least K of the inputs
-latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--verified] [--notes]
+latris ft probability <event> <p> [--source KEY] [--origin ORIGIN] [--checked] [--notes]
 latris ft show                                        # the tree from the top event down
 latris check structure --type fault_tree              # structure; exits 1 until complete
 latris ft analyse [--max-order N] [--no-record]       # cut sets, SPOFs, exact P(top), importance
@@ -1249,9 +1395,9 @@ provenance. `bowtie analyse` is recorded as an `AnalysisRun` (`bt-analysis`).
 ```bash
 latris bowtie element <node> <hazard|top_event|threat|consequence|barrier|escalation_factor>
 latris bowtie barrier <barrier> [--type passive_hardware|active_hardware|active_hardware_human|human]
-                      [--status in_place|degraded|not_in_place] [--owner] [--pfd P] [--source] [--origin] [--verified]
-latris bowtie frequency <threat> <per_year> [--source] [--origin] [--verified] [--notes]
-latris bowtie target <consequence> <per_year> [--source] [--origin] [--verified] [--notes]   # the frequency it must stay below
+                      [--status in_place|degraded|not_in_place] [--owner] [--pfd P] [--source] [--origin] [--checked]
+latris bowtie frequency <threat> <per_year> [--source] [--origin] [--checked] [--notes]
+latris bowtie target <consequence> <per_year> [--source] [--origin] [--checked] [--notes]   # the frequency it must stay below
 latris bowtie show                                    # line by line
 latris check structure --type bow_tie                 # structure; exits 1 until complete
 latris bowtie analyse [--no-record]                   # lines, flags, LOPA frequencies, RAW per barrier;
@@ -1271,8 +1417,8 @@ latris et element <node> <initiating_event|functional_event|end_state>
 latris et order <heading> <heading> ...               # left to right
 latris et sequence <end_state> "Heading=yes" "Heading=no" ...   # one path; same answers replace it
 latris et remove-sequence "Heading=yes" ...
-latris et probability <heading> <p_yes> [--given "Heading=no" ...] [--source] [--origin] [--verified]
-latris et frequency <initiating_event> <per_year> [--source] [--origin] [--verified]
+latris et probability <heading> <p_yes> [--given "Heading=no" ...] [--source] [--origin] [--checked]
+latris et frequency <initiating_event> <per_year> [--source] [--origin] [--checked]
 latris et show                                        # sequences table (· = not asked)
 latris check structure --type event_tree              # complete tree? exits 1 until it is
 latris et analyse [--no-record]                       # sequence and end-state probabilities / frequencies
@@ -1288,8 +1434,8 @@ roles; weights, directions, scales and scores are stored with provenance.
 ```bash
 latris mcda element <node> <option|criterion>
 latris mcda criterion <criterion> [--weight W] [--direction higher|lower] [--worst X --best Y] [--extend|--hold] [--units U]
-                      [--source] [--origin] [--verified] [--notes]      # only what you give changes
-latris mcda score <option> <criterion> <value> [--source] [--origin] [--verified] [--notes]
+                      [--source] [--origin] [--checked] [--notes]      # only what you give changes
+latris mcda score <option> <criterion> <value> [--source] [--origin] [--checked] [--notes]
 latris mcda show                                      # options × criteria matrix with weights
 latris check structure --type mcda                    # weights, directions, every score; exits 1 until complete
 latris mcda analyse [--no-record]                     # ranking, contributions, dominance, weight thresholds
@@ -1304,7 +1450,7 @@ are ordinary citations on it. `ach analyse` is recorded (`ach-analysis`).
 ```bash
 latris ach element <node> <hypothesis|evidence_item>
 latris ach item <item> [--credibility high|medium|low] [--relevance high|medium|low] [--notes]
-latris ach rate <item> <hypothesis> <CC|C|N|I|II> [--rationale] [--origin] [--verified]
+latris ach rate <item> <hypothesis> <CC|C|N|I|II> [--rationale] [--origin] [--checked]
 latris ach show                                       # items × hypotheses matrix
 latris check structure --type ach                     # every pair rated? exits 1 until so
 latris ach analyse [--no-record]                      # ranking by evidence against, linchpins, non-diagnostic items
@@ -1319,8 +1465,8 @@ payoffs are stored with provenance. `dt analyse` is recorded (`dt-analysis`);
 
 ```bash
 latris dt element <node> <decision|chance|terminal>
-latris dt branch "Parent -> Child" [--label L] [-p P] [--value V] [--source] [--origin] [--verified]
-latris dt payoff <terminal> <value> [--source] [--origin] [--verified] [--notes]
+latris dt branch "Parent -> Child" [--label L] [-p P] [--value V] [--source] [--origin] [--checked]
+latris dt payoff <terminal> <value> [--source] [--origin] [--checked] [--notes]
 latris dt share-chance <chance node> <name>            # same name: one uncertainty under different choices
 latris dt settings [--objective maximise|minimise] [--units U]
 latris dt show                                         # the tree with expected values; → marks best choices
@@ -1341,14 +1487,14 @@ recorded (`markov-survival`).
 
 ```bash
 latris markov element <node> <state|strategy>
-latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--verified]
+latris markov transition "From -> To" <p> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--origin] [--checked]
 latris markov remove-transition "From -> To" [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # the value for exactly these cycles
 latris markov hazard "From -> To" exponential|weibull|gompertz --rate L [--shape G] [--clock model|state] [--strategy S] [--source]
 latris markov remove-hazard "From -> To" [--strategy S]
 latris markov hazard "From -> To" --hazard-ratio HR --strategy S   # proportional hazards on the shared hazard
 latris markov fit-survival <dataset> --time COL --event COL [--group COL] [--reference G] [--distribution D ...]
                            [--link "From -> To" [--use D] [--strategy "Group=Strategy" ...] [--ranges] [--clock model|state]] [--no-record]
-latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--verified]
+latris markov reward <state> [--cost C] [--utility U] [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state] [--source] [--checked]
 latris markov remove-reward <state> [--strategy S] [--from-cycle A] [--to-cycle B] [--clock model|state]   # its cost and utility
 latris markov start <state> <proportion>
 latris markov settings                         # the horizon, discounting, counting, WTP and units
@@ -1374,8 +1520,8 @@ its citations, an open challenge on a link an objection to the inference.
 ```bash
 latris argument element <node> <conclusion|claim|question>
 latris argument link "Premise -> Claim" [--relation supports|attacks] [--reason NAME] [--warrant W]
-                     [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--verified]
-latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--verified]
+                     [--qualifier certainly|probably|possibly] [--notes] [--source] [--origin] [--checked]
+latris argument claim <claim> <accepted|rejected|none> [--rationale R] [--source] [--checked]
 latris argument show
 latris check structure --type argument_map
 latris argument analyse [--no-record]          # stands / defeated / undecided, reasons, objections (answered by a claim, or only dismissed by a person's rejection), linchpins
@@ -1391,9 +1537,9 @@ state a valid range; analyses report values outside it. `evaluate`, the sweep
 `eq-monte-carlo`). Design: [EQUATION_MODEL.md](EQUATION_MODEL.md).
 
 ```bash
-latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--verified] [--notes]
-latris eq formula <node> "<formula>" <units> [--output | --role computed|output] [--source] [--origin] [--verified] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
+latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--checked] [--notes]
+latris eq parameter <node> <value> <units> [--min] [--max] [--source] [--origin] [--checked] [--notes]
+latris eq formula <node> "<formula>" <units> [--output | --role computed|output] [--source] [--origin] [--checked] [--notes] [--no-link]   # adds a dependency link from each quantity it reads
 latris eq role <node> <input|parameter|computed|output>
 latris eq remove <node>                        # out of the equation model; the factor stays
 latris eq show
@@ -1482,6 +1628,12 @@ latris test add refutation --observe <outcome> --treatment <factor>
                           --refuter placebo|random-common-cause|subset|negative-control --dataset <name>
                           [--seed N] [--share 0.8] [--control-column COL] [--given <factor>]…
                           [--column-for "factor=column"]… [--max X | --tolerance X|N%] --rationale "..."
+latris test add direction|monotonic|magnitude|extreme-condition|limiting-case --step <recipe>/<step>
+                          --input "ARG=[{rows}]|<file>|dataset:<name>" … [--dates "ARG=column"]…
+                          --column COL [--where "column=value"]… [--statistic min|max|mean|median|sum|std|
+                          max-abs|count|missing|distinct] [--set "setting=value"]… [--change "setting=+1"]…
+                          [--change "input.column=+20%"]… [--across "setting=low..high"|"input.column=low..high"]
+                          [--points N] [the kind's criterion] --rationale "..."   # a test of a step of a recipe
 latris test implied [-m dag]                      # the independences a causal DAG implies, and which are tested
 latris test add-implied --dataset <name> --max X [--dependence rank] [--column-for "factor=column"]…
                           --rationale "..."      # a test for each implied independence that has none
@@ -1505,6 +1657,24 @@ several parameters. `--metric` says which number of a time series to read
 and `--state` which state's probability when the output is a distribution.
 Bounds are in the model's own units. The statement is written for you when
 left out.
+
+**A test of a step** (`--step <recipe>/<step>`) holds a step of a recipe to a
+known answer, with the kinds `direction`, `monotonic`, `magnitude`,
+`extreme-condition` and `limiting-case`. `--input` hands each data input of
+the step a table: rows written there (`'table=[{"day": 1, "rain": 0.5}]'`), a
+CSV or Parquet file of the project by its path, or `dataset:<name>` for a
+registered dataset; `--dates "ARG=column"` reads a column of rows or
+of a CSV file as dates. The test reads `--column` of the step's output over
+the rows `--where` keeps: a `--statistic` of them, or, with none, the value
+of the one row they name. `--set` gives a setting a value and `--change`
+moves a setting or an input's column (`input.column`) by an amount;
+`--across "setting=low..high"` takes a setting across a range, and
+`--across "input.column=low..high"` multiplies the column by each factor of
+it. The step runs with its own settings otherwise. A step test runs the
+step's code, so `test run` runs it on the command line only: over the API
+one that is named is refused, and running every test leaves step tests as
+they stand. Adding a step from a template (`data step add --template`)
+writes the template's own tests as tests of that step.
 
 The kinds: `direction` (an output moves up, down or not at all when inputs
 change), `monotonic` (across a range of one input, read at 11 points unless

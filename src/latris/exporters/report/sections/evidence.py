@@ -190,6 +190,50 @@ def section_datasets(rep: ReportContext) -> None:
                 )
         rep.out.append("")
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
+        _recipe_steps(rep)
+        _bindings(rep)
+
+
+def _bindings(rep: ReportContext) -> None:
+    """Which data measures which factor: each binding with how it stands (an accepted one is signed off),
+    then what is recorded about each. Left out when nothing is bound. The trace from a factor through its
+    output's steps to their datasets is not drawn here."""
+    from latris.operations import bindings as binding_ops
+    from latris.operations import provenance_view as pv
+
+    bound = binding_ops.load(rep.paths)
+    if not bound:
+        return
+    rep.out += ["### Data bound to factors", "", "| Binding | How it stands |", "|---------|---------------|"]
+    for block in pv.blocks(bound, "binding", root=rep.paths.root):
+        rep.out.append(f"| {md_escape(block.name)} | {md_escape(pv.block_standing(block, for_reader=rep.reader))} |")
+    rep.out.append("")
+    recorded_about(rep, bound, "binding", "What is recorded about each binding")
+
+
+def _recipe_steps(rep: ReportContext) -> None:
+    """The steps that prepare the project's data, each with how it stands: who wrote it and a person's
+    review of it (how it was made, and the versions when its latest run used others); then what is
+    recorded about each. Left out when the project has no recipe."""
+    from latris.operations import provenance_view as pv
+
+    steps = _steps(rep)
+    if not steps:
+        return
+    rep.out += ["### Steps of recipes", "", "| Step | Runs | How it stands |", "|------|------|---------------|"]
+    for step, block in zip(steps, pv.blocks(steps, "step", root=rep.paths.root), strict=True):
+        standing = pv.block_standing(block, for_reader=rep.reader)
+        rep.out.append(f"| {md_escape(block.name)} | `{step.run}` | {md_escape(standing)} |")
+    rep.out.append("")
+    recorded_about(rep, steps, "step", "What is recorded about each step of a recipe")
+
+
+def _steps(rep: ReportContext) -> list:
+    """Every step of every recipe: a step's review, the reason for it and what has been said about it sit
+    with the data it prepares."""
+    from latris.operations import recipes
+
+    return [step for recipe in recipes.list_recipes(rep.paths.root) for step in recipe.steps]
 
 
 def _render_contested(evidence, challenges, labels: dict[str, str], references) -> list[str]:

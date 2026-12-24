@@ -46,7 +46,7 @@ class BranchInput(BaseModel):
     value: float | None = Opt(None, "--value", help="Incurred along the branch (e.g. a cost, as a negative).")
     source_id: str | None = Opt(None, "--source", help="Where it came from.")
     origin: ProvenanceOrigin | None = Opt(None, "--origin", help=ORIGIN_HELP)
-    checked: bool | None = Opt(None, "--checked/--unchecked", "--verified/--unverified",
+    checked: bool | None = Opt(None, "--checked/--unchecked",
                                help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
@@ -66,7 +66,7 @@ class PayoffInput(BaseModel):
     value: float = Arg(help="Its value, in the tree's units.")
     source_id: str | None = Opt(None, "--source", help="Where it came from.")
     origin: ProvenanceOrigin = Opt("human-direct", "--origin", help=ORIGIN_HELP)
-    checked: bool = Opt(False, "--checked", "--verified", help="A person has checked the value.")
+    checked: bool = Opt(False, "--checked", help="A person has checked the value.")
     notes: str | None = Opt(None, "--notes")
 
 

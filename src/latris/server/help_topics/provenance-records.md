@@ -22,7 +22,7 @@ Provenance records explain the reasoning around the model, not just the model st
 
 ## What a record is about
 
-A record is about the model as a whole, or about one part of it: a factor, a link, a finding, a source, a dataset, a result, a saved scenario, a test, a decision threshold. Name a factor by its label, a link as `From -> To`, a source by its citation key, a dataset or a scenario by its name, a result by the ID `latris results list` shows, a test by the ID `latris test list` shows, and a decision threshold by the ID `latris threshold list` shows. If two things share a name, say which: `dataset:Survey`, `scenario:Programme`. Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
+A record is about the model as a whole, or about one part of it: a factor, a link, a finding, a source, a dataset, a result, a saved scenario, a test, a decision threshold, a step of a recipe (named `<recipe>/<step>`), a binding of data to a factor. Name a factor by its label, a link as `From -> To`, a source by its citation key, a dataset or a scenario by its name, a result by the ID `latris results list` shows, a test by the ID `latris test list` shows, a decision threshold by the ID `latris threshold list` shows, a step of a recipe as `<recipe>/<step>`, and a binding by the ID `latris data binding list` shows. If two things share a name, say which: `dataset:Survey`, `scenario:Programme`. Latris stores which one you meant, so the record follows it through renames, and the report says what each record is about. A target that names nothing is refused, so a typo can't leave a record about nothing.
 
 Evidence and challenges can also name what about the part they concern: its description, that it belongs in the model (`existence`), a link's confidence, or a value it holds (`polarity`, `weight`, or written with the model type: `sd:constant`, `bn:cpt`, `fault_tree:probability`). A value the model type doesn't hold is refused, and the message lists the ones it does.
 
@@ -55,7 +55,7 @@ Closing a record is a person's call, and so is removing one. Remove is for a mis
 
 ## Checked values
 
-Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it (see *Where a Thing Came From, and Who Has Checked It*). Marking a value checked (`--verified` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.
+Every value a model holds (a probability, a score, a range, a formula) records where it came from and whether a person has checked it (see *Where a Thing Came From, and Who Has Checked It*). Marking a value checked (`--checked` on the command that sets it) stores who checked it and when. Change the value afterwards and the check is cleared, because what was checked is no longer what is there. Only a person checks: an AI can propose a value, never mark it checked. Results flag the values that matter most and that nobody has checked.
 
 ## Proposed, checked, signed off
 

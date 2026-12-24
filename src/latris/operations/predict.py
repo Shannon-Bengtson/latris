@@ -34,8 +34,6 @@ from latris.repo.yaml_io import load_model, load_model_from_string
 from latris.schema.contract import Contract, ContractInput
 from latris.schema.maturity import MATURITY_ORDER
 
-REVIEW_LEVELS = MATURITY_ORDER  # the one ladder: proposed, checked, signed-off
-
 
 def _span(lo: float | None, hi: float | None, units: str) -> str:
     if lo is None:
@@ -427,11 +425,11 @@ class LoadedModel:
     def _require(self, level: str | None) -> None:
         if not level:
             return
-        if level not in REVIEW_LEVELS[1:]:
+        if level not in MATURITY_ORDER[1:]:
             raise ValueError("require must be 'checked' or 'signed-off'")
         review = self.provenance["review"]
         have = (review["milestone"] or {}).get("maturity") or review["maturity"] or "proposed"
-        if REVIEW_LEVELS.index(have) < REVIEW_LEVELS.index(level):
+        if MATURITY_ORDER.index(have) < MATURITY_ORDER.index(level):
             what = f"milestone {review['milestone']['name']!r}" if review["milestone"] else "this version"
             raise ValueError(f"{what} is {have}, not {level}")
 

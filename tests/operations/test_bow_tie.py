@@ -456,7 +456,7 @@ def test_cli(project):
         assert runner.invoke(app, ["bowtie", "element", label, el]).exit_code == 0
     assert runner.invoke(app, ["check", "structure", "--type", "bow_tie"]).exit_code == 0
     out = runner.invoke(app, ["bowtie", "barrier", "Gas detection", "--type", "active_hardware", "--pfd", "0.1",
-                              "--owner", "Instrument tech", "--source", "vendor", "--verified"])
+                              "--owner", "Instrument tech", "--source", "vendor", "--checked"])
     assert out.exit_code == 0, out.output
     assert runner.invoke(app, ["bowtie", "frequency", "Corrosion", "0.1"]).exit_code == 0
     out = runner.invoke(app, ["bowtie", "show"])

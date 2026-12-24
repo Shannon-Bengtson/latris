@@ -88,6 +88,7 @@ def _fixture(base: Path) -> Path:
     _lineage(root)
     _interpret(root)
     _thresholds(root)
+    _bindings(root)
     _tests(root)  # last: a test's result goes stale when the model changes after it ran
     return root
 
@@ -229,7 +230,8 @@ def _recipe(root: Path) -> None:
         "def by_hours(table, *, ascending=True):\n    return table.sort_values('hours', ascending=ascending)\n\n\n"
         "def numbered(table):\n    table.insert(0, 'row', range(1, len(table) + 1))\n    return table\n\n\n"
         "def capped(table, *, most):\n    table['hours'] = table['hours'].clip(upper=most)\n"
-        "    return table[table['row'] != 1]\n",
+        "    return table[table['row'] != 1]\n\n\n"
+        "def numbered_and_capped(table, *, most):\n    return capped(numbered(table), most=most)\n",
         encoding="utf-8")
     # `capped` has a key and changes cells and drops a row, so `data view` has a change to give on both surfaces.
     recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted", "capped"], root=root,
@@ -240,7 +242,36 @@ def _recipe(root: Path) -> None:
         {"name": "capped", "run": "steps/tidy.py:capped", "inputs": {"table": "numbered"}, "params": {"most": 45},
          "key": ["row"]}])
     assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
+    _grid_recipe(root)
     _draft(root)
+
+
+def _grid_recipe(root: Path) -> None:
+    """A gridded dataset and a recipe whose one step warms it, run once: a grid to look at (`data grid`)."""
+    import tempfile
+
+    import numpy as np
+    import xarray as xr
+
+    from latris.operations import datasets, recipes
+    from latris.operations.specs.data import EXAMPLE_GRID_RECIPE, EXAMPLE_GRID_STEP
+    from latris.repo.layout import ProjectPaths
+
+    field = xr.Dataset(
+        {"tas": (("time", "lat", "lon"), 280.0 + np.arange(12.0).reshape(2, 2, 3), {"units": "K"})},
+        coords={"time": np.array(["2001-01-01", "2001-01-02"], dtype="datetime64[ns]"),
+                "lat": ("lat", [-10.0, 10.0], {"units": "degrees_north"}),
+                "lon": ("lon", [0.0, 120.0, 240.0], {"units": "degrees_east"})},
+        attrs={"Conventions": "CF-1.8"})
+    with tempfile.TemporaryDirectory() as folder:
+        field.to_netcdf(Path(folder) / "tas.nc", engine="h5netcdf")
+        datasets.add_dataset(Path(folder) / "tas.nc", name="tas", root=root)
+    (ProjectPaths(root).data_steps_dir / "warm.py").write_text(
+        "def warmer(field, *, by=1.0):\n    out = field.copy()\n    out['tas'] = field['tas'] + by\n"
+        "    return out\n", encoding="utf-8")
+    recipes.create_recipe(EXAMPLE_GRID_RECIPE, datasets={"tas": "tas"}, outputs=[EXAMPLE_GRID_STEP], root=root,
+                          steps=[{"name": EXAMPLE_GRID_STEP, "run": "steps/warm.py:warmer", "inputs": {"field": "tas"}}])
+    assert recipes.run(EXAMPLE_GRID_RECIPE, root=root)[0].succeeded
 
 
 def _draft(root: Path) -> None:
@@ -472,6 +503,18 @@ def _thresholds(root: Path) -> None:
             thresholds.add_threshold("Burnout", "below", value, description="A line the board set.", root=root)
 
 
+def _bindings(root: Path) -> None:
+    """data binding: Burnout bound to a column of the recipe's `capped` output, with the ID the examples name."""
+    from unittest import mock
+
+    from latris.operations import bindings
+    from latris.operations.specs._data_bindings import EXAMPLE_BINDING
+    from latris.operations.specs.data import EXAMPLE_KEYED_STEP, EXAMPLE_RECIPE
+
+    with mock.patch.object(bindings, "new_id", lambda _kind: EXAMPLE_BINDING):
+        bindings.bind("Burnout", f"{EXAMPLE_RECIPE}/{EXAMPLE_KEYED_STEP}", "hours", root=root)
+
+
 def _tests(root: Path) -> None:
     """test: two direction tests on the loop, with the IDs the examples name; the second expects the wrong
     direction and has run, so it failed."""
@@ -568,6 +611,7 @@ NO_ROUTE = {
     "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
     "data.step.try": "runs the project's own step code, as data.run does",
     "data.step.keep": "commits the step a try ran; it goes with trying one",
+    "data.step.combine": "runs the project's own step code, as data.step.try does",
     "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
                 "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
 }
@@ -869,3 +913,19 @@ def test_every_api_schema_has_a_name_of_its_own() -> None:
 
     names = create_app(project_root=None).openapi()["components"]["schemas"]
     assert sorted(n for n in names if n.startswith("latris__")) == []
+
+
+def test_a_persons_check_has_one_option_name() -> None:
+    """A person's check is ``--checked`` on every command (#445): no operation also names it
+    ``--verified`` (or ``--unverified``), the second name it once had. ``--verified-by`` (who built a
+    model) is another option."""
+    from latris.operations.spec import cli_form
+
+    second_names = []
+    for op in OPERATIONS.values():
+        for field_name, info in op.inputs.model_fields.items():
+            for decl in cli_form(info).get("flags", []):
+                names = [n.strip() for n in decl.split("/")]
+                if any(n in ("--verified", "--unverified") for n in names):
+                    second_names.append(f"{op.name}.{field_name}: {decl}")
+    assert second_names == [], second_names

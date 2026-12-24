@@ -25,7 +25,10 @@ still break a sibling, and then the batch or the next release stops on it.
 ## Your pieces first
 
 Before any new issue: `python scripts/nightly_batch.py pieces` lists every piece with a branch,
-and where it stands. With several builders, each takes the pieces whose issue number leaves its
+and where it stands. Every agent shares one hourly limit of GitHub calls, so run it once, keep the
+output in a file (`--json > pieces.json`) and filter the file; the same goes for `candidates`. If
+either says the limit is used up, wait as long as it says before asking GitHub anything.
+(`gh api rate_limit` can show plenty left when there is none.) With several builders, each takes the pieces whose issue number leaves its
 remainder (your prompt says which copy you are). The builders run several times a day, so an
 earlier run may still be at a piece: leave any that `pieces` shows as **a builder is working on it
 now**, and before you touch one of yours, say so, so the next run leaves it to you:
@@ -79,7 +82,7 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    `strong`, copies 1 to 3 `standard`. Leave `--tier` out when you aren't one of the five copies. A strong builder is offered `hard` tasks first; a
    standard one isn't offered them, except a `priority` one no strong builder has taken in time
    (CLAUDE.md → "Other labels"). It offers only issues the founder approved, written as tasks and not taken by an open pull
-   request or an `agent/issue-<n>` branch, `priority` first, then the oldest; and says why it skips
+   request or an `agent/issue-<n>` branch, `priority` first, then the oldest, `low priority` last whatever its tier; and says why it skips
    each other `agent-ready` issue. One whose `## Waits on` names an issue still open is held until
    that work is merged, or until its piece is handed over and has passed its second review: then
    it is offered with `(build it on latris#<m>: not merged yet)`, and you build it on that piece

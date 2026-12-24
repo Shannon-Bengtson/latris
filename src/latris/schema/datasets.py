@@ -17,6 +17,7 @@ from pydantic import Field
 from latris.schema._base import SchemaModel
 from latris.schema.common import AIActor, HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
+from latris.schema.grids import GridInfo
 
 
 class _Base(SchemaModel):
@@ -39,8 +40,9 @@ class ColumnSpec(_Base):
     description: str | None = None
 
 
-DatasetKind = Literal["table"]  # what the bytes hold; grids and shapes come later (#370, #371)
-DatasetFormat = Literal["csv", "tsv"]  # how the bytes are read into a table
+DatasetKind = Literal["table", "grid"]  # what the bytes hold; shapes come later (#371)
+# How the bytes are read: into a table (CSV, TSV), or into a grid (a NetCDF file, a Zarr folder).
+DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr"]
 
 
 class DatasetBytes(_Base):
@@ -64,7 +66,11 @@ class Dataset(Provenanced):
     says which are missing and where they came from (``operations/data_access.py``). Registering changed
     bytes under the same name gives a new fingerprint, and the earlier ones are kept in ``history``.
     ``location`` is where the bytes came from, as given; ``reference_id`` the reference it is cited by,
-    when it has one."""
+    when it has one.
+
+    A dataset of ``kind`` ``grid`` (a NetCDF file or a Zarr folder) says what it holds in ``grid``, and has no
+    rows or columns. A folder's ``fingerprint`` names its tree in the store (a manifest listing each file's
+    fingerprint; ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
 
     id: str
     name: str
@@ -81,6 +87,8 @@ class Dataset(Provenanced):
     schema_info: dict | None = None
     rows: int | None = None
     columns: list[ColumnSpec] = Field(default_factory=list)
+    grid: GridInfo | None = None
+    files: int | None = None
     license: str | None = None
     author: HumanActor | AIActor | None = None
 

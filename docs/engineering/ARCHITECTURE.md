@@ -221,7 +221,7 @@ src/latris/
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _tables.py     # read a dataset's bytes into a table; column types, statistics, correlations, a page
-│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read, and the rule that stops a step reading what it was not handed
+│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; data_kinds.py: each kind of data a step is handed or returns (a table, a grid), in one place; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read, and the rule that stops a step reading what it was not handed
 │   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits

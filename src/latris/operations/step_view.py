@@ -256,7 +256,10 @@ def _step(recipe: Recipe, name: str) -> Step:
 def _newest_run(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, str | None]:
     """The newest successful run of *step*, and the error of a failed run after it (None: none failed since)."""
     own = [r for r in runs if r.step_id == step.id]
-    done = [r for r in own if r.succeeded and r.stored_as and r.output]
+    if own and own[-1].succeeded and own[-1].output_type == "grid":
+        raise ValueError(f"step {step.name!r} of recipe {recipe.name!r} makes a grid, not a table: "
+                         f"latris data grid {recipe.name} {step.name}")
+    done = [r for r in own if r.succeeded and r.stored_as and r.output and r.output_type != "grid"]
     if not done:
         raise ValueError(
             f"step {step.name!r} of recipe {recipe.name!r} has no run to show"
@@ -304,6 +307,8 @@ def _input_table(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], sourc
             and r.step == source]
     if not made:
         return None, f"no record of step {source!r} producing the table this run read"
+    if made[-1].output_type == "grid":
+        return None, f"step {source!r} made a grid, which a table's view doesn't show"
     try:
         return _stored(paths, made[-1].stored_as or ""), None
     except (LookupError, ValueError) as exc:

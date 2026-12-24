@@ -12,7 +12,7 @@ tests"). A step run records each one's result, and what the runner saw the step 
 A step run records its four identities (DATA.md → "What ran: four identities"): the data (``inputs``), the
 settings (``params``), the code (``CodeIdentity``) and the environment (``Environment``), and the step's
 ``fingerprint`` over them all with the runner's rules (``operations/step_identity.py``). A stored result is
-reused only when the whole fingerprint matches. Only tables are run so far.
+reused only when the whole fingerprint matches. A step makes a table or a grid (``schema/grids.py``).
 """
 
 from __future__ import annotations
@@ -25,8 +25,9 @@ from pydantic import Field, field_validator, model_validator
 from typing_extensions import TypeAliasType
 
 from latris.schema._base import SchemaModel
-from latris.schema.common import HumanActor, Provenanced, now_utc
+from latris.schema.common import Check, HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
+from latris.schema.grids import GridSummary
 from latris.schema.ids import validate_id
 
 # A name a recipe gives something: the recipe itself (its file is named for it), a step, a dataset's local
@@ -40,7 +41,7 @@ Setting = TypeAliasType(  # type: ignore[misc]
     "Setting", "bool | int | float | str | None | list[Setting] | dict[str, Setting]",
 )
 
-DataType = Literal["table"]  # what a step produced; grids and shapes come with #370 and #371
+DataType = Literal["table", "grid"]  # what a step produced; shapes come with #371
 
 # The checks Latris has by name (``operations/step_checks.py`` says what each holds a table to).
 BUILT_IN_CHECKS = ("no-new-missing", "rows-unchanged", "key-unique", "columns-present", "in-range")
@@ -126,6 +127,27 @@ class StepCheck(_Base):
         return split_run(self.run)[1] if self.run is not None else None
 
 
+class Review(Check):
+    """A person's check of a step: a review of its **definition** (DATA.md → "Trust").
+
+    ``how`` says how it was made: by reading the step's ``code``, or by its ``behaviour`` (looking at what a
+    run of it did). ``definition`` is the fingerprint of what was reviewed: the step's code, settings,
+    docstring, checks and key (``operations/step_review.py`` defines it). The review stands while the
+    step's definition still has that fingerprint, so a change to any of them clears it, an edit to the
+    code in an editor included. ``run_id`` names the run of the step the review was made with, when there
+    was one: its record holds the versions the step was reviewed under, so a later run under other
+    versions can be said to be that, without clearing the review."""
+
+    how: Literal["code", "behaviour"] | None = None
+    definition: Fingerprint | None = None
+    run_id: str | None = None
+
+    @field_validator("run_id")
+    @classmethod
+    def _of_a_run(cls, value: str | None) -> str | None:
+        return None if value is None else validate_id(value, kind="data-run")
+
+
 class Step(Provenanced):
     """One step of a recipe: a function, what it reads and its settings.
 
@@ -135,11 +157,12 @@ class Step(Provenanced):
     of what changed (#364). ``keep`` marks a step whose result a full run stores though it is no output.
     ``checks`` are conditions held on every run's output: one that fails marks that output as failed.
     It carries the provenance fields like every authored thing: who or what wrote it, and whether a person
-    has checked it."""
+    has checked it. Its check is a ``Review``: of its definition, and it says how it was made."""
 
     id: str
     name: str
     run: str
+    checked: Review | None = None
     inputs: dict[str, str] = Field(default_factory=dict)
     params: dict[str, Setting] = Field(default_factory=dict)
     key: list[str] = Field(default_factory=list)
@@ -287,6 +310,13 @@ class StepRun(_Base):
     the fingerprint of its Parquet bytes), its type, rows, columns and each column's statistics. A step
     that raised has ``error`` and no output.
 
+    A run whose function returned a grid has ``output_type`` ``grid`` and describes it in ``grid``. Its
+    ``output`` is the grid's fingerprint (``operations/_grid_identity.py``) and ``stored_as`` its tree in the
+    store, as Zarr. ``lazy`` is True for a grid that was never computed for its own sake (a dask-backed one
+    from a step that is neither an output nor marked ``keep``): it has no ``output``, nothing stored and no
+    statistics, and a step that reads it records, as that input's fingerprint, the ``fingerprint`` of the run
+    that made it.
+
     ``checks`` holds the result of each check the step lists. When one failed the output is a failed one:
     ``succeeded`` is False and ``error`` names the checks, though the output is still described (so it can
     be looked at), and nothing reads it.
@@ -317,6 +347,8 @@ class StepRun(_Base):
     output_type: DataType | None = None
     rows: int | None = None
     columns: list[ColumnSummary] = Field(default_factory=list)
+    grid: GridSummary | None = None
+    lazy: bool = False
     checks: list[CheckResult] = Field(default_factory=list)
     observed: Observation | None = None
     isolated: bool = False
@@ -349,6 +381,23 @@ class StepRun(_Base):
         return validate_id(value, kind="recipe")
 
 
+class Combination(_Base):
+    """What a combined draft replaces (``data step combine``; DATA.md → "Combining steps"): the recipe's
+    consecutive ``steps``, by ID and in order (the last is the draft's ``replaces``), with their ``names``.
+    ``output`` is the fingerprint of the last one's output on the same inputs when the draft was tried, and
+    ``difference`` the first place the draft's output differs from it, in words (None when they are
+    identical, or nothing has run the draft yet). ``basis`` is the fingerprint of what the steps replaced were
+    compared as (the recipe, their code and what it imports, and the datasets they read), as a draft's
+    ``basis`` is of what the draft was tried against: when it changes, the draft is discarded. A combined
+    draft is kept only when its output's fingerprint is ``output``."""
+
+    steps: list[str]
+    names: list[str]
+    output: Fingerprint | None = None
+    difference: str | None = None
+    basis: Fingerprint | None = None
+
+
 class DraftStep(_Base):
     """A step tried before it joins its recipe (DATA.md → "Seeing each step": "A draft step").
 
@@ -361,7 +410,8 @@ class DraftStep(_Base):
     it (a template's, or the code a proposal wrote), which go with it when it is discarded and are committed
     with it when it is kept. ``written`` holds the fingerprint of each file a proposal wrote for it, so that
     file goes with it only while nobody has edited it. A draft is kept in ``.graph-tooling/drafts/``, on this
-    machine only, and never committed."""
+    machine only, and never committed. ``combines`` is set on a draft that replaces several consecutive steps
+    of the recipe with one (``Combination``)."""
 
     id: str
     recipe_id: str
@@ -372,6 +422,7 @@ class DraftStep(_Base):
     copied: list[str] = Field(default_factory=list)
     written: dict[str, Fingerprint] = Field(default_factory=dict)
     run: StepRun | None = None
+    combines: Combination | None = None
     tried_at: datetime = Field(default_factory=now_utc)
 
     @field_validator("id")

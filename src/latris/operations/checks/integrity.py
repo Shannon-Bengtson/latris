@@ -162,6 +162,7 @@ def check_integrity(*, root: Path | None = None) -> IntegrityReport:
     _check_findings(check)
     _check_audit_logs(check)
     _check_thresholds(check)
+    _check_bindings(check)
     return IntegrityReport(check.problems)
 
 
@@ -382,7 +383,20 @@ def _present_targets(paths: ProjectPaths, element_ids: set[str]) -> set[str]:
         tests = held.get("tests") if isinstance(held, dict) else None
         present.update(str(t["id"]) for t in tests or [] if isinstance(t, dict) and t.get("id"))
     present.update(str(t["id"]) for t in _thresholds(paths) if t.get("id"))
+    present.update(str(b["id"]) for b in _bindings(paths) if b.get("id"))
+    present.update(_step_ids(paths))
     return present
+
+
+def _step_ids(paths: ProjectPaths) -> set[str]:
+    """The ID of every step of every recipe as stored, read leniently."""
+    found: set[str] = set()
+    if paths.data_recipes_dir.is_dir():
+        for file in sorted(paths.data_recipes_dir.glob("*.yaml")):
+            held = load_raw(file)
+            steps = held.get("steps") if isinstance(held, dict) else None
+            found.update(str(s["id"]) for s in steps or [] if isinstance(s, dict) and s.get("id"))
+    return found
 
 
 def _thresholds(paths: ProjectPaths) -> list[dict[str, Any]]:
@@ -401,6 +415,43 @@ def _check_thresholds(check: _Pass) -> None:
                       "a decision threshold is about a factor that is no longer in the model "
                       "(`latris threshold remove`, or add it again on the factor that replaced it)",
                       check.paths.project_yaml, [str(t.get("id"))])
+
+
+def _bindings(paths: ProjectPaths) -> list[dict[str, Any]]:
+    """The project's bindings as stored, read leniently."""
+    held = load_raw(paths.data_bindings_yaml) if paths.data_bindings_yaml.exists() else None
+    rows = held.get("bindings") if isinstance(held, dict) else None
+    return [b for b in rows or [] if isinstance(b, dict)]
+
+
+def _check_bindings(check: _Pass) -> None:
+    """A binding says a column of some data measures a factor. One whose factor is gone, or whose data is
+    gone (the dataset removed, the step removed or no longer an output of its recipe), is kept (it is what
+    the person said) and listed, a warning, so it is made again or removed: nothing reads it. One whose
+    data no longer has the column is an error: an analysis of that data stops on it. An output never run
+    yet has no columns to compare, and is left alone."""
+    from latris.operations import bindings as binding_ops
+
+    where = check.paths.data_bindings_yaml
+    for b in _bindings(check.paths):
+        ids, data, column = [str(b.get("id"))], str(b.get("dataset_id") or ""), str(b.get("column") or "")
+        if b.get("factor_id") not in check.element_ids:
+            check.add("warning", "binding_factor_removed",
+                      "a binding is of a factor that is no longer in the model (`latris data binding remove`, "
+                      "or bind the factor that replaced it)", where, ids)
+        name = binding_ops.dataset_name(check.paths, data)
+        if name is None:
+            check.add("warning", "binding_data_removed",
+                      f"a binding reads column {column!r} of data that is no longer there: the dataset was "
+                      "removed, or the step was removed or is no longer an output of its recipe "
+                      "(`latris data bind` it to what replaced it, or `latris data binding remove`)", where, ids)
+            continue
+        columns = binding_ops.columns_of(check.paths, data)
+        if columns is not None and column not in columns:
+            check.add("error", "binding_column_missing",
+                      f"a binding reads column {column!r} of {name}, which no longer has it (its columns: "
+                      f"{', '.join(columns) or 'none'}): `latris data bind` the factor to the column that "
+                      "holds it now, or `latris data binding remove`", where, ids)
 
 
 def _check_audit_logs(check: _Pass) -> None:

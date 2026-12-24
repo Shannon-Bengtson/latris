@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.sd_inference import SDSimulationResult
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
+from latris.operations.specs._data_bindings import BindingUsed
 from latris.operations.specs._formalism import AsGiven, DatasetUsed
 from latris.schema.common import ProvenanceOrigin
 from latris.schema.roles import RoleEntry
@@ -662,6 +663,7 @@ class Calibration(BaseModel):
     scale: Literal["linear", "log"]
     parameters: list[CalibrationParameter]
     series: list[CalibrationSeries]
+    bindings: list[BindingUsed]  # the variables whose column came from their binding (`latris data bind`)
     n: int
     dof: int
     sse: float

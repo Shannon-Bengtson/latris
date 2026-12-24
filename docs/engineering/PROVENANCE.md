@@ -15,8 +15,9 @@ rule from eroding.
 ## The rule
 
 1. **Anything in a project that asserts something is a target.** A factor,
-   a link, a single value, a scenario, a dataset, a test, a result, a
-   finding, a source, the choice of model type, the project itself. Each has
+   a link, a single value, a scenario, a dataset, a step of a recipe, a test,
+   a result, a finding, a source, the choice of model type, the project
+   itself. Each has
    an address, and one resolver finds it.
 2. **Every thing and every entry carries the same four fields**: how it
    came to be (`origin`), what produced it (`source_id`), whether a person
@@ -96,8 +97,8 @@ hold it to the whole rule.
 `operations/targets.py::resolve` takes what a person types and returns the
 address, or refuses. With nothing named it is the model; it finds a factor
 by label, a link as `A -> B`, a source by its key, a dataset, scenario or test
-by name, and anything else (a decision threshold among them) by its id or
-enough of its start. Where a name is
+by name, a step of a recipe as `<recipe>/<step>`, and anything else (a
+decision threshold and a binding among them) by its id or enough of its start. Where a name is
 two things it asks for the kind (`dataset:Survey`). Every writer of an entry,
 maturity and the AI's element context go through it; nothing stores a target
 it hasn't resolved.
@@ -185,6 +186,19 @@ report reads "proposed by *agent*, for *person*".
   nobody has checked. A sign-off records the fingerprint of what it covered;
   when the thing changes, the sign-off is shown as given for an earlier
   state, and the thing is no longer signed off.
+- **A step's check is a review of its definition** (DATA.md → "Trust";
+  `operations/step_review.py`): its code, settings, docstring, checks and
+  key. A step can change without Latris, since its code is a file someone
+  edits, so its check (`Review`, `schema/recipes.py`) records what it
+  covered: the fingerprint of the definition (`definition`), how the review
+  was made (`how`: `code`, by reading it, or `behaviour`, by what a run of it
+  did), and the run it was made with (`run_id`). It holds while the
+  definition has that fingerprint, so a change to any part clears it,
+  whoever made the change and with what; the stored check is then shown as
+  no longer standing. A sign-off about a step covers the same and lapses the
+  same way. A different environment clears nothing: when the step's latest
+  run used other versions than the run it was reviewed with, the block says
+  which.
 - **A sign-off covers what it is about.** One about the project is the
   project's rung; it doesn't mark each value signed off.
 - **An entry stops at Checked**: a sign-off is an entry, and entries are
@@ -398,6 +412,8 @@ and a failing test.
 | An agent at the command line | Named on the entry, beside the responsible person |
 | Renaming a scenario | Results refer to it by id and follow a rename (`latris scenario rename`) |
 | A dataset's columns | Not targets yet: the dataset as a whole first |
+| A step of a recipe | A target, named `<recipe>/<step>`; its check is a review of its definition, which says how it was made and holds while the definition is unchanged ([#459](https://github.com/Shannon-Bengtson/latris/issues/459)). |
+| A recipe's output | Not a target: no address and no sign-off of its own. What is said about it is said about the step that makes it; accepting it is a sign-off about its binding to a factor (a target, named by its ID; SCHEMA_NOTES.md → "Bindings"), because an output is computed and a sign-off of a computed thing lapses when anything it was computed from changes, which a sign-off filed under the step alone would not ([#463](https://github.com/Shannon-Bengtson/latris/issues/463)) |
 | Taken from elsewhere | Keeps its fields and entries, so its rung comes with it; the import is recorded once; a check says whose model it was made in |
 | How far a thing is accepted | One ladder; who checked or signed, and in what role, says whether it was independent or external |
 | The records a `source_id` points at | One read shape and one resolver |

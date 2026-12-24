@@ -29,11 +29,11 @@ PROMPTS: dict[str, PromptSpec] = {
         inputs=InterpretSectionInputs,
         template=(
             "You are interpreting the key findings from a {model_type} model analysis. "
-            "The claims below are the highest-priority findings. Write a technical summary "
+            "The claims below are the highest-priority findings. Write a summary "
             "(2–4 paragraphs) explaining why these findings matter, how they relate to "
             "each other, and what patterns they reveal."
         ),
-        output_hint="An InterpretProseResult with technical prose.",
+        output_hint="An InterpretProseResult with prose for someone deciding.",
         scope=PromptScope.model,
         intent=PromptIntent.insight,
     ),
@@ -48,14 +48,14 @@ PROMPTS: dict[str, PromptSpec] = {
             "parameters (whichever the active formalism supplies — e.g. "
             "leverage points, loop members, or edge polarities for CLD; "
             "edge weights for FCM; arc-strength priors for DAG) have the "
-            "greatest influence on the conclusions. Write a technical "
+            "greatest influence on the conclusions. Write an "
             "explanation (2–4 paragraphs) of what drives sensitivity, "
             "which results are robust to structural changes, and which are "
             "fragile. Where the model has no numeric parameters, frame "
             "sensitivity in terms of which structural choices most change "
             "the qualitative result."
         ),
-        output_hint="An InterpretProseResult with technical prose.",
+        output_hint="An InterpretProseResult with prose for someone deciding.",
         scope=PromptScope.model,
         intent=PromptIntent.insight,
     ),

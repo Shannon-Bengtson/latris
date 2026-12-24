@@ -11,6 +11,7 @@ from latris.operations import nodes as node_ops
 from latris.operations import process_tracing as pt
 from latris.operations import toc
 from latris.operations.init import init_project
+from tests.operations.technical_claims import technical_claims
 
 # ── kernel ──────────────────────────────────────────────────────────
 
@@ -231,8 +232,12 @@ def test_build_spec_report_claims_and_share_link(built):
     md = render(ProjectPaths(root), model_type="theory_of_change", ai=False)
     assert "Theory of change: process tracing" in md and "Bayesian process tracing" in md
     assert "grades track engagement" in md
-    answer = extract_claims("answer_to_question", "theory_of_change", root=root)
+    answer = technical_claims("answer_to_question", "theory_of_change", root=root)
     assert any(c.startswith("Process tracing puts the pathway") for c in answer)
+    # The answer someone deciding reads is the reader's form: a chance as a count with its group (#409).
+    worded = extract_claims("answer_to_question", "theory_of_change", root=root)
+    assert not any(c.startswith("Process tracing puts the pathway") for c in worded)
+    assert any(c.startswith("The pathway ") and " in 100 cases (" in c for c in worded)
     _, spec = export_spec(model_type="theory_of_change", root=root)
     assert [p.link for p in spec.toc.priors] == ["Mentoring -> Engagement"]
     assert {t.name for t in spec.toc.tests} == {"attendance rises", "grades track engagement"}
