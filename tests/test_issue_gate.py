@@ -372,7 +372,7 @@ def test_approving_an_edited_task_again_applies_the_label_again(monkeypatch, cap
             timeline.append(labelled(OWNER, next(clock), app="claude"))
         return "{}"
 
-    monkeypatch.setattr(issue_gate.release_report, "_gh", gh)
+    monkeypatch.setattr(issue_gate.nightly_batch, "_gh", gh)
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: issue)
     monkeypatch.setattr(issue_gate, "queue_line", lambda _repo: "")
     assert issue_gate.approve("o/r", [5], "yes, again") == 0
@@ -409,7 +409,7 @@ def test_the_template_is_not_a_task_until_it_is_filled_in():
 
 def test_a_task_that_is_not_fit_is_not_opened(monkeypatch, capsys):
     sent = []
-    monkeypatch.setattr(issue_gate.release_report, "_gh", lambda *a, **k: sent.append((a, k)) or "{}")
+    monkeypatch.setattr(issue_gate.nightly_batch, "_gh", lambda *a, **k: sent.append((a, k)) or "{}")
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, n: {"number": n} if n == 12 else {})
     short = TASK.replace("## Out of scope\nThe GUI.\n", "")
     assert issue_gate.propose("o/latris", "A task", short, ["enhancement", "standard"], check=False) == 1
@@ -441,7 +441,7 @@ def test_every_task_carries_one_builder_tier_and_a_workflows_issue_needs_none():
 def test_a_session_does_not_approve_a_task_without_a_tier(monkeypatch, capsys):
     issue = {"number": 5, "state": "open", "body": TASK, "labels": [{"name": "proposed"}, {"name": "bug"}]}
     sent = []
-    monkeypatch.setattr(issue_gate.release_report, "_gh", lambda *a, **k: sent.append(a) or "{}")
+    monkeypatch.setattr(issue_gate.nightly_batch, "_gh", lambda *a, **k: sent.append(a) or "{}")
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: issue)
     monkeypatch.setattr(issue_gate, "queue_line", lambda _repo: "")
     assert issue_gate.approve("o/r", [5], "yes") == 1
@@ -461,7 +461,7 @@ def test_the_founders_ready_on_a_task_without_a_tier_labels_it_standard(monkeypa
         sent.append((args, stdin))
         return json.dumps(command) if args[-1].endswith("/comments/1") else "{}"
 
-    monkeypatch.setattr(issue_gate.release_report, "_gh", gh)
+    monkeypatch.setattr(issue_gate.nightly_batch, "_gh", gh)
     monkeypatch.setattr(issue_gate, "_owner", lambda _repo: OWNER)
     monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: task)
     monkeypatch.setattr(issue_gate, "queue_line", lambda _repo: "")

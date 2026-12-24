@@ -57,7 +57,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nightly_batch  # noqa: E402  (beside this file: where each piece stands)
-import release_report  # noqa: E402  (beside this file; scripts/ is not a package)
 
 READY = "agent-ready"
 PROPOSED = "proposed"
@@ -444,7 +443,7 @@ def ready_targets(body: str, issue: dict, listed: list[int]) -> tuple[list[int],
 # --- GitHub ---------------------------------------------------------------------------------------
 
 def _gh_json(*argv: str) -> object:
-    return json.loads(release_report._gh(*argv) or "null")
+    return json.loads(nightly_batch._gh(*argv) or "null")
 
 
 def _pages(path: str) -> list[dict]:
@@ -492,12 +491,12 @@ def _relabel(repo: str, number: int, labels: list[str]) -> None:
     approved a second time would still read as approved at the first."""
     for name in labels:
         if name in OWNER_LABELS:
-            release_report._gh("api", "-X", "DELETE", f"repos/{repo}/issues/{number}/labels/{name}")
-    release_report._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/labels", "-f", f"labels[]={READY}")
+            nightly_batch._gh("api", "-X", "DELETE", f"repos/{repo}/issues/{number}/labels/{name}")
+    nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/labels", "-f", f"labels[]={READY}")
 
 
 def _comment(repo: str, number: int, body: str) -> None:
-    release_report._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-", stdin=body)
+    nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-", stdin=body)
 
 
 def _is_open(states: dict[tuple[str, int], bool], where: str, number: int,
@@ -616,7 +615,7 @@ def propose(repo: str, title: str, body: str, labels: list[str], check: bool) ->
     if not AGENT_LINE.search(body):
         body += SIGNATURE
     payload = json.dumps({"title": title.strip(), "body": body + "\n", "labels": sorted({PROPOSED, *labels})})
-    made = json.loads(release_report._gh("api", "-X", "POST", f"repos/{repo}/issues", "--input", "-", stdin=payload))
+    made = json.loads(nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues", "--input", "-", stdin=payload))
     print(f"#{made['number']}: proposed. {made['html_url']}")
     return 0
 
@@ -685,8 +684,8 @@ def ready(repo: str, number: int, comment_id: int) -> int:
             _relabel(repo, target, labels)
             tier = ""
             if no_tier(labels) and not set(labels) & set(TIER_LABELS):
-                release_report._gh("api", "-X", "POST", f"repos/{repo}/issues/{target}/labels",
-                                   "-f", f"labels[]={STANDARD}")
+                nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues/{target}/labels",
+                                  "-f", f"labels[]={STANDARD}")
                 tier = f" (no tier: labelled `{STANDARD}`; change it to `{HARD}` for the strong builders)"
             done.append(f"#{target}" + tier + _held_note(other, repo))
     lines = [f"Approved: {', '.join(done)}." if done else "Nothing approved."]

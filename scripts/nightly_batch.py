@@ -58,6 +58,7 @@ import argparse
 import datetime as dt
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -282,8 +283,36 @@ def can_carry(found: list[dict]) -> dict[str, dict[str, str]]:
 
 # --- GitHub ---------------------------------------------------------------------------------------
 
+class RateLimited(SystemExit):
+    """GitHub's hourly limit is used up. It ends the script with a sentence, and as a ``SystemExit`` it
+    passes the ``except Exception`` fallbacks that read a refusal as "not there" or "still open"."""
+
+
+def _reset_time() -> str:
+    """When the limit resets, from a refused response's own headers (GitHub's ``rate_limit`` address can
+    answer for another allowance than the one that ran out), or "" when they don't say."""
+    shown = subprocess.run(["gh", "api", "-i", f"repos/{OWNER}/latris"], check=False, capture_output=True,
+                           text=True, encoding="utf-8").stdout or ""
+    found = re.search(r"^x-ratelimit-reset:\s*(\d+)", shown, re.IGNORECASE | re.MULTILINE)
+    return f"{dt.datetime.fromtimestamp(int(found.group(1)), dt.UTC):%H:%M} UTC" if found else ""
+
+
+def _gh(*argv: str, stdin: str | None = None) -> str:
+    """``gh``, except that a call refused for the REST rate limit raises ``RateLimited``. GraphQL has a
+    limit of its own, and its caller falls back to REST, so its refusals are left as they are."""
+    try:
+        return release_report._gh(*argv, stdin=stdin)
+    except subprocess.CalledProcessError as err:
+        if "graphql" in argv or "rate limit" not in f"{err.stderr or ''}{err.stdout or ''}".lower():
+            raise
+        at = _reset_time()
+        wait = (f"it resets at {at}. Every agent shares it: don't retry before then." if at else
+                "GitHub didn't say when it resets. It is hourly and every agent shares it: don't retry for an hour.")
+        raise RateLimited(f"GitHub's API rate limit for this account is used up; {wait}") from err
+
+
 def _gh_json(*argv: str) -> object:
-    return json.loads(release_report._gh(*argv) or "null")
+    return json.loads(_gh(*argv) or "null")
 
 
 def _pages(path: str) -> list[dict]:
@@ -301,21 +330,33 @@ def _heads(owner: str, branch: str) -> dict[str, tuple[str, str]]:
 
 
 def pieces(owner: str = OWNER) -> list[dict]:
-    """Every piece with a branch in any of the four repos, by its issue."""
-    branches: dict[tuple[str, int], str] = {}
+    """Every piece with a branch in any of the four repos, by its issue.
+
+    Each builder runs this several times and every agent shares one hourly limit, so what it asks of
+    GitHub grows with the open pieces only: the branches and the open issues are each listed once per
+    repo, and only an open piece's comments are read. A finished piece keeps its branch until it is
+    tidied; it is listed as ``closed``, without its title, labels or text."""
+    heads: dict[str, dict[str, tuple[str, str]]] = {}  # branch: {repo: (branch, sha)}
     for repo in REPOS:
         for ref in _pages(f"repos/{owner}/{repo}/git/matching-refs/heads/agent"):
             name = ref["ref"].removeprefix("refs/heads/")
-            match = BRANCH.fullmatch(name)
-            if match:
-                branches[(PREFIX[match.group(1)], int(match.group(2)))] = name
+            if BRANCH.fullmatch(name):
+                heads.setdefault(name, {})[repo] = (name, ref["object"]["sha"])
+    named = {}
+    for name in heads:
+        prefix, number = BRANCH.fullmatch(name).groups()  # type: ignore[union-attr]
+        named[(PREFIX[prefix], int(number))] = name
+    still_open = {(repo, issue["number"]): issue for repo in sorted({repo for repo, _ in named})
+                  for issue in _pages(f"repos/{owner}/{repo}/issues?state=open&per_page=100")}
     out = []
-    for (issue_repo, number), branch in sorted(branches.items()):
-        issue = _gh_json("api", f"repos/{owner}/{issue_repo}/issues/{number}")
-        comments = _pages(f"repos/{owner}/{issue_repo}/issues/{number}/comments?per_page=100")
-        piece = status(issue, comments, _heads(owner, branch), owner, reviewable=issue_repo != "latris-app")
+    for (issue_repo, number), branch in sorted(named.items()):
+        issue = still_open.get((issue_repo, number)) or {"state": "closed"}
+        comments = [] if issue["state"] == "closed" else _pages(
+            f"repos/{owner}/{issue_repo}/issues/{number}/comments?per_page=100")
+        piece = status(issue, comments, heads[branch], owner, reviewable=issue_repo != "latris-app")
         piece.update({"issue": f"{issue_repo}#{number}", "title": issue.get("title", ""), "branch": branch,
-                      "url": issue.get("html_url", ""), "body": issue.get("body") or "",
+                      "url": issue.get("html_url") or f"https://github.com/{owner}/{issue_repo}/issues/{number}",
+                      "body": issue.get("body") or "",
                       "labels": [label["name"] for label in issue.get("labels", [])]})
         out.append(piece)
     return stack(out)
@@ -380,8 +421,8 @@ def waiting(found: list[dict]) -> int:
 
 
 def _comment(owner: str, repo: str, number: int, body: str) -> str:
-    made = json.loads(release_report._gh("api", "-X", "POST", f"repos/{owner}/{repo}/issues/{number}/comments",
-                                         "-F", "body=@-", stdin=body))
+    made = json.loads(_gh("api", "-X", "POST", f"repos/{owner}/{repo}/issues/{number}/comments",
+                          "-F", "body=@-", stdin=body))
     return made.get("html_url", "")
 
 
