@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model_serializer
 
 from latris.operations.charts import ChartKind, StepChart
+from latris.operations.grid_view import CELLS, MOST_CELLS, GridView
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema import Dataset, StepRun
@@ -519,6 +520,47 @@ def chart(inp: ChartInput, ctx: OpContext) -> StepChart:
                              root=ctx.root)
 
 
+# ── Seeing a step that made a grid (docs/engineering/DATA.md → "Seeing each step") ─────────────────────
+
+EXAMPLE_GRID_RECIPE = "warming"  # a recipe of the parity fixture whose step makes a grid
+EXAMPLE_GRID_STEP = "warmer"
+
+
+class GridInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    step: str = Arg(help="Step name or ID.")
+    variable: str | None = Opt(None, "--variable", help="The variable the slice and the series show (default: "
+                               "the one with the largest change, else the first by name).")
+    at: list[str] = Opt([], "--at", help="A place along a dimension, as name=value (repeatable): the slice is "
+                        "taken there and the series at that cell, at the coordinate value nearest the one "
+                        "given (time=2001-01-02, lat=-30). Default: where the largest change is, else the "
+                        "first time and the middle cell.")
+    cells: int = Opt(CELLS, "--cells", ge=1, le=MOST_CELLS,
+                     help="The most values the slice has along a side; a larger grid is coarsened to fit, and "
+                     "says so. No count or statistic is worked out from the slice.")
+    listed: int = Opt(LISTED, "--listed", ge=0, le=MOST, help="How many of the largest changes to list.")
+
+
+@operation("data.grid", cli="data grid", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/grid"), step=STEP,
+           output=GridView, examples=[{"recipe": EXAMPLE_GRID_RECIPE, "step": EXAMPLE_GRID_STEP}])
+def grid(inp: GridInput, ctx: OpContext) -> GridView:
+    """Show the grid a step made in its newest successful run: its statistics, a slice, a series, and what changed.
+
+    The output: its dimensions, coordinates and variables, with each variable's statistics over every cell
+    (the mean and spread weighted by cell area on a latitude-longitude grid). A slice of one variable across
+    latitude and longitude at one time, coarsened to fit and labelled so, and the series at one cell. When
+    the step reads one grid with the output's dimensions and coordinates, the change: whether the two are
+    identical, equivalent (every value within the tolerance) or different, how many cells changed, and the
+    largest changes with where they are; the slice and the series open there unless --at says where.
+    Statistics, counts and the largest changes are over the whole grid; only the slice and the series are
+    cut down. A step whose grid was lazy and never computed has nothing to show: mark it keep. Reads the
+    run's record and the stored grids; runs no step. Needs latris[grid]."""
+    from latris.operations import grid_view
+
+    return grid_view.view_grid(inp.recipe, inp.step, variable=inp.variable, at=grid_view.parse_at(inp.at),
+                               cells=inp.cells, listed=inp.listed, root=ctx.root)
+
+
 # ── Building a recipe by command (docs/engineering/DATA.md → "The recipe", "Templates") ─────────────────
 
 TEMPLATES = "/api/data/templates"
@@ -684,6 +726,8 @@ class StepAddInput(BaseModel):
                               "[a, b] a list; repeatable).")
     key: list[str] = Opt([], "--key", help="A column that identifies a row of its output (repeatable).")
     rationale: str = Opt("", "--rationale", help="Why the step is there.")
+    keep: bool = Opt(False, "--keep", help="Store its result though it is no output of the recipe: a lazy grid "
+                     "it returns is then computed, fingerprinted and summarised.")
 
 
 @operation("data.step.add", cli="data step add", route=("POST", STEPS), step=STEP, mutates=True, output=StepShown,
@@ -704,7 +748,7 @@ def step_add(inp: StepAddInput, ctx: OpContext) -> Done[StepShown]:
     step, sha = recipe_edit.add_step(
         inp.recipe, inp.name, template=inp.template, run=inp.run,
         inputs=recipe_edit.parse_pairs(inp.inputs, "input"), params=recipe_edit.parse_settings(inp.settings),
-        key=inp.key, rationale=inp.rationale, ai=_ai(ctx), root=ctx.root)
+        key=inp.key, rationale=inp.rationale, keep=inp.keep, ai=_ai(ctx), root=ctx.root)
     from latris.operations import recipes
 
     return Done(_step_shown(recipes.get_recipe(inp.recipe, ctx.root), step), sha)
@@ -723,19 +767,22 @@ class StepSetInput(StepInput):
     key: list[str] | None = Opt(None, "--key", help="The columns that identify a row of its output; replaces the "
                                 "step's key (repeatable).")
     rationale: str | None = Opt(None, "--rationale", help="Why the step is as it is; replaces the step's.")
+    keep: bool = Opt(False, "--keep", help="Store its result though it is no output of the recipe: a lazy grid "
+                     "it returns is then computed, fingerprinted and summarised.")
 
 
 @operation("data.step.set", cli="data step set", route=("PATCH", f"{STEPS}/{{step}}"), step=STEP, mutates=True,
            output=StepShown, examples=[{"recipe": EXAMPLE_RECIPE, "step": "capped", "settings": ["most=40"]}])
 def step_set(inp: StepSetInput, ctx: OpContext) -> Done[StepShown]:
-    """Change a step's inputs, settings, key or rationale. Held to the recipe check like `data step add`.
+    """Change a step's inputs, settings, key or rationale, or mark it kept. Held to the recipe check like
+    `data step add`.
     A change clears a person's check of the step; one an AI agent makes also leaves it ai-proposed."""
     from latris.operations import recipe_edit, recipes
 
     step, sha = recipe_edit.set_step(
         inp.recipe, inp.step, inputs=recipe_edit.parse_pairs(inp.inputs, "input"),
         params=recipe_edit.parse_settings(inp.settings), unset=inp.unset, key=inp.key, rationale=inp.rationale,
-        ai=_ai(ctx), root=ctx.root)
+        keep=True if inp.keep else None, ai=_ai(ctx), root=ctx.root)
     return Done(_step_shown(recipes.get_recipe(inp.recipe, ctx.root), step), sha)
 
 

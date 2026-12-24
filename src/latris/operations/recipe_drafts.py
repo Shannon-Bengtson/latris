@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, recipe_edit, recipes, step_identity, step_view
+from latris.operations import _actor, _grid_identity, recipe_edit, recipes, step_identity, step_view
 from latris.operations._table_identity import table_fingerprint
 from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
@@ -277,10 +277,11 @@ def _try(
     steps = recipes.needed(after, [step.name])
     running = recipes._Running(paths=paths, recipe=after, commit=recipes._head(paths.root),
                                author=_actor.author(paths.root), environment=step_identity.environment(),
-                               record=False, earlier=recipes._earlier_runs(paths))
+                               record=False, earlier=recipes._earlier_runs(paths), compute={step.name})
     ran: list[str] = []
-    with recipes._step_code(paths) as load:
+    with recipes._step_code(paths) as load, running.opened:
         functions, check_functions = recipes._load_functions(after, steps, load, paths)
+        running.again = recipes.calling_again(running, functions, check_functions)
         for s in steps:
             try:
                 identity: dict[str, Any] | None = recipes._identity(running, s)
@@ -304,12 +305,14 @@ def _try(
                       copied=[f.relative_to(paths.data_dir).as_posix() for f in copied])
     _write(paths, draft)
     view = None
-    if result.stored_as is not None:
+    if result.stored_as is not None and result.output_type == "table":
         output = recipes._from_store(paths.root, result.stored_as)
         tables: dict[str, tuple[Any, str | None]] = {}
         for argument, source in step.inputs.items():
             try:
-                tables[argument] = (running.table(source)[0], None)
+                handed = running.table(source)[0]
+                tables[argument] = ((None, f"{source!r} is a grid, which a table's view doesn't show")
+                                    if _grid_identity.is_grid(handed) else (handed, None))
             except Exception as exc:  # noqa: BLE001 - an input that couldn't be read: the run says why
                 tables[argument] = (None, f"{source!r} can't be read ({type(exc).__name__}: {exc})")
         view = step_view.view_of_run(after, step, result, output, tables, sample=sample, listed=listed)

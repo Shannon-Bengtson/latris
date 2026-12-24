@@ -1,10 +1,20 @@
-"""Recipes and the runner, for tables (docs/engineering/DATA.md → "The recipe", "Running a recipe").
+"""Recipes and the runner, for tables and grids (docs/engineering/DATA.md → "The recipe", "Running a recipe").
 
 A recipe (``data/recipes/<name>.yaml``) wires steps into a graph; a step is a plain Python function in a
 file under ``data/steps/``. This module reads recipes, says whether one's wiring fits its functions
 (``check``), and runs one (``run``): the steps an output needs, in dependency order, each handed its inputs
 as pandas tables, its output stored as Parquet in the data store (``repo/store.py``) and a ``StepRun``
 appended to ``data/runs.jsonl``.
+
+**Grids.** A dataset of kind ``grid`` reaches a step as an ``xarray.Dataset``, lazily (``operations/_grids.py``),
+and a step that returns a ``Dataset`` or a named ``DataArray`` made a grid: stored as Zarr, a tree in the
+store, under the grid's own fingerprint (``operations/_grid_identity.py``). A grid that is still lazy
+(dask-backed) when the step returns it is computed only when it is for something: the step is an output of
+the recipe, is marked ``keep``, lists checks, or is the draft being tried. Otherwise it is handed on as it
+is, its record says ``lazy`` and has no fingerprint or statistics, and a step that reads it records the
+fingerprint of the run that made it. Such a step has nothing stored to reuse: when its fingerprint matches an
+earlier run's it isn't run, unless a step that reads it has to run, and then it is called again without a
+new record.
 
 **The function's signature is the contract.** Its ordinary parameters are data inputs and its keyword-only
 parameters are settings::
@@ -51,7 +61,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _observe, step_checks, step_identity
+from latris.operations import _actor, _grid_identity, _observe, step_checks, step_identity
 from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -65,6 +75,7 @@ from latris.schema.recipes import (
     CheckResult,
     ColumnSummary,
     Environment,
+    Observation,
     Recipe,
     Step,
     StepCheck,
@@ -435,7 +446,10 @@ def _run_checks(
     words, has failed and says so."""
     results: list[CheckResult] = []
     for check in step.checks:
-        if check.check is not None:
+        if check.check is not None and _grid_identity.is_grid(table):
+            problems = [f"{check.check} holds a table to something, and the step returned a grid: check a grid "
+                        "with a function of your own (under 'run'), which is handed the grid"]
+        elif check.check is not None:
             problems = step_checks.run_built_in(check, table, inputs, step)
         else:
             try:
@@ -780,9 +794,14 @@ def _identity(running: _Running, step: Step, known: Mapping[str, Any] | None = N
 def _fingerprint_of(running: _Running, source: str) -> str:
     """The fingerprint of what *source* gives a step, without reading a stored table to find it."""
     if source in running.made:
-        output = running.made[source].output
-        assert output is not None
+        made = running.made[source]
+        output = made.fingerprint if made.lazy else made.output  # a lazy grid: the run that made it
+        if output is None:
+            raise ValueError(f"step {source!r} left nothing to read")
         return output
+    grid = running.grid_dataset(source)
+    if grid is not None:
+        return running.grid_fingerprint(source, grid)
     if source not in running.datasets:
         table = _dataset_table(running.paths, running.recipe.datasets[source])
         running.datasets[source] = (table, table_fingerprint(table))
@@ -795,10 +814,16 @@ def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None
     if running.fresh:
         return None
     earlier = running.earlier.get((step.id, step.name, fingerprint))
+    if earlier is not None and earlier.lazy:
+        # Nothing was stored and nothing has to be: the step is called again only if a step that reads it runs.
+        return None if running.computes(step) else earlier
     if earlier is None or earlier.stored_as is None or earlier.output is None:
         return None
     try:
-        store.verify(running.paths.root, earlier.stored_as)
+        if earlier.output_type == "grid":
+            store.verify_tree(running.paths.root, earlier.stored_as)
+        else:
+            store.verify(running.paths.root, earlier.stored_as)
     except (OSError, store.StoreError):
         return None  # gone or changed: run the step again
     return earlier
@@ -819,14 +844,74 @@ class _Running:
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
     datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
+    compute: set[str] = field(default_factory=set)  # steps whose lazy grid is computed whatever the recipe says
+    grids: dict[str, Any] = field(default_factory=dict)  # dataset's local name or step's name → its grid, opened
+    files: dict[str, tuple[Path, ...]] = field(default_factory=dict)  # … → the files that grid is read from
+    live: dict[str, Any] = field(default_factory=dict)  # step name → the lazy grid it returned, never stored
+    again: Callable[[str], StepRun] | None = None  # calls a reused lazy step's function again, recording nothing
+    opened: contextlib.ExitStack = field(default_factory=contextlib.ExitStack)  # what is open while the run lasts
 
-    def table(self, source: str) -> tuple[pd.DataFrame, str]:
-        """What *source* (a dataset's local name or a finished step's) gives a step: a table of the step's
-        own to change as it likes, and its fingerprint."""
+    def computes(self, step: Step) -> bool:
+        """Whether a lazy grid *step* returns is computed and stored: it is for something (an output, marked
+        ``keep``, held to checks, or the draft being tried)."""
+        return bool(step.name in self.recipe.outputs or step.keep or step.checks or step.name in self.compute)
+
+    def grid_dataset(self, source: str) -> Any | None:
+        """The registered dataset *source* names when it is a grid, else None."""
+        from latris.operations import datasets as dataset_ops
+
+        if source not in self.recipe.datasets:
+            return None
+        dataset = dataset_ops.get_dataset(self.recipe.datasets[source], root=self.paths.root)
+        return dataset if dataset.kind == "grid" else None
+
+    def grid_fingerprint(self, source: str, dataset: Any) -> str:
+        """A grid dataset's own fingerprint: the one its registration recorded, when it was taken by the
+        rules of now; otherwise taken again from its bytes."""
+        if dataset.grid is not None and dataset.grid.rules == _grid_identity.RULES_TEXT:
+            return str(dataset.grid.fingerprint)
+        return _grid_identity.grid_fingerprint(self._opened(source, dataset.fingerprint, dataset.format,
+                                                            f"dataset {dataset.name!r}", dataset.location))
+
+    def _opened(self, source: str, stored_as: str, fmt: str, what: str, came_from: str) -> Any:
+        """The grid *source* gives, opened once for the run from the store (lazily), its files noted."""
+        from latris.operations import _grids, data_access
+
+        if source not in self.grids:
+            try:
+                grid, files = self.opened.enter_context(_grids.from_store(self.paths.root, stored_as, fmt=fmt))
+            except store.MissingObjectError as exc:
+                raise data_access.MissingDataError(what, exc.fingerprint, came_from) from None
+            except store.CorruptObjectError as exc:
+                raise data_access.CorruptDataError(what, exc.fingerprint) from None
+            self.grids[source], self.files[source] = grid, files
+        return self.grids[source]
+
+    def table(self, source: str) -> tuple[Any, str]:
+        """What *source* (a dataset's local name or a finished step's) gives a step, and its fingerprint: a
+        table of the step's own to change as it likes, or a grid, lazily (a new view of it each time)."""
         if source in self.made:
             record = self.made[source]
+            if record.lazy:
+                if source not in self.live:
+                    again = self.again(source) if self.again is not None else None
+                    if again is None or source not in self.live:
+                        why = again.error if again is not None else "nothing can call it again here"
+                        raise ValueError(f"step {source!r} returned a grid that wasn't kept, and it couldn't be "
+                                         f"made again: {why}")
+                assert record.fingerprint is not None
+                return self.live[source].copy(), record.fingerprint
             assert record.stored_as is not None and record.output is not None
+            if record.output_type == "grid":
+                grid = self._opened(source, record.stored_as, "zarr", f"the output of step {source!r}",
+                                    f"running recipe {self.recipe.name} (`latris data run`)")
+                return grid.copy(), record.output
             return _from_store(self.paths.root, record.stored_as), record.output
+        dataset = self.grid_dataset(source)
+        if dataset is not None:
+            grid = self._opened(source, dataset.fingerprint, dataset.format, f"dataset {dataset.name!r}",
+                                dataset.location)
+            return grid.copy(), self.grid_fingerprint(source, dataset)
         if source not in self.datasets:
             table = _dataset_table(self.paths, self.recipe.datasets[source])
             self.datasets[source] = (table, table_fingerprint(table))
@@ -840,28 +925,85 @@ class _Stopped(Exception):
 
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
     """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
-    table handed over lazily is read from its file as the step uses it). An earlier step's output is its
-    store object, and so is a dataset's bytes. Nothing else of the store or the project is."""
+    table or a grid handed over lazily is read from its files as the step uses it). An earlier step's output
+    is its store object, and so is a dataset's bytes; a grid's are the files of its tree. A lazy grid an
+    earlier step handed on is still read from what that step read, so those files are the step's too.
+    Nothing else of the store or the project is."""
+    by_name = {s.name: s for s in running.recipe.steps}
     out: list[Path] = []
-    for source in step.inputs.values():
+    seen: set[str] = set()
+    todo = list(step.inputs.values())
+    while todo:
+        source = todo.pop(0)
+        if source in seen:
+            continue
+        seen.add(source)
+        out.extend(running.files.get(source, ()))
         record = running.made.get(source)
         if record is not None:
-            if record.stored_as is not None:
+            if record.lazy and source in by_name:
+                todo.extend(by_name[source].inputs.values())
+            elif record.stored_as is not None and record.output_type != "grid":
                 out.append(store.path(running.paths.root, record.stored_as))
-        elif source in running.recipe.datasets:
-            out.append(_dataset_file(running.paths, running.recipe.datasets[source]))
+        elif source in running.recipe.datasets and source not in running.files:
+            with contextlib.suppress(store.StoreError):
+                out.append(_dataset_file(running.paths, running.recipe.datasets[source]))
     return tuple(out)
+
+
+def _joined(first: Observation | None, second: Observation) -> Observation:
+    """What was seen while the step ran and while its lazy grid was computed, each thing once."""
+    if first is None:
+        return second
+    seen = list(first.seen) + [s for s in second.seen if s not in first.seen]
+    return first.model_copy(update={"seen": seen, "more": first.more + second.more})
+
+
+def _grid_output(
+    running: _Running, step: Step, returned: Any,
+    watch: Callable[[Path], contextlib.AbstractContextManager[Any]] | None = None,
+) -> dict[str, Any]:
+    """What a step's record says of the grid it returned, having stored it unless it is lazy and for nothing
+    (the module's docstring says when that is). A lazy grid is computed as it is written, under *watch*: it
+    is the step's code running, so what it reads is held to the step's rule."""
+    from latris.operations import _grids
+
+    grid = _grid_identity.as_grid(returned)
+    for name in grid.variables:
+        _grid_identity.type_of(grid[name])  # a type no fingerprint covers is refused before anything is stored
+    root = running.paths.root
+    if _grid_identity.is_lazy(grid):
+        if not running.computes(step):
+            running.live[step.name] = grid
+            return {"output_type": "grid", "lazy": True, "grid": _grids.summarise(grid, computed=False),
+                    "succeeded": True}
+        # Computed once, as it is written; its fingerprint and statistics are then of what the store holds.
+        stored_as = _grids.to_store(root, grid, watch=watch)
+        with _grids.from_store(root, stored_as) as (back, _):
+            return {"stored_as": stored_as, "output": _grid_identity.grid_fingerprint(back), "output_type": "grid",
+                    "grid": _grids.summarise(back), "succeeded": True}
+    fingerprint = _grid_identity.grid_fingerprint(grid)
+    stored_as = _grids.to_store(root, grid)
+    with _grids.from_store(root, stored_as) as (back, _):
+        if _grid_identity.grid_fingerprint(back) != fingerprint:
+            said = _grid_identity.compare(grid, back, fingerprints=(fingerprint, None))
+            raise ValueError("its grid doesn't read back from the store as it was written: "
+                             f"{'; '.join(said.structure) or said.explanation}")
+    return {"stored_as": stored_as, "output": fingerprint, "output_type": "grid", "grid": _grids.summarise(grid),
+            "succeeded": True}
 
 
 def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
+    *, append: bool = True,
 ) -> StepRun:
     """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
     failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
-    The runner listens for what the step reads only while its function runs: not while its module and its
-    inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
+    The runner listens for what the step reads only while its function runs, and while a lazy grid it
+    returned is computed as it is written: not while its module and its inputs are loaded, its output put in
+    the store or its checks run. A step that opens a file it wasn't handed,
     connects or starts a process is stopped there (DATA.md → "What a step read: observed, not guaranteed"):
     its record's error says what it did and what to do instead, and the run stops."""
     started_at, started = now_utc(), _clock()
@@ -875,8 +1017,28 @@ def _run_step(
         for argument, source in step.inputs.items():
             tables[argument], record["inputs"][argument] = running.table(source)
         # Taken before the step has the tables: it may change them.
-        facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
-        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
+        facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()
+                 if not _grid_identity.is_grid(table)} if step.checks else {}
+        allowed = _own_objects(running, step)
+
+        @contextlib.contextmanager
+        def watching(folder: Path) -> Iterator[None]:
+            """The same watch again, while a lazy grid the step returned is computed: what it reads then is
+            added to what the step was seen to read, and what it may not do stops the step. *folder* is the
+            empty one it is written into."""
+            with _observe.listening(running.paths.root, step=step.name, allowed=allowed,
+                                    store=running.paths.root / store.location(), writing=(folder,)) as again:
+                try:
+                    yield
+                except Exception:
+                    if again.stopped is None:
+                        raise
+                finally:
+                    record["observed"] = _joined(record.get("observed"), again())
+            if again.stopped is not None:
+                raise _Stopped(again.stopped)
+
+        with _observe.listening(running.paths.root, step=step.name, allowed=allowed,
                                 store=running.paths.root / store.location()) as observed:
             try:
                 returned = _call(function, step, tables)
@@ -887,14 +1049,22 @@ def _run_step(
                 record["observed"] = observed()
         if observed.stopped is not None:  # even when the step caught it and went on
             raise _Stopped(observed.stopped)
-        table = as_table(returned)
-        fingerprint = table_fingerprint(table)
-        record.update(
-            stored_as=_to_store(running.paths.root, table, fingerprint), output=fingerprint, output_type="table",
-            rows=len(table), columns=summarise(table), succeeded=True,
-        )
-        record["checks"] = _run_checks(step, table, facts, check_functions or {})
-        failed = [c.check for c in record["checks"] if not c.passed]
+        if _grid_identity.is_grid(returned):
+            from latris.operations import _grids
+
+            record.update(_grid_output(running, step, returned, watch=watching))
+            if step.checks:  # held on what the store holds
+                with _grids.from_store(running.paths.root, record["stored_as"]) as (stored, _):
+                    record["checks"] = _run_checks(step, stored, facts, check_functions or {})
+        else:
+            table = as_table(returned)
+            fingerprint = table_fingerprint(table)
+            record.update(
+                stored_as=_to_store(running.paths.root, table, fingerprint), output=fingerprint,
+                output_type="table", rows=len(table), columns=summarise(table), succeeded=True,
+            )
+            record["checks"] = _run_checks(step, table, facts, check_functions or {})
+        failed = [c.check for c in record.get("checks", []) if not c.passed]
         if failed:
             record.update(succeeded=False, error=f"{len(failed)} check{'' if len(failed) == 1 else 's'} failed "
                                                  f"on the output: {', '.join(failed)}")
@@ -907,9 +1077,23 @@ def _run_step(
         recipe=running.recipe.name, recipe_commit=running.commit, params=dict(step.params),
         author=running.author, started_at=started_at, duration_seconds=round(_clock() - started, 3), **record,
     )
-    if running.record:
+    if running.record and append:
         dump_jsonl_append(run, running.paths.data_runs_jsonl)
     return run
+
+
+def calling_again(
+    running: _Running, functions: Mapping[str, Callable[..., Any]],
+    check_functions: Mapping[str, Mapping[str, Callable[..., Any]]],
+) -> Callable[[str], StepRun]:
+    """How a run gets a lazy grid whose step was reused (nothing of it is stored): the step's function is
+    called again, under the same watch, and nothing is recorded for it."""
+    by_name = {s.name: s for s in running.recipe.steps}
+
+    def again(name: str) -> StepRun:
+        return _run_step(running, by_name[name], functions[name], check_functions.get(name), append=False)
+
+    return again
 
 
 def _require_table_libraries() -> None:
@@ -935,7 +1119,8 @@ def run(
     runs every step regardless.
 
     A recipe whose wiring doesn't fit its functions is refused before anything runs (``RecipeError``).
-    Each step is handed its inputs as pandas tables; its output is stored as Parquet in the data store and
+    Each step is handed its inputs as pandas tables (a grid as an ``xarray.Dataset``); its output is stored
+    in the data store (a table as Parquet, a grid as Zarr; a lazy grid that is for nothing isn't) and
     its ``StepRun`` appended to ``data/runs.jsonl``, with the result of each check the step lists and what
     the runner saw the step read beyond what it was handed. A step that raises, or whose output fails a
     check, stops the run: its record says so, the steps after it don't run, and the steps before it keep
@@ -953,8 +1138,9 @@ def run(
     running = _Running(paths=paths, recipe=recipe, commit=_head(paths.root), author=_actor.author(paths.root),
                        environment=step_identity.environment(), fresh=fresh,
                        earlier={} if fresh else _earlier_runs(paths))
-    with _step_code(paths) as load:
+    with _step_code(paths) as load, running.opened:
         functions, check_functions = _load_functions(recipe, steps, load, paths)
+        running.again = calling_again(running, functions, check_functions)
         for step in steps:
             try:
                 identity: dict[str, Any] | None = _identity(running, step)
@@ -976,7 +1162,8 @@ def run(
     sha = auto_commit(
         paths.root,
         subject=f"Data run: {recipe.name} ({len(ran)} step{'' if len(ran) == 1 else 's'} ran{reused}{failed})",
-        body="\n".join(f"{r.step}: {r.output if r.succeeded else r.error}" for r in ran),
+        body="\n".join(f"{r.step}: {(r.output or 'a lazy grid, not computed') if r.succeeded else r.error}"
+                       for r in ran),
         paths=[paths.data_runs_jsonl],
     ) if ran else ""
     outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}

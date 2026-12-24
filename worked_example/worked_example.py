@@ -3239,6 +3239,67 @@ def build_example(ex: WorkedExample) -> None:
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
     ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is "
+            "registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system "
+            "from the file where it follows the CF conventions, and lists what the file doesn't say rather than "
+            "guess it. Here the temperature has no units, so that is said.")
+    import xarray as _xr
+
+    _t, _la, _lo = _np.meshgrid(_np.arange(5.0), _np.arange(4.0), _np.arange(6.0), indexing="ij")
+    _field = _xr.Dataset(
+        {"tas": (("time", "lat", "lon"), (285 + 2 * _np.sin(_t) - 0.1 * _la ** 2 + 0.05 * _lo).round(2),
+                 {"standard_name": "air_temperature"})},
+        coords={"time": _pd.date_range("2024-01-01", periods=5),
+                "lat": ("lat", [-45.0, -15.0, 15.0, 45.0], {"units": "degrees_north"}),
+                "lon": ("lon", _np.arange(0.0, 360.0, 60.0), {"units": "degrees_east"})},
+        attrs={"Conventions": "CF-1.8"})
+    _grid_file = Path(_tempfile.gettempdir()) / "latris_demo_temperature.nc"
+    _field.to_netcdf(_grid_file, engine="h5netcdf")
+    ex.run(["data", "add", str(_grid_file), "--name", "temperature", "--description",
+            "Synthetic daily air temperature on a coarse grid."])
+    ex.run(["data", "show", "temperature"])
+    (est_root / "data" / "steps" / "climate.py").write_text(
+        '"""Steps for the temperature grid: plain functions on xarray objects."""\n\n\n'
+        "def in_celsius(field):\n"
+        '    """Air temperature in degrees Celsius, from kelvin. Nothing is computed here: the grid stays lazy."""\n'
+        "    out = field.copy()\n"
+        '    out["tas"] = field["tas"] - 273.15\n'
+        '    out["tas"].attrs = {"standard_name": "air_temperature", "units": "degC"}\n'
+        "    return out\n\n\n"
+        "def heatwave(field, *, day, lat, lon, by):\n"
+        '    """One cell on one day raised by `by` degrees; everything else as it was."""\n'
+        "    out = field.load().copy(deep=True)\n"
+        '    out["tas"].loc[dict(time=day, lat=lat, lon=lon)] += by\n'
+        "    return out\n\n\n"
+        "def daily_mean(field):\n"
+        '    """The mean over the grid each day, as a table (unweighted: a step someone would refine)."""\n'
+        '    return field["tas"].mean(["lat", "lon"]).to_dataframe().reset_index()\n',
+        encoding="utf-8", newline="")
+    ex.note("A step is handed a grid as an xarray object, lazily, and makes one by returning one. A grid that is "
+            "still lazy when its step returns it is computed only when it is for something: an output, a step "
+            "with checks, or one marked --keep, as celsius is here so that it can be looked at.")
+    ex.run(["data", "recipe", "new", "heat"])
+    ex.run(["data", "recipe", "add-dataset", "heat", "temperature"])
+    ex.run(["data", "step", "add", "heat", "celsius", "--run", "steps/climate.py:in_celsius",
+            "--input", "field=temperature", "--keep"])
+    ex.run(["data", "step", "add", "heat", "spiked", "--run", "steps/climate.py:heatwave", "--input", "field=celsius",
+            "--set", "day='2024-01-03'", "--set", "lat=15.0", "--set", "lon=120.0", "--set", "by=9.5"])
+    ex.run(["data", "step", "add", "heat", "passed", "--run", "steps/climate.py:in_celsius", "--input", "field=spiked"])
+    ex.run(["data", "step", "add", "heat", "daily", "--run", "steps/climate.py:daily_mean", "--input", "field=passed"])
+    ex.run(["data", "recipe", "output", "heat", "spiked"])
+    ex.run(["data", "recipe", "output", "heat", "daily"])
+    ex.note("The run stores each grid as Zarr in the data store, under the grid's own fingerprint (its values, "
+            "dimensions, coordinates and attributes, whatever file holds it). The step called passed is neither "
+            "an output nor kept, so its grid is handed on uncomputed and its record says lazy.")
+    ex.run(["data", "run", "heat"])
+    ex.note("A grid step's view: statistics over every cell (the mean weighted by cell area, since this is a "
+            "latitude-longitude grid), a slice at one time, the series at one cell, and, against the grid the "
+            "step read, the largest changes and where they are. Nothing was chosen, so it opens on the one "
+            "cell the step changed.")
+    ex.run(["data", "grid", "heat", "spiked"])
+    ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
+    ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
+    ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")

@@ -114,7 +114,8 @@ no run (`DraftStep.run` is None): it parses the model's code with `ast`, never i
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
-remove a hook, so it adds one for the process and sets a listener only while a step's function runs;
+remove a hook, so it adds one for the process and sets a listener only while a step's function runs (and
+while a lazy grid it returned is computed into the store's scratch folder, `listening(writing=…)`);
 the hook keeps the events, which the listener reads outside it, and while a step runs it raises
 `StepStopped` on one the step may not make (a file opened to read, a connection, a process; DATA.md →
 "What a step read: observed, not guaranteed"), deciding with `_Listener.refusal`, which never raises and is tested on its own since
@@ -135,14 +136,33 @@ boils a table down to exact counts, a thinned line or a fixed sample, says which
 from those numbers alone, with no colours of its own beyond an input's grey; `chart_table` takes any table.
 Design: `docs/engineering/DATA.md`.
 
+**Grids** (the `grid` extra; DATA.md → "Grids"). A dataset of kind `grid` (a NetCDF file, a Zarr folder) is
+read by `operations/_grids.py` alone (`open_grid`: how times, fill values and calendars are read is fixed
+there, because the fingerprint is of what a step is handed), described by `describe` (CF; what the file
+doesn't say goes in `not_found`, never a guess) and summarised by `summarise` (every cell, a slab at a time;
+area weights on a latitude–longitude grid). A grid's fingerprint and the comparison of two grids are defined
+once, in `operations/_grid_identity.py`: change either only with its `RULES`, since recorded fingerprints
+stop matching. Nothing there or in the runner may load a whole grid: read values through `slabs`. The runner
+tells a grid by what a step returned (`_grid_identity.is_grid`), stores it as Zarr in a tree of the store
+(`repo/store.put_tree`, read back through `opened_tree`), and leaves a lazy one uncomputed unless
+`_Running.computes(step)` (an output, `keep`, checks, the draft being tried): its record is `lazy`, the next
+step is handed the live object (`_Running.live`) and records the fingerprint of the run that made it, and a
+reused lazy step is called again only when a step that reads it runs (`calling_again`, which records
+nothing). The files a step may read while it runs include those of the grids it was handed, through lazy
+steps too (`_own_objects`). `operations/grid_view.py` is a grid step's view (`data grid`), apart from the
+table's so that `StepView` keeps one shape; it reads records and stored grids and runs nothing, so it has a
+route. A fingerprint that names a tree is listed by a function in `data_remote.TREES`, so push and pull carry
+the files its manifest lists.
+
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
 registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
-same name are a new version with the earlier in `history`) and never changes the bytes. Everything that
+same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
+`Dataset.grid` saying what it holds) and never changes the bytes. Everything that
 reads data, an analysis, a test or a view, reads it through `operations/data_access.py` (`load`), which
 takes a dataset or a recipe's output (`<recipe>/<output>`) and returns the table and the fingerprint it
-read; never build a path to a data file. A result records what it read: a payload's `dataset` is
+read (a grid is refused there, saying to reduce it to a table in a step); never build a path to a data file. A result records what it read: a payload's `dataset` is
 `Loaded.described()`, and `record_result` turns it into the run's `input_fingerprints`, which
 `analysis_results.is_stale` compares. Design: `docs/engineering/DATA.md`.
 

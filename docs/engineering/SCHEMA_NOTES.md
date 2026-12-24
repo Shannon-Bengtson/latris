@@ -859,6 +859,12 @@ Two top-level concerns have their own files. **Both are built.**
   store, outside git (`repo/store.py`). It names them by `fingerprint`
   and keeps the earlier ones in `history`; registering changed bytes
   under the same name is a new version, and clears a person's check.
+  Its `kind` is `table` (a CSV or TSV file) or `grid` (a NetCDF file or
+  a Zarr folder): a grid has no rows or columns, and `grid`
+  (`schema/grids.py::GridInfo`) says what its file holds and what it
+  doesn't say; a folder's `fingerprint` names its tree in the store and
+  `files` counts its files. These are optional additions, so the schema
+  version is unchanged (see "Schema version").
   Nothing changes a dataset in place: data is prepared by a recipe's
   steps (`schema/recipes.py`). Every reader, an analysis or a test, goes
   through one loader (`operations/data_access.py`), which also reads a
