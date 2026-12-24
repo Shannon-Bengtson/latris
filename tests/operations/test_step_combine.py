@@ -270,3 +270,24 @@ def test_evidence_about_a_step_goes_only_with_a_step_that_is_removed(root: Path,
     assert git.run_git(["status", "--porcelain"], cwd=root).stdout.strip() == ""
     changed = git.run_git(["show", "--name-only", "--format=", sha], cwd=root).stdout
     assert ("evidence" in changed) == bool(gone)
+
+
+def test_a_combined_step_kept_from_a_template_brings_the_template_tests_as_one_added_from_it_does(
+        root: Path) -> None:
+    from latris.operations import model_tests
+
+    paths = ProjectPaths(root)
+    ids = {s.name: s.id for s in recipes.get_recipe("roster", root).steps}
+
+    def tests_of(step_id: str) -> list[str]:
+        return sorted(t.statement for t in model_tests.load(paths).tests if t.subject.step_id == step_id)
+
+    shipped = tests_of(ids["fix3"])
+    assert shipped and all(s.startswith("set_cells:") for s in shipped)
+    draft = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], root=root).draft
+    _, step, sha = recipe_drafts.keep_step(draft.id, root=root)
+    # The combined step is a step of its own, from set_cells: it carries the template's tests once, and they
+    # are in the commit that keeps it.
+    assert step.id not in ids.values()
+    assert tests_of(step.id) == shipped
+    assert paths.tests_yaml.relative_to(root).as_posix() in git.run_git(["show", "--name-only", "--format=", sha], cwd=root).stdout

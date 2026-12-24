@@ -498,7 +498,8 @@ tried against changes, and also when the steps it replaces change (their code, w
 read), since the comparison was with them as they were. `data step keep` keeps a
 combined draft only when they were identical, naming the difference otherwise; kept, the named steps are
 replaced by the one, the evidence about them goes with them, and the commit says which steps it replaced (what
-was argued about them stays: PROVENANCE.md → "Removal"). Like trying, combining runs a project's
+was argued about them stays: PROVENANCE.md → "Removal"). A combined step whose code is a template (the `set_cells` Latris
+writes) comes with that template's tests, as a step added from it does ("Templates", below). Like trying, combining runs a project's
 code, so it has no route.
 
 `data step propose <recipe> <name> --combine <step> --combine <step>…` has the AI write the one step: it is
