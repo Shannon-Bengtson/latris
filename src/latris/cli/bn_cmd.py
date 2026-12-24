@@ -105,6 +105,10 @@ def _learned(r, sha) -> None:
             t.add_row(escape(d.label), d.origin, str(d.rows_learned), str(d.rows_kept),
                       str(d.zero_support_combos) if d.zero_support_combos else "")
     console.print(t)
+    from latris.cli._data_bindings import read_line
+
+    if read_line(r.bindings):
+        console.print(read_line(r.bindings))
     if r.applied:
         console.print(f"[green]applied[/green] · run [cyan]{r.run_id[:18]}…[/cyan] · {_sha(sha)}")
     elif all(d.skipped_reason for d in r.preview):

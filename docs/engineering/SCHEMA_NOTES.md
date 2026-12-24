@@ -90,6 +90,7 @@ be addressed:
 | a test | `test_…` | `statement`, `criterion`, `failure` (what a waiver is a decision about) |
 | a decision threshold | `threshold_…` | `description`, `value` |
 | a step of a recipe | `step_…` | `definition` (what it does: its code, settings, docstring, checks and key) |
+| a binding of data to a factor | `binding_…` | `column`, `units` |
 
 A value a factor or link holds is named by its model type's own attribute
 (`polarity`, `weight`) or written with the model type (`sd:constant`,
@@ -102,7 +103,7 @@ A recipe's output is not a kind of target and has no address of its own
 ([#463](https://github.com/Shannon-Bengtson/latris/issues/463)): no `output` attribute on a step, no `output` kind. A decision, an
 assumption, a question or a challenge about an output is recorded about
 the step that makes it (`--target <recipe>/<step>`). Accepting an output is
-a sign-off about its binding to a factor ([#368](https://github.com/Shannon-Bengtson/latris/issues/368)),
+a sign-off about its binding to a factor ("Bindings", below),
 which lapses when the binding, the step or anything upstream of the step
 changes ([DATA.md](DATA.md) → "Trust"); an output bound to no factor has
 nothing to accept, since nothing in the model reads it.
@@ -223,6 +224,63 @@ Latris still opens it. A project that does record one is not read by an
 earlier Latris, which refuses the key it doesn't know; that is expected
 (see "Schema version": a new optional field doesn't raise the version,
 [#418](https://github.com/Shannon-Bengtson/latris/issues/418)).
+
+### Bindings
+
+A binding (`Binding`, `schema/bindings.py`) says which data measures a
+factor: the factor (`factor_id`; and `attribute`, one of the values the
+factor holds, named as an entry names it, where the column measures that
+and not the factor itself), what it reads (`dataset_id`: a dataset's ID, or
+`<recipe ID>/<step ID>` for a recipe's output, the reference a record
+stores, so a rename changes nothing), the `column`, and the column's
+`units` (as the person wrote them; empty when they gave none). Bindings
+are stored in `data/bindings.yaml` (`BindingRegister`), in the order they
+were made. A factor has one binding (one for each `attribute`): `latris
+data bind` on a bound factor is refused, naming the binding to remove first
+([#474](https://github.com/Shannon-Bengtson/latris/issues/474) asks whether it should
+change the binding instead). A binding changed in its file by hand is read
+as changed.
+
+It carries the provenance fields (its `origin`, its `checked`, the `author`
+and the `agent` that wrote it), is a target, and stands on the ladder.
+**Accepting** an output for a factor is a sign-off about the binding. What
+that sign-off covers is more than the binding's own fields
+(`operations/_bindings.upstream`): for a recipe's output, the step that
+makes it and every step upstream of it, each by its definition (what a
+review of it covers) and by what it reads, each dataset they start from by
+the fingerprint of its bytes, and whether the step is still an output; for
+a dataset, the fingerprint of its bytes. So the sign-off lapses when the
+binding, the step, or anything upstream of the step changes, however it
+was changed, and stands through a renamed step, a new rationale or another
+environment.
+
+`latris data bind` refuses a factor the model doesn't have, data that
+isn't there, an output with no successful run (its columns aren't known), a
+column the data doesn't have, and units that convert to the factor's own in
+none of the model types that give it units (the rule a decision threshold's
+units follow; a binding of one value, named with its model type as
+`sd:constant` is, is held to that model type's units alone). Units that convert but differ (a column in t, a factor in
+kt) are accepted and **nothing is converted**: an analysis reads the column
+as it is and says so ([#473](https://github.com/Shannon-Bengtson/latris/issues/473)
+asks whether it should convert).
+
+**Who reads one** (`operations/_bindings.bound`): effect estimation, SD
+calibration, BN learning and the tests against data, for the data they are
+given. A factor bound to a column of *that* data is read from the column
+when no column is named for it; a column named explicitly wins, and a
+binding to other data says nothing. Each says which bindings it read: an
+analysis in its answer and its recorded payload (`bindings`: the binding,
+the factor, the column, the units) and in the run's `hyperparameters`; a
+test against data in its setup (`DataSetup.binding_id`), an
+implied-independence test in `Independence.bindings` (factor ID → binding
+ID). A test keeps the column it was written with, as it keeps its
+dataset's version. An analysis whose bound column the data no longer has
+stops and says so; it never falls back to a column's name.
+
+Removing a binding follows the rule for every target. Removing its factor
+or its data keeps the binding, and `check integrity` lists it
+(`binding_factor_removed`, `binding_data_removed`, warnings); a binding to
+a column the data no longer has is an error there (`binding_column_missing`).
 
 ### The scale of probability words
 
@@ -459,6 +517,7 @@ or leaves out one it can.
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
 | Datasets | `DatasetLibrary` | `data/datasets.yaml` |
 | The data store's remote (a place, never a credential; see DATA.md → "No data in git") | `DataRemote` | `data/remote.yaml` |
+| Bindings of data to factors | `BindingRegister` (its `Binding`s inside) | `data/bindings.yaml` |
 | A dataset's bytes, a step's output | *(content-addressed objects, outside git)* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s and, once a person has reviewed it, its `Review` under `checked`: `author`, `at`, `how` (`code` or `behaviour`), `definition` (the fingerprint of what was reviewed) and `run_id` (the run it was made with); one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
@@ -859,6 +918,12 @@ Two top-level concerns have their own files. **Both are built.**
   store, outside git (`repo/store.py`). It names them by `fingerprint`
   and keeps the earlier ones in `history`; registering changed bytes
   under the same name is a new version, and clears a person's check.
+  Its `kind` is `table` (a CSV or TSV file) or `grid` (a NetCDF file or
+  a Zarr folder): a grid has no rows or columns, and `grid`
+  (`schema/grids.py::GridInfo`) says what its file holds and what it
+  doesn't say; a folder's `fingerprint` names its tree in the store and
+  `files` counts its files. These are optional additions, so the schema
+  version is unchanged (see "Schema version").
   Nothing changes a dataset in place: data is prepared by a recipe's
   steps (`schema/recipes.py`). Every reader, an analysis or a test, goes
   through one loader (`operations/data_access.py`), which also reads a

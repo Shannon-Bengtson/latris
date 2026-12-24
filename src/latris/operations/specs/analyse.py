@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
+from latris.operations.specs._data_bindings import BindingUsed
 from latris.operations.specs._formalism import DatasetUsed
 from latris.schema.common import ProvenanceOrigin, SupportVerdict
 
@@ -332,6 +333,7 @@ class EffectEstimate(BaseModel):
     outcome_id: str
     dataset: DatasetUsed
     columns: dict[str, str]  # factor → column
+    bindings: list[BindingUsed]  # the factors whose column came from their binding (`latris data bind`)
     coding: dict[str, dict[str, str]]  # factor → {"0": value, "1": value}
     adjustment: list[str]
     adjustment_how: str

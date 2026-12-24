@@ -2994,13 +2994,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "remote", "set", "s3://access-key:secret-key@clean-air/data"], expect_fail=True)
     ex.note("A recipe prepares data with steps of the project's own code. A step is a plain Python function "
             "under data/steps/: its ordinary parameters are data (a dataset, or another step's output) and its "
-            "keyword-only parameters are settings. Here three steps over the survey: put each person in an age "
-            "band, average each band, and set each person against their band (a branch and a join). This one is "
-            "written through the library, all at once; further on, one is built by command, a step at a time.")
+            "keyword-only parameters are settings. Here four steps over the survey: put each person in an age "
+            "band, average each band, set each person against their band (a branch and a join), and keep the "
+            "oldest bands' heart health. This one is written through the library, all at once; further on, "
+            "one is built by command, a step at a time.")
     _steps_dir = est_root / "data" / "steps"
     _steps_dir.mkdir(parents=True, exist_ok=True)
     (_steps_dir / "survey.py").write_text(
-        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n\n\n'
+        '"""Steps for the health survey. Plain functions: nothing here needs Latris."""\n'
+        "import pyarrow.dataset as ds\n\n\n"
         "def banded(table, *, width=10):\n"
         '    """Each person\'s age band: the lower edge of a band `width` years wide."""\n'
         '    table["age_band"] = (table["Age"] // width * width).astype("int64")\n'
@@ -3016,10 +3018,15 @@ def build_example(ex: WorkedExample) -> None:
         "def bands_are_decades(output):\n"
         '    """A check: every age band starts on a decade. Returns the problems it finds, none when it holds."""\n'
         '    odd = sorted(set(output.loc[output["age_band"] % 10 != 0, "age_band"]))\n'
-        '    return [f"age bands that don\'t start on a decade: {odd}"] if odd else []\n',
+        '    return [f"age bands that don\'t start on a decade: {odd}"] if odd else []\n\n\n'
+        "def from_band(table: ds.Dataset, *, lowest, column):\n"
+        '    """`column` for the age bands from `lowest` up.\n\n'
+        '    The table is handed lazily: only what is asked for is read."""\n'
+        '    part = table.to_table(columns=["Age", "age_band", column], filter=ds.field("age_band") >= lowest)\n'
+        "    return part.to_pandas()\n",
         encoding="utf-8", newline="")
     from latris.operations import recipes as _recipes
-    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative"],
+    _recipes.create_recipe("heart-by-age", datasets={"survey": "survey"}, outputs=["means", "relative", "oldest"],
                            root=est_root, steps=[
         {"name": "banded", "run": "steps/survey.py:banded", "inputs": {"table": "survey"}, "params": {"width": 10},
          "rationale": "Decades: wide enough that each band holds over a hundred people.",
@@ -3031,6 +3038,8 @@ def build_example(ex: WorkedExample) -> None:
          "checks": [{"check": "rows-unchanged", "params": {"against": "table"}},
                     {"check": "no-new-missing", "params": {"against": "table", "columns": ["band_mean"]}},
                     {"run": "steps/survey.py:bands_are_decades"}]},
+        {"name": "oldest", "run": "steps/survey.py:from_band", "inputs": {"table": "banded"},
+         "params": {"lowest": 60, "column": "Heart health"}, "checks": [{"check": "no-new-missing"}]},
     ])
     ex.run(["data", "recipe", "list"])
     ex.run(["data", "recipe", "show", "heart-by-age"])
@@ -3043,7 +3052,11 @@ def build_example(ex: WorkedExample) -> None:
             "again gives the same ones. Each step lists checks, conditions held on every run's output: built-in "
             "ones by name (the join must keep every person and find every band its mean) and one of the "
             "project's own, a function that returns the problems it finds. The record has each check's result, "
-            "and what Latris saw the step read beyond what it was handed (nothing, here).")
+            "and what Latris saw the step read beyond what it was handed (nothing, here). The last step asks for "
+            "its table lazily, by annotating the input as a pyarrow dataset: it is handed a scan over the stored "
+            "table and reads only the columns and rows it keeps. Its record is like any other, its input's "
+            "fingerprint is the whole table's, and its check compares with the whole table, counted from the "
+            "store.")
     ex.run(["data", "run", "heart-by-age"])
     ex.note("Each record also holds what ran: the step's code (its file and every file of the project it "
             "imports), the environment (Python, the platform, each installed package's version) and a "
@@ -3239,6 +3252,82 @@ def build_example(ex: WorkedExample) -> None:
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
     ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is "
+            "registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system "
+            "from the file where it follows the CF conventions, and lists what the file doesn't say rather than "
+            "guess it. Here the temperature has no units, so that is said.")
+    import xarray as _xr
+
+    _t, _la, _lo = _np.meshgrid(_np.arange(5.0), _np.arange(4.0), _np.arange(6.0), indexing="ij")
+    _field = _xr.Dataset(
+        {"tas": (("time", "lat", "lon"), (285 + 2 * _np.sin(_t) - 0.1 * _la ** 2 + 0.05 * _lo).round(2),
+                 {"standard_name": "air_temperature"})},
+        coords={"time": _pd.date_range("2024-01-01", periods=5),
+                "lat": ("lat", [-45.0, -15.0, 15.0, 45.0], {"units": "degrees_north"}),
+                "lon": ("lon", _np.arange(0.0, 360.0, 60.0), {"units": "degrees_east"})},
+        attrs={"Conventions": "CF-1.8"})
+    _grid_file = Path(_tempfile.gettempdir()) / "latris_demo_temperature.nc"
+    _field.to_netcdf(_grid_file, engine="h5netcdf")
+    ex.run(["data", "add", str(_grid_file), "--name", "temperature", "--description",
+            "Synthetic daily air temperature on a coarse grid."])
+    ex.run(["data", "show", "temperature"])
+    (est_root / "data" / "steps" / "climate.py").write_text(
+        '"""Steps for the temperature grid: plain functions on xarray objects."""\n\n\n'
+        "def in_celsius(field):\n"
+        '    """Air temperature in degrees Celsius, from kelvin. Nothing is computed here: the grid stays lazy."""\n'
+        "    out = field.copy()\n"
+        '    out["tas"] = field["tas"] - 273.15\n'
+        '    out["tas"].attrs = {"standard_name": "air_temperature", "units": "degC"}\n'
+        "    return out\n\n\n"
+        "def heatwave(field, *, day, lat, lon, by):\n"
+        '    """One cell on one day raised by `by` degrees; everything else as it was."""\n'
+        "    out = field.load().copy(deep=True)\n"
+        '    out["tas"].loc[dict(time=day, lat=lat, lon=lon)] += by\n'
+        "    return out\n\n\n"
+        "def daily_mean(field):\n"
+        '    """The mean over the grid each day, as a table (unweighted: a step someone would refine)."""\n'
+        '    return field["tas"].mean(["lat", "lon"]).to_dataframe().reset_index()\n',
+        encoding="utf-8", newline="")
+    ex.note("A step is handed a grid as an xarray object, lazily, and makes one by returning one. A grid that is "
+            "still lazy when its step returns it is computed only when it is for something: an output, a step "
+            "with checks, or one marked --keep, as celsius is here so that it can be looked at.")
+    ex.run(["data", "recipe", "new", "heat"])
+    ex.run(["data", "recipe", "add-dataset", "heat", "temperature"])
+    ex.run(["data", "step", "add", "heat", "celsius", "--run", "steps/climate.py:in_celsius",
+            "--input", "field=temperature", "--keep"])
+    ex.run(["data", "step", "add", "heat", "spiked", "--run", "steps/climate.py:heatwave", "--input", "field=celsius",
+            "--set", "day='2024-01-03'", "--set", "lat=15.0", "--set", "lon=120.0", "--set", "by=9.5"])
+    ex.run(["data", "step", "add", "heat", "passed", "--run", "steps/climate.py:in_celsius", "--input", "field=spiked"])
+    ex.run(["data", "step", "add", "heat", "daily", "--run", "steps/climate.py:daily_mean", "--input", "field=passed"])
+    ex.run(["data", "recipe", "output", "heat", "spiked"])
+    ex.run(["data", "recipe", "output", "heat", "daily"])
+    ex.note("The run stores each grid as Zarr in the data store, under the grid's own fingerprint (its values, "
+            "dimensions, coordinates and attributes, whatever file holds it). The step called passed is neither "
+            "an output nor kept, so its grid is handed on uncomputed and its record says lazy.")
+    ex.run(["data", "run", "heat"])
+    ex.note("A grid step's view: statistics over every cell (the mean weighted by cell area, since this is a "
+            "latitude-longitude grid), a slice at one time, the series at one cell, and, against the grid the "
+            "step read, the largest changes and where they are. Nothing was chosen, so it opens on the one "
+            "cell the step changed.")
+    ex.run(["data", "grid", "heat", "spiked"])
+    ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
+    ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
+    ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("A recipe that grows by many small hand edits can be tidied: consecutive steps replaced by one, kept "
+            "only when the data comes out identical. Here a second hand edit goes in before the first, then the "
+            "two are combined. Both are set_cells on the same key, so no code is needed: Latris writes the one "
+            "step, each edit keeping its rationale, runs it and the two it replaces on the same data, and "
+            "compares their outputs' fingerprints.")
+    ex.run(["data", "step", "add", "heart-corrected", "checked", "--template", "set_cells",
+            "--input", "table=means", "--set", "key=age_band", "--key", "age_band",
+            "--set", "edits=[{key: 30, column: band_mean, value: 50.0, rationale: 'An example of a second "
+            "correction: the forms for the thirties give 50.0.'}]"])
+    ex.run(["data", "step", "set", "heart-corrected", "corrected", "--input", "table=checked"])
+    _out = ex.run(["data", "step", "combine", "heart-corrected", "checked", "corrected", "--sample", "3",
+                   "--listed", "3"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
+    ex.run(["data", "recipe", "show", "heart-corrected"])
     ex.run(["analyse", "adjustment-sets", "Exercise", "Heart health"])
     ex.note("Columns are matched to factors by name; the exercise column has a different name, so it is given. "
             "Age is the backdoor set and the dataset measures it, so Latris adjusts for it.")
@@ -3252,6 +3341,31 @@ def build_example(ex: WorkedExample) -> None:
             "survey with each person's age band beside them, from the newest successful run of heart-by-age.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "heart-by-age/relative",
             "--column", "Exercise=exercise_hours", "--no-record"])
+    ex.note("Naming the column each time is how every analysis was told its data. A binding says it once: this "
+            "factor is measured by this column of this recipe output, in these units. Latris checks the output "
+            "has run and has the column (and, where the model gives the factor units, that the column's convert "
+            "to them).")
+    _out = ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "exercise_hours",
+                   "--units", "hours"])
+    _binding = re.search(r"\((binding_\w+)\)", _out)
+    ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "exercise"], expect_fail=True)
+    ex.run(["data", "binding", "list"])
+    ex.note("The estimate now reads the bound column without being told, and says that it did, in its answer "
+            "and in what it records. A column named explicitly would still win.")
+    ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "heart-by-age/relative",
+            "--no-record"])
+    ex.note("A binding is a part of the project like a step or a dataset. Accepting the output as the measure "
+            "of the factor is a sign-off about the binding, and it covers the binding, the step that makes the "
+            "output, every step upstream of it and the datasets they start from: change any of them and the "
+            "acceptance no longer stands. `check integrity` reports a binding whose column the output has lost.")
+    ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--role", "Lead modeller",
+            "--target", _binding.group(1) if _binding else "missing"])
+    ex.run(["provenance", _binding.group(1) if _binding else "missing"])
+    ex.note("A factor has one binding: binding a bound factor is refused, so nothing is replaced by accident. "
+            "One that is no longer wanted is removed, named by its ID or by its factor.")
+    ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
+    ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
+    ex.run(["data", "binding", "remove", "Age"])
     ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "
             "--se model gives those, recorded beside the robust estimate.")
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
@@ -3525,6 +3639,13 @@ def build_example(ex: WorkedExample) -> None:
             "settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about "
             "two thirds of resolving everything, so a single good study would do most of the work.")
     ex.run(["analyse", "uncertainty", "--type", "decision_tree", "--runs", "2000"])
+    ex.note("The same result for someone who has to decide something: the reader's form rounds the values, says "
+            "how often each choice comes out best as a count with its percentage and a word, and names each input "
+            "in words rather than as P(…).")
+    from latris.operations import analysis_results as _ar_dt
+
+    _dt_psa = next(run for run, _hidden, _stale in _ar_dt.list_results(root=dt_root) if run.result_kind == "dt-psa")
+    ex.run(["results", "show", _dt_psa.id, "--reader"])
     ex.note("As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each "
             "option's expected value and the best option come out. The payoffs are in $k, which has no unit "
             "conversion, so a value in another currency is refused rather than converted.")

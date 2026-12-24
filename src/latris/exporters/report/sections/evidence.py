@@ -191,6 +191,24 @@ def section_datasets(rep: ReportContext) -> None:
         rep.out.append("")
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
         _recipe_steps(rep)
+        _bindings(rep)
+
+
+def _bindings(rep: ReportContext) -> None:
+    """Which data measures which factor: each binding with how it stands (an accepted one is signed off),
+    then what is recorded about each. Left out when nothing is bound. The trace from a factor through its
+    output's steps to their datasets is not drawn here."""
+    from latris.operations import bindings as binding_ops
+    from latris.operations import provenance_view as pv
+
+    bound = binding_ops.load(rep.paths)
+    if not bound:
+        return
+    rep.out += ["### Data bound to factors", "", "| Binding | How it stands |", "|---------|---------------|"]
+    for block in pv.blocks(bound, "binding", root=rep.paths.root):
+        rep.out.append(f"| {md_escape(block.name)} | {md_escape(pv.block_standing(block, for_reader=rep.reader))} |")
+    rep.out.append("")
+    recorded_about(rep, bound, "binding", "What is recorded about each binding")
 
 
 def _recipe_steps(rep: ReportContext) -> None:

@@ -83,9 +83,15 @@ THRESHOLD = TargetKind(
 # step, and accepting it is a sign-off about its binding to a factor (#368).
 STEP = TargetKind(name="step", id_kind="step", words="a step of a recipe", attributes=("definition",))
 
+# A binding (``schema/bindings.py``): the statement that a column of a recipe's output, or of a dataset,
+# measures a factor. Accepting an output for a factor is a sign-off about its binding (DATA.md → "Trust").
+# ``column`` is which column it reads and ``units`` what it is read in.
+BINDING = TargetKind(name="binding", id_kind="binding", words="a binding of data to a factor",
+                     attributes=("column", "units"))
+
 TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
-    THRESHOLD, STEP,
+    THRESHOLD, STEP, BINDING,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):

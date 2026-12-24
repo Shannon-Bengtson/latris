@@ -24,6 +24,7 @@ from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
 from latris.exporters.report.context import md_escape
 from latris.operations import (
+    bindings,
     evidence,
     model_tests,
     provenance,
@@ -77,6 +78,7 @@ REMOVERS = {
     "test": lambda name, root: model_tests.remove_test(name, root=root),
     "threshold": lambda name, root: thresholds.remove_threshold(name, root=root),
     "step": lambda name, root: recipe_edit.remove_step(*name.split("/"), root=root),
+    "binding": lambda name, root: bindings.remove_binding(name, root=root),
 }
 
 
@@ -117,6 +119,10 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
     git.commit(root, "A step's code")
     recipe, _ = recipes.create_recipe("Tidy", datasets={"survey": "Survey"}, outputs=["long"], root=root, steps=[
         {"name": "long", "run": "steps/tidy.py:long_weeks", "inputs": {"table": "survey"}}])
+    scores = base / "scores.csv"  # its own dataset: removing the survey mustn't leave the binding reading nothing
+    scores.write_text("burnout\n2\n4\n", encoding="utf-8")
+    add_dataset(scores, name="Scores", description="Burnout scores.", root=root)
+    binding, _ = bindings.bind("Burnout", "Scores", "burnout", root=root)
     things = {
         "project": (None, None),
         "factor": ("Workload", workload.id),
@@ -132,6 +138,7 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
         "test": (test.id, test.id),
         "threshold": (threshold.id[:-4], threshold.id),
         "step": ("tidy/long", recipe.steps[0].id),
+        "binding": (binding.id[:-4], binding.id),
     }
     assert set(things) == set(KINDS), "the fixture needs one thing of every kind in schema/targets.py"
     return root, things

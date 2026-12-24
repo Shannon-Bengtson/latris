@@ -37,6 +37,7 @@ from latris.schema import (
     SignoffLog,
     Substrate,
 )
+from latris.schema.bindings import BindingRegister
 
 
 @dataclass
@@ -630,6 +631,39 @@ def _diff_recipe(old: Any, new: Any, path: str) -> list[SemanticEvent]:
     return events
 
 
+def _diff_bindings(old: Any, new: Any, path: str) -> list[SemanticEvent]:
+    """The bindings' file: each binding made, removed or changed (naming what of it changed), and what
+    happened to a person's check of it. A binding is named by what it reads as the file stores it."""
+    def said(b: Any) -> str:
+        return f"column {b.column} of {b.dataset_id}" + (f" ({b.units})" if b.units else "")
+
+    was_all = {b.id: b for b in (old.bindings if old else [])}
+    now_all = {b.id: b for b in (new.bindings if new else [])}
+    events: list[SemanticEvent] = []
+    for binding_id, b in now_all.items():
+        if binding_id not in was_all:
+            events.append(SemanticEvent("binding_added", f"Bound {_name(b.factor_id)} to {said(b)}", path,
+                                        target_id=binding_id))
+    for binding_id, b in was_all.items():
+        if binding_id not in now_all:
+            events.append(SemanticEvent("binding_removed", f"Removed the binding of {_name(b.factor_id)} to {said(b)}",
+                                        path, target_id=binding_id))
+    parts = {"factor_id": "its factor", "attribute": "which of the factor's values", "dataset_id": "the data it reads",
+             "column": "its column", "units": "its units", "rationale": "the reason for it", "origin": "its origin",
+             "source_id": "what produced it"}
+    for binding_id in was_all.keys() & now_all.keys():
+        was, now = was_all[binding_id], now_all[binding_id]
+        changed = [words for field_, words in parts.items() if getattr(was, field_) != getattr(now, field_)]
+        if changed:
+            summary = f"Changed the binding of {_name(now.factor_id)} to {said(now)}: {', '.join(changed)}"
+            events.append(SemanticEvent("binding_changed", summary, path, target_id=binding_id,
+                                        details={"changed": changed}))
+        if was.checked != now.checked:
+            events.append(SemanticEvent("binding_check_changed", f"Binding of {_name(now.factor_id)}: "
+                                        f"{_check_words(now.checked)}", path, target_id=binding_id))
+    return events
+
+
 def _differ_for(
     path: str, registry: dict[str, tuple[type[BaseModel], Callable]],
 ) -> tuple[type[BaseModel], Callable] | None:
@@ -668,6 +702,7 @@ DIFF_REGISTRY: list[tuple[str, type[BaseModel], Callable]] = [
     (_rel("questions_yaml"), QuestionLog, _make_log_differ("question")),
     (_rel("exclusions_yaml"), ExclusionLog, _make_log_differ("exclusion")),
     (_rel("predictions_yaml"), PredictionLog, _make_log_differ("prediction")),
+    (_rel("data_bindings_yaml"), BindingRegister, _diff_bindings),
 ]
 
 

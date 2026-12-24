@@ -154,6 +154,12 @@ def _threshold_ids(paths: ProjectPaths) -> dict[str, str]:
     return names_of(paths)
 
 
+def _binding_ids(paths: ProjectPaths) -> dict[str, str]:
+    from latris.operations._bindings import names_of
+
+    return names_of(paths)
+
+
 def _steps(paths: ProjectPaths) -> list[tuple[str, str, str]]:
     """(step ID, recipe name, step name) of every step of every recipe, read from the recipes' files."""
     from latris.schema.recipes import Recipe
@@ -190,6 +196,7 @@ _STORES = {
     "test": _test_ids,
     "threshold": _threshold_ids,
     "step": _step_ids,
+    "binding": _binding_ids,
 }
 
 

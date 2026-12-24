@@ -29,8 +29,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from latris.operations import _bindings, step_review
 from latris.operations import provenance as _entries
-from latris.operations import step_review
 from latris.operations._actor import author as _author
 from latris.operations._actor import check as _check
 from latris.operations.commit import auto_commit
@@ -63,6 +63,7 @@ from latris.schema import (
     SignoffLog,
     Substrate,
 )
+from latris.schema.bindings import Binding
 from latris.schema.maturity import MATURITY_ORDER, RUNG_WORDS
 from latris.schema.recipes import Recipe, Step
 
@@ -180,6 +181,9 @@ class Ladder:
         if isinstance(thing, Step):  # a step is its code as well as its entry in the recipe
             definition = step_review.definition(self._paths, thing, ref=self._ref)
             return _digest({"step": fingerprint_of(thing), "definition": definition})
+        if isinstance(thing, Binding):  # accepting a binding accepts what its column is made from
+            made_from = _bindings.upstream(self._paths, thing, ref=self._ref)
+            return _digest({"binding": fingerprint_of(thing), "upstream": made_from})
         return fingerprint_of(thing)
 
     def about(self, target_id: str | None) -> list[Signoff]:
@@ -273,8 +277,8 @@ def at_least(rung: str, level: str) -> bool:
 
 _NO_RUNG = (
     "the model as a whole isn't checked item by item: name a factor, a link, a mapping, a finding, "
-    "a milestone, a version, a source, a dataset, a result, a scenario, a test, a decision threshold "
-    "or a step of a recipe "
+    "a milestone, a version, a source, a dataset, a result, a scenario, a test, a decision threshold, "
+    "a step of a recipe or a binding "
     "(a sign-off about the whole model is "
     "`latris signoff add`)"
 )
@@ -341,6 +345,13 @@ def _open_kept_apart(kind: str, tid: str, paths: ProjectPaths) -> tuple[list[Any
             register, paths.tests_yaml)
     if kind == "step":
         return _open_step(tid, paths)
+    if kind == "binding":
+        held = _bindings.load(paths)
+
+        def save() -> None:
+            _bindings.save(paths, held)
+
+        return [b for b in held if b.id == tid], paths.data_bindings_yaml, save
     if kind == "threshold":
         from latris.schema import ProjectFoundation
 

@@ -582,6 +582,16 @@ operation checks it and makes it a draft step (docs/engineering/DATA.md →
   no draft and no file, and the error says why. The call stays in
   `ai/interactions.jsonl`, marked `rejected` with that reason.
 
+- **Combining steps** (`--combine <step>`, repeatable, in order): the step
+  replaces those consecutive steps of the recipe (DATA.md → "Combining
+  steps"). The prompt and its inputs are the same; the `description` the
+  model is given (and the call records) is the person's words, if any,
+  followed by each step's function, wiring, settings and code, asking for
+  one step that makes exactly the table the last of them makes. The step
+  takes the last one's name, an answer that reads anything the first step
+  doesn't is refused, and `data step combine … --run` tries it and says
+  whether its output is identical.
+
 The command runs no project code, so it has a route, unlike `data step try`.
 
 ## What's NOT yet built

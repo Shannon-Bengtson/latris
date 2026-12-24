@@ -1,6 +1,6 @@
 ---
 title: Data Workspace
-summary: Register datasets (their bytes in the store, outside git), inspect rows and columns, and prepare data with recipes.
+summary: Register datasets, tables and grids (their bytes in the store, outside git), inspect rows and columns, and prepare data with recipes.
 place: data
 ---
 
@@ -16,7 +16,7 @@ Registering a changed file under a name already registered is a new version of t
 
 ## Main tasks
 
-- Register a CSV or TSV file.
+- Register a CSV or TSV file (a table), or a NetCDF file or a Zarr folder (a grid; see the Gridded Data topic).
 - Preview rows and columns, and a column's statistics.
 - Assign column roles and descriptions.
 - Prepare the data with a recipe, and name the recipe's output wherever an analysis or a test names a dataset: `<recipe>/<output>`, for example `--dataset weekly/filled`.

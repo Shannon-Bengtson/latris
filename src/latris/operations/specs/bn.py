@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, BeforeValidator, field_validator
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation, split_commas
+from latris.operations.specs._data_bindings import BindingUsed
 from latris.schema.bn import BNScenario, CPTEntry, NoisyOrEntry, StateSpaceEntry
 from latris.schema.common import ProvenanceOrigin
 
@@ -305,6 +306,7 @@ class Learned(BaseModel):
     rows_used: int
     rows_dropped_na: int
     preview: list[LearnedNode]
+    bindings: list[BindingUsed]  # the factors whose column came from their binding (`latris data bind`)
     applied: bool
     run_id: str | None
 
@@ -332,7 +334,8 @@ def learn(inp: LearnInput, ctx: OpContext) -> Done[Learned]:
     if inp.apply and proposal.affected_ids:
         sha, run_id = bn_learn.apply_learned(proposal, root=ctx.root)
     return Done(Learned(dataset_id=proposal.dataset_id, rows_used=proposal.rows_used,
-                        rows_dropped_na=proposal.rows_dropped_na, preview=preview, applied=run_id is not None,
+                        rows_dropped_na=proposal.rows_dropped_na, preview=preview,
+                        bindings=[BindingUsed(**b) for b in proposal.bindings], applied=run_id is not None,
                         run_id=run_id), sha)
 
 

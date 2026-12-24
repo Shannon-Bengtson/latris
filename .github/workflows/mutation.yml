@@ -5,10 +5,11 @@ name: Weekly mutation report
 # are in pyproject.toml, [tool.mutmut]). The report is the run's summary page: the share of changes the
 # tests caught, per module, and each one they missed. Like the health report it is information: a run
 # fails only if mutmut can't run at all (the tests fail on the unchanged code), never on a survivor.
-# See docs/engineering/TESTING.md → "Weekly". Scheduled runs start from the default branch only.
+# See docs/engineering/TESTING.md → "Weekly".
+#
+# No schedule: the weekly health agent starts it (`gh workflow run mutation.yml`) at the start of its run
+# and reads the report (the `mutation-report` artifact) before it triages.
 on:
-  schedule:
-    - cron: "11 20 * * 0"  # Sunday 20:11 UTC: Monday morning in Australia
   workflow_dispatch:
     inputs:
       mutants:
