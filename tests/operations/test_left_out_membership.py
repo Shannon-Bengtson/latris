@@ -1,0 +1,476 @@
+"""What a person leaves out of a model type stays out of it, for every reader (latris#476;
+``operations/membership.py``; ARCHITECTURE.md → "Mapping registry").
+
+A loop A → B → C → A with A → D, every factor with states. Leaving factor C, or the link C → A, out of a
+type that must be acyclic clears the cycle for that type, and putting it back restores it: for a Bayesian
+network alone and sharing its map with a loop map, and for a DAG projected and never projected. A table
+or an equation that still depends on what was left out is reported and nothing is computed from it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from latris.operations import bn, mappings, membership
+from latris.operations.checks.structure import structure
+from latris.operations.edges import add_edge
+from latris.operations.init import init_project
+from latris.operations.nodes import add_node
+from latris.operations.project import select_model_types
+from latris.operations.views import auto_project
+from latris.repo.layout import ProjectPaths
+
+LINKS = (("A", "B"), ("B", "C"), ("C", "A"), ("A", "D"))
+
+
+def _build(base: Path) -> tuple[Path, dict[str, str]]:
+    root = base / "loop"
+    init_project(root, statement="Is there a loop?")
+    ids = {name: add_node(name, kind="variable", root=root)[0].id for name in "ABCD"}
+    for a, b in LINKS:
+        ids[f"{a}->{b}"] = add_edge(ids[a], ids[b], kind="causal", root=root)[0].id
+    for name in "ABCD":
+        bn.set_state_space(name, ["low", "high"], root=root)
+    return root, ids
+
+
+@pytest.fixture
+def loop(built_once, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, str]]:
+    root, ids = built_once(_build)
+    monkeypatch.chdir(root)
+    return root, ids
+
+
+def _kinds(root: Path, model_type: str) -> set[str]:
+    return {p.kind for p in structure(model_type, root=root).problems}
+
+
+def _members(root: Path, model_type: str) -> tuple[set[str], set[str]]:
+    found = membership.members(ProjectPaths(root), model_type)
+    assert found is not None
+    return set(found.entity_ids), set(found.edge_ids)
+
+
+SETUPS = {
+    "a Bayesian network alone": (["bn"], "bn", False),
+    "a Bayesian network sharing its map with a loop map": (["cld", "bn"], "bn", False),
+    "a DAG never projected": (["dag"], "dag", False),
+    "a DAG with what it could hold mapped": (["dag"], "dag", True),
+}
+
+
+def _set_up(root: Path, ids: dict[str, str], setup: str) -> str:
+    selected, model_type, mapped = SETUPS[setup]
+    select_model_types(selected, root=root)
+    if mapped:  # everything but the link that closes the loop, which a DAG's view refuses
+        for name in ("A", "B", "C", "D", "A->B", "B->C", "A->D"):
+            mappings.map_to_view(ids[name], model_type, root=root)
+    return model_type
+
+
+@pytest.mark.parametrize("setup", [s for s in SETUPS if "mapped" not in s])
+@pytest.mark.parametrize("what", ["C", "C->A"])
+def test_leaving_a_factor_or_a_link_out_clears_the_cycle_and_putting_it_back_restores_it(
+    loop: tuple[Path, dict[str, str]], setup: str, what: str,
+) -> None:
+    root, ids = loop
+    model_type = _set_up(root, ids, setup)
+    paths = ProjectPaths(root)
+    assert "cycle_detected" in _kinds(root, model_type)
+    before = (membership.members(paths, model_type), membership.check_scope(paths, model_type))
+
+    mappings.leave_out(ids[what], model_type, rationale="It closes a loop this type can't hold.", root=root)
+
+    assert "cycle_detected" not in _kinds(root, model_type)
+    factors, links = _members(root, model_type)
+    gone = {ids["C"], ids["B->C"], ids["C->A"]} if what == "C" else {ids["C->A"]}
+    everything = set(ids.values())
+    assert factors | links == everything - gone  # a link goes with either of its ends
+    scope = membership.check_scope(paths, model_type)
+    assert scope is not None and set(scope.ids) == everything - gone  # the checks read the same set
+
+    mappings.map_to_view(ids[what], model_type, root=root)  # put back
+
+    assert "cycle_detected" in _kinds(root, model_type)
+    if "Bayesian" in setup:  # a network is what holds states, mapped or not: as it was
+        assert (membership.members(paths, model_type), membership.check_scope(paths, model_type)) == before
+
+
+@pytest.mark.parametrize("what", ["A", "A->B"])
+def test_a_projected_dag_loses_a_left_out_factors_links_too(loop: tuple[Path, dict[str, str]], what: str) -> None:
+    """Mapped links used to stay among a DAG's members when an end of theirs was left out."""
+    root, ids = loop
+    model_type = _set_up(root, ids, "a DAG with what it could hold mapped")
+    assert _members(root, model_type) == ({ids[n] for n in "ABCD"}, {ids["A->B"], ids["B->C"], ids["A->D"]})
+
+    mappings.leave_out(ids[what], model_type, root=root)
+
+    factors, links = _members(root, model_type)
+    if what == "A":
+        assert factors == {ids[n] for n in "BCD"} and links == {ids["B->C"]}
+    else:
+        assert factors == {ids[n] for n in "ABCD"} and links == {ids["B->C"], ids["A->D"]}
+    mappings.map_to_view(ids[what], model_type, root=root)
+    assert _members(root, model_type) == ({ids[n] for n in "ABCD"}, {ids["A->B"], ids["B->C"], ids["A->D"]})
+
+
+def test_a_dag_that_could_not_be_projected_can_be_once_the_link_is_left_out(loop: tuple[Path, dict[str, str]]) -> None:
+    root, ids = loop
+    select_model_types(["dag"], root=root)
+    with pytest.raises(ValueError, match="contains a cycle"):
+        auto_project("dag", root=root)
+
+    mappings.leave_out(ids["C->A"], "dag", root=root)
+    auto_project("dag", root=root)
+
+    assert "cycle_detected" not in _kinds(root, "dag")
+    assert ids["C->A"] not in _members(root, "dag")[1]
+
+
+@pytest.mark.parametrize("model_type", ["cld", "fcm", "sd", "equation_model", "dag", "bn"])
+def test_what_is_left_out_of_one_type_is_out_of_that_type_only(loop: tuple[Path, dict[str, str]], model_type: str) -> None:
+    root, ids = loop
+    paths = ProjectPaths(root)
+    others = [t for t in ("cld", "fcm", "dag", "bn") if t != model_type]
+    before = {t: membership.members(paths, t) for t in others}
+
+    mappings.leave_out(ids["C"], model_type, root=root)
+
+    found = membership.members(paths, model_type)
+    assert found is not None and ids["C"] not in found.ids
+    assert not {ids["B->C"], ids["C->A"]} & found.edge_ids
+    assert {t: membership.members(paths, t) for t in others} == before
+    assert membership.left_out(paths, model_type) == {ids["C"]} and membership.left_out(paths, others[0]) == set()
+
+
+def test_with_nothing_left_out_every_type_reads_what_it_read_before(loop: tuple[Path, dict[str, str]]) -> None:
+    """The rule as it was: the whole map (``None``) for a type nothing is mapped to, a network's factors with
+    states where it shares its map."""
+    root, ids = loop
+    paths = ProjectPaths(root)
+    select_model_types(["bn"], root=root)
+    assert membership.check_scope(paths, "bn") is None and membership.check_scope(paths, "dag") is None
+    assert membership.members(paths, "dag") is None and membership.members(paths, "cld") is None
+    assert _members(root, "bn") == ({ids[n] for n in "ABCD"}, {ids[f"{a}->{b}"] for a, b in LINKS})
+    assert membership.members(paths, None) is None and membership.left_out(paths, None) == set()
+
+    mappings.leave_out(ids["D"], "bn", root=root)
+    mappings.map_to_view(ids["D"], "bn", root=root)  # out and back: a mapping more, nothing less
+
+    assert _members(root, "bn") == ({ids[n] for n in "ABCD"}, {ids[f"{a}->{b}"] for a, b in LINKS})
+
+
+# ── A table that depends on what was left out ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def network(loop: tuple[Path, dict[str, str]]) -> tuple[Path, dict[str, str]]:
+    """The loop as a network that computes: C → A left out, and a table for every factor."""
+    pytest.importorskip("pgmpy")
+    root, ids = loop
+    select_model_types(["bn"], root=root)
+    mappings.leave_out(ids["C->A"], "bn", root=root)
+    bn.set_cpt("A", [], [0.7, 0.3], root=root)
+    bn.set_cpt("B", ["A"], [0.9, 0.1, 0.2, 0.8], root=root)
+    bn.set_cpt("C", ["B"], [0.6, 0.4, 0.1, 0.9], root=root)
+    bn.set_cpt("D", ["A"], [0.8, 0.2, 0.3, 0.7], root=root)
+    assert structure("bn", root=root).problems == []
+    return root, ids
+
+
+def _marginals(root: Path) -> dict[str, dict[str, float]]:
+    return {k: {s: round(p, 9) for s, p in v.items()} for k, v in bn.infer(root=root).marginals.items()}
+
+
+def test_a_table_conditioned_on_a_factor_left_out_is_reported_and_nothing_is_computed_from_it(
+    network: tuple[Path, dict[str, str]],
+) -> None:
+    root, ids = network
+    before = _marginals(root)
+    assert set(before) == {ids[n] for n in "ABCD"}
+    assert before[ids["D"]]["low"] == pytest.approx(0.7 * 0.8 + 0.3 * 0.3)  # worked by hand
+
+    mappings.leave_out(ids["A"], "bn", rationale="Not measured here.", root=root)
+
+    found = [p for p in structure("bn", root=root).problems if p.kind == "cpt_parent_left_out"]
+    assert [(p.target_id, p.label) for p in found] == [(ids["B"], "B"), (ids["D"], "D")]
+    assert all("conditioned on A, left out of the Bayesian network" in p.message for p in found)
+    assert all("redo the table without A, or put it back" in p.message for p in found)
+    assert not structure("bn", root=root).ready
+    assert {p.kind for p in bn.structure_problems(root=root)} >= {"cpt_parent_left_out"}
+    with pytest.raises(ValueError, match="B: Its probability table is conditioned on A, left out"):
+        bn.infer(root=root)
+    with pytest.raises(ValueError, match="conditioned on A, left out"):
+        bn.infer(query=["C"], evidence={"B": "low"}, root=root)
+    stored = {e.target_id: e for e in bn.get_cpts(root=root).entries}
+    assert stored[ids["B"]].parents == [ids["A"]] and ids["A"] in stored  # nothing was rewritten or removed
+
+    mappings.map_to_view(ids["A"], "bn", root=root)  # put back: as it was
+
+    assert structure("bn", root=root).problems == [] and _marginals(root) == before
+
+
+def test_a_table_conditioned_along_a_link_left_out_is_reported_until_it_is_redone(
+    network: tuple[Path, dict[str, str]],
+) -> None:
+    root, ids = network
+    before = _marginals(root)
+
+    mappings.leave_out(ids["A->D"], "bn", root=root)
+
+    (found,) = [p for p in structure("bn", root=root).problems if p.kind == "cpt_parent_left_out"]
+    assert found.target_id == ids["D"] and "conditioned on A" in found.message
+    with pytest.raises(ValueError, match="D: Its probability table is conditioned on A"):
+        bn.infer(root=root)
+
+    bn.set_cpt("D", [], [0.25, 0.75], root=root)  # redone without it
+
+    assert structure("bn", root=root).problems == []
+    after = _marginals(root)
+    assert after[ids["D"]] == {"low": 0.25, "high": 0.75}
+    assert {k: v for k, v in after.items() if k != ids["D"]} == {k: v for k, v in before.items() if k != ids["D"]}
+
+
+def test_a_factor_nothing_is_conditioned_on_is_left_out_of_what_is_computed_and_comes_back_whole(
+    network: tuple[Path, dict[str, str]],
+) -> None:
+    root, ids = network
+    before = _marginals(root)
+
+    mappings.leave_out(ids["C"], "bn", root=root)
+
+    assert structure("bn", root=root).problems == []
+    after = _marginals(root)
+    assert set(after) == {ids[n] for n in "ABD"} and all(after[k] == before[k] for k in after)
+    with pytest.raises(ValueError):
+        bn.infer(query=["C"], root=root)  # not in the network
+    assert ids["C"] in {e.target_id for e in bn.get_cpts(root=root).entries}  # its table is kept
+
+    mappings.map_to_view(ids["C"], "bn", root=root)
+
+    assert _marginals(root) == before
+
+
+def test_the_other_readers_of_the_network_refuse_it_too(network: tuple[Path, dict[str, str]]) -> None:
+    from latris.operations import bn_sensitivity
+    from latris.operations.predictors.bn import BNPredictor
+
+    root, ids = network
+    paths = ProjectPaths(root)
+    assert BNPredictor(paths).problems == []
+    mappings.leave_out(ids["A"], "bn", root=root)
+
+    with pytest.raises(ValueError, match="conditioned on A, left out"):
+        bn.explain(root=root)
+    with pytest.raises(ValueError, match="conditioned on A, left out"):
+        bn_sensitivity.sensitivity("D", "low", root=root)
+    predictor = BNPredictor(paths)
+    assert predictor.tables == {} and "conditioned on A, left out" in predictor.problems[0]
+    assert bn.left_out_parents(paths, bn.load_model(bn.Substrate, paths.conceptual_yaml)) == {
+        ids["B"]: [ids["A"]], ids["D"]: [ids["A"]]}
+
+
+# ── A system dynamics model ────────────────────────────────────────────────────────────────────────────
+
+SD_SPEC = """
+model_type: sd
+factors: [{label: Population}, {label: Growth}, {label: Growth rate}, {label: Crowding}]
+links:
+  - {from: Growth, to: Population, kind: flow}
+  - {from: Population, to: Growth}
+  - {from: Growth rate, to: Growth}
+  - {from: Population, to: Crowding}
+sd:
+  settings: {time_units: year, initial_time: 0, final_time: 10, dt: 0.25, saveper: 1, integration_method: rk4}
+  roles:
+    - {node: Population, role: stock}
+    - {node: Growth, role: flow}
+    - {node: Growth rate, role: constant}
+    - {node: Crowding, role: auxiliary}
+  stocks: [{node: Population, value: 40, units: person}]
+  constants: [{node: Growth rate, value: 0.1, units: 1/year}]
+  equations:
+    - {node: Growth, expression: growth_rate * population, units: person/year}
+    - {node: Crowding, expression: population / 100, units: person}
+"""
+
+
+def _build_growth(base: Path) -> Path:
+    from latris.operations.build import build_from_spec, load_spec
+
+    root = base / "growth"
+    init_project(root, statement="How fast does it grow?")
+    build_from_spec(load_spec(SD_SPEC), root=root)
+    return root
+
+
+@pytest.fixture
+def growth(built_once, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, str]]:
+    from latris.repo.yaml_io import load_model
+    from latris.schema import Substrate
+
+    root = built_once(_build_growth)
+    monkeypatch.chdir(root)
+    substrate = load_model(Substrate, ProjectPaths(root).conceptual_yaml)
+    ids = {e.label: e.id for e in substrate.entities}
+    ids.update({f"{a}->{b}": e.id for e in substrate.edges
+                for a in [k for k, v in ids.items() if v == e.from_id] for b in [k for k, v in ids.items() if v == e.to_id]})
+    return root, ids
+
+
+def _series(root: Path) -> dict[str, list[float]]:
+    from latris.operations import sd
+
+    return {k: [round(x, 9) for x in v] for k, v in sd.simulate(root=root).series.items()}
+
+
+def test_an_equation_that_names_a_factor_left_out_is_reported_and_the_simulation_is_refused(
+    growth: tuple[Path, dict[str, str]],
+) -> None:
+    from latris.operations import sd
+    from latris.operations.sd_inference import EquationError
+
+    root, ids = growth
+    before = _series(root)
+    assert structure("sd", root=root).ready
+
+    mappings.leave_out("Growth rate", "sd", rationale="Not this model's to set.", root=root)
+
+    checked = structure("sd", root=root)
+    (found,) = [p for p in checked.problems if p.kind == "reference_left_out"]
+    assert (found.target_id, found.label) == (ids["Growth"], "Growth")
+    assert "'growth_rate', and Growth rate is left out of the simulation: put Growth rate back" in found.message
+    assert not checked.ready and "unknown_reference" not in {p.kind for p in checked.problems}
+    (advisory,) = [p for p in checked.problems if p.kind == "outside_link"]
+    assert "Growth rate is left out of the simulation" in advisory.message
+    with pytest.raises(EquationError, match="Growth rate is left out of the simulation"):
+        sd.simulate(root=root)
+    factors, links = _members(root, "sd")
+    assert ids["Growth rate"] not in factors and ids["Growth rate->Growth"] not in links
+
+    mappings.map_to_view("Growth rate", "sd", root=root)  # put back, with the value it held
+
+    assert structure("sd", root=root).ready and _series(root) == before
+
+
+def test_a_factor_no_equation_needs_is_left_out_of_the_run_and_the_rest_is_unchanged(
+    growth: tuple[Path, dict[str, str]],
+) -> None:
+    root, ids = growth
+    before = _series(root)
+
+    mappings.leave_out("Crowding", "sd", root=root)
+
+    assert structure("sd", root=root).ready
+    after = _series(root)
+    assert set(before) - set(after) == {ids["Crowding"]} and all(after[k] == before[k] for k in after)
+    factors, links = _members(root, "sd")
+    assert ids["Crowding"] not in factors and ids["Population->Crowding"] not in links
+
+    mappings.map_to_view("Crowding", "sd", root=root)
+    assert _series(root) == before
+
+
+@pytest.mark.parametrize(("link", "kind"), [("Growth rate->Growth", "missing_information_link"),
+                                            ("Growth->Population", "flow_not_connected")])
+def test_a_link_left_out_of_the_simulation_is_not_read_by_it(
+    growth: tuple[Path, dict[str, str]], link: str, kind: str,
+) -> None:
+    from latris.operations import sd
+    from latris.operations.sd_inference import EquationError
+
+    root, ids = growth
+    before = _series(root)
+
+    mappings.leave_out(ids[link], "sd", root=root)
+
+    assert ids[link] not in _members(root, "sd")[1]
+    assert kind in {p.kind for p in structure("sd", root=root).problems}  # the model no longer holds together
+    with pytest.raises(EquationError):
+        sd.simulate(root=root)
+
+    mappings.map_to_view(ids[link], "sd", root=root)
+    assert structure("sd", root=root).ready and _series(root) == before
+
+
+# ── The analyses that read the whole map for a type ────────────────────────────────────────────────────
+
+
+def test_a_dags_paths_and_adjustment_sets_do_not_run_through_what_was_left_out_of_it(
+    loop: tuple[Path, dict[str, str]],
+) -> None:
+    from latris.operations import analysis
+
+    root, ids = loop
+    select_model_types(["dag"], root=root)
+
+    def routes(a: str, b: str) -> set[str]:
+        name = {v: k for k, v in ids.items()}
+        return {"".join(name[n.entity_id] for n in p.nodes) for p in analysis.analyse_paths(ids[a], ids[b], root=root)}
+
+    assert routes("C", "D") == {"CAD", "CBAD"}
+    assert ids["C"] in analysis.analyse_blanket(ids["A"], root=root)
+
+    mappings.leave_out(ids["C->A"], "dag", root=root)
+
+    assert routes("C", "D") == {"CBAD"}  # the link left out carries no path
+    assert ids["C"] not in analysis.analyse_blanket(ids["A"], root=root)
+    assert analysis.analyse_d_separation({ids["C"]}, {ids["D"]}, {ids["A"]}, root=root)
+    mappings.leave_out(ids["B"], "dag", root=root)
+    assert routes("C", "D") == set() and ids["B"] not in analysis.analyse_blanket(ids["A"], root=root)
+
+    mappings.leave_out(ids["A"], "cld", root=root)  # another type's: the DAG's analyses don't read it
+    assert routes("A", "D") == {"AD"}
+
+
+def test_a_loop_broken_for_a_type_by_leaving_a_link_out_is_not_said_to_lie_in_it(
+    loop: tuple[Path, dict[str, str]],
+) -> None:
+    from latris.operations import analysis
+
+    root, ids = loop
+    select_model_types(["cld", "bn"], root=root)
+    (found,) = analysis.analyse_loops(root=root)
+    assert analysis.loop_model_types([found], root=root) == [["cld", "bn"]]
+
+    mappings.leave_out(ids["C->A"], "bn", root=root)
+
+    (found,) = analysis.analyse_loops(root=root)  # the map still has it, and so does the loop map
+    assert analysis.loop_model_types([found], root=root) == [["cld"]]
+
+
+def test_a_fuzzy_cognitive_map_runs_without_a_factor_left_out_of_it(loop: tuple[Path, dict[str, str]]) -> None:
+    from latris.operations import analysis
+
+    root, ids = loop
+    select_model_types(["fcm"], root=root)
+    assert set(analysis.infer_fcm(root).activations) == {ids[n] for n in "ABCD"}
+
+    mappings.leave_out(ids["D"], "fcm", root=root)
+
+    assert set(analysis.infer_fcm(root).activations) == {ids[n] for n in "ABC"}
+    with pytest.raises(Exception, match="D"):
+        analysis.fcm_steady_state(clamp={"D": 1.0}, root=root)
+    mappings.map_to_view(ids["D"], "fcm", root=root)
+    assert set(analysis.infer_fcm(root).activations) == {ids[n] for n in "ABCD"}
+
+
+def test_leaving_something_out_ages_that_types_results_and_putting_it_back_does_not(
+    loop: tuple[Path, dict[str, str]],
+) -> None:
+    """A result is fingerprinted on what its type is made of, so it reads the same set as the checks."""
+    from latris.operations.analysis_results import fingerprint
+
+    root, ids = loop
+    paths = ProjectPaths(root)
+    select_model_types(["cld", "bn"], root=root)
+    before = {t: fingerprint(paths, t) for t in ("bn", "cld", "dag")}
+
+    mappings.leave_out(ids["C->A"], "bn", root=root)
+
+    after = {t: fingerprint(paths, t) for t in ("bn", "cld", "dag")}
+    assert after["bn"] != before["bn"] and (after["cld"], after["dag"]) == (before["cld"], before["dag"])
+    mappings.map_to_view(ids["C->A"], "bn", root=root)
+    assert fingerprint(paths, "bn") == before["bn"]

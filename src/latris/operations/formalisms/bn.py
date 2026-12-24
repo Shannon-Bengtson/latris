@@ -1061,9 +1061,8 @@ def _problem(paths, opts: dict[str, Any]) -> Problem:
         raise ValueError("say which factor's probability to explain (variable), and optionally its state")
     sub = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in sub.entities}
-    ss_map = {e.target_id: e.states for e in bn._load_state_spaces(paths).entries}
+    ss_map, cpts = bn.network(paths)
     noisy = {e.target_id: e for e in bn._load_noisy_or(paths).entries}
-    cpts = bn._effective_cpt_map(paths)
     target = resolve_target(variable, sub)
     if target not in cpts:
         raise ValueError(f"{labels.get(target, variable)} is not in the network")
@@ -1133,7 +1132,7 @@ register(Formalism(
     structure_problems=_problems,
     validators={
         "state_space_defined": ("missing_state_space",),
-        "cpt_complete": ("cpt_conflict", "missing_cpt", "cpt_incomplete", "cpt_unnormalised"),
+        "cpt_complete": ("cpt_conflict", "missing_cpt", "cpt_incomplete", "cpt_unnormalised", "cpt_parent_left_out"),
     },
     verification={
         "conservation": Verification(kinds=("cpt_unnormalised",),

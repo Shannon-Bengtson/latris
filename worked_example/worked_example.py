@@ -2473,6 +2473,21 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["mapping", "add", "Industrial Emissions", "dag", "--ai-proposed"])
     ex.run(["mapping", "approve", "Industrial Emissions", "dag"])
     ex.run(["view", "auto-project", "dag"])
+    ex.note("A model type that can't hold a loop needn't cost the map the link that closes one. Here the map "
+            "gets a link back from health to policy: a loop map wants it, and a DAG can't have it, so the DAG "
+            "refuses it and its check reports the cycle.")
+    ex.run(["edge", "add", "Respiratory Health", "Transport Policy"])
+    ex.run(["view", "auto-project", "dag"], expect_fail=True)
+    ex.run(["check", "structure", "--type", "dag"])
+    ex.note("Leaving the link out of the DAG clears the cycle there, and the map and the loop map keep it. "
+            "What is left out of a type is out of it for its check, its diagram, its results and what it "
+            "computes.")
+    ex.run(["mapping", "leave-out", "Respiratory Health -> Transport Policy", "dag",
+            "--rationale", "The policy response closes a loop; the DAG is the one-way mechanism."])
+    ex.run(["view", "auto-project", "dag"])
+    ex.run(["check", "structure", "--type", "dag"])
+    ex.note("The example goes on without that link.")
+    ex.run(["edge", "remove", "Respiratory Health -> Transport Policy"])
     ex.run(["view", "project", "dag"])
 
     # ── 10. Graph Analysis ────────────────────────────────────────────

@@ -111,6 +111,75 @@ def _effective_cpt_map(paths) -> dict[str, CPTEntry]:
 
 
 
+# ── what was left out of the network ─────────────────────────────────
+#
+# A factor or link a person left out of the network (``latris mapping leave-out``) isn't in it
+# (``operations/membership.py``), but its states and tables are kept, so putting it back restores them.
+# A table of a factor still in the network that is conditioned on a factor left out, or along a link
+# left out, no longer fits the network: nothing is computed from it, quietly or otherwise.
+
+
+def left_out_parents(paths, substrate: Substrate) -> dict[str, list[str]]:
+    """For each factor in the network whose table no longer fits it: the parents the table is conditioned
+    on that were left out of the network, as factors or by leaving out their link to it. Empty when nothing
+    is left out, which is every project before one is."""
+    from latris.operations.membership import left_out
+
+    out = left_out(paths, _MODEL_TYPE)
+    if not out:
+        return {}
+    links: dict[tuple[str, str], list[str]] = {}
+    for e in substrate.edges:
+        links.setdefault((e.from_id, e.to_id), []).append(e.id)
+    found: dict[str, list[str]] = {}
+    for target, cpt in _effective_cpt_map(paths).items():
+        if target in out:
+            continue  # its own table is kept as it is, for when it is put back
+        gone = [p for p in cpt.parents
+                if p in out or (links.get((p, target)) and all(i in out for i in links[(p, target)]))]
+        if gone:
+            found[target] = gone
+    return found
+
+
+def left_out_gaps(paths, substrate: Substrate) -> list[Problem]:
+    """``left_out_parents`` as the structure check reports it, naming each factor left out."""
+    labels = {e.id: e.label for e in substrate.entities}
+    gaps = []
+    for target, gone in sorted(left_out_parents(paths, substrate).items()):
+        names = _and([labels.get(p, p) for p in gone])
+        gaps.append(Problem(
+            target_id=target, label=labels.get(target, target), kind="cpt_parent_left_out",
+            message=f"Its probability table is conditioned on {names}, left out of the Bayesian network, so it "
+                    f"no longer fits its parents: redo the table without {names}, or put "
+                    f"{'it' if len(gone) == 1 else 'them'} back.",
+        ))
+    return gaps
+
+
+def _and(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def network(paths) -> tuple[dict[str, list[str]], dict[str, CPTEntry]]:
+    """What inference computes on: the states and the tables (``_effective_cpt_map``) of the factors in the
+    network. With nothing left out, every factor with states and every table, as stored.
+
+    A factor left out of the network is not computed on. Raises ``ValueError`` when a table still depends on
+    one (``left_out_parents``): the answer would come from a table that no longer fits the network."""
+    from latris.operations.membership import left_out
+
+    states = {e.target_id: e.states for e in _load_state_spaces(paths).entries}
+    tables = _effective_cpt_map(paths)
+    out = left_out(paths, _MODEL_TYPE)
+    if not out:
+        return states, tables
+    gaps = left_out_gaps(paths, load_model(Substrate, paths.conceptual_yaml))
+    if gaps:
+        raise ValueError("the network can't be computed: " + " ".join(f"{g.label}: {g.message}" for g in gaps))
+    return ({k: v for k, v in states.items() if k not in out}, {k: v for k, v in tables.items() if k not in out})
+
+
 # ── mutations ────────────────────────────────────────────────────────
 
 
@@ -480,7 +549,10 @@ def cpt_gaps(ctx: ValidationContext) -> list[Problem]:
 
     nodes, parent_map = bn_structure(ctx.substrate, set(ctx.view_edge_ids))
     labels = {e.id: e.label for e in ctx.substrate.entities}
-    gaps: list[Problem] = []
+    # A table conditioned on what was left out of the network is said first, and is what is wrong with it.
+    gaps: list[Problem] = left_out_gaps(ctx.paths, ctx.substrate)
+    unfit = {g.target_id for g in gaps}
+    nodes = nodes - unfit
 
     for nid in sorted(nodes):
         if nid in canonical_problems:
@@ -698,8 +770,7 @@ def infer(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
 
-    ss_map = {e.target_id: e.states for e in _load_state_spaces(paths).entries}
-    cpt_map = _effective_cpt_map(paths)
+    ss_map, cpt_map = network(paths)
 
     def ids(block):  # noqa: ANN001, ANN202
         return {resolve_target(k, substrate): v for k, v in block.items()} if block else None
@@ -848,9 +919,9 @@ def explain(
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
-    ss_map = {e.target_id: e.states for e in _load_state_spaces(paths).entries}
+    ss_map, cpt_map = network(paths)
     out = bn_explain.explain(
-        ss_map, _effective_cpt_map(paths),
+        ss_map, cpt_map,
         over=[resolve_target(n, substrate) for n in over] if over else None,
         evidence=_resolve_block(evidence, substrate), soft=_resolve_block(soft, substrate),
         likelihood=_resolve_block(likelihood, substrate), interventions=_resolve_block(interventions, substrate),
@@ -935,11 +1006,11 @@ def run_monte_carlo(
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
-    ss_map = {e.target_id: e.states for e in _load_state_spaces(paths).entries}
+    ss_map, cpt_map = network(paths)
     labels = {e.id: e.label for e in substrate.entities}
     noisy = {e.target_id: e for e in _load_noisy_or(paths).entries}
     asked = _resolve_block(interventions, substrate)
-    applied = with_scenario(scenario, paths, _effective_cpt_map(paths), evidence=_resolve_block(evidence, substrate),
+    applied = with_scenario(scenario, paths, cpt_map, evidence=_resolve_block(evidence, substrate),
                             soft=_resolve_block(soft, substrate), likelihood=_resolve_block(likelihood, substrate),
                             interventions=asked, labels=labels)
     tables = _set_factors(applied, ss_map)
@@ -1024,9 +1095,8 @@ def run_compare(
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
-    ss_map = {e.target_id: e.states for e in _load_state_spaces(paths).entries}
+    ss_map, cpt_map = network(paths)
     labels = {e.id: e.label for e in substrate.entities}
-    cpt_map = _effective_cpt_map(paths)
     given = {"evidence": _resolve_block(evidence, substrate), "soft": _resolve_block(soft, substrate),
              "likelihood": _resolve_block(likelihood, substrate)}
     names = list(dict.fromkeys(scenarios))

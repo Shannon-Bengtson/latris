@@ -20,11 +20,15 @@ class BNPredictor:
         from latris.operations import formalisms
 
         self.labels = {e.id: e.label for e in load_model(Substrate, paths.conceptual_yaml).entities}
-        self.states = {e.target_id: list(e.states) for e in bn_ops._load_state_spaces(paths).entries
-                       if e.target_id in self.labels}
-        self.tables = {k: v for k, v in bn_ops._effective_cpt_map(paths).items() if k in self.states}
+        try:  # the factors in the network (``bn.network``): what a person left out of it isn't predicted from
+            states, tables = bn_ops.network(paths)
+            unfit: list[str] = []
+        except ValueError as exc:  # a table still depends on a factor left out: nothing is predicted from it
+            states, tables, unfit = {}, {}, [str(exc)]
+        self.states = {k: list(v) for k, v in states.items() if k in self.labels}
+        self.tables = {k: v for k, v in tables.items() if k in self.states}
         # A network can be queried as soon as it has tables; a factor still missing one is left out of it.
-        self.problems = [] if self.tables else ["no factor has states and a probability table yet"]
+        self.problems = unfit or ([] if self.tables else ["no factor has states and a probability table yet"])
         plugin = formalisms.get("bn")
         self.outcomes = plugin.outcome_ids(paths) if plugin else set()
 

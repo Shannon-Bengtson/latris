@@ -472,6 +472,13 @@ latris mapping add <factor-or-link> <model-type>          # put it in (back in, 
 latris mapping leave-out <factor-or-link> <model-type> [--rationale "..."]   # and keep it out
 latris mapping list [--model-type <model-type>]           # mappings, and what's left out
 latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mapping
+    # What is left out of a type is out of it for its structure check, its results' staleness, its claims,
+    # its diagram and what it computes (ARCHITECTURE.md → "Mapping registry"), and a link goes with either
+    # of its ends: leaving a link out of a DAG or a Bayesian network clears the cycle it closed there. The
+    # factor keeps its states, tables, role and values, and `mapping add` restores them. A probability table
+    # conditioned on a factor left out (`cpt_parent_left_out`), or a system dynamics equation that names one
+    # (`reference_left_out`), is reported by `check structure`, and nothing is computed until it is redone or
+    # the factor is put back.
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
@@ -663,6 +670,9 @@ latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
+    # d-sep, blanket, paths and adjustment-sets read the map without what was left out of the DAG
+    # (`mapping leave-out … dag`), and propagate without what was left out of the loop map; loops reads
+    # the whole map
 latris analyse network [--type T] [--no-record]
     # a row per factor: in- and out-degree, weighted degree (where the links carry weights), betweenness,
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
