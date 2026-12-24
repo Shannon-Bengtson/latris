@@ -3639,6 +3639,13 @@ def build_example(ex: WorkedExample) -> None:
             "settle the choice. The partial EVPI prices each uncertainty on its own: any one of them is worth about "
             "two thirds of resolving everything, so a single good study would do most of the work.")
     ex.run(["analyse", "uncertainty", "--type", "decision_tree", "--runs", "2000"])
+    ex.note("The same result for someone who has to decide something: the reader's form rounds the values, says "
+            "how often each choice comes out best as a count with its percentage and a word, and names each input "
+            "in words rather than as P(…).")
+    from latris.operations import analysis_results as _ar_dt
+
+    _dt_psa = next(run for run, _hidden, _stale in _ar_dt.list_results(root=dt_root) if run.result_kind == "dt-psa")
+    ex.run(["results", "show", _dt_psa.id, "--reader"])
     ex.note("As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each "
             "option's expected value and the best option come out. The payoffs are in $k, which has no unit "
             "conversion, so a value in another currency is refused rather than converted.")

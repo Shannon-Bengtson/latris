@@ -189,13 +189,14 @@ def test_an_interpretation_written_before_the_scale_changed_is_out_of_date(trace
     section = next(s for s in load_interpretation(root=traced).sections
                    if s.section_type == "confidence_assessment")
     section, _ = refresh_claims(section.id, root=traced)
-    assert any("very likely (90%" in c for c in section.claims)
+    # The section someone deciding reads takes the reader's form: the scale's word beside the count (#409).
+    assert any("90 in 100 cases (90%, very likely)" in c for c in section.claims)
     section, _ = update_prose(section.id, "Mentoring very likely raises attainment.", root=traced)
     assert not section.is_stale(extract_claims(section.section_type, section.model_type, root=traced))
 
     set_foundation_field("probability_scale", "counts", root=traced)
     now = extract_claims(section.section_type, section.model_type, root=traced)
-    assert any("90% (from 50%" in c for c in now) and not any("very likely" in c for c in now)
+    assert any("90 in 100 cases (90%)" in c for c in now) and not any("very likely" in c for c in now)
     assert section.is_stale(now)  # what the report and the gate into Communicate read
     section, _ = refresh_claims(section.id, root=traced)
     assert section.is_stale()  # and what `interpret list` shows once the claims are refreshed

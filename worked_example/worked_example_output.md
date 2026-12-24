@@ -13668,6 +13668,8 @@ Hardware failure, or the reverse.
   2. Check the sources behind these linchpins first: No unusual network traffic.
   3. These items don't discriminate and can be set aside: A restart restored 
 service, Disk errors in the logs.
+  4. Look next for evidence that would count against Software bug but not 
+Hardware failure, or the reverse: that is what would tell them apart.
 
 Prose
 (empty)
@@ -14090,6 +14092,42 @@ independently, each once per run.
 recorded · run analysis-run_01KE7… · commit e2f3e8f151
 ```
 
+_The same result for someone who has to decide something: the reader's form rounds the values, says how often each choice comes out best as a count with its percentage and a word, and names each input in words rather than as P(…)._
+
+### `latris results show analysis-run_01KE7A5TEHMB6XZ9DYN1K7YKSM --reader`
+
+```
+dt-psa · analysis-run_01KE7A5TEHMB6XZ9DYN1K7YKSM
+Over 2,000 runs of the uncertain inputs, License has the best expected value 
+(most likely about 90 $k; 90 in 100 runs fall between 74 and 110) and comes out 
+best in about 57 in 100 runs (57%, likely).
+
+Sensitivity
+- Over 2,000 runs of the uncertain inputs, License has the best expected value 
+(most likely about 90 $k; 90 in 100 runs fall between 74 and 110) and comes out 
+best in about 57 in 100 runs (57%, likely).
+
+Open questions
+- The ranges behind most of the uncertainty haven't been checked: Launched, high
+demand (payoff); Launched, low demand (payoff); and the chance that Demand is 
+High.
+
+Confidence assessment
+- The best choice isn't settled: Launch comes out best in about 43 in 100 runs 
+(43%, unlikely).
+
+Implications
+- Removing all of this uncertainty before choosing is worth at most about 31 $k;
+research costing more isn't worth it.
+- Of the uncertain inputs, learning Launched, high demand (payoff) and Launched,
+low demand (payoff) together is worth most: up to about 22 $k. A study costing 
+more than what learning an input is worth isn't worth doing.
+
+Assumptions limitations
+- Some inputs have no range and are held at one value, so the real uncertainty 
+is larger than shown.
+```
+
 _As a call: payoffs and Demand's probability go in (once, though it recurs under both options), each option's expected value and the best option come out. The payoffs are in $k, which has no unit conversion, so a value in another currency is refused rather than converted._
 
 ### `latris contract init decision_tree`
@@ -14254,12 +14292,13 @@ state=claims_only
 Claims
   1. Finding out Demand before choosing is worth up to 140 $k; research costing 
 more than that isn't worth it.
-  2. Research that removes the parameter uncertainty is worth at most 31.38 $k; 
-anything costing more isn't.
-  3. Of the uncertain inputs, learning Launched, high demand (payoff) and 
-Launched, low demand (payoff) together is worth most: up to 22.09 $k; next 
-Launched, low demand (payoff) (19.25 $k). A study of anything else costing more 
-than its partial EVPI isn't worth doing.
+  2. Finding out Demand before choosing is worth up to 140 $k; research costing 
+more than that isn't worth it.
+  3. Removing all of this uncertainty before choosing is worth at most about 31 
+$k; research costing more isn't worth it.
+  4. Of the uncertain inputs, learning Launched, high demand (payoff) and 
+Launched, low demand (payoff) together is worth most: up to about 22 $k. A study
+costing more than what learning an input is worth isn't worth doing.
 
 Prose
 (empty)
@@ -14966,13 +15005,8 @@ Claims
 worth more than £3,938 — its ICER is the threshold.
   2. Transition probabilities not verified: Healthy → Dead, Healthy → Sick, Sick
 → Dead.
-  3. At £20,000 per QALY, New drug is the most cost-effective in 88% of 1000 
-runs; the expected value of perfect information is £879 per person; 
-probabilistic ICER of New drug vs Standard care £4,350 per QALY; the net 
-monetary benefit of New drug over Standard care depends most on P(Healthy → 
-Sick) (rank correlation +0.90); New drug cost < 16000 £: 65% of runs (651 of 
-1000; ±1.5 points); New drug QALY > 9 QALY: 72% of runs (721 of 1000; ±1.4 
-points).
+  3. Over 1,000 runs of the uncertain inputs, at £20,000 per QALY, New drug is 
+the most cost-effective in about 88 in 100 runs (88%, very likely).
   4. The inputs that move net monetary benefit of New drug over Standard care 
 most are the chance of going from Healthy to Sick each cycle, the chance of 
 going from Healthy to Sick each cycle under New drug and Sick cost, in that 
