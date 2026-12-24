@@ -51,6 +51,8 @@ latris data recipe output weekly shared
 
 `latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
 
+A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
+
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 
 ### Trying a step first
@@ -131,7 +133,7 @@ def shares_add_up(output):
 
 The record of a run has each check's result, with the problems it found. A check that fails marks that output as failed: the run stops there and says which check and why, the steps after it don't run, and nothing reads the output. The output is still stored and described in the record, so you can look at what went wrong. Change the step or the check and run again: there is no way to accept a failed check.
 
-A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to.
+A check holds on every run; it doesn't show the step is right. For that, test the step against a case you know the answer to: `latris test add limiting-case --step weekly/shares --input 'table=[…]' --column share --statistic max --equals 1 --rationale "…"` hands the step a small table and holds a number of its output to the answer. "Testing a Model" → "Testing a step of a recipe" has the kinds and the options.
 
 ## What Latris saw a step read
 
@@ -187,7 +189,7 @@ A table's fingerprint is worked out from its column names, types and values, in 
 
 ## Reviewing a step
 
-A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it.
+A step is a part of your project like a factor or a dataset, named `<recipe>/<step>`. You can record a decision, an assumption, a challenge, evidence or a sign-off about it (`latris decision add "Missing rain is no rain" --target weekly/filled --rationale "…"`), and `latris provenance weekly/filled` shows everything recorded about it. The table a step gives has no name of its own: record a decision, an assumption, a question or a challenge about an output on the step that makes it. A sign-off on a step is about the step (what it does), not an acceptance of the table it gives.
 
 Checking a step means reviewing what it does: its code, settings, docstring, checks and key. `latris mature review weekly/filled --how code` records that you read the code; `--how behaviour` records that you looked at what a run of it did (`latris data view`), and needs a successful run of the step as it is now. Only a person reviews a step.
 

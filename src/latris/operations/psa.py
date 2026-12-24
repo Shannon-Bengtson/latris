@@ -28,7 +28,7 @@ provenance; the cell names what it describes):
 
 The conventional families are beta for probabilities and utilities and gamma
 for costs, often described by a mean and standard error from a study;
-:func:`moments` converts that to the distribution's parameters (the method of
+:func:`~latris.operations._sampling.moments` converts that to the distribution's parameters (the method of
 moments). Probabilities are kept within [0, 1].
 
 The decision-tree PSA reports each first choice's expected value across the
@@ -56,8 +56,6 @@ from latris.operations.uncertainty_problem import ProblemSource, source_for
 
 MAX_RUNS = 20_000
 
-
-moments = smp.moments  # a beta's or gamma's parameters from its mean and sd (method of moments)
 
 
 # ── what each type gives ─────────────────────────────────────────────

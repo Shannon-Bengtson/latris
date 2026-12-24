@@ -41,7 +41,7 @@ An AI agent working at the command line is recorded differently. What it adds is
 
 A check is a person's: it records who and when. An AI can propose and can report what it found, but it never marks anything checked. Change a checked thing and the check is cleared, because what was checked is no longer what is there.
 
-How a check is recorded depends on the thing: `--verified` on the command that sets a value, `latris mature review` for a factor, link or finding, and `latris evidence check --by human` for a citation.
+How a check is recorded depends on the thing: `--checked` on the command that sets a value, `latris mature review` for a factor, link or finding, and `latris evidence check --by human` for a citation.
 
 A source, a dataset and a result are checked the same way (`latris mature review <source>`). Correcting a source's details or changing a dataset clears its check, and a result that is run again starts unchecked, since nobody has looked at the new numbers. A note about a result stays with the analysis: when it is run again the note is shown with the new result, marked as about an earlier run, and says if the numbers have changed since.
 

@@ -214,10 +214,16 @@ def render_testing(
     from latris.operations import model_tests, test_kinds
     from latris.schema.ids import id_timestamp
 
+    # A test of a step is of no model type: the data a model rests on is tested whichever type is reported.
     found = [s for s in model_tests.standings(include_retired=True, root=paths.root)
-             if model_type in (None, s.test.model_type)]
+             if model_type in (None, s.test.model_type) or s.test.subject is not None]
     active = [s for s in found if not s.retired]
     out = ["## Model testing", "", model_tests.summary(active), ""]
+    from latris.operations import step_tests
+
+    steps = step_tests.coverage(paths, [s.test for s in active])
+    if steps.line:
+        out += [steps.line, ""]
     if not reader:
         out += ["_What was tested, by whom, against what, and what happened. A test passed is one expectation "
                 "that held, not a statement that the model is right._", ""]
@@ -234,6 +240,7 @@ def render_testing(
     missing = _not_tested(by_step, outcomes, model_types, paths, reader)
     missing += [f"- {_esc(line)}" for line in test_state.untested_outputs(active, paths, model_types)]
     missing += [f"- {_esc(line)}" for line in test_state.evaluated_again(active)]
+    missing += [f"- {_esc(line)}" for line in steps.lines]
     if missing:
         out += ["### What was not tested", "", *missing, ""]
     out += _tested_range(active, paths) + _fit_to_fitting_data(paths, model_types)

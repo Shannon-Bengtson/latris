@@ -47,6 +47,10 @@ A finding is one thing the analysis showed, in a sentence: "the reinforcing loop
 
 Every version of a section's prose is kept, whether the AI or a person wrote it. `latris interpret show <section>` lists the earlier ones; `latris interpret restore-prose <section> <version>` brings one back. A restore is saved as a new version, so nothing is lost: it keeps who wrote the words and records who restored them. Choosing which draft stands is a person's call.
 
+## Claims worded for the reader
+
+The sections someone deciding reads (the answer, implications, the confidence assessment, sensitivity and key findings) take each result's claims in plain words, as `latris results show <run> --reader` prints them: a probability as a count with its group and the project's word ("about 81 in 100 cases like this (81%, very likely)"), a value rounded to what its spread supports, a range as how many runs in 100 fall in it. The AI writing these sections is told to keep each number as a claim words it, to use one or two numbers a paragraph and no statistics terms. The other sections, for the modeller, keep the exact figures. A section written against the exact figures before its claims were worded this way shows as out of date: refresh its claims and write it again. A kind of result with no plain wording yet gives its exact claims to every section.
+
 ## How the claims are counted
 
 - **Evidence coverage** counts links (the model's claims) that have at least one source; factors aren't counted.

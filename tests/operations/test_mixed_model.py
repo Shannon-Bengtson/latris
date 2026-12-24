@@ -203,7 +203,9 @@ def test_model_wide_claims_are_labelled_by_source(mixed_root):
 
     sd_ops.record_simulation(sd_ops.simulate(final_time=10, root=mixed_root), root=mixed_root)
     claims = extract_claims("answer_to_question", MODEL_WIDE, root=mixed_root)
-    assert any(c.startswith("Simulation: Simulation (baseline): Water-column phosphorus") for c in claims), claims
+    # The answer is read by someone deciding: each result in its reader's form (#409), still labelled by source.
+    assert any(c.startswith("Simulation: Between 0 and 10 years, ") and "Water-column phosphorus" in c
+               for c in claims), claims
 
 
 def test_per_type_prose_is_kept_when_a_second_type_arrives(tmp_path, git_identity):

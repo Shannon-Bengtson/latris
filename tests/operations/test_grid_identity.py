@@ -188,3 +188,69 @@ def test_grids_of_another_shape_are_different_and_their_values_are_not_compared(
         assert said.cells_compared == 0 or "holds other values" in expected
     moved = compare(g, g.transpose("lon", "time", "lat"))
     assert moved.level == "equivalent" and any("dimensions are in another order" in line for line in moved.aligned)
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ([1.0, 2.0, 3.0], [1.0, np.inf, 3.0]),
+    ([1.0, np.inf, 3.0], [1.0, -np.inf, 3.0]),
+    ([1.0, -np.inf, 3.0], [1.0, 2.0, 3.0]),
+])
+def test_an_infinity_against_anything_else_is_beyond_any_tolerance(before, after) -> None:
+    """Second review of the batch of 2026-12-24, finding 2: against an infinity the limit (absolute + relative ×
+    the larger size) is infinite too, so a finite cell against an infinite one, or +inf against -inf, was
+    never beyond it and the two grids were called equivalent."""
+    def field(values):
+        return xr.Dataset({"v": (("x",), np.array(values))}, coords={"x": [0, 1, 2]})
+
+    for absolute in (0.0, 1e300):
+        said = compare(field(before), field(after), absolute_tolerance=absolute)
+        assert (said.level, said.cells_changed, said.beyond_tolerance) == ("different", 1, 1), said
+    # Whole numbers against an infinity go the same way.
+    whole = xr.Dataset({"v": (("x",), np.array([1, 2, 3]))}, coords={"x": [0, 1, 2]})
+    assert compare(whole, field([1.0, np.inf, 3.0])).beyond_tolerance == 1
+    # The same infinity on both sides is the same value.
+    same = compare(field([1.0, np.inf, -np.inf]), field([1.0 + 1e-12, np.inf, -np.inf]))
+    assert (same.level, same.cells_changed, same.beyond_tolerance) == ("equivalent", 1, 0)
+
+
+@pytest.mark.parametrize(("ours", "theirs"), [
+    ([0.0, 1.0, 2.0], [0.0, np.inf, 2.0]),
+    ([0.0, np.inf, 2.0], [0.0, -np.inf, 2.0]),
+])
+def test_a_coordinate_with_an_infinity_in_another_place_holds_other_values(ours, theirs) -> None:
+    def on(xs):
+        return xr.Dataset({"v": (("x",), np.array([1.0, 2.0, 3.0]))}, coords={"x": xs})
+
+    said = compare(on(ours), on(theirs))
+    assert said.level == "different" and "coordinate x holds other values" in said.structure
+    assert compare(on([0.0, np.inf, 2.0]), on([0.0, np.inf, 2.0])).level == "identical"
+
+
+def test_dates_durations_and_text_are_read_a_slab_at_a_time_too(monkeypatch) -> None:
+    """Second review of the batch of 2026-12-24, finding 3: the task says a grid is fingerprinted in chunks so
+    one larger than memory can be, and dates, durations and text were read whole."""
+    times = pd.date_range("2001-01-01", periods=6, freq="D").values.reshape(3, 2).copy()
+    times[2, 1] = times[2, 1] + np.timedelta64(5, "ms")  # one slab in milliseconds, the rest in whole days
+    times[0, 0] = np.datetime64("NaT", "ns")
+    g = xr.Dataset({"when": (("a", "b"), times),
+                    "lasted": (("a",), np.array([1, 2, 3], dtype="timedelta64[s]")),
+                    "label": (("a", "b"), np.array([["x", "yy"], ["", "zzz"], ["ä", "b"]]))},
+                   coords={"a": [0, 1, 2], "b": [0, 1]})
+    whole = grid_fingerprint(g)
+    assert {grid_fingerprint(g, cells=n) for n in (1, 2, 3, 5)} == {whole}
+
+    largest: list[int] = []
+    real = identity.slabs
+
+    def watched(variable, cells=identity.SLAB_CELLS):
+        for start, block in real(variable, cells):
+            if block.dtype.kind in "MmUSO":
+                largest.append(block.size)
+            yield start, block
+
+    monkeypatch.setattr(identity, "slabs", watched)
+    assert grid_fingerprint(g, cells=2) == whole
+    assert largest and max(largest) <= 2
+    # The coarsest unit is of all the values: without the milliseconds, another fingerprint.
+    times[2, 1] = times[2, 1] - np.timedelta64(5, "ms")
+    assert grid_fingerprint(g.assign(when=(("a", "b"), times)), cells=2) != whole

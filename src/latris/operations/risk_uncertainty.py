@@ -14,7 +14,7 @@ distribution (stored with the other parameter uncertainty, with provenance):
 
 Probabilistic risk assessment conventionally describes such a value as a
 lognormal by its median and *error factor* (the 95th percentile over the
-median; NUREG/CR-2300); :func:`error_factor_lognormal` converts that to the
+median; NUREG/CR-2300); :func:`~latris.operations._sampling.error_factor_lognormal` converts that to the
 stored mean and standard deviation. Probabilities are kept within [0, 1] and
 frequencies non-negative by truncation.
 
@@ -36,7 +36,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from latris.operations import _sampling as smp
 from latris.operations._resolve import resolve_entity
 from latris.operations.uncertainty_problem import ProblemSource, source_for
 from latris.repo.layout import ProjectPaths
@@ -45,7 +44,6 @@ from latris.repo.yaml_io import load_model
 from latris.schema import Entity, Substrate
 
 MAX_RUNS = 100_000
-error_factor_lognormal = smp.error_factor_lognormal  # where risk analyses have long found it
 
 
 # ── what can be uncertain, and its point value ───────────────────────

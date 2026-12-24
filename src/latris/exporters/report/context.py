@@ -191,6 +191,8 @@ class ReportContext:
     parted: bool = False
     # The pack keeps the modeller's material for its last part (``PackConfig.modeller_detail_last``).
     detail_last: bool = False
+    # How the Results section words each result (``PackConfig.results_form``).
+    results_form: str = "technical"
 
 
 def recorded_about(rep: ReportContext, things: list[Any], kind: str, heading: str) -> None:

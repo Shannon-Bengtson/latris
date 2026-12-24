@@ -88,6 +88,32 @@ def test_the_base_run_says_which_side_and_by_how_much(sir: Path) -> None:
     assert f"{side} the decision threshold (Recovered above 700,000 person at time 100)" in said[0]
 
 
+def test_a_readers_section_gets_the_base_case_against_the_threshold_in_words(sir: Path) -> None:
+    """The sections someone deciding reads take the base case's statement in the reader's form (#409): the
+    value and the margin rounded as the reader's form rounds them, the threshold as it was given, and no
+    technical statement beside it."""
+    from latris.operations import reader
+
+    _cli(sir, "sd", "simulate")
+    (row,) = _latest(sir, "sd-simulation")["decision_thresholds"]
+    worded = claims_by_section("sd", ProjectPaths(sir), for_reader=True)
+    verdict = "it holds" if row["met"] else "it does not hold"
+    side = "above" if row["value"] > row["line"] else "below"
+    expected = (f"In the base case {verdict}: Recovered is {reader.rounded(row['value'], units='person')}, "
+                f"{reader.rounded(row['margin'], units='person')} {side} the line "
+                "(Recovered above 700,000 person at time 100).")
+    for section in ("answer_to_question", "implications"):
+        assert expected in worded[section]
+        assert not any(c.startswith("In the base case, Recovered") for c in worded[section])
+    # The section itself, as its prompt is given it; the technical statement stays for a modeller's sections.
+    from latris.operations.interpret import extract_claims
+
+    answer = extract_claims("answer_to_question", "sd", root=sir)
+    assert expected in answer and not any(c.startswith("In the base case, Recovered") for c in answer)
+    technical = claims_by_section("sd", ProjectPaths(sir))["answer_to_question"]
+    assert any(c.startswith("In the base case, Recovered at time 100 is") for c in technical)
+
+
 def test_monte_carlo_uses_the_recorded_threshold_and_matches_the_typed_one(sir: Path) -> None:
     _cli(sir, "analyse", "uncertainty", "--runs", RUNS)
     run = next(r.run for r in report_results(root=sir) if r.run.result_kind == "sd-monte-carlo")
