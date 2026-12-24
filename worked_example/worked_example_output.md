@@ -7116,7 +7116,7 @@ acyclic.
 
 ```
 ✗ Directed Acyclic Graph — 0/100. Not complete: structural constraint violation.
-    - Air Quality Index: Graph contains a cycle. Remove or redirect edges to 
+    - Vehicle Emissions: Graph contains a cycle. Remove or redirect edges to 
 make it acyclic. (cycle_detected)
 ```
 
