@@ -58,8 +58,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (regenerates REPLICATIONS.md's link-sourcing table; a test checks it),
   `check_public_content.py` (the
   scan for private terms; see "This repo is public"), `mutation_report.py`
-  (the weekly mutation report; TESTING.md → "Weekly"), `smoke_wheel.py` (run by CI
-  against the installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
+  (the weekly mutation report; TESTING.md → "Weekly"), `wait_for_pypi.py`
+  (how Publish's `follow-ups` waits until pip can install a release; see "The
+  four repos and a release"), `smoke_wheel.py` (run by CI against the
+  installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
   "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
@@ -800,10 +802,11 @@ A follow-up that is only what its workflow made merges itself once its own
 checks pass (each sibling's `CLAUDE.md` says which checks); one that needs a
 person waits for them, and so does any labelled `hold`: a failed check, a
 `--facts` finding, a commit someone added to the branch.
-Publish's last job, `follow-ups`, waits until PyPI serves the version, then
-sends each sibling a `latris-released` `repository_dispatch` with the version
-and the release notes; each sibling's `latris-release.yml` opens its pull
-request. A failed dispatch turns the job red and is listed in the run
+Publish's last job, `follow-ups`, waits until pip itself can install the
+version from PyPI (`scripts/wait_for_pypi.py`: PyPI's JSON page can show a
+release minutes before the index pip reads does), then sends each sibling a
+`latris-released` `repository_dispatch` with the version and the release
+notes; each sibling's `latris-release.yml` opens its pull request. A failed dispatch turns the job red and is listed in the run
 summary; rerun that job, or run the sibling's workflow by hand
 (`gh workflow run latris-release.yml -R Shannon-Bengtson/<repo> -f
 version=X.Y.Z`).
