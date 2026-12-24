@@ -119,8 +119,9 @@ class ReportStructure(BaseModel):
            examples=[{}, {"pack": "client"}])
 def sections(inp: SectionsInput, ctx: OpContext) -> ReportStructure:
     """List the report's sections under its major sections, in the order a report is written, and the
-    packs with what each holds. Every report has this structure, whatever pack or sections it is made from:
-    a major section with nothing in it gets no heading. A section's `id` is the name `sections` takes on
+    packs with what each holds. A report made from a pack, from chosen sections or from both has
+    this structure (a major section with nothing in it gets no heading); only the full report, with neither,
+    is written without major sections. A section's `id` is the name `sections` takes on
     `GET /api/export/markdown`."""
     from dataclasses import asdict
 

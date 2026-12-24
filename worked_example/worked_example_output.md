@@ -19351,7 +19351,7 @@ _Established methods this model relies on, with their sources and stated limits.
 *Made with Latris — https://latris.app/?utm_source=latris-export&utm_medium=badge*
 ```
 
-_Every report has that structure, whatever pack it is made from: the same major sections in the same order, and each section in one place under them. `export sections` lists it, with the packs that hold each section; an app that lets a person choose sections reads the same list. With `--pack` it is laid out as that pack's report is._
+_Every pack's report has that structure, and so has a report made from chosen sections: the same major sections in the same order, and each section in one place under them. `export sections` lists it, with the packs that hold each section; an app that lets a person choose sections reads the same list. With `--pack` it is laid out as that pack's report is._
 
 ### `latris export sections`
 

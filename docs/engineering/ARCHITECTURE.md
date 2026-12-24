@@ -241,7 +241,8 @@ src/latris/
 │   ├── dot.py         # Graphviz DOT
 │   ├── markdown.py    # the Markdown report's entry point: render, write
 │   ├── report/        # how the report is put together: context.py (what every section reads, loaded once),
-│   │                  # assemble.py (the sections a pack names, in its order), sections/ (grouped by what
+│   │                  # assemble.py (the sections a pack or a caller names), structure.py (the major sections and each
+│   │                  # section's place under one: the only place that orders a report), sections/ (grouped by what
 │   │                  # they are about), diagrams.py, interpretation.py
 │   ├── mermaid.py     # Mermaid sketch embedded in the markdown report
 │   ├── narrative.py   # AI-assisted prose narrative

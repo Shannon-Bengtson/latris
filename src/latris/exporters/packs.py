@@ -14,9 +14,9 @@ class PackConfig:
     sections: list[str] = field(default_factory=list)
     audience: str = ""
     purpose: str = ""
-    # Every report is laid out under the same major sections (``exporters/report/structure.py``), whatever its
-    # pack. A pack may write the chunks of a major section in its own order: {major section: chunks, first to
-    # last}; chunks it doesn't name follow in the structure's order. It never moves one to another major section.
+    # Every pack's report is laid out under the same major sections (``exporters/report/structure.py``). A
+    # pack may write the chunks of a major section in its own order: {major section: chunks, first to last};
+    # chunks it doesn't name follow in the structure's order. It never moves one to another major section.
     order: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # What a pack's report opens with, where the structure places the "interpretation" chunk:
     # (interpretation section, heading, the line shown while that section is unwritten), in reading order.
@@ -33,8 +33,8 @@ class PackConfig:
     # "reader_then_technical", the reader's form where the result is and the technical form in the appendix,
     # under ``MODELLER_RESULTS`` (the ``results_detail`` chunk, which the structure places). A result kind
     # with no reader's form yet is shown in its technical form where it is. A pack that words results for a
-    # reader also defines the project's scale of probability words (the ``probability_scale`` chunk, in the
-    # appendix where the pack has one, else at the end) whenever its text outside the appendix uses one.
+    # reader also defines the project's scale of probability words (the ``probability_scale`` chunk, which the
+    # structure places in the appendix) whenever its text outside the appendix uses one.
     results_form: Literal["technical", "reader", "reader_then_technical"] = "technical"
 
 

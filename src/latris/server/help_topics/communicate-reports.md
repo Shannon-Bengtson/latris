@@ -22,9 +22,9 @@ Reports are per-formalism: the report is scoped to the formalism chosen in the p
 - Methods and foundations — the established methods the model relies on, each cited with its source and stated limits, generated from the foundations registry so it cites only methods the report actually used.
 - Interpret-generated prose sections.
 
-## One structure for every report
+## One structure for every pack and every choice of sections
 
-Every report is laid out under the same major sections, in the same order: **Summary**, **The model**, **What the analysis shows**, **How confident we are** and a **Technical appendix**, after the title and context that open it. Each section has one place under them, the interpretation's sections included: the answer in the Summary, the confidence assessment under How confident we are, and so on. A major section with nothing in it gets no heading. This holds for each pack and for a report made from sections you choose, and the order you choose them in changes nothing.
+A report made from a pack, or from sections you choose, is laid out under the same major sections, in the same order: **Summary**, **The model**, **What the analysis shows**, **How confident we are** and a **Technical appendix**, after the title and context that open it. Each section has one place under them, the interpretation's sections included: the answer in the Summary, the confidence assessment under How confident we are, and so on. A major section with nothing in it gets no heading. The order you choose sections in changes nothing. The one report without major sections is the full report with no pack and no sections chosen (`latris export md` with no `--pack`), which prints every section in turn.
 
 Choosing sections decides what the report holds; the pack decides how it is written. So the client report with one section left out is still the client report: its opening, its wording for a reader, and its appendix last. Sections chosen with no pack are written as a modeller checks them, with internal IDs.
 

@@ -537,8 +537,9 @@ latris export sections [--pack P] [-m TYPE]      # the report's major sections, 
 latris link [--model-type cld] [--app-url URL]   # a link that opens the model in the Latris app
 ```
 
-Every report is laid out under the same major sections, in the same order, whatever pack it is made from
-(REPORT-SURFACE.md → "One structure"). `latris export sections` lists them: each major section's `name`, the
+A report made from a pack or from chosen sections is laid out under the same major sections, in the same
+order (REPORT-SURFACE.md → "One structure"); `export md` with no `--pack` still prints every section in turn,
+with no major sections. `latris export sections` lists them: each major section's `name`, the
 `heading` the report prints (none for the title and context that open it) and its `sections`, each with its
 `id`, its `label` (the heading it prints), a `description`, the `packs` that hold it, `applies` (false, with
 `--model-type`, for a section a report of that model type can't have) and `former_ids` (names it had before,

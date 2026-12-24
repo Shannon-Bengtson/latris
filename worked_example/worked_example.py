@@ -4196,10 +4196,10 @@ def build_example(ex: WorkedExample) -> None:
     )
     ex.run(["export", "md", "--pack", "client", "--no-ai", "--no-link"])
     ex.note(
-        "Every report has that structure, whatever pack it is made from: the same major sections in the "
-        "same order, and each section in one place under them. `export sections` lists it, with the packs "
-        "that hold each section; an app that lets a person choose sections reads the same list. With "
-        "`--pack` it is laid out as that pack's report is."
+        "Every pack's report has that structure, and so has a report made from chosen sections: the same "
+        "major sections in the same order, and each section in one place under them. `export sections` "
+        "lists it, with the packs that hold each section; an app that lets a person choose sections reads "
+        "the same list. With `--pack` it is laid out as that pack's report is."
     )
     ex.run(["export", "sections"])
 
