@@ -323,7 +323,7 @@ at its cause (what it waits for, what it shares), never with a retry or a longer
 The alarm sees only `main`, where a merged pull request's commit runs nothing, and nearly every failure
 happens on a pull request's or a batch's run. So the weekly health report also reads the past week's CI
 runs on every branch and lists the tests that look flaky ("Flaky test suspects", under "Weekly"); the
-weekly triage files each new one as a `flaky` issue, opened `proposed`, or comments on the open one.
+weekly health agent files each new one as a `flaky` issue, opened `proposed`, or comments on the open one.
 
 ## Weekly
 
@@ -356,7 +356,7 @@ These runs look at what a push doesn't:
   holds can't be told, and counts for neither rule. A failure a later commit on the same branch fixed (the
   branch's next commit to pass changed the test's file) meets neither rule; a later pass that didn't is
   the test passing again. It says "None" when there are none, and that it couldn't read the runs when the
-  API refuses; it never fails the run. Which suspects are real is the triage's to judge: it files each
+  API refuses; it never fails the run. Which suspects are real is the weekly agent's to judge: it files each
   new one as a `flaky` issue, opened `proposed`, or comments on the open one. Tested with recorded API
   replies in `tests/test_health_report.py`, and so is the suite's time from CI. The report fails (exits 1)
   on a known vulnerability, a failing test, CI's suite over its limit at the median, a suite not finished in
@@ -437,8 +437,9 @@ These runs look at what a push doesn't:
   combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
   whose one pull request is the run that tests them on GitHub.
 
-- **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
-  run, not that anything checked what it computed. `scripts/mutation_report.py` runs
+- **Mutation report** (`.github/workflows/mutation.yml`, started by hand: no schedule; the weekly health
+  agent starts it each week with `gh workflow run mutation.yml` and reads its report before it triages):
+  coverage says a line was run, not that anything checked what it computed. `scripts/mutation_report.py` runs
   [mutmut](https://mutmut.readthedocs.io), which changes the numeric kernels one small way at a time (a
   `<` to `<=`, a `+` to `-`, an argument to `None`) and runs the tests that reach each change. A change
   the tests pass with is a *survivor*: behaviour no test holds in place. The report (the run's summary
@@ -451,8 +452,9 @@ These runs look at what a push doesn't:
   committed). Read survivors as a list of candidate tests: some are harmless (the change leaves the
   result the same), the rest say which check is missing — often a property.
 
-Scheduled runs start from the default branch, and GitHub pauses them in a repository with no activity for
-60 days; re-enable them from the Actions tab.
+None of the weekly workflows has a schedule of its own: the weekly health agent runs the health report in
+its session and starts the mutation report and the branch tidy-up, and a person starts `health.yml` when
+the agent couldn't run.
 
 ## Keeping this current
 
