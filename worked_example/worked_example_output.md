@@ -19351,6 +19351,99 @@ _Established methods this model relies on, with their sources and stated limits.
 *Made with Latris — https://latris.app/?utm_source=latris-export&utm_medium=badge*
 ```
 
+_Every report has that structure, whatever pack it is made from: the same major sections in the same order, and each section in one place under them. `export sections` lists it, with the packs that hold each section; an app that lets a person choose sections reads the same list. With `--pack` it is laid out as that pack's report is._
+
+### `latris export sections`
+
+```
+Title and context  (no heading)
+  foundation  Title and context · client, audit, review, workshop, publication
+    The title, the question the model answers, who it is for, its background and boundary, and what the person expected before modelling.
+Summary
+  answer_to_question  Answer to Modelling Question · client, audit, review, publication
+    Synthesis answering the project's modelling question based on all analysis results.
+  structure  Model Structure · client, audit, review, workshop, publication
+    The model's structure described in a paragraph.
+  findings  Findings · client, audit, review, publication
+    The recorded findings, by category, each with how far it has been checked.
+The model
+  diagram  Diagram · client, audit, review, workshop, publication
+    A diagram of each model type in use, with its legend.
+  history  Model History · audit, review, workshop
+    How the model came to be as it is: the main changes, in a paragraph.
+What the analysis shows
+  results  Results · client, audit, review, workshop, publication
+    The recorded results: simulations, uncertainty runs, queries and scenarios.
+  structural_summary  Structural Summary · client, audit, review, publication
+    What the analysis found: topology, connectivity, key paths and cycles.
+  key_findings  Key Findings · client, audit, review, publication
+    Which findings matter most — ranked by importance and confidence.
+  sensitivity  Sensitivity & Robustness · client, audit, review, publication
+    What matters most: structural sensitivity for qualitative models, parametric for quantitative.
+  implications  Implications & Interventions · client, audit, review, publication
+    What the results mean for decisions — where to intervene and what to expect.
+How confident we are
+  testing  Model testing · client, audit, review, publication
+    Which tests were run, what failed and what was done about it, and what was not tested.
+  predictions  Tests against outcomes · audit
+    What the model predicted before the outcome was known, and how each prediction turned out.
+  assumptions_limitations  Assumptions & Limitations · client, audit, review, publication
+    Model assumptions and known limitations that bound interpretation.
+  evidence_gaps  Evidence Gaps · client, audit, review, publication
+    Where provenance is thin — elements without evidence or uncited relationships.
+  evidence_coverage  Evidence Coverage · client, audit, review, publication
+    Cross-reference audit — uncited model elements and unused references.
+  confidence_assessment  Confidence Assessment · client, audit, review, publication
+    How much to trust these results — evidence density, finding maturity, known gaps.
+  open_questions  Open Questions & Next Steps · client, audit, review, publication
+    Unresolved questions and recommended further work.
+  contested  Contested links · client, audit, review, publication
+    Links with sources both for and against them.
+  challenges  Challenges · audit, review
+    Challenges raised against parts of the model, open and resolved.
+  questions  Open questions · audit, review, workshop
+    Questions about the model, open and answered.
+  person_input  What the person reviewed · client, audit, review, workshop, publication
+    For a model an AI built: what the person said at each checkpoint, and where the AI carried on without them.
+  assumptions  Assumptions · client, audit, workshop
+    The assumptions the model rests on.
+  exclusions  Exclusions · client, audit
+    What was deliberately left out of the model, and why.
+Technical appendix
+  edges  Edges · client, audit, review, workshop, publication
+    Every link, with its kind, reasoning, confidence and evidence.
+  nodes  Nodes · client, audit, review, workshop, publication
+    Every factor, with its kind and description.
+  analyses  Analysis Runs · audit
+    The runs of structure learning, validation and other algorithms.
+  evidence  Evidence · client, audit, review, publication
+    The evidence attached to factors and links, by source.
+  datasets  Datasets · audit
+    The registered datasets, the data bound to factors and the steps that prepare it.
+  elicitations  Elicitation Sessions · audit
+    The expert elicitation sessions, with their protocol and responses.
+  decisions  Decisions · client, audit
+    The modelling decisions recorded, each with its rationale.
+  signoffs  Sign-offs · audit
+    Who signed off which part of the model, and when.
+  sessions  Sessions · audit, workshop
+    The workshops and modelling sessions held.
+  milestones  Milestones · audit
+    The named versions of the model.
+  modelling_approach  Modelling Approach · client, audit, review, publication
+    Why each model type was chosen.
+  methods  Methods and foundations · client, audit, review, publication
+    The methods behind the results shown, with their references.
+  references  References · client, audit, publication
+    The sources cited.
+
+client  for people outside the modelling work — a client, board or funder
+audit  for an auditor or the modelling team
+review  for a reviewer checking the model
+workshop  for a working session with stakeholders
+publication  for a paper or public write-up
+```
+
 
 ## Replications
 
@@ -20125,32 +20218,23 @@ This model addresses the modelling question: "Why are food bank volunteers leavi
 
 _Last updated 5 Jan 2026, 17:00 UTC_
 
-## Pre-modelling intuition
+## Summary
+
+### Pre-modelling intuition
 
 _What the person who asked for this model expected the answer to be, in their own words. Compare it with the answer in this report._
 
 Burnout from long shifts.
 
-## Model Structure
+### Model Structure
 
 The model comprises 4 entities and 4 relationships (4 variables).
 
-## Model History
+## The model
 
-9 recorded changes (2026-01-05). Most recent:
+### Diagram
 
-- **2026-01-05** — Built model from spec: 4 factors, 4 links
-- **2026-01-05** — Person input at framing: We're deciding whether to shorten shifts. It's for the volu…
-- **2026-01-05** — Set project background
-- **2026-01-05** — Set project audience
-- **2026-01-05** — Set project predictions
-- **2026-01-05** — Person input at structure: Add travel time — people come from far. We can change shift…
-- **2026-01-05** — Skipped checkpoint audience: The person said the committee knows the context.
-- **2026-01-05** — Person asked to just build: checkpoints off
-
-## Diagram
-
-### Causal Loop Diagram
+#### Causal Loop Diagram
 
 ```mermaid
 flowchart LR
@@ -20170,39 +20254,26 @@ Feedback loops:
 
 - **R1** (reinforcing): Shift length → Burnout → Volunteers → Shift length
 
-## Nodes
+### Model History
 
-| ID | Label |
-|---|---|
-| `node_01KE7HKVM1J0H13YQCTMA8XS6G` | Shift length |
-| `node_01KE7HKVM272HCK5KJEJ6P98N9` | Burnout |
-| `node_01KE7HKVM3T03XBPQ1AXWKGH4F` | Volunteers |
-| `node_01KE7HKVM4E98KTQA4TJMYAHP7` | Recognition |
+9 recorded changes (2026-01-05). Most recent:
 
-## Edges
+- **2026-01-05** — Built model from spec: 4 factors, 4 links
+- **2026-01-05** — Person input at framing: We're deciding whether to shorten shifts. It's for the volu…
+- **2026-01-05** — Set project background
+- **2026-01-05** — Set project audience
+- **2026-01-05** — Set project predictions
+- **2026-01-05** — Person input at structure: Add travel time — people come from far. We can change shift…
+- **2026-01-05** — Skipped checkpoint audience: The person said the committee knows the context.
+- **2026-01-05** — Person asked to just build: checkpoints off
 
-### Mechanisms
+## How confident we are
 
-| ID | From → To | Polarity | Why |
-|---|---|---|---|
-| `edge_01KE7HKVM5XRK43YKM6ZD04H2N` | Shift length → Burnout | + | Long shifts exhaust people. |
-| `edge_01KE7HKVM6BR4S2CRRYB5VXKC6` | Burnout → Volunteers | - | Exhausted volunteers leave. |
-| `edge_01KE7HKVM7ZAZ8DS3S9RBSJ1PW` | Volunteers → Shift length | - | Fewer people cover the same hours. |
-| `edge_01KE7HKVM8BTG0HM8XE5EJW5TT` | Recognition → Volunteers | + | Thanked volunteers stay longer. |
-
-## Assumptions
+### Open questions
 
 _None._
 
-## Open questions
-
-_None._
-
-## Sessions
-
-_None._
-
-## What the person reviewed
+### What the person reviewed
 
 _An AI built this model, stopping at each phase to check with the person who asked for it. This is what they said — their words as relayed, not a sign-off — and where the AI carried on without them._
 
@@ -20212,6 +20283,36 @@ _An AI built this model, stopping at each phase to check with the person who ask
 - **Surprise — the result against what was expected:** not reached.
 - **Testing — what failed, and the tests nobody had confirmed:** not reached.
 - **Audience — who the report is written for:** not asked — The person said the committee knows the context.
+
+### Assumptions
+
+_None._
+
+## Technical appendix
+
+### Edges
+
+#### Mechanisms
+
+| ID | From → To | Polarity | Why |
+|---|---|---|---|
+| `edge_01KE7HKVM5XRK43YKM6ZD04H2N` | Shift length → Burnout | + | Long shifts exhaust people. |
+| `edge_01KE7HKVM6BR4S2CRRYB5VXKC6` | Burnout → Volunteers | - | Exhausted volunteers leave. |
+| `edge_01KE7HKVM7ZAZ8DS3S9RBSJ1PW` | Volunteers → Shift length | - | Fewer people cover the same hours. |
+| `edge_01KE7HKVM8BTG0HM8XE5EJW5TT` | Recognition → Volunteers | + | Thanked volunteers stay longer. |
+
+### Nodes
+
+| ID | Label |
+|---|---|
+| `node_01KE7HKVM1J0H13YQCTMA8XS6G` | Shift length |
+| `node_01KE7HKVM272HCK5KJEJ6P98N9` | Burnout |
+| `node_01KE7HKVM3T03XBPQ1AXWKGH4F` | Volunteers |
+| `node_01KE7HKVM4E98KTQA4TJMYAHP7` | Recognition |
+
+### Sessions
+
+_None._
 
 ---
 
