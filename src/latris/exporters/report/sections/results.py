@@ -61,7 +61,7 @@ def section_results(rep: ReportContext) -> None:
         if len(rep.out) > at and not lines:
             rep.out[at:at] = ["## Scenarios", ""]
         if detail:
-            # The results only a modeller reads: the pack's parts place them in its appendix.
+            # The results only a modeller reads: the structure places them in the appendix.
             rep.begin("results_detail")
             rep.out.extend(detail)
 

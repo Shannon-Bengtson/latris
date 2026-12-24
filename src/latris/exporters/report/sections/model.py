@@ -155,7 +155,7 @@ def section_diagram(rep: ReportContext) -> None:
                 )
                 rep.out.append("")
         if rep.detail_last:
-            # How many routes each loop takes is a modeller's count: the pack's parts place it in its appendix.
+            # How many routes each loop takes is a modeller's count: the structure places it in the appendix.
             rep.begin("diagram_detail")
             counted = [b for b in blocks if b.legend != b.plain_legend]
             if counted:
