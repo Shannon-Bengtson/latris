@@ -131,12 +131,14 @@ def _unedited_copy(paths: ProjectPaths, file: str) -> bool:
 # ── What a draft was tried against ─────────────────────────────────────────────────────────────────────
 
 
-def with_draft(recipe: Recipe, step: Step, replaces: str | None) -> Recipe:
-    """*recipe* with *step* in it: in place of the step it replaces, or added at the end."""
+def with_draft(recipe: Recipe, step: Step, replaces: str | None, drops: Sequence[str] = ()) -> Recipe:
+    """*recipe* with *step* in it: in place of the step it replaces, or added at the end; without the steps
+    *drops* names by ID (the others a combined draft replaces: ``operations/step_combine.py``)."""
     if replaces is None:
-        steps = [*(s.model_dump() for s in recipe.steps), step.model_dump()]
+        steps = [*(s.model_dump() for s in recipe.steps if s.id not in drops), step.model_dump()]
     else:
-        steps = [step.model_dump() if s.id == replaces else s.model_dump() for s in recipe.steps]
+        steps = [step.model_dump() if s.id == replaces else s.model_dump() for s in recipe.steps
+                 if s.id not in drops]
     return Recipe.model_validate({**recipe.model_dump(), "steps": steps})
 
 
@@ -173,7 +175,16 @@ def _current(paths: ProjectPaths, draft: DraftStep) -> bool:
     if draft.replaces is not None and draft.replaces not in {s.id for s in recipe.steps}:
         return False
     try:
-        return _basis(paths, recipe, draft.step, draft.replaces) == draft.basis
+        if _basis(paths, recipe, draft.step, draft.replaces) != draft.basis:
+            return False
+        combined = draft.combines  # the steps it replaces, compared as they were (``operations/step_combine.py``)
+        if combined is None:
+            return True
+        steps = {s.id: s for s in recipe.steps}
+        if any(i not in steps for i in combined.steps) or combined.basis is None:
+            return False
+        last = steps[combined.steps[-1]]
+        return _basis(paths, recipe, last, last.id) == combined.basis
     except (ValueError, OSError):
         return False
 
@@ -331,25 +342,50 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
         _remove(paths, draft)
         raise ValueError(f"draft {draft.id} ({draft.step.name} in {draft.recipe}) was tried against a recipe, "
                          "code or data that has changed since, so it is discarded: try it again")
+    combined = draft.combines
     if draft.run is None:
+        how = (f"latris data step combine {draft.recipe} {' '.join(combined.names)} --run {draft.step.run}"
+               if combined is not None else
+               f"latris data step try {draft.recipe} {draft.step.name} --run {draft.step.run} "
+               + _try_options(draft.step))
         raise ValueError(f"draft {draft.id} ({draft.step.name}) hasn't been tried: nothing has run it. Try it "
-                         f"first (latris data step try {draft.recipe} {draft.step.name} --run {draft.step.run} "
-                         + _try_options(draft.step) + "), or discard it")
+                         f"first ({how}), or discard it")
     if not draft.run.succeeded:
         raise ValueError(f"draft {draft.id} ({draft.step.name}) failed when it was tried ({draft.run.error}): "
                          "change it and try it again, or discard it")
+    if combined is not None and (combined.output is None or draft.run.output != combined.output):
+        raise ValueError(f"draft {draft.id} doesn't make what steps {', '.join(combined.names)} make, so it can't "
+                         f"replace them: {combined.difference or 'its output differs'}. Change it and try it "
+                         "again, or discard it")
     recipe = recipes.get_recipe(draft.recipe_id, paths.root)
-    after = with_draft(recipe, draft.step, draft.replaces)
+    drops = [] if combined is None else [i for i in combined.steps if i != draft.replaces]
+    after = with_draft(recipe, draft.step, draft.replaces, drops)
     proposed = ai or draft.step.origin == "ai-proposed"
-    what = "replace" if draft.replaces else "add"
-    # A step kept from a template comes with the template's tests, as one added from it does.
+    if combined is not None:
+        subject = (f"Recipe {recipe.name}: combine steps {', '.join(combined.names)} into {draft.step.name} "
+                   "(tried as a draft, output identical)")
+        replaced = "".join(f"\nreplaces: {n} ({i})" for n, i in zip(combined.names, combined.steps, strict=True))
+    else:
+        what = "replace" if draft.replaces else "add"
+        subject = f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)"
+        replaced = ""
+    files = _template_files(paths, draft)
+    # The steps a combination takes out are removed as `data step remove` removes one: the evidence about each
+    # goes with it, what was argued about it stays. An ordinary replacement keeps its step's ID, so nothing goes.
+    removed = {s.id for s in recipe.steps} - {s.id for s in after.steps}
+    if removed:
+        from latris.operations.provenance import drop_evidence_about
+
+        evidence_file, _ = drop_evidence_about(paths, removed)
+        files += [evidence_file] if evidence_file is not None else []
+    # A step kept from a template comes with the template's tests, as one added from it does; a combined step
+    # is no different (its code is usually the project's own, and then nothing comes).
     template = recipe_edit.code_origin(paths, draft.step).template
     with recipe_edit.template_tests(paths, after, draft.step, template) as tests:
-        sha = recipe_edit._save(paths, after, ai=proposed,
-                                subject=f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)",
+        sha = recipe_edit._save(paths, after, ai=proposed, subject=subject,
                                 body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
-                                     f"output: {draft.run.output}",
-                                files=[*_template_files(paths, draft), *tests])
+                                     f"output: {draft.run.output}{replaced}",
+                                files=[*files, *tests])
     paths.data_draft(draft.id).unlink(missing_ok=True)
     return draft, draft.step, sha
 

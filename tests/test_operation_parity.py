@@ -230,7 +230,8 @@ def _recipe(root: Path) -> None:
         "def by_hours(table, *, ascending=True):\n    return table.sort_values('hours', ascending=ascending)\n\n\n"
         "def numbered(table):\n    table.insert(0, 'row', range(1, len(table) + 1))\n    return table\n\n\n"
         "def capped(table, *, most):\n    table['hours'] = table['hours'].clip(upper=most)\n"
-        "    return table[table['row'] != 1]\n",
+        "    return table[table['row'] != 1]\n\n\n"
+        "def numbered_and_capped(table, *, most):\n    return capped(numbered(table), most=most)\n",
         encoding="utf-8")
     # `capped` has a key and changes cells and drops a row, so `data view` has a change to give on both surfaces.
     recipes.create_recipe(EXAMPLE_RECIPE, datasets={"roster": "roster"}, outputs=["sorted", "capped"], root=root,
@@ -610,6 +611,7 @@ NO_ROUTE = {
     "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
     "data.step.try": "runs the project's own step code, as data.run does",
     "data.step.keep": "commits the step a try ran; it goes with trying one",
+    "data.step.combine": "runs the project's own step code, as data.step.try does",
     "data.run": "runs the project's own step code, which is the command line's until running it where Latris "
                 "is hosted is decided (docs/engineering/DATA.md → \"Where it runs\")",
 }
