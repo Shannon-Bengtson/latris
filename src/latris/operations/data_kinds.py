@@ -14,6 +14,12 @@ How an input was asked for is the annotation on the step function's parameter, a
 (``asked``): the kind decides what an annotation means for it. A table asked for as a pyarrow dataset is
 handed lazily; a grid asked for that way is refused.
 
+A run fetches from the project's remote what isn't on this machine and keeps the local store under its
+limit (``operations/data_remote.py``). A kind doesn't reach the remote: it says which stored things an input
+or a reusable output needs (``Kind.dataset_stored``, ``Kind.output_stored``), the runner has them here
+before the kind opens, scans or verifies them, and the kind says which objects it still reads from for the
+rest of the run (``Kind.in_use``), so that making room never removes them.
+
 What a kind keeps for the length of one run (tables it read, grids it opened) is its own, in
 ``running.state``; anything it opens that must be closed when the run ends goes on ``running.opened``.
 """
@@ -77,6 +83,7 @@ class Running:
     record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
     earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
     reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
+    fetched: list[str] = field(default_factory=list)  # the objects that came from the remote, in order
     made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
     compute: set[str] = field(default_factory=set)  # steps whose lazy output is computed whatever the recipe says
     live: dict[str, Any] = field(default_factory=dict)  # step name → the lazy output it returned, never stored
@@ -117,6 +124,15 @@ class Running:
         return self.hand(source)
 
 
+@dataclass(frozen=True)
+class Stored:
+    """Something in the data store that an input or a reusable output needs: one object, or a tree (its
+    manifest, which names the files that are needed too)."""
+
+    fingerprint: str
+    tree: bool = False
+
+
 # The runner's watch on what a step reads, held while a lazy output is computed: that is the step's own code
 # running. It is given the empty folder the output is written into.
 Watch = Callable[[Path], contextlib.AbstractContextManager[Any]]
@@ -150,6 +166,21 @@ class Kind:
     def hand_output(self, running: Running, source: str, record: StepRun, asked: Any) -> tuple[Any, str]:
         """What the finished step *source* (its *record*) gives a step that reads it, and its fingerprint."""
         raise NotImplementedError
+
+    def dataset_stored(self, running: Running, source: str) -> Iterable[Stored]:
+        """What of the data store that dataset needs before it is opened or fingerprinted: the runner has it
+        fetched from the project's remote when it isn't on this machine."""
+        return ()
+
+    def output_stored(self, record: StepRun) -> Iterable[Stored]:
+        """What of the data store the output *record* stored needs before it is handed on, or verified to
+        be reused."""
+        return () if record.stored_as is None else (Stored(record.stored_as),)
+
+    def in_use(self, running: Running) -> Iterable[str]:
+        """The stored objects this kind still reads from for as long as the run lasts (a grid opened lazily
+        reads its files as they are asked for): never removed to make room while it runs."""
+        return ()
 
     def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
         """The files a step may open because it was handed that dataset."""
@@ -324,7 +355,9 @@ class TableKind(Kind):
         if not asks_for_scan(asked):
             return table.copy(deep=True), fingerprint  # the step's own, to change as it likes
         stored = self._state(running).stored
-        if source not in stored:
+        # Stored once a run; again if it was removed meanwhile to make room (it can go only when the
+        # project's remote happens to hold the same bytes).
+        if source not in stored or not store.has(running.paths.root, stored[source]):
             stored[source] = _to_store(running.paths.root, table, fingerprint)
         return _scan(running.paths.root, stored[source]), fingerprint
 
@@ -333,6 +366,12 @@ class TableKind(Kind):
         if asks_for_scan(asked):
             return _scan(running.paths.root, record.stored_as), record.output
         return _from_store(running.paths.root, record.stored_as), record.output
+
+    def dataset_stored(self, running: Running, source: str) -> Iterable[Stored]:
+        return (Stored(running.dataset(source).fingerprint),)  # the bytes as they were registered
+
+    def in_use(self, running: Running) -> Iterable[str]:
+        return tuple(self._state(running).stored.values())  # the copies a lazily handed dataset is scanned from
 
     def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
         with contextlib.suppress(store.StoreError):  # the bytes as they were registered
@@ -368,10 +407,17 @@ class TableKind(Kind):
 # ── Grids ───────────────────────────────────────────────────────────────────────────────────────────
 
 
+def _objects_of(root: Path, stored: Stored) -> tuple[str, ...]:
+    """The objects a stored thing is: itself, and for a tree each file its manifest names."""
+    return (stored.fingerprint, *(f.fingerprint for f in store.tree_files(root, stored.fingerprint))) \
+        if stored.tree else (stored.fingerprint,)
+
+
 @dataclass
 class _Grids:
     opened: dict[str, Any] = field(default_factory=dict)  # dataset's local name or step's name → its grid
     files: dict[str, tuple[Path, ...]] = field(default_factory=dict)  # … → the files that grid is read from
+    objects: dict[str, tuple[str, ...]] = field(default_factory=dict)  # … → the stored objects those files are
 
 
 class GridKind(Kind):
@@ -402,6 +448,7 @@ class GridKind(Kind):
             except store.CorruptObjectError as exc:
                 raise data_access.CorruptDataError(what, exc.fingerprint) from None
             state.opened[source], state.files[source] = grid, files
+            state.objects[source] = _objects_of(running.paths.root, Stored(stored_as, tree=fmt == "zarr"))
         return state.opened[source]
 
     def _of_dataset(self, running: Running, source: str, dataset: Any) -> Any:
@@ -438,6 +485,18 @@ class GridKind(Kind):
         grid = self._opened(running, source, record.stored_as, "zarr", f"the output of step {source!r}",
                             f"running recipe {running.recipe.name} (`latris data run`)")
         return grid.copy(), record.output
+
+    def dataset_stored(self, running: Running, source: str) -> Iterable[Stored]:
+        dataset = running.dataset(source)
+        return (Stored(dataset.fingerprint, tree=dataset.format == "zarr"),)  # a NetCDF file is one object
+
+    def output_stored(self, record: StepRun) -> Iterable[Stored]:
+        return () if record.stored_as is None else (Stored(record.stored_as, tree=True),)  # a lazy one: nothing
+
+    def in_use(self, running: Running) -> Iterable[str]:
+        # Every grid opened in this run stays open until it ends, and a lazy grid made from one reads
+        # its files whenever it is computed.
+        return tuple(fp for objects in self._state(running).objects.values() for fp in objects)
 
     def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
         files = self._state(running).files

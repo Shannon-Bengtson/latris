@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -434,3 +435,181 @@ def test_an_interrupted_move_is_passed_on_and_leaves_no_temporary_file(
     assert _everything_at(remote, tmp_path) == [remote._object(fp)]  # the move had published it
     assert b"".join(remote.read(fp)) == data
     remote._fs.rm(remote._base, recursive=True)
+
+
+# ── A folder remote's failures are said as the remote's (#427) ─────────────────────────────────────────
+
+FULL = OSError(28, "No space left on device")
+
+
+def _raise(exc: BaseException):
+    def fail(*_a: object, **_kw: object) -> None:
+        raise exc
+
+    return fail
+
+
+class _FailingFile:
+    """A file whose *failing* call raises, and is otherwise the real one."""
+
+    def __init__(self, real, failing: str) -> None:
+        self._real, self._failing = real, failing
+
+    def __getattr__(self, name: str):
+        return _raise(FULL) if name == self._failing else getattr(self._real, name)
+
+
+def _break_writing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    real = os.fdopen
+    monkeypatch.setattr(store_remote.os, "fdopen", lambda fd, mode: _FailingFile(real(fd, mode), "write"))
+
+
+def _break_opening(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(store_remote.os, "fdopen", _raise(FULL))
+
+
+def _break_closing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The file closes, and then says a write it had put off failed, as a network folder can."""
+    real = os.fdopen
+
+    class _Closing(_FailingFile):
+        def close(self) -> None:
+            self._real.close()
+            raise FULL
+
+    monkeypatch.setattr(store_remote.os, "fdopen", lambda fd, mode: _Closing(real(fd, mode), ""))
+
+
+def _break_flushing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(store_remote.os, "fsync", _raise(FULL))
+
+
+def _break_reading_back(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(store_remote, "_blocks", _raise(FULL))
+
+
+def _break_making_the_objects_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "remote" / "objects").mkdir(parents=True)
+    real = Path.mkdir
+
+    def mkdir(self: Path, *a: object, **kw: object) -> None:
+        if self.parent.name == "objects":
+            raise FULL
+        real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+
+
+def _break_the_move(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(store_remote, "atomic_replace", _raise(PermissionError(13, "the file is locked")))
+
+
+def _break_the_temporary_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(store_remote.tempfile, "mkstemp", _raise(FULL))
+
+
+@pytest.mark.parametrize("break_", [
+    _break_the_temporary_folder, _break_opening, _break_writing, _break_flushing, _break_closing,
+    _break_reading_back, _break_making_the_objects_folder, _break_the_move,
+])
+def test_every_failure_of_a_folder_remote_during_a_write_is_the_remotes_and_nothing_is_left(
+    break_, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = store_remote.open_remote("remote", tmp_path)
+    data = b"station,date,rain\n" * 100
+    break_(monkeypatch, tmp_path)
+    with pytest.raises(store_remote.RemoteError, match="the remote 'remote'") as failed:
+        remote.write(_sha(data), iter([data]))
+    monkeypatch.undo()
+    assert isinstance(failed.value.__cause__, OSError)  # the system's own error is chained, not lost
+    assert str(failed.value.__cause__) in str(failed.value)
+    assert _files(tmp_path / "remote") == []  # nothing under the object's name, and no temporary copy
+    assert not remote.has(_sha(data))
+    remote.write(_sha(data), iter([data]))  # and the remote takes the object once it can
+    assert b"".join(remote.read(_sha(data))) == data
+
+
+def test_a_failed_write_to_a_folder_remote_leaves_what_was_under_the_name_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = store_remote.open_remote("remote", tmp_path)
+    data = b"x" * 500
+    remote.write(_sha(data), iter([data]))
+    target = tmp_path / "remote" / "objects" / _sha(data)[7:9] / _sha(data)[9:]
+    target.chmod(0o644)
+    target.write_bytes(data[:100])  # part of the object, left there by a move that failed elsewhere
+    before = _files(tmp_path / "remote")
+    _break_the_move(monkeypatch, tmp_path)
+    with pytest.raises(store_remote.RemoteError, match="wasn't kept there"):
+        remote.write(_sha(data), iter([data]))
+    assert _files(tmp_path / "remote") == before and target.read_bytes() == data[:100]
+
+
+@pytest.mark.parametrize("fails", ["opening", "part-way"])
+def test_a_folder_remote_that_cannot_be_read_says_so_as_the_remote(
+    fails: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = store_remote.open_remote("remote", tmp_path)
+    data = b"y" * 300
+    remote.write(_sha(data), iter([data]))
+
+    def part_way(path: Path) -> Iterator[bytes]:
+        yield data[:100]
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(store_remote, "_blocks", part_way if fails == "part-way" else _raise(OSError(13, "denied")))
+    chunks = remote.read(_sha(data))
+    with pytest.raises(store_remote.RemoteError, match="can't read the remote 'remote'") as failed:
+        b"".join(chunks)
+    assert isinstance(failed.value.__cause__, OSError)
+
+
+def test_an_interruption_and_the_senders_own_error_pass_through_a_folder_remote_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = store_remote.open_remote("remote", tmp_path)
+    data = b"z" * 300
+    senders = OSError(5, "the local disk failed while the object was being read")
+
+    def cut() -> Iterator[bytes]:
+        yield data[:100]
+        raise senders
+
+    with pytest.raises(OSError) as passed:
+        remote.write(_sha(data), cut())
+    assert passed.value is senders and not isinstance(passed.value, store_remote.RemoteError)
+    assert _files(tmp_path / "remote") == []
+
+    monkeypatch.setattr(store_remote, "atomic_replace", _raise(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        remote.write(_sha(data), iter([data]))
+    assert _files(tmp_path / "remote") == []
+
+    def interrupted() -> Iterator[bytes]:
+        yield data[:100]
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        remote.write(_sha(data), interrupted())
+    assert _files(tmp_path / "remote") == []
+
+
+def test_what_closing_says_never_hides_the_senders_error_or_an_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    remote = store_remote.open_remote("remote", tmp_path)
+    data = b"w" * 300
+    _break_closing(monkeypatch, tmp_path)
+    senders = OSError(5, "the local disk failed")
+
+    def cut(with_: BaseException) -> Iterator[bytes]:
+        yield data[:100]
+        raise with_
+
+    with pytest.raises(OSError) as passed:
+        remote.write(_sha(data), cut(senders))
+    assert passed.value is senders
+    with pytest.raises(KeyboardInterrupt):
+        remote.write(_sha(data), cut(KeyboardInterrupt()))
+    monkeypatch.undo()
+    assert _files(tmp_path / "remote") == []

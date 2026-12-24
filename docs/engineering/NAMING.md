@@ -111,6 +111,21 @@ until a release, nobody outside these repositories depends on it.
 - Which thing an answer is about comes first, with the names its command
   takes (`recipe`, `step`, `run_id`, `ran_at`), as `data view` does.
 
+## Environment variables
+
+One is settled, by the founder's answer to latris#454, and kept as built:
+
+- `LATRIS_STORE_LIMIT`, the size a machine's data store is kept under
+  (DATA.md → "No data in git"). It reads like the variables beside it:
+  `LATRIS_`, the thing, then what about it, in capitals joined by
+  underscores (`LATRIS_CACHE_DIR`, `LATRIS_SERVER_PORT`).
+- Its value is a size: a number of bytes, or a number with a unit (`KB`,
+  `MB`, `GB`, `TB` in thousands; `KiB`, `MiB`, `GiB`, `TiB` in 1024s).
+  Anything else is refused in words, naming the variable.
+
+That answer confirmed one name and set no wider rule, so the name of another
+new environment variable is still the founder's to choose.
+
 ## Checking a name
 
 Search the [CLI reference](CLI_REFERENCE.md), the schema

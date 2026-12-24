@@ -804,7 +804,7 @@ date once one differs. Bytes that aren't in the store stop the command, naming t
 fingerprint and where it came from; bytes that don't match their fingerprint are refused.
 
 ```bash
-latris data store status    # the data store: how many objects and their size; which objects the commit needs, which are missing here
+latris data store status    # the data store: how many objects and their size, against this machine's limit if it has one; which objects the commit needs, which are missing here
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
 latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
 latris data remote show
@@ -852,10 +852,28 @@ it is the object; otherwise the object is `missing`. Both answer `ok`, `remote`,
 `needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
 `already_there` (how many the destination held), `missing` (the ones the side they were to come from
 doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
-anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
+anything is missing or refused. A second push or pull copies nothing. A remote that fails (it can't be
+reached, its disk is full, a file is locked) ends the command with exit 1 and a message naming the
+remote, and the object it was sending isn't kept there. `data store status` adds `needed`
 (the fingerprints of the objects the commit refers to; in a push's or a pull's answer `needed` is how
 many) and `missing` (the ones of those that aren't here), and prints each needed object as here or
-missing. `data remote show` is also
+missing.
+
+A machine needn't hold every object. `data run` fetches from the remote what a step reads that isn't
+here (a registered dataset's bytes when the run first reads it, an earlier step's stored output just before
+the step runs; for a grid kept as a folder, every file of the folder) and the output of a step it reuses, each checked as it
+arrives; its answer lists them as `fetched` (their fingerprints). `data step try` fetches the same way for
+the steps a draft reads. A step whose output the remote can't
+give whole and unchanged isn't reused: it runs again. The environment variable `LATRIS_STORE_LIMIT` keeps the local store under a size: a
+number of bytes, or a number with a unit (`500MB`, `20GB`, `1.5TB` in thousands; `KiB`, `MiB`, `GiB`,
+`TiB` in 1024s); anything else is refused. It is this machine's setting and is never written into the
+project. Past it, a run removes the objects used longest ago, before each step and when it ends, but
+never one the step reads, never one of a grid the run still has open, and never one the remote doesn't hold: the remote's copy is read and hashed
+before the one here goes. An object that was never pushed stays, and so does everything when no remote
+is set, so the store can stay over its limit.
+`data store status` shows it as `limit_bytes` (`null` when no limit is set) beside `total_bytes`, and
+says when the store is over it. `data view` fetches nothing: for a table that isn't here it says so,
+and `data pull` brings it. `data remote show` is also
 `GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
 the machine it runs on reach a place the caller names, and whether a server should do that for whoever
 calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). What the commit refers

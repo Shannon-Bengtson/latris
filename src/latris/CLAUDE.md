@@ -43,7 +43,12 @@ All access to these concerns goes through exactly one file:
   `operations/data_remote.needed_objects`, read from the current commit: a new
   kind of file that refers to stored objects adds one function to `REFERRERS`
   there (it is handed a `Committed`, never the working files), and `data push`,
-  `data pull` and `data store status` then cover it
+  `data pull` and `data store status` then cover it. A run fetches the objects a
+  step reads (a dataset's bytes, an earlier step's output; each kind of data says which objects those are,
+  `Kind.dataset_stored` and `Kind.output_stored` in `operations/data_kinds.py`, a grid's folder being its
+  manifest and every file it names) when they aren't here (`data_remote.ensure`) and keeps the store
+  under `LATRIS_STORE_LIMIT` (`data_remote.make_room`, which removes only what
+  the remote holds, read and hashed there first); nothing a route reaches calls either (#403)
 
 ## Adding a new feature (end-to-end trace)
 
@@ -111,9 +116,10 @@ propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) ha
 no run (`DraftStep.run` is None): it parses the model's code with `ast`, never imports it, so it has a route;
 `keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. **The runner never tests for a kind of data** (a table, a grid): each kind has one place, a `Kind` in
 `operations/data_kinds.py`, which says how an input of that kind is opened, handed over and fingerprinted, which files
-a step may read because of it, and how an output is recognised, fingerprinted, stored, described in its record, held to
+a step may read because of it, which stored objects it needs here first (fetched from the remote when they aren't) and
+which it still reads from while the run lasts (never removed to make room), and how an output is recognised, fingerprinted, stored, described in its record, held to
 checks and verified before reuse. A new kind is one `Kind` registered there plus its name in `schema/` (`DatasetKind`,
-`DataType`); anything new the runner needs to know of a kind (fetching it, sending it to a host's runner) is a method on
+`DataType`); anything new the runner needs to know of a kind (sending it to a host's runner) is a method on
 `Kind`, never a branch in `recipes.py` (`tests/operations/test_data_kinds.py`). The run's state (`Running`, which
 `recipes._Running` names) and the table's Parquet helpers live there too. A data input annotated as a pyarrow dataset is handed lazily,
 as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it); the record is the same either way, so

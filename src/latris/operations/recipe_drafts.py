@@ -284,7 +284,6 @@ def _try(
     if wrong:
         raise recipes.RecipeError(after.name, wrong)
     recipes._require_table_libraries()
-    basis = _basis(paths, recipe, step, replaces)
     steps = recipes.needed(after, [step.name])
     running = recipes._Running(paths=paths, recipe=after, commit=recipes._head(paths.root),
                                author=_actor.author(paths.root), environment=step_identity.environment(),
@@ -311,6 +310,9 @@ def _try(
                     raise ValueError(f"step {s.name!r}, which the draft reads, failed: {record.error}. Run the "
                                      f"recipe to see it (latris data run {recipe.name})")
     result = running.made[step.name]
+    # Worked out once the try has run: a dataset the run fetched from the remote is read as it now is here,
+    # so the draft isn't taken for one tried against data that has since changed.
+    basis = _basis(paths, recipe, step, replaces)
     draft = DraftStep(id=new_id("draft"), recipe_id=recipe.id, recipe=recipe.name, step=step, replaces=replaces,
                       basis=basis, run=result,
                       copied=[f.relative_to(paths.data_dir).as_posix() for f in copied])

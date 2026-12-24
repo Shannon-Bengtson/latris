@@ -27,11 +27,14 @@ def _corrupt(root: Path, fingerprint: str) -> None:
     obj.write_bytes(b"changed")
 
 
-def test_status_of_an_empty_store(client: TestClient) -> None:
+def test_status_of_an_empty_store(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LATRIS_STORE_LIMIT", raising=False)
     r = client.get("/api/data/store")
     assert r.status_code == 200
-    assert r.json() == {"location": ".graph-tooling/store", "objects": 0, "total_bytes": 0, "needed": [],
-                        "missing": []}
+    assert r.json() == {"location": ".graph-tooling/store", "objects": 0, "total_bytes": 0, "limit_bytes": None,
+                        "needed": [], "missing": []}
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "2GiB")  # this machine's limit, when it has one (#379)
+    assert client.get("/api/data/store").json()["limit_bytes"] == 2 * 1024**3
 
 
 def test_status_and_verify_with_objects(client: TestClient, empty_project_root: Path) -> None:
