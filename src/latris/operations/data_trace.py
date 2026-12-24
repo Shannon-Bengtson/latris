@@ -228,7 +228,8 @@ class _Project:
         checks = [DataTraceCheck(check=c.name, passed=results[c.name].passed if c.name in results else None,
                              problems=results[c.name].problems if c.name in results else [])
                   for c in step.checks]
-        tests = [DataTraceTest(id=s.test.id, statement=s.test.statement, state=s.state, words=model_tests.state_words(s))
+        tests = [DataTraceTest(id=s.test.id, statement=s.test.statement, state=s.state,
+                               words=model_tests.state_words(s))
                  for s in self.tests.get((recipe.id, step.id), [])]
         latest = None if run is None else DataTraceRun(
             id=run.id, started_at=run.started_at, succeeded=run.succeeded, error=run.error,
