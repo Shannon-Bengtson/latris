@@ -246,3 +246,79 @@ def test_a_handover_is_refused_unless_the_branch_holds_what_it_is_built_on():
     # a piece named with --on that has no hand-over
     _, _, problems = nb.built_on(OWNER, [], heads, ["latris#77"], {}, found, contains)
     assert problems == ["latris#77 has no hand-over to build on"]
+
+
+def _github(monkeypatch, branches: dict[str, dict[str, str]], issues: dict[str, list[dict]],
+            comments: dict[str, list[dict]]) -> list[str]:
+    """A GitHub that answers what ``pieces`` may ask, and the list of what it was asked."""
+    asked: list[str] = []
+
+    def pages(path: str) -> list[dict]:
+        asked.append(path)
+        repo, rest = path.removeprefix(f"repos/{OWNER}/").split("/", 1)
+        if rest == "git/matching-refs/heads/agent":
+            return [{"ref": f"refs/heads/{name}", "object": {"sha": sha}}
+                    for name, sha in branches.get(repo, {}).items()]
+        if rest.startswith("issues?state=open"):
+            return issues.get(repo, [])
+        return comments[f"{repo}#{rest.split('/')[1]}"]  # a finished piece's comments: a KeyError
+
+    monkeypatch.setattr(nb, "_pages", pages)
+    monkeypatch.setattr(nb, "_gh_json", lambda *argv: pytest.fail(f"asked one at a time: {argv}"))
+    return asked
+
+
+def test_pieces_are_read_from_one_listing_of_the_branches_and_the_open_issues(monkeypatch):
+    issue = {"state": "open", "number": 7, "title": "Seven", "body": "text", "html_url": "https://x/7",
+             "labels": [{"name": "hard"}]}
+    _github(monkeypatch,
+            {"latris": {"agent/app-issue-7": "a" * 40, "agent/issue-3": "c" * 40, "agent/batch-2026-12-24": "d" * 40},
+             "latris-app": {"agent/app-issue-7": "b" * 40}},
+            {"latris-app": [issue]}, {"latris-app#7": [said(HANDOVER)]})
+    done, piece = nb.pieces(OWNER)
+    assert (piece["issue"], piece["state"], piece["heads"]) == ("latris-app#7", "ready", HEADS)
+    assert (piece["title"], piece["body"], piece["url"], piece["labels"]) == ("Seven", "text", "https://x/7", ["hard"])
+    # its issue isn't open: finished, whatever its branch still says
+    assert (done["issue"], done["state"]) == ("latris#3", "closed")
+    assert done["url"] == f"https://github.com/{OWNER}/latris/issues/3"
+    assert nb.waiting([done, piece]) == 1
+
+
+def test_finished_pieces_cost_no_calls(monkeypatch):
+    """Five builders share one hourly limit, and a finished piece keeps its branch for days: on
+    2026-12-24 ninety pieces, fifteen of them open, cost 546 calls a run and the limit ran out."""
+    def calls(finished: int) -> int:
+        asked = _github(monkeypatch, {"latris": {f"agent/issue-{n}": "a" * 40 for n in range(1, finished + 3)}},
+                        {"latris": [{"state": "open", "number": n} for n in (1, 2)]}, {"latris#1": [], "latris#2": []})
+        assert len(nb.pieces(OWNER)) == finished + 2
+        return len(asked)
+
+    assert calls(finished=100) == calls(finished=0) == len(nb.REPOS) + 1 + 2
+
+
+def _refused(stderr: str):
+    def gh(*argv, **_):
+        raise nb.subprocess.CalledProcessError(1, ["gh", *argv], stderr=stderr)
+    return gh
+
+
+def test_a_used_up_rate_limit_ends_the_script_saying_when_it_resets(monkeypatch):
+    monkeypatch.setattr(nb.release_report, "_gh", _refused("gh: API rate limit exceeded for user ID 1 (HTTP 403)"))
+    headers = "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Reset: 1798087050\n\n{}"
+    monkeypatch.setattr(nb.subprocess, "run", lambda *a, **k: nb.subprocess.CompletedProcess(a, 1, stdout=headers))
+    with pytest.raises(SystemExit, match="used up; it resets at 04:37 UTC") as stopped:
+        nb._pages("repos/x/y/issues")
+    assert not isinstance(stopped.value, Exception)  # no ``except Exception`` reads it as "not there"
+    monkeypatch.setattr(nb.subprocess, "run", lambda *a, **k: nb.subprocess.CompletedProcess(a, 1, stdout=""))
+    with pytest.raises(SystemExit, match=r"used up\. Every agent"):
+        nb._pages("repos/x/y/issues")
+
+
+@pytest.mark.parametrize("argv, stderr", [
+    (("api", "repos/x/y/issues/1"), "gh: Not Found (HTTP 404)"),
+    (("api", "graphql", "-f", "query=q"), "gh: API rate limit exceeded"),  # its caller falls back to REST
+])
+def test_any_other_refusal_is_left_to_the_caller(monkeypatch, argv, stderr):
+    monkeypatch.setattr(nb.release_report, "_gh", _refused(stderr))
+    with pytest.raises(nb.subprocess.CalledProcessError):
+        nb._gh(*argv)

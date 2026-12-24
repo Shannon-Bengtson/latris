@@ -25,7 +25,10 @@ still break a sibling, and then the batch or the next release stops on it.
 ## Your pieces first
 
 Before any new issue: `python scripts/nightly_batch.py pieces` lists every piece with a branch,
-and where it stands. With several builders, each takes the pieces whose issue number leaves its
+and where it stands. Every agent shares one hourly limit of GitHub calls, so run it once, keep the
+output in a file (`--json > pieces.json`) and filter the file; the same goes for `candidates`. If
+either says the limit is used up, wait until the time it gives before asking GitHub anything.
+(`gh api rate_limit` can show plenty left when there is none.) With several builders, each takes the pieces whose issue number leaves its
 remainder (your prompt says which copy you are). The builders run several times a day, so an
 earlier run may still be at a piece: leave any that `pieces` shows as **a builder is working on it
 now**, and before you touch one of yours, say so, so the next run leaves it to you:
