@@ -129,13 +129,14 @@ out of it, is not rewritten: the check reports it (`cpt_parent_left_out`,
 naming the factor) and every computation on the network is refused
 (`bn.network`) until the table is redone or the factor is put back. A system
 dynamics equation that names a factor left out of the simulation is reported
-the same way (`reference_left_out`) and the model doesn't compile. The
-analyses that read the whole map on a type's behalf read it without what was
-left out of that type (`membership.without_left_out`): a DAG's
-d-separation, Markov blanket, paths and adjustment sets, a loop map's
-propagation, a fuzzy cognitive map's run. `analyse loops` reads the whole
-map, and says which types each loop lies in: not one a link of the loop was
-left out of.
+the same way (`reference_left_out`) and the model doesn't compile. An
+analysis that reads the whole map on one type's behalf reads it without what
+was left out of that type (`membership.without_left_out`): a fuzzy cognitive
+map's run and indices, and the effect a DAG identifies (`analyse estimate`
+and its brief). The graph analyses that take no model type (`analyse d-sep`,
+`blanket`, `paths`, `adjustment-sets`, `propagate`) read the whole map;
+`analyse loops` does too, and says which types each loop lies in: not one a
+link of the loop was left out of.
 
 ### Continuity, not portability
 

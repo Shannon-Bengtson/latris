@@ -37,6 +37,7 @@ from typing import Any, Literal
 from latris.operations import graph_analysis as ga
 from latris.operations._graph_checks import find_cycle
 from latris.operations._resolve import resolve_entity
+from latris.operations.membership import without_left_out
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -316,7 +317,7 @@ def estimate(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(substrate.edges)
+    edges = ga.causal_edges(without_left_out(paths, "dag", substrate).edges)  # the DAG as its check reads it
     _require_acyclic(edges, labels)
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id

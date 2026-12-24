@@ -280,8 +280,10 @@ def structure(model_type: str, *, root: Path | None = None) -> Structure:
 
     ctx = ValidationContext(
         substrate=substrate,
-        view_entity_ids=list(entity_ids),
-        view_edge_ids=list(edge_ids),
+        # in the map's order, so what a check names first (the factor a cycle is reported at) is the same
+        # on every run
+        view_entity_ids=[e.id for e in substrate.entities if e.id in entity_ids],
+        view_edge_ids=[e.id for e in substrate.edges if e.id in edge_ids],
         spec=spec,
         roles=load_model_or_default(RoleSet, paths.role_path(spec.id)),
         paths=paths,

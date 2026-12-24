@@ -466,9 +466,9 @@ def _scope_ids(paths, substrate) -> tuple[list[str], list[str]]:
     from latris.operations.membership import check_scope
 
     scope = check_scope(paths, _MODEL_TYPE)
-    if scope is None:
-        return [e.id for e in substrate.entities], [e.id for e in substrate.edges]
-    return list(scope.entity_ids), list(scope.edge_ids)
+    # in the map's order, whatever the scope: a problem is reported at the same factor on every run
+    return ([e.id for e in substrate.entities if scope is None or e.id in scope.entity_ids],
+            [e.id for e in substrate.edges if scope is None or e.id in scope.edge_ids])
 
 
 # ── simulation ───────────────────────────────────────────────────────

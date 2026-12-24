@@ -7097,6 +7097,58 @@ Approved mapping node_01KE72QS8J3GHV6RK4R2… ↔ dag
 Auto-projected: 0 new mappings created
 ```
 
+_A model type that can't hold a loop needn't cost the map the link that closes one. Here the map gets a link back from health to policy: a loop map wants it, and a DAG can't have it, so the DAG refuses it and its check reports the cycle._
+
+### `latris edge add Respiratory Health Transport Policy`
+
+```
+added edge edge_01KE74EQ240QV3P1HTTRDX79D4 (causal) · commit 68288934b2
+```
+
+### `latris view auto-project dag`
+
+```
+error: DAG view contains a cycle. Remove or redirect edges to make the graph 
+acyclic.
+```
+
+### `latris check structure --type dag`
+
+```
+✗ Directed Acyclic Graph — 0/100. Not complete: structural constraint violation.
+    - Air Quality Index: Graph contains a cycle. Remove or redirect edges to 
+make it acyclic. (cycle_detected)
+```
+
+_Leaving the link out of the DAG clears the cycle there, and the map and the loop map keep it. What is left out of a type is out of it for its check, its diagram, its results and what it computes._
+
+### `latris mapping leave-out Respiratory Health -> Transport Policy dag --rationale The policy response closes a loop; the DAG is the one-way mechanism.`
+
+```
+Left edge_01KE74EQ240QV3P1HTTRDX79D4 out of dag (849920fff7)
+```
+
+### `latris view auto-project dag`
+
+```
+Auto-projected: 0 new mappings created
+```
+
+### `latris check structure --type dag`
+
+```
+✓ Directed Acyclic Graph — 100/100. Ready: the Directed Acyclic Graph structure 
+is complete.
+```
+
+_The example goes on without that link._
+
+### `latris edge remove Respiratory Health -> Transport Policy`
+
+```
+removed 1 edge(s) · commit fe29e232b1
+```
+
 ### `latris view project dag`
 
 ```

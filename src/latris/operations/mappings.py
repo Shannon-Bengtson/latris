@@ -72,7 +72,9 @@ def map_to_view(
     return mapping, sha
 
 
-def _rest_of_the_map(paths, registry: MappingRegistry, substrate: Substrate, l2_id: str, view_kind: str) -> list[Mapping]:
+def _rest_of_the_map(
+    paths, registry: MappingRegistry, substrate: Substrate, l2_id: str, view_kind: str,  # noqa: ANN001
+) -> list[Mapping]:
     """The mappings that go with putting ``l2_id`` back into a view that still reads the whole map.
 
     A model type nothing is mapped to is the whole map, but for what was left out of it; once it has a

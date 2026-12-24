@@ -38,6 +38,7 @@ from latris.operations.estimation import (
     _require_acyclic,
     is_valid_adjustment,
 )
+from latris.operations.membership import without_left_out
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import Substrate
@@ -288,7 +289,7 @@ def brief(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(substrate.edges)
+    edges = ga.causal_edges(without_left_out(paths, "dag", substrate).edges)  # the DAG as its check reads it
     _require_acyclic(edges, labels)
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id
@@ -476,7 +477,7 @@ def record_external(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(substrate.edges)
+    edges = ga.causal_edges(without_left_out(paths, "dag", substrate).edges)  # the DAG as its check reads it
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id
     if x == y:

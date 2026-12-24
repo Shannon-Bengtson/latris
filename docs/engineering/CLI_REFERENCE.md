@@ -670,9 +670,9 @@ latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
-    # d-sep, blanket, paths and adjustment-sets read the map without what was left out of the DAG
-    # (`mapping leave-out … dag`), and propagate without what was left out of the loop map; loops reads
-    # the whole map
+    # these take no model type and read the whole map, whatever was left out of a type (`mapping
+    # leave-out`); `analyse loops` says which types each loop lies in, and a loop with a link left out of
+    # a type doesn't lie in it. `analyse estimate` reads the DAG without what was left out of it
 latris analyse network [--type T] [--no-record]
     # a row per factor: in- and out-degree, weighted degree (where the links carry weights), betweenness,
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and

@@ -2478,7 +2478,7 @@ def build_example(ex: WorkedExample) -> None:
             "refuses it and its check reports the cycle.")
     ex.run(["edge", "add", "Respiratory Health", "Transport Policy"])
     ex.run(["view", "auto-project", "dag"], expect_fail=True)
-    ex.run(["check", "structure", "--type", "dag"])
+    ex.run(["check", "structure", "--type", "dag"], expect_fail=True)
     ex.note("Leaving the link out of the DAG clears the cycle there, and the map and the loop map keep it. "
             "What is left out of a type is out of it for its check, its diagram, its results and what it "
             "computes.")

@@ -629,8 +629,8 @@ def _gaps(*, root: Path | None = None) -> list[Problem]:
     scope = check_scope(paths, _MODEL_TYPE)  # in a model sharing its map: only the factors with states
     ctx = ValidationContext(
         substrate=substrate,
-        view_entity_ids=[e.id for e in substrate.entities] if scope is None else list(scope.entity_ids),
-        view_edge_ids=[e.id for e in substrate.edges] if scope is None else list(scope.edge_ids),
+        view_entity_ids=[e.id for e in substrate.entities if scope is None or e.id in scope.entity_ids],
+        view_edge_ids=[e.id for e in substrate.edges if scope is None or e.id in scope.edge_ids],
         spec=get_model_type(_MODEL_TYPE),
         roles=RoleSet(),
         paths=paths,
@@ -658,7 +658,8 @@ def structure_problems(*, root: Path | None = None) -> list[Problem]:
             message="No factor is in the Bayesian network yet — a factor joins it when it gets states; "
             "the rest stay in the model map, outside the network.",
         ))
-    elif not any(e.kind in MECHANISM_EDGE_KINDS for e in substrate.edges):
+    elif not any(e.kind in MECHANISM_EDGE_KINDS and (scope is None or e.id in scope.edge_ids)
+                 for e in substrate.edges):
         problems.append(Problem(
             target_id=None,
             kind="bn_no_nodes",

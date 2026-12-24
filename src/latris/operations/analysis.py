@@ -89,7 +89,7 @@ def _map_of(model_type: str, root: Path | None) -> Substrate:
 def analyse_propagation(entity_id: str, root: Path | None = None) -> list[ga.PropagationEffect]:
     """Qualitative impact of an increase in ``entity_id`` across the causal subgraph."""
     paths = require_project(root)
-    substrate = _map_of("cld", paths.root)
+    substrate = load_model(Substrate, paths.conceptual_yaml)
     polarity = _polarity_map(paths)
     return ga.propagate_polarity(entity_id, ga.causal_edges(substrate.edges), polarity)
 
@@ -101,7 +101,7 @@ def analyse_d_separation(
     root: Path | None = None,
 ) -> bool:
     """Whether X ⊥ Y given Z on the causal subgraph."""
-    substrate = _map_of("dag", root)
+    substrate = load_model(Substrate, require_project(root).conceptual_yaml)
     return ga.d_separation(
         ga.causal_edges(substrate.edges), set(x_ids), set(y_ids), set(given_ids)
     )
@@ -109,13 +109,13 @@ def analyse_d_separation(
 
 def analyse_blanket(entity_id: str, root: Path | None = None) -> set[str]:
     """Markov blanket of ``entity_id`` on the causal subgraph."""
-    substrate = _map_of("dag", root)
+    substrate = load_model(Substrate, require_project(root).conceptual_yaml)
     return ga.markov_blanket(entity_id, ga.causal_edges(substrate.edges))
 
 
 def analyse_paths(from_id: str, to_id: str, root: Path | None = None) -> list[ga.GraphPath]:
     """All paths from ``from_id`` to ``to_id`` on the causal subgraph."""
-    substrate = _map_of("dag", root)
+    substrate = load_model(Substrate, require_project(root).conceptual_yaml)
     return ga.enumerate_paths(from_id, to_id, ga.causal_edges(substrate.edges))
 
 
@@ -123,7 +123,7 @@ def analyse_adjustment_search(
     exposure_id: str, outcome_id: str, root: Path | None = None
 ) -> ga.AdjustmentSearch:
     """Every minimal backdoor adjustment set for exposure → outcome, and whether the search was complete."""
-    substrate = _map_of("dag", root)
+    substrate = load_model(Substrate, require_project(root).conceptual_yaml)
     return ga.find_adjustment_sets(exposure_id, outcome_id, ga.causal_edges(substrate.edges))
 
 
@@ -142,7 +142,7 @@ def infer_fcm(
     from latris.operations import fcm
 
     paths = require_project(root)
-    substrate = _map_of("fcm", paths.root)  # a factor or link left out of the fuzzy cognitive map isn't run
+    substrate = _map_of(fcm.MODEL_TYPE, paths.root)  # what was left out of the fuzzy cognitive map isn't run
     from latris.operations import formalisms
 
     store = formalisms.link_values(paths, "weight")
@@ -174,7 +174,7 @@ def fcm_steady_state(
     from latris.operations._resolve import resolve_target
 
     paths = require_project(root)
-    substrate = _map_of("fcm", paths.root)  # a factor left out of the map can't be clamped or started
+    substrate = _map_of(fcm.MODEL_TYPE, paths.root)  # a factor left out of it can't be clamped or started
     label = {e.id: e.label for e in substrate.entities}
     ids = lambda d: {resolve_target(k, substrate): float(v) for k, v in (d or {}).items()}  # noqa: E731
     for name, values in (("clamp", clamp), ("initial", initial)):

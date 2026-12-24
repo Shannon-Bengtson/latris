@@ -398,33 +398,6 @@ def test_a_link_left_out_of_the_simulation_is_not_read_by_it(
 # ── The analyses that read the whole map for a type ────────────────────────────────────────────────────
 
 
-def test_a_dags_paths_and_adjustment_sets_do_not_run_through_what_was_left_out_of_it(
-    loop: tuple[Path, dict[str, str]],
-) -> None:
-    from latris.operations import analysis
-
-    root, ids = loop
-    select_model_types(["dag"], root=root)
-
-    def routes(a: str, b: str) -> set[str]:
-        name = {v: k for k, v in ids.items()}
-        return {"".join(name[n.entity_id] for n in p.nodes) for p in analysis.analyse_paths(ids[a], ids[b], root=root)}
-
-    assert routes("C", "D") == {"CAD", "CBAD"}
-    assert ids["C"] in analysis.analyse_blanket(ids["A"], root=root)
-
-    mappings.leave_out(ids["C->A"], "dag", root=root)
-
-    assert routes("C", "D") == {"CBAD"}  # the link left out carries no path
-    assert ids["C"] not in analysis.analyse_blanket(ids["A"], root=root)
-    assert analysis.analyse_d_separation({ids["C"]}, {ids["D"]}, {ids["A"]}, root=root)
-    mappings.leave_out(ids["B"], "dag", root=root)
-    assert routes("C", "D") == set() and ids["B"] not in analysis.analyse_blanket(ids["A"], root=root)
-
-    mappings.leave_out(ids["A"], "cld", root=root)  # another type's: the DAG's analyses don't read it
-    assert routes("A", "D") == {"AD"}
-
-
 def test_a_loop_broken_for_a_type_by_leaving_a_link_out_is_not_said_to_lie_in_it(
     loop: tuple[Path, dict[str, str]],
 ) -> None:
@@ -474,3 +447,44 @@ def test_leaving_something_out_ages_that_types_results_and_putting_it_back_does_
     assert after["bn"] != before["bn"] and (after["cld"], after["dag"]) == (before["cld"], before["dag"])
     mappings.map_to_view(ids["C->A"], "bn", root=root)
     assert fingerprint(paths, "bn") == before["bn"]
+
+
+def test_an_effect_is_estimated_on_the_dag_without_the_link_left_out_of_it(
+    loop: tuple[Path, dict[str, str]], tmp_path: Path,
+) -> None:
+    import numpy as np
+    import pandas as pd
+
+    from latris.operations import estimation as est
+    from latris.operations.datasets import add_dataset
+
+    root, ids = loop
+    select_model_types(["dag"], root=root)
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=400)
+    frame = pd.DataFrame({"A": a, "B": a + rng.normal(size=400), "C": rng.normal(size=400),
+                          "D": 2.0 * a + rng.normal(scale=0.1, size=400)})
+    csv = tmp_path / "cases.csv"
+    frame.to_csv(csv, index=False)
+    add_dataset(csv, name="cases", root=root)
+    with pytest.raises(est.EstimationError):  # the map has a loop
+        est.estimate("A", "D", "cases", root=root)
+
+    mappings.leave_out(ids["C->A"], "dag", root=root)
+
+    said = est.estimate("A", "D", "cases", root=root)
+    assert said["effect"]["estimate"] == pytest.approx(2.0, abs=0.05)
+
+
+def test_a_cycle_is_reported_at_the_same_factor_whatever_order_a_set_comes_in(
+    loop: tuple[Path, dict[str, str]],
+) -> None:
+    """With something left out, a type's members are a set; the check reads them in the map's order, so
+    the worked example's transcript says the same on every run."""
+    root, ids = loop
+    select_model_types(["dag"], root=root)
+    mappings.leave_out(ids["D"], "dag", root=root)
+
+    (found,) = [p for p in structure("dag", root=root).problems if p.kind == "cycle_detected"]
+
+    assert found.target_id == ids["A"]  # the first factor of the map on the loop
