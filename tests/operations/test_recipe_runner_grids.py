@@ -139,6 +139,46 @@ def test_a_grid_output_that_is_not_the_grid_its_record_names_is_refused(root: Pa
     assert "isn't the grid its record names" in done.error
 
 
+def test_a_grid_output_whose_record_describes_another_grid_is_refused(root: Path, runner: FakeRunner) -> None:
+    # The bytes and the fingerprint agree; only the record's description of the grid is wrong.
+    def change(results):
+        *rest, last = results.steps
+        assert last.grid is not None and last.grid.variables
+        wrong = last.grid.model_copy(deep=True)
+        wrong.variables[0].mean = (wrong.variables[0].mean or 0.0) + 100.0
+        return results.model_copy(update={"steps": [*rest, last.model_copy(update={"grid": wrong})]})
+
+    runner.change = change
+    run = recipe_runner.start_run(runner, "zarr", root=root)
+    objects_before = store.status(root).objects
+    runs_before = len(list(iter_jsonl(StepRun, ProjectPaths(root).data_runs_jsonl)))
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "failed" and done.steps == [] and done.error is not None
+    assert "aren't those its record gives" in done.error
+    assert store.status(root).objects == objects_before
+    assert len(list(iter_jsonl(StepRun, ProjectPaths(root).data_runs_jsonl))) == runs_before
+
+
+@pytest.mark.parametrize("wrong", [
+    lambda g: g.model_copy(update={"dimensions": {**g.dimensions, "time": g.dimensions["time"] + 1}}),
+    lambda g: g.model_copy(update={"coordinates": [*g.coordinates, "elsewhere"]}),
+    lambda g: g.model_copy(update={"variables": []}),
+])
+def test_a_grid_record_with_wrong_dimensions_coordinates_or_variables_is_refused(
+    root: Path, runner: FakeRunner, wrong,
+) -> None:
+    def change(results):
+        *rest, last = results.steps
+        assert last.grid is not None
+        return results.model_copy(update={"steps": [*rest, last.model_copy(update={"grid": wrong(last.grid)})]})
+
+    runner.change = change
+    run = recipe_runner.start_run(runner, "zarr", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "failed" and done.error is not None
+    assert "aren't those its record gives" in done.error
+
+
 def test_a_lazy_record_that_names_a_stored_object_is_refused(root: Path, runner: FakeRunner) -> None:
     def change(results):
         warm, *rest = results.steps

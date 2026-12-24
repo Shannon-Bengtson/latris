@@ -561,10 +561,15 @@ class GridKind(Kind):
         try:
             with _grids.from_store(root, record.stored_as) as (grid, _):
                 fingerprint = _grid_identity.grid_fingerprint(grid)
+                described = _grids.summarise(grid) if fingerprint == record.output else None
         except Exception as exc:  # noqa: BLE001 - objects that aren't a grid Latris can read
             raise ValueError(f"its output isn't a grid stored as Zarr ({type(exc).__name__}: {exc})") from None
         if fingerprint != record.output:
             raise ValueError(f"its output isn't the grid its record names ({record.output})")
+        # The record's description (dimensions, coordinates, variables and their statistics) is held to the grid
+        # that came back, as a table's rows and columns are: a runner can't store a right grid with a wrong one.
+        if described != record.grid:
+            raise ValueError("its output's dimensions, coordinates and variables aren't those its record gives")
 
 
 # ── The kinds there are ─────────────────────────────────────────────────────────────────────────────

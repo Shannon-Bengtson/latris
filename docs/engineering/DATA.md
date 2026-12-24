@@ -491,7 +491,7 @@ the store hold an input or an output (`Kind.objects`: a table's one; a Zarr grid
 it lists; a NetCDF grid's one), whether a record that came back describes, whole, an output of that kind
 (`describes`: a lazy grid's names its run's fingerprint and nothing stored), and the check of an output
 that comes back (`accept`: a table read back as its record's rows, columns, key and fingerprint; a grid
-opened and fingerprinted). Fetching on demand
+opened, fingerprinted and described again, as its record must describe it). Fetching on demand
 ([#379](https://github.com/Shannon-Bengtson/latris/issues/379)) will ask which stored objects an input or
 a reusable output needs, before the kind opens, scans or verifies them, as a method on `Kind` too.
 
@@ -565,7 +565,8 @@ state is asked for after it finishes, under the project's write lock:
 - each output asked for must be there, every object of it matching its fingerprint (a grid's manifest
   and each file it lists), and the whole read as what its record describes (`Kind.accept`): a table, of
   those rows and columns, with the step's key, and the record's own fingerprint; a grid, opened from its
-  objects, of the record's own fingerprint;
+  objects, of the record's own fingerprint, with the dimensions, coordinates, variables and statistics its
+  record gives (worked out again from the grid that came back);
 - only the outputs asked for are stored: a recipe's outputs (or the one asked for) and its steps marked
   `keep`; for a try, the draft's and those of the steps it reads, which its view shows. Any other is
   never read, and its record is kept without it (`stored_as` is empty: the store doesn't hold it);
