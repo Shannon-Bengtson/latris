@@ -1100,7 +1100,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - Reports: five packs for different readers (client, publication, review, workshop, audit) — `latris capabilities` describes them. The client and publication packs say each result in plain words (its reader's form, as `latris results show <run> --reader` prints it) and keep its tables for the Technical appendix, the workshop pack has the plain words alone, and a report that uses a probability word defines the project's scale of them in its appendix. The board-ready version is the `client` pack (answer first, then the diagram, findings and evidence) with its interpretation sections written. It opens with four of them, in this order: the answer (`answer_to_question`), how sure (`confidence_assessment`), what would change it (`sensitivity`) and what to do (`implications`); once any section is written, one of these left unwritten is shown as not written, so write all four (the client report also counts, under how sure, the links an AI proposed that no person has reviewed, and keeps network measures, loop route counts and the checkpoint-by-checkpoint list for its Technical appendix): `latris interpret initialise`, then `interpret show <section>` and `interpret set-prose <section> "..." --by ai` (no API key needed).
 - Registering data: `latris data add <file.csv|.tsv> [--name N] [--location WHERE] [--reference KEY]` puts the file's bytes in the project's data store, outside git, and commits the dataset's registration (fingerprint, size, when retrieved, where from, the reference it is cited by, columns). The same name with changed bytes is a new version (a new fingerprint, the earlier kept in its history, a person's check cleared); nothing edits a dataset in place. Every analysis and test that reads data takes a recipe's output wherever it takes a dataset, as `<recipe>/<output>` (e.g. `--dataset weekly/filled`), and records the fingerprint of what it read, so its result reads as out of date once that changes. Bytes missing from the store stop the command, naming the dataset, its fingerprint and where it came from; changed bytes are refused.
 - Gridded data: `latris data add <file.nc|folder.zarr>` registers a NetCDF file or a Zarr folder as a dataset of kind `grid` (needs `pip install "latris"`), recording its variables, dimensions, units, calendar, coordinate system and extent where the file follows the CF conventions, and listing what it doesn't say (`grid.not_found`). A step is handed a grid as a lazy `xarray.Dataset` and makes one by returning a `Dataset` or a named `DataArray`; an analysis reads tables, so reduce a grid to a table in a step. A grid still lazy when its step returns it is computed and stored only when the step is an output, has checks or is marked `--keep` (`data step add|set --keep`); otherwise its record says `lazy` and has no fingerprint or statistics. `latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]` shows a grid step's statistics over every cell (area-weighted on a latitude–longitude grid), a slice at a time (coarsened and labelled so), the series at a cell and, against the one grid it read, whether the two are identical, equivalent or different with the largest changes and where. A time coordinate in a non-standard calendar (`360_day`, `noleap`) is not decoded: steps get its numbers with `units` and `calendar`.
-- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `data step propose <recipe> <name> --description TEXT [--input ARG=NAME]` has the configured AI model write the step (a template with its settings, or a function under `data/steps/`) as a draft that is `ai-proposed`, points at the AI call and has run nothing, to be tried before it can be kept, an unusable answer leaving no draft and saying why; `data step combine <recipe> <step> <step>… [--run <file>:<function>]` tries one step in place of consecutive steps (set_cells steps on one key are combined without `--run`) and says whether its output's fingerprint is identical to theirs, `data step keep` keeping it only when it is, and `data step propose … --combine <step>` has the AI write that step; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used, and with `--json` describes each setting for a form: `name`, `type` (`column`, `columns`, `integer`, `number`, `text`, `boolean`, `choice` or `value`), `required`, `default`, `choices` and `help`), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. A data parameter annotated `pyarrow.dataset.Dataset` is handed a large table lazily, so only the columns and rows the step selects are read. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. `latris data chart <recipe> <step> <column>...` charts a step's output (`--input` beside its input, in grey, on the same bins or axes) as a Plotly figure in `--json`, with its numbers: one number a histogram, one category a bar, a time and numbers a line, two numbers a scatter (`--kind` for another); histogram and bar counts are over every row, a long line is thinned keeping peaks and dips, a large scatter is a fixed sample, and the chart says which. A step is a provenance target named `<recipe>/<step>` (`latris provenance weekly/filled`; entries take `--target weekly/filled`); a person reviews it with `latris mature review <recipe>/<step> --how code|behaviour` (by reading its code, or by what a run of it did), the review covers its code, settings, docstring, checks and key and no longer stands once any of them changes, and a different environment doesn't clear it. A record says what ran, not that it is right: test a step against a case with a known answer. A binding says once which data measures a factor: `latris data bind <factor> <recipe>/<output> --column NAME [--units U]` (or a dataset's name), `data binding list`, `data binding remove <binding>`; effect estimation, SD calibration, BN learning and the tests against data then read that column for the factor when none is named and say which bindings they read (`bindings` in the answer), a named column still winning; a factor has one binding, and binding a bound factor is refused until its binding is removed; accepting an output for a factor is a sign-off about its binding (`latris signoff add "…" --role "…" --target <binding ID>`), which lapses when the binding, the step that makes the output or anything upstream of it changes, and `latris check integrity` reports a binding to a column the output no longer has.
+- Preparing data: a recipe (`data/recipes/<name>.yaml`) wires steps, plain Python functions under `data/steps/`, into a graph; it is built by command (`latris data recipe new`, `data recipe add-dataset`, `data step add <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME --set KEY=VALUE`, `data step set|rename|remove|show`, `data recipe output`; `data step try <recipe> <name>` (the options of `data step add`, or `--replace <step>`) runs a draft step on its inputs without changing the recipe and answers with its view and checks, recording and committing nothing, `data step keep <draft>` adds it as it was tried and `data step discard <draft>` removes it, a draft being discarded when the recipe, code or data it was tried against changes; `data step propose <recipe> <name> --description TEXT [--input ARG=NAME]` has the configured AI model write the step (a template with its settings, or a function under `data/steps/`) as a draft that is `ai-proposed`, points at the AI call and has run nothing, to be tried before it can be kept, an unusable answer leaving no draft and saying why; `data step combine <recipe> <step> <step>… [--run <file>:<function>]` tries one step in place of consecutive steps (set_cells steps on one key are combined without `--run`) and says whether its output's fingerprint is identical to theirs, `data step keep` keeping it only when it is, and `data step propose … --combine <step>` has the AI write that step; `latris data template list|show` lists the starter steps Latris ships, which are copied into the project when used, and with `--json` describes each setting for a form: `name`, `type` (`column`, `columns`, `integer`, `number`, `text`, `boolean`, `choice` or `value`), `required`, `default`, `choices` and `help`), each change checked as `data recipe check` checks and refused while anything is wrong (bar naming no outputs yet). A step's ordinary parameters are data (a dataset of the recipe, or another step) and its keyword-only parameters are settings. A data parameter annotated `pyarrow.dataset.Dataset` is handed a large table lazily, so only the columns and rows the step selects are read. `latris data recipe check <recipe>` says what doesn't fit, running nothing; `latris data run <recipe>` runs the steps the outputs need, stores each output outside git and records each step in `data/runs.jsonl` (fingerprints of inputs and output, settings, the code files and environment the step ran with and a fingerprint over them all, rows, each column's statistics, each check's result, and what Latris saw the step read beyond what it was handed). A step whose fingerprint (data, settings, code, environment) matches an earlier run whose output is still stored is reused, not run; `--fresh` runs every step. A dataset's bytes or a stored output (a table, or a grid with every file of its folder) that a step reads or reuses and that isn't on this machine is fetched from the project's remote (`latris data remote set`), checked as it arrives; with `LATRIS_STORE_LIMIT` set in the environment (such as `20GB`), a run keeps the local store under that size by removing the objects used longest ago, never one that wasn't pushed (`latris data store status` shows the limit; `latris data pull` fetches everything). A step can list `checks`, conditions held on every run's output: built-in (`no-new-missing`, `rows-unchanged`, `key-unique`, `columns-present`, `in-range`) or a function under `data/steps/` that takes the output and returns a list of problems; a check that fails marks the output as failed and stops the run. A step reads only what it is handed: one that opens a file to read, reaches the network (a name lookup too) or starts a process (a process pool too) while its function runs is stopped, its run failing with what it did and what to do instead (add the data under `datasets:` and pass it in as an input). The observed reads are what was seen, not a guarantee: reads through compiled libraries and inside child processes aren't seen, so they aren't stopped. `latris data view <recipe> <step>` shows what a step did in its newest successful run (a later failure is reported), running nothing: its output (columns, types, rows, statistics, a labelled sample of rows) and, when the step reads one table and has a `key` that identifies a row in both, what it changed (rows added and removed, cells changed per column, statistics before and after, the largest changes with their keys); without a key, input and output side by side, not called a change. Counts and statistics are over every row, never the sample; `--html FILE` writes the view as one page. `latris data chart <recipe> <step> <column>...` charts a step's output (`--input` beside its input, in grey, on the same bins or axes) as a Plotly figure in `--json`, with its numbers: one number a histogram, one category a bar, a time and numbers a line, two numbers a scatter (`--kind` for another); histogram and bar counts are over every row, a long line is thinned keeping peaks and dips, a large scatter is a fixed sample, and the chart says which. A step is a provenance target named `<recipe>/<step>` (`latris provenance weekly/filled`; entries take `--target weekly/filled`); a person reviews it with `latris mature review <recipe>/<step> --how code|behaviour` (by reading its code, or by what a run of it did), the review covers its code, settings, docstring, checks and key and no longer stands once any of them changes, and a different environment doesn't clear it. A record says what ran, not that it is right: test a step against a case with a known answer. A binding says once which data measures a factor: `latris data bind <factor> <recipe>/<output> --column NAME [--units U]` (or a dataset's name), `data binding list`, `data binding remove <binding>`; effect estimation, SD calibration, BN learning and the tests against data then read that column for the factor when none is named and say which bindings they read (`bindings` in the answer), a named column still winning; a factor has one binding, and binding a bound factor is refused until its binding is removed; accepting an output for a factor is a sign-off about its binding (`latris signoff add "…" --role "…" --target <binding ID>`), which lapses when the binding, the step that makes the output or anything upstream of it changes, and `latris check integrity` reports a binding to a column the output no longer has.
 
 ## Choosing a model type (for the person you're helping)
 
@@ -10526,6 +10526,108 @@ pushed 4 objects · 1 already on the remote · the commit refers to 5 · remote
 ../clean-air-data
 ```
 
+_A machine with little disk needn't hold every table. LATRIS_STORE_LIMIT, set on the machine and never in the project, is the size its store is kept under: a run removes the objects used longest ago, and only ones the remote holds (it reads and checks the remote's copy first), so nothing is removed that couldn't be fetched again. Status shows the limit beside what the store holds._
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 6 objects, 68.8 KB
+kept under 1000 bytes on this machine (LATRIS_STORE_LIMIT) (over: what is left 
+was never pushed, or is in use)
+the current commit refers to 5 objects; all are here
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  here
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
+  sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  here
+```
+
+_Every step of this run is reused and its tables are here; the run ends by making room._
+
+### `latris data run heart-by-age`
+
+```
+reused banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · unchanged since run
+data-run_01KE78EWMT56DKKCS3M60SHS6C
+reused means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · unchanged since run 
+data-run_01KE78EWMW4SGHS7T19VT8QDC8
+reused relative: 1000 rows, 7 columns · sha256:c18466bfcaf6… · unchanged since 
+run data-run_01KE78EWMP9NWGYT9KSB5X11MP
+reused oldest: 328 rows, 3 columns · sha256:f7b06f5c54e4… · unchanged since run 
+data-run_01KE78EWMR8NR95M1JBY6PBA0N
+done heart-by-age: means, relative, oldest stored
+```
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 1 object, 9.8 KB
+kept under 1000 bytes on this machine (LATRIS_STORE_LIMIT) (over: what is left 
+was never pushed, or is in use)
+the current commit refers to 5 objects; 5 missing here (`latris data pull`)
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  
+missing
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  
+missing
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  
+missing
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  
+missing
+  sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  
+missing
+```
+
+_A run gets the tables it needs when it needs them. Here two steps are reused and the third runs (and is stopped again, as above). Their tables were removed, and so were the dataset's bytes, so the run fetches each from the remote, checked against its fingerprint as it arrives, and says so. A table is kept while a step reads it, though it alone is over this small limit._
+
+### `latris data run against-targets`
+
+```
+reused banded: 1000 rows, 5 columns · sha256:e05c1d7547c5… · unchanged since run
+data-run_01KE78EWN7W93MJ6XVPW4HQCPZ
+reused means: 6 rows, 2 columns · sha256:ac494cbb4ba3… · unchanged since run 
+data-run_01KE78EWN982HMZ8K13FB1R27C
+failed targeted: Step `targeted` opened `latris_demo_targets.csv`. A step reads 
+only what it is handed: add it under `datasets:` at the top of the recipe and 
+pass it in as an input.
+     observed beyond what it was handed: file latris_demo_targets.csv (read, 
+outside the project)
+     This lists what the runner saw the step open, start or connect to while its
+function ran, beyond its own code and Python's own files. It is what was seen, 
+not everything the step read: reads made through compiled libraries (Parquet 
+through pyarrow, HDF5) and inside child processes aren't seen.
+fetched 3 objects from the remote
+stopped against-targets: the steps before it keep their records, and the steps 
+after it didn't run · commit 5ef94cf1cd
+```
+
+### `latris data store status`
+
+```
+.graph-tooling/store: 1 object, 9.8 KB
+kept under 1000 bytes on this machine (LATRIS_STORE_LIMIT) (over: what is left 
+was never pushed, or is in use)
+the current commit refers to 5 objects; 5 missing here (`latris data pull`)
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  
+missing
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  
+missing
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  
+missing
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  
+missing
+  sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  
+missing
+```
+
+_With no limit set nothing is ever removed, and pull brings back everything the commit refers to._
+
+### `latris data pull`
+
+```
+pulled 5 objects · 0 already here · the commit refers to 5 · remote 
+../clean-air-data
+```
+
 _What did a step do? A view answers from the run's record and the stored tables, running nothing. It always shows the output: rows, each column's statistics over every row, and a few rows, labelled as a sample. This step has no key, so nothing says which row of its input is which row of its output: the two are side by side, and it isn't called a change._
 
 ### `latris data view heart-by-age banded --sample 3`
@@ -10593,8 +10695,8 @@ done heart-rounded: rounded stored · commit f7c3744481
 ### `latris data view heart-rounded rounded`
 
 ```
-rounded of heart-rounded — run data-run_01KE78EWNNNNA1KN8HA7CXAV1A, 
-2026-01-05T14:20:00.052000+00:00
+rounded of heart-rounded — run data-run_01KE78EWNQE2R17NB2GDR8WDHW, 
+2026-01-05T14:20:00.054000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 6 of 6 
@@ -10662,8 +10764,8 @@ _`means` has a key too, but its input has many people in each age band, so the k
 ### `latris data view heart-rounded means --sample 2`
 
 ```
-means of heart-rounded — run data-run_01KE78EWNKKTHRKD8K4Q3FN833, 
-2026-01-05T14:20:00.050000+00:00
+means of heart-rounded — run data-run_01KE78EWNNNNA1KN8HA7CXAV1A, 
+2026-01-05T14:20:00.052000+00:00
 Input and output are side by side, rows not matched: the key (age_band) doesn't 
 identify a row of the input: more than one row has age_band=50 (170 rows); 
 age_band=70 (155 rows); age_band=60 (173 rows); age_band=30 (174 rows); 
@@ -10709,8 +10811,8 @@ _--html writes the same view as one self-contained page, to open in a browser or
 ### `latris data view heart-rounded rounded --listed 2 --html /tmp/latris_demo_step.html`
 
 ```
-rounded of heart-rounded — run data-run_01KE78EWNNNNA1KN8HA7CXAV1A, 
-2026-01-05T14:20:00.052000+00:00
+rounded of heart-rounded — run data-run_01KE78EWNQE2R17NB2GDR8WDHW, 
+2026-01-05T14:20:00.054000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 6 of 6 
@@ -10833,7 +10935,7 @@ The figure is Plotly's JSON, in --json.
 
 ```
 line of age_band, band_mean — step means of heart-rounded, run 
-data-run_01KE78EWNKKTHRKD8K4Q3FN833
+data-run_01KE78EWNNNNA1KN8HA7CXAV1A
 suggested for these columns: scatter
 Exact: every point
   band_mean: 6 of 6 points drawn · 0 rows left out
@@ -10845,7 +10947,7 @@ _A step is a part of the project like a factor or a dataset, named <recipe>/<ste
 ### `latris decision add Ages are banded by decade --target heart-by-age/banded --rationale The survey's own tables report by decade.`
 
 ```
-logged decision decision_01KE78EWNP2YEHTHTRS2EZ1DYR · commit 0668770162
+logged decision decision_01KE78EWNR2DQ7PEYNDRVG0J2F · commit 0668770162
 ```
 
 ### `latris mature review heart-by-age/banded --how behaviour`
@@ -11003,7 +11105,7 @@ Settings:
 
 ```
 heart-corrected — 0 steps
-outputs: none · recipe_01KE78EWNR2DQ7PEYNDRVG0J2F
+outputs: none · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 commit 3dd8d5d021
 ```
 
@@ -11012,7 +11114,7 @@ commit 3dd8d5d021
 ```
 heart-corrected — 0 steps
   dataset survey: survey dataset_01KE78EWM7XVFCPHABZJE2J6EM
-outputs: none · recipe_01KE78EWNR2DQ7PEYNDRVG0J2F
+outputs: none · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 commit ae9e348548
 ```
 
@@ -11071,7 +11173,7 @@ heart-corrected — 3 steps
      edits = [{'key': 20, 'column': 'band_mean', 'value': 55.0, 'rationale': 'An
 example of a hand correction: the paper forms for the twenties give 55.0.'}]
      key: age_band
-outputs: corrected · recipe_01KE78EWNR2DQ7PEYNDRVG0J2F
+outputs: corrected · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 commit 2eaf4e7b70
 ```
 
@@ -11139,8 +11241,8 @@ done heart-corrected: corrected stored · commit 0c0354a87e
 ### `latris data view heart-corrected corrected`
 
 ```
-corrected of heart-corrected — run data-run_01KE78EWP64CYNFN5BX3KXGGEP, 
-2026-01-05T14:20:00.069000+00:00
+corrected of heart-corrected — run data-run_01KE78EWP8JCNXZ1MSSWZND2A8, 
+2026-01-05T14:20:00.071000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 1 of 6 
@@ -11210,7 +11312,7 @@ _A step is tested as a model is: against a case with a known answer. A test of a
 │                 │               │ cell named by  │ is 9            │         │
 │                 │               │ its key holds  │                 │         │
 │                 │               │ the new value  │                 │         │
-│ test_01KE78EWN… │ limiting-case │ set_cells: no  │ the total of x  │ not run │
+│ test_01KE78EWP… │ limiting-case │ set_cells: no  │ the total of x  │ not run │
 │                 │               │ other cell     │ is 10           │         │
 │                 │               │ changes        │                 │         │
 └─────────────────┴───────────────┴────────────────┴─────────────────┴─────────┘
@@ -11220,7 +11322,7 @@ _A step is tested as a model is: against a case with a known answer. A test of a
 
 ```
 With the step heart-by-age/banded given table: 2 rows written in the test: 
-age_band where Age is 39 is 30  test_01KE78EWP7VPXJ1SJTK566H0KQ
+age_band where Age is 39 is 30  test_01KE78EWP9ABTZX2RBDKEPSYV1
   limiting-case test of a step · not run
   Setup      the step heart-by-age/banded given table: 2 rows written in the 
 test
@@ -11228,7 +11330,7 @@ test
   Why        A person of 39 is in their thirties: a band is named by its lower 
 edge.
 added · commit 39725762bb · run it with `latris test run 
-test_01KE78EWP7VPXJ1SJTK566H0KQ`
+test_01KE78EWP9ABTZX2RBDKEPSYV1`
 ```
 
 ### `latris test add monotonic --step heart-by-age/banded --input table=[{"Age": 39, "Heart health": 60.0}, {"Age": 40, "Heart health": 50.0}] --column age_band --statistic max --across table.Age=1..2 --expect increases --rationale Older people are never put in a younger band.`
@@ -11236,14 +11338,14 @@ test_01KE78EWP7VPXJ1SJTK566H0KQ`
 ```
 With the step heart-by-age/banded given table: 2 rows written in the test, 
 table.Age multiplied by 1 to 2: the largest age_band only rises  
-test_01KE78EWP9ABTZX2RBDKEPSYV1
+test_01KE78EWPBNV6TBPFAJ3XQQRKP
   monotonic test of a step · not run
   Setup      the step heart-by-age/banded given table: 2 rows written in the 
 test, table.Age multiplied by 1 to 2
   Criterion  the largest age_band only rises
   Why        Older people are never put in a younger band.
 added · commit 41daea1277 · run it with `latris test run 
-test_01KE78EWP9ABTZX2RBDKEPSYV1`
+test_01KE78EWPBNV6TBPFAJ3XQQRKP`
 ```
 
 _The kinds that need only an input and an output apply to a step: direction, monotonic, magnitude, extreme-condition and limiting-case. Another kind is refused, with why._
@@ -11263,26 +11365,26 @@ _Running the tests runs the step's function on what each test hands it, under th
 
 ```
 passed  set_cells: the cell named by its key holds the new value  
-test_01KE78EWNXMCYZCNMQ5WZPJ73A
+test_01KE78EWNZ938KZQRT5M4H0Q9F
     It is 9.
-passed  set_cells: no other cell changes  test_01KE78EWNZ938KZQRT5M4H0Q9F
+passed  set_cells: no other cell changes  test_01KE78EWP1Y51VY45Y78MPMEK5
     It is 10.
 passed  With the step heart-by-age/banded given table: 2 rows written in the 
-test: age_band where Age is 39 is 30  test_01KE78EWP7VPXJ1SJTK566H0KQ
+test: age_band where Age is 39 is 30  test_01KE78EWP9ABTZX2RBDKEPSYV1
     It is 30.
 passed  With the step heart-by-age/banded given table: 2 rows written in the 
 test, table.Age multiplied by 1 to 2: the largest age_band only rises  
-test_01KE78EWP9ABTZX2RBDKEPSYV1
+test_01KE78EWPBNV6TBPFAJ3XQQRKP
     It rose from 40 to 80 as table.Age (multiplied by) went from 1 to 2, read at
 11 points.
 4 tests: 4 passed. · commit 196d79c910
 ```
 
-### `latris test show test_01KE78EWP7VPXJ1SJTK566H0KQ`
+### `latris test show test_01KE78EWP9ABTZX2RBDKEPSYV1`
 
 ```
 With the step heart-by-age/banded given table: 2 rows written in the test: 
-age_band where Age is 39 is 30  test_01KE78EWP7VPXJ1SJTK566H0KQ
+age_band where Age is 39 is 30  test_01KE78EWP9ABTZX2RBDKEPSYV1
   limiting-case test of a step · passed
   Setup      the step heart-by-age/banded given table: 2 rows written in the 
 test
@@ -11306,12 +11408,12 @@ _A step can be tried before it joins the recipe: a draft runs on its inputs, wit
 ### `latris data step try heart-corrected banded --replace banded --set width=5 --sample 3`
 
 ```
-draft draft_01KE78EWPNRRR0TXRSAD2PXTWB — a new version of banded in 
+draft draft_01KE78EWPQZETVQT1K1K6HJCW3 — a new version of banded in 
 heart-corrected · ran: 1000 rows · human-direct
   banded runs steps/survey.py:banded · reads table←survey · settings width=5
 
-banded of heart-corrected — run data-run_01KE78EWPMHZYZFTBWM5GZ4NNS, 
-2026-01-05T14:20:00.083000+00:00
+banded of heart-corrected — run data-run_01KE78EWPPTVESBCS0SVB86Q7Y, 
+2026-01-05T14:20:00.085000+00:00
 Step 'banded' has no key, so nothing says which row of the input is which row of
 the output: they are side by side, and this is not a view of what changed. Give 
 the step a key (the columns that identify a row) to see rows added, rows removed
@@ -11358,21 +11460,21 @@ Output — 1000 rows, 5 columns (every row) sha256:7c7fbb173fe8…
 └──────┴────────────────┴──────────────┴───────────────┴──────────┘
 
 Nothing is recorded or committed. Keep it: latris data step keep 
-draft_01KE78EWPNRRR0TXRSAD2PXTWB · or discard it: latris data step discard 
-draft_01KE78EWPNRRR0TXRSAD2PXTWB
+draft_01KE78EWPQZETVQT1K1K6HJCW3 · or discard it: latris data step discard 
+draft_01KE78EWPQZETVQT1K1K6HJCW3
 ```
 
 ### `latris data step drafts`
 
 ```
-draft draft_01KE78EWPNRRR0TXRSAD2PXTWB — a new version of banded in 
+draft draft_01KE78EWPQZETVQT1K1K6HJCW3 — a new version of banded in 
 heart-corrected · ran: 1000 rows · human-direct
 ```
 
-### `latris data step discard draft_01KE78EWPNRRR0TXRSAD2PXTWB`
+### `latris data step discard draft_01KE78EWPQZETVQT1K1K6HJCW3`
 
 ```
-discarded draft draft_01KE78EWPNRRR0TXRSAD2PXTWB (banded in heart-corrected)
+discarded draft draft_01KE78EWPQZETVQT1K1K6HJCW3 (banded in heart-corrected)
 ```
 
 _And a new step, rounding each band's corrected mean: tried, looked at, and kept as it was tried. A draft is thrown away if the recipe, a step's code or the data changes before it is kept, so what is kept is what was seen._
@@ -11380,14 +11482,14 @@ _And a new step, rounding each band's corrected mean: tried, looked at, and kept
 ### `latris data step try heart-corrected rounded --run steps/rounding.py:whole --input table=corrected --set column=band_mean --key age_band --sample 3 --listed 3`
 
 ```
-draft draft_01KE78EWPT63KHKD3ZJ1V0535Z — new step rounded in heart-corrected · 
+draft draft_01KE78EWPWBS40Z321Z3NVW5W4 — new step rounded in heart-corrected · 
 ran: 6 rows · human-direct
   rounded runs steps/rounding.py:whole · reads table←corrected · settings 
 column=band_mean
   what it reads: banded reused; means reused; corrected reused
 
-rounded of heart-corrected — run data-run_01KE78EWPS2HS2VTS683ZDPD86, 
-2026-01-05T14:20:00.088000+00:00
+rounded of heart-corrected — run data-run_01KE78EWPVR45P3C7SYZBGS16M, 
+2026-01-05T14:20:00.090000+00:00
 Rows of the input (table) and of the output are matched by age_band; every count
 is over the whole table.
 What changed (every row): 6 rows before, 6 after · 0 added · 0 removed · 5 of 6 
@@ -11440,15 +11542,15 @@ Output — 6 rows, 2 columns (every row) sha256:d0f3ad5cd24b…
 └──────────┴───────────┘
 
 Nothing is recorded or committed. Keep it: latris data step keep 
-draft_01KE78EWPT63KHKD3ZJ1V0535Z · or discard it: latris data step discard 
-draft_01KE78EWPT63KHKD3ZJ1V0535Z
+draft_01KE78EWPWBS40Z321Z3NVW5W4 · or discard it: latris data step discard 
+draft_01KE78EWPWBS40Z321Z3NVW5W4
 ```
 
-### `latris data step keep draft_01KE78EWPT63KHKD3ZJ1V0535Z`
+### `latris data step keep draft_01KE78EWPWBS40Z321Z3NVW5W4`
 
 ```
 kept rounded runs steps/rounding.py:whole · reads table←corrected · settings 
-column=band_mean · commit f299124d50
+column=band_mean · commit 5a8f338b6d
 ```
 
 _A step can also be described and the AI asked to write it (mocked here). It uses one of Latris's templates when one does the job, and otherwise writes a function in data/steps/; Latris reads the code without running it, holds the step to the recipe check and keeps it as a draft, marked AI-proposed and pointing at the AI call. Nothing has run it, so it can't be kept until a person has tried it._
@@ -11456,32 +11558,32 @@ _A step can also be described and the AI asked to write it (mocked here). It use
 ### `latris data step propose heart-corrected older --description Keep only the age bands of fifty and over --input table=rounded`
 
 ```
-draft draft_01KE78EWQ1M9E2WM22JGM0VMXZ — new step older in heart-corrected · not
+draft draft_01KE78EWQ3T5M5Z9P05HJYZE09 — new step older in heart-corrected · not
 tried · ai-proposed
   older runs steps/older.py:from_band · reads table←rounded · settings lowest=50
   code: data/steps/older.py, the project's own code, from no template
   why: Keeps the bands of 50 and over, as asked; age_band holds each band's 
 lower edge.
-  written by mock-model, call interaction_01KE78EWPWBS40Z321Z3NVW5W4 
+  written by mock-model, call interaction_01KE78EWPY3VFQ94BV78GR76V2 
 (ai/interactions.jsonl)
 
 Nothing has run it. Read its code, then try it: latris data step try 
 heart-corrected older --run steps/older.py:from_band … · or discard it: latris 
-data step discard draft_01KE78EWQ1M9E2WM22JGM0VMXZ
+data step discard draft_01KE78EWQ3T5M5Z9P05HJYZE09
 ```
 
-### `latris data step keep draft_01KE78EWQ1M9E2WM22JGM0VMXZ`
+### `latris data step keep draft_01KE78EWQ3T5M5Z9P05HJYZE09`
 
 ```
-error: draft draft_01KE78EWQ1M9E2WM22JGM0VMXZ (older) hasn't been tried: nothing
+error: draft draft_01KE78EWQ3T5M5Z9P05HJYZE09 (older) hasn't been tried: nothing
 has run it. Try it first (latris data step try heart-corrected older --run 
 steps/older.py:from_band --input table=rounded --set lowest=50), or discard it
 ```
 
-### `latris data step discard draft_01KE78EWQ1M9E2WM22JGM0VMXZ`
+### `latris data step discard draft_01KE78EWQ3T5M5Z9P05HJYZE09`
 
 ```
-discarded draft draft_01KE78EWQ1M9E2WM22JGM0VMXZ (older in heart-corrected)
+discarded draft draft_01KE78EWQ3T5M5Z9P05HJYZE09 (older in heart-corrected)
 ```
 
 _Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system from the file where it follows the CF conventions, and lists what the file doesn't say rather than guess it. Here the temperature has no units, so that is said._
@@ -11534,7 +11636,7 @@ _A step is handed a grid as an xarray object, lazily, and makes one by returning
 
 ```
 heat — 0 steps
-outputs: none · recipe_01KE78EWQ52XPJ0C6XXDY9Q0XT
+outputs: none · recipe_01KE78EWQ7NZVCV7ZNWCR4HC28
 commit c132577b60
 ```
 
@@ -11542,8 +11644,8 @@ commit c132577b60
 
 ```
 heat — 0 steps
-  dataset temperature: temperature dataset_01KE78EWQ3T5M5Z9P05HJYZE09
-outputs: none · recipe_01KE78EWQ52XPJ0C6XXDY9Q0XT
+  dataset temperature: temperature dataset_01KE78EWQ52XPJ0C6XXDY9Q0XT
+outputs: none · recipe_01KE78EWQ7NZVCV7ZNWCR4HC28
 commit d13470050d
 ```
 
@@ -11577,7 +11679,7 @@ daily runs steps/climate.py:daily_mean · reads field←passed · commit f8b63f7
 
 ```
 heat — 4 steps
-  dataset temperature: temperature dataset_01KE78EWQ3T5M5Z9P05HJYZE09
+  dataset temperature: temperature dataset_01KE78EWQ52XPJ0C6XXDY9Q0XT
 1. celsius — steps/climate.py:in_celsius
      field ← dataset temperature
 2. spiked (output) — steps/climate.py:heatwave
@@ -11590,7 +11692,7 @@ heat — 4 steps
      field ← step spiked
 4. daily — steps/climate.py:daily_mean
      field ← step passed
-outputs: spiked · recipe_01KE78EWQ52XPJ0C6XXDY9Q0XT
+outputs: spiked · recipe_01KE78EWQ7NZVCV7ZNWCR4HC28
 commit f1745a32a3
 ```
 
@@ -11598,7 +11700,7 @@ commit f1745a32a3
 
 ```
 heat — 4 steps
-  dataset temperature: temperature dataset_01KE78EWQ3T5M5Z9P05HJYZE09
+  dataset temperature: temperature dataset_01KE78EWQ52XPJ0C6XXDY9Q0XT
 1. celsius — steps/climate.py:in_celsius
      field ← dataset temperature
 2. spiked (output) — steps/climate.py:heatwave
@@ -11611,7 +11713,7 @@ heat — 4 steps
      field ← step spiked
 4. daily (output) — steps/climate.py:daily_mean
      field ← step passed
-outputs: spiked, daily · recipe_01KE78EWQ52XPJ0C6XXDY9Q0XT
+outputs: spiked, daily · recipe_01KE78EWQ7NZVCV7ZNWCR4HC28
 commit 33b630f3d8
 ```
 
@@ -11635,8 +11737,8 @@ _A grid step's view: statistics over every cell (the mean weighted by cell area,
 ### `latris data grid heat spiked`
 
 ```
-spiked of heat — run data-run_01KE78EWQDMX3AQYSVQMNF22AQ, 
-2026-01-05T14:20:00.108000+00:00
+spiked of heat — run data-run_01KE78EWQF7NY81Z65XJKK9H5M, 
+2026-01-05T14:20:00.110000+00:00
 The grid the step read (field) and its output share their dimensions and 
 coordinates, so each cell is set against the same cell; every count is over the 
 whole grid.
@@ -11682,8 +11784,8 @@ Series of tas along time at lat=15, lon=120 (every value along time (5))
 ### `latris data grid heat celsius --at time=2024-01-02 --at lat=-40 --cells 3`
 
 ```
-celsius of heat — run data-run_01KE78EWQBF28SZJAN4KBW0FQV, 
-2026-01-05T14:20:00.106000+00:00
+celsius of heat — run data-run_01KE78EWQDMX3AQYSVQMNF22AQ, 
+2026-01-05T14:20:00.108000+00:00
 The grid the step read (field) and its output share their dimensions and 
 coordinates, so each cell is set against the same cell; every count is over the 
 whole grid.
@@ -11768,7 +11870,7 @@ give 55.0.'}] · output · commit a1d260efce
 ### `latris data step combine heart-corrected checked corrected --sample 3 --listed 3`
 
 ```
-draft draft_01KE78EWQYTJV9SR0X2X45GPQR — one step in place of checked, corrected
+draft draft_01KE78EWR0FEXY0TWVD5AP5QMV — one step in place of checked, corrected
 in heart-corrected · human-direct
   corrected runs steps/set_cells.py:set_cells · reads table←means · settings 
 key=age_band, edits=[{'key': 30, 'column': 'band_mean', 'value': 50.0, 
@@ -11780,11 +11882,11 @@ output
 (sha256:8adc38728fb80f2fcd0900656fe35ddd766be5b552f7792926446276743644b7)
 
 Nothing is recorded or committed. Keep it, replacing those steps: latris data 
-step keep draft_01KE78EWQYTJV9SR0X2X45GPQR · or discard it: latris data step 
-discard draft_01KE78EWQYTJV9SR0X2X45GPQR
+step keep draft_01KE78EWR0FEXY0TWVD5AP5QMV · or discard it: latris data step 
+discard draft_01KE78EWR0FEXY0TWVD5AP5QMV
 ```
 
-### `latris data step keep draft_01KE78EWQYTJV9SR0X2X45GPQR`
+### `latris data step keep draft_01KE78EWR0FEXY0TWVD5AP5QMV`
 
 ```
 kept corrected runs steps/set_cells.py:set_cells · reads table←means · settings 
@@ -11792,7 +11894,7 @@ key=age_band, edits=[{'key': 30, 'column': 'band_mean', 'value': 50.0,
 'rationale': 'An example of a second correction: the forms for the thirties give
 50.0.'}, {'key': 20, 'column': 'band_mean', 'value': 55.0, 'rationale': 'An 
 example of a hand correction: the paper forms for the twenties give 55.0.'}] · 
-output · commit 0ce531f895
+output · commit 0fa74f361c
 ```
 
 ### `latris data recipe show heart-corrected`
@@ -11819,7 +11921,7 @@ correction: the paper forms for the twenties give 55.0.'}]
      table ← step corrected
      column = 'band_mean'
      key: age_band
-outputs: corrected · recipe_01KE78EWNR2DQ7PEYNDRVG0J2F
+outputs: corrected · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 ```
 
 ### `latris analyse adjustment-sets Exercise Heart health`
@@ -11901,7 +12003,7 @@ _Naming the column each time is how every analysis was told its data. A binding 
 
 ```
 bound Exercise: column exercise_hours of heart-by-age/relative (hours) 
-(binding_01KE78EWR5ZRG8S3JZJEPE4ABN) · commit 11eb543748
+(binding_01KE78EWR7VH9X60T0YE3GSR2S) · commit 11eb543748
   Analyses and tests of this data now read that column for the factor. Accept it
 with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
 --target <id>`.
@@ -11917,7 +12019,7 @@ exercise_hours, Heart health, Grip strength, age_band, band_mean, above_band)
 ### `latris data binding list`
 
 ```
-01KE78EWR5  Exercise: column exercise_hours of heart-by-age/relative (hours)  
+01KE78EWR7  Exercise: column exercise_hours of heart-by-age/relative (hours)  
 (proposed)
 ```
 
@@ -11952,13 +12054,13 @@ for reasons unrelated to the outcome.
 
 _A binding is a part of the project like a step or a dataset. Accepting the output as the measure of the factor is a sign-off about the binding, and it covers the binding, the step that makes the output, every step upstream of it and the datasets they start from: change any of them and the acceptance no longer stands. `check integrity` reports a binding whose column the output has lost._
 
-### `latris signoff add Hours of exercise as the survey asked for them --role Lead modeller --target binding_01KE78EWR5ZRG8S3JZJEPE4ABN`
+### `latris signoff add Hours of exercise as the survey asked for them --role Lead modeller --target binding_01KE78EWR7VH9X60T0YE3GSR2S`
 
 ```
-recorded signoff signoff_01KE78EWR60TQ4FNB8HD3GMPD1 · commit 7da6414c14
+recorded signoff signoff_01KE78EWR8A520Q868X6EWP7YF · commit 829d978613
 ```
 
-### `latris provenance binding_01KE78EWR5ZRG8S3JZJEPE4ABN`
+### `latris provenance binding_01KE78EWR7VH9X60T0YE3GSR2S`
 
 ```
 Exercise: column exercise_hours of heart-by-age/relative (hours)    written by a person · signed off
@@ -11972,14 +12074,14 @@ _A factor has one binding: binding a bound factor is refused, so nothing is repl
 ```
 error: Exercise is already bound, to column exercise_hours of 
 heart-by-age/relative: remove that binding first (`latris data binding remove 
-binding_01KE78EWR5ZRG8S3JZJEPE4ABN`), then bind it again
+binding_01KE78EWR7VH9X60T0YE3GSR2S`), then bind it again
 ```
 
 ### `latris data bind Age heart-by-age/relative --column age_band`
 
 ```
 bound Age: column age_band of heart-by-age/relative 
-(binding_01KE78EWR8A520Q868X6EWP7YF) · commit 8baf258a17
+(binding_01KE78EWRAJJ3YPF1M2P55FA0G) · commit 8baf258a17
   Analyses and tests of this data now read that column for the factor. Accept it
 with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
 --target <id>`.
@@ -11988,7 +12090,7 @@ with a sign-off naming it by that ID: `latris signoff add "…" --role "…"
 ### `latris data binding remove Age`
 
 ```
-removed binding binding_01KE78EWR8A520Q868X6EWP7YF · commit 9745aaff1c
+removed binding binding_01KE78EWRAJJ3YPF1M2P55FA0G · commit 9745aaff1c
 ```
 
 _Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; --se model gives those, recorded beside the robust estimate._
@@ -12079,7 +12181,7 @@ with --brief), or the dag_external_estimate analysis in a build spec. It is
 recorded as unverified until a person reviews it, and shown beside Latris's own 
 regression estimate.
 
-Model commit `2b0a540a84f9`, fingerprint `b95503ffd49760b5`.
+Model commit `2b0a540a84f9`, fingerprint `d8b70e2757e43ad9`.
 ```
 
 _With --json it is the brief for an agent; saved to a file, record-estimate reads it back._
@@ -12087,7 +12189,7 @@ _With --json it is the brief for an agent; saved to a file, record-estimate read
 ### `latris --json analyse brief Exercise Heart health --dataset survey --column Exercise=exercise_hours`
 
 ```
-{"result": {"brief_version": 1, "question": "How much does exercise improve heart health?", "estimand": {"treatment": "Exercise", "outcome": "Heart health", "treatment_id": "node_01KE78EWM2TH4GT4XTDFRG0RA6", "outcome_id": "node_01KE78EWM30C9714PAGJ9FTVJG", "contrast": "the average causal effect of Exercise on Heart health: the mean of Heart health had everyone received the treatment level compared, minus had everyone received the reference level (for a numeric treatment, per unit)"}, "adjustment": {"recommended": {"set": ["Age"], "why_valid": [{"path": "Exercise ← Age → Heart health", "blocked_by": "adjusting for Age"}], "how": "the smallest valid set survey measures"}, "alternatives": [], "minimal_sets_complete": true, "backdoor_paths": ["Exercise ← Age → Heart health"], "backdoor_paths_complete": true}, "leave_out": [], "data": {"dataset": "survey", "location": "https://example.org/health-survey.csv", "fingerprint": "sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "path": ".graph-tooling/store/objects/fc/c1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "rows": 1000, "columns": {"Age": "Age", "Exercise": "exercise_hours", "Heart health": "Heart health"}, "unmeasured": []}, "links": [{"from": "Age", "to": "Exercise", "id": "edge_01KE78EWM49W1V4CAHM9972408", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Age", "to": "Heart health", "id": "edge_01KE78EWM54ZZA1W3KED7SFP6J", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Exercise", "to": "Heart health", "id": "edge_01KE78EWM6G7D4D5NA1799PJGQ", "checked": false, "origin": "human-direct", "sources": []}], "assumptions": ["The DAG is right: no common cause of the treatment and the outcome is missing from it, and no link in it points the wrong way.", "Positivity: units with every combination of the adjustment variables could receive every treatment level.", "Consistency: the treatment is well defined, so 'receiving it' means the same thing for every unit."], "model": {"commit": "2b0a540a84f9f58fb93f1e6d19e13575d2d36ac1", "fingerprint": "b95503ffd49760b5"}, "return": {"how": "Record the estimate back with `latris analyse record-estimate` (pass this brief with --brief), or the dag_external_estimate analysis in a build spec. It is recorded as unverified until a person reviews it, and shown beside Latris's own regression estimate.", "fields": ["estimate", "ci_low", "ci_high", "estimator", "software", "measure", "n", "code_ref"]}}}
+{"result": {"brief_version": 1, "question": "How much does exercise improve heart health?", "estimand": {"treatment": "Exercise", "outcome": "Heart health", "treatment_id": "node_01KE78EWM2TH4GT4XTDFRG0RA6", "outcome_id": "node_01KE78EWM30C9714PAGJ9FTVJG", "contrast": "the average causal effect of Exercise on Heart health: the mean of Heart health had everyone received the treatment level compared, minus had everyone received the reference level (for a numeric treatment, per unit)"}, "adjustment": {"recommended": {"set": ["Age"], "why_valid": [{"path": "Exercise ← Age → Heart health", "blocked_by": "adjusting for Age"}], "how": "the smallest valid set survey measures"}, "alternatives": [], "minimal_sets_complete": true, "backdoor_paths": ["Exercise ← Age → Heart health"], "backdoor_paths_complete": true}, "leave_out": [], "data": {"dataset": "survey", "location": "https://example.org/health-survey.csv", "fingerprint": "sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "path": ".graph-tooling/store/objects/fc/c1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "rows": 1000, "columns": {"Age": "Age", "Exercise": "exercise_hours", "Heart health": "Heart health"}, "unmeasured": []}, "links": [{"from": "Age", "to": "Exercise", "id": "edge_01KE78EWM49W1V4CAHM9972408", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Age", "to": "Heart health", "id": "edge_01KE78EWM54ZZA1W3KED7SFP6J", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Exercise", "to": "Heart health", "id": "edge_01KE78EWM6G7D4D5NA1799PJGQ", "checked": false, "origin": "human-direct", "sources": []}], "assumptions": ["The DAG is right: no common cause of the treatment and the outcome is missing from it, and no link in it points the wrong way.", "Positivity: units with every combination of the adjustment variables could receive every treatment level.", "Consistency: the treatment is well defined, so 'receiving it' means the same thing for every unit."], "model": {"commit": "2b0a540a84f9f58fb93f1e6d19e13575d2d36ac1", "fingerprint": "d8b70e2757e43ad9"}, "return": {"how": "Record the estimate back with `latris analyse record-estimate` (pass this brief with --brief), or the dag_external_estimate analysis in a build spec. It is recorded as unverified until a person reviews it, and shown beside Latris's own regression estimate.", "fields": ["estimate", "ci_low", "ci_high", "estimator", "software", "measure", "n", "code_ref"]}}}
 ```
 
 _The estimate made elsewhere comes back with its estimator, interval and software. It is recorded as external and unverified, beside Latris's own, and out of date once the DAG changes from the one the brief described._
@@ -12099,18 +12201,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWRAJJ3YPF1M2P55FA0G · commit
+recorded, not yet checked · run analysis-run_01KE78EWRCPNDYT13N2ED0N8V2 · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWRAJJ3YPF1M2P55FA0G
+analysis-run_01KE78EWRCPNDYT13N2ED0N8V2
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWRAJJ3YPF1M2P55FA0G`
+### `latris mature review analysis-run_01KE78EWRCPNDYT13N2ED0N8V2`
 
 ```
-checked analysis-run_01KE78EWRAJJ3YPF1M2P55FA0G · commit 84903cb045
+checked analysis-run_01KE78EWRCPNDYT13N2ED0N8V2 · commit d67114a70e
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -12134,7 +12236,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWRJXA932Z03SPZE46Y4 · 
+assumptions_limitations (dag) · interpret-section_01KE78EWRMDHJ6CC86V46YMX0V · 
 state=claims_only
 
 Claims
@@ -12155,14 +12257,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWS07FT5MZK6HCKQEEQM) · commit 
+added variable Grip strength (node_01KE78EWS2TQQ0G5VT3628151Z) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWS116E0SDR9YEKZBYTH (causal) · commit fc12750662
+added edge edge_01KE78EWS3P7EKWKZB02XHX84W (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -12180,7 +12282,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWS2TQQ0G5VT3628151Z
+correlation at most 0.1 in size  test_01KE78EWS43D0GJJ8Y8W425X7A
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -12188,7 +12290,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWS2TQQ0G5VT3628151Z`
+test_01KE78EWS43D0GJJ8Y8W425X7A`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -12207,7 +12309,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWS6E8J4X15SQ80ZJM11
+partial rank correlation at most 0.1 in size  test_01KE78EWS8JQ1N2AMT2TA1B0Y7
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -12223,59 +12325,59 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWS8JQ1N2AMT2TA1B0Y7
+health vanishes  test_01KE78EWSA7K04EG438B4C5Q6N
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWS8JQ1N2AMT2TA1B0Y7`
+test_01KE78EWSA7K04EG438B4C5Q6N`
 ```
 
 ### `latris test run`
 
 ```
 inconclusive  set_cells: the cell named by its key holds the new value  
-test_01KE78EWNXMCYZCNMQ5WZPJ73A
+test_01KE78EWNZ938KZQRT5M4H0Q9F
     The test could not be run: the step the test is of has been removed from its
 recipe
-inconclusive  set_cells: no other cell changes  test_01KE78EWNZ938KZQRT5M4H0Q9F
+inconclusive  set_cells: no other cell changes  test_01KE78EWP1Y51VY45Y78MPMEK5
     The test could not be run: the step the test is of has been removed from its
 recipe
 passed  With the step heart-by-age/banded given table: 2 rows written in the 
-test: age_band where Age is 39 is 30  test_01KE78EWP7VPXJ1SJTK566H0KQ
+test: age_band where Age is 39 is 30  test_01KE78EWP9ABTZX2RBDKEPSYV1
     It is 30.
 passed  With the step heart-by-age/banded given table: 2 rows written in the 
 test, table.Age multiplied by 1 to 2: the largest age_band only rises  
-test_01KE78EWP9ABTZX2RBDKEPSYV1
+test_01KE78EWPBNV6TBPFAJ3XQQRKP
     It rose from 40 to 80 as table.Age (multiplied by) went from 1 to 2, read at
 11 points.
 inconclusive  set_cells: the cell named by its key holds the new value  
-test_01KE78EWQKKJVY2QBZRHGNKGJM
+test_01KE78EWQNYKCZ7QRX5QHFZMT5
     The test could not be run: the step the test is of has been removed from its
 recipe
-inconclusive  set_cells: no other cell changes  test_01KE78EWQNYKCZ7QRX5QHFZMT5
+inconclusive  set_cells: no other cell changes  test_01KE78EWQQ8M35K61C7TJJJY7T
     The test could not be run: the step the test is of has been removed from its
 recipe
 passed  set_cells: the cell named by its key holds the new value  
-test_01KE78EWR0FEXY0TWVD5AP5QMV
+test_01KE78EWR2Y1ZVYEQ92H8KN1H2
     It is 9.
-passed  set_cells: no other cell changes  test_01KE78EWR2Y1ZVYEQ92H8KN1H2
+passed  set_cells: no other cell changes  test_01KE78EWR4SRTCS2NB0Z23RVK3
     It is 10.
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWS2TQQ0G5VT3628151Z
+correlation at most 0.1 in size  test_01KE78EWS43D0GJJ8Y8W425X7A
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWS6E8J4X15SQ80ZJM11
+test_01KE78EWS8JQ1N2AMT2TA1B0Y7
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWS8JQ1N2AMT2TA1B0Y7
+Heart health vanishes  test_01KE78EWSA7K04EG438B4C5Q6N
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -12288,19 +12390,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWT4FZAVFJF0011P1AXN) · commit 6732b4744a
+added variable Income (node_01KE78EWT61V8JMC9FAK268VCK) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWT57CWZ85V78P1CZXWW (causal) · commit b263d5e3a7
+added edge edge_01KE78EWT7QS5VAHDX4HDXSFCF (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWT61V8JMC9FAK268VCK (causal) · commit 190f70fc86
+added edge edge_01KE78EWT8KZF4PP9BZQDP6A1A (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`

@@ -329,8 +329,9 @@ class RecipeRun(_Shown):
     what the runner saw the step read beyond what it was handed (``observed``), and the step's identity
     (``fingerprint``, over its ``inputs``, ``params``, ``code`` and ``environment``). ``reused`` names the
     steps whose stored output was reused, the fingerprint matching: their record is the earlier run's.
-    ``fetched`` is the fingerprints of the stored objects (a dataset's bytes, a step's table) that weren't
-    on this machine and were fetched from the project's remote, because a step read them or was reused."""
+    ``fetched`` is the fingerprints of the stored objects (a dataset's bytes, a step's table, each file of a
+    grid's folder) that weren't on this machine and were fetched from the project's remote, because a step
+    read them or was reused."""
 
     recipe: str
     succeeded: bool
