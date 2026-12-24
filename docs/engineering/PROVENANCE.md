@@ -98,7 +98,7 @@ hold it to the whole rule.
 address, or refuses. With nothing named it is the model; it finds a factor
 by label, a link as `A -> B`, a source by its key, a dataset, scenario or test
 by name, a step of a recipe as `<recipe>/<step>`, and anything else (a
-decision threshold among them) by its id or enough of its start. Where a name is
+decision threshold and a binding among them) by its id or enough of its start. Where a name is
 two things it asks for the kind (`dataset:Survey`). Every writer of an entry,
 maturity and the AI's element context go through it; nothing stores a target
 it hasn't resolved.
@@ -413,7 +413,7 @@ and a failing test.
 | Renaming a scenario | Results refer to it by id and follow a rename (`latris scenario rename`) |
 | A dataset's columns | Not targets yet: the dataset as a whole first |
 | A step of a recipe | A target, named `<recipe>/<step>`; its check is a review of its definition, which says how it was made and holds while the definition is unchanged ([#459](https://github.com/Shannon-Bengtson/latris/issues/459)). |
-| A recipe's output | Not a target: no address and no sign-off of its own. What is said about it is said about the step that makes it; accepting it is a sign-off about its binding to a factor ([#368](https://github.com/Shannon-Bengtson/latris/issues/368)), because an output is computed and a sign-off of a computed thing lapses when anything it was computed from changes, which a sign-off filed under the step alone would not ([#463](https://github.com/Shannon-Bengtson/latris/issues/463)) |
+| A recipe's output | Not a target: no address and no sign-off of its own. What is said about it is said about the step that makes it; accepting it is a sign-off about its binding to a factor (a target, named by its ID; SCHEMA_NOTES.md → "Bindings"), because an output is computed and a sign-off of a computed thing lapses when anything it was computed from changes, which a sign-off filed under the step alone would not ([#463](https://github.com/Shannon-Bengtson/latris/issues/463)) |
 | Taken from elsewhere | Keeps its fields and entries, so its rung comes with it; the import is recorded once; a check says whose model it was made in |
 | How far a thing is accepted | One ladder; who checked or signed, and in what role, says whether it was independent or external |
 | The records a `source_id` points at | One read shape and one resolver |

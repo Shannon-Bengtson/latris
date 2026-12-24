@@ -329,6 +329,11 @@ class ProjectPaths:
         """Where the data store's remote is named (a place, never a credential): committed."""
         return self.data_dir / "remote.yaml"
 
+    @property
+    def data_bindings_yaml(self) -> Path:
+        """Which data measures which factor (``schema/bindings.py``): committed."""
+        return self.data_dir / "bindings.yaml"
+
     # Recipes (docs/engineering/DATA.md → "The recipe"): one file per recipe, the step code beside them,
     # and the record of every step's run.
     @property

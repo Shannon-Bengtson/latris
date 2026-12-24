@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -952,6 +952,40 @@ tried, and `data step discard` removes it with the file the model wrote, unless 
 answer that can't be used (no template and no code, code that isn't Python or lacks the function, wiring the
 recipe check refuses) leaves no draft and no file, exits 2 with the reason, and the call is recorded as
 rejected. It runs no project code, so it has a route: `POST /api/data/drafts`.
+
+```
+latris data bind <factor> <recipe>/<output> --column NAME [--units U] [--attribute NAME]   # which data measures the factor
+latris data binding list             # each binding: the factor, the data and column, how it stands, whether it is accepted
+latris data binding remove <binding> # by its ID or the factor it binds; its citations go with it, what was argued stays
+```
+
+A **binding** says once which data measures a factor: a column of a recipe's output, or of a registered
+dataset (`<dataset>` in place of `<recipe>/<output>`), in the units given
+([DATA.md](DATA.md) → "Binding outputs to factors"; SCHEMA_NOTES.md → "Bindings"). `data bind` refuses a
+factor the model doesn't have, an output that has never run, a column the data doesn't have, and units that
+can't be read as the factor's own (it names both); it exits 2 with the reason. A factor has one binding:
+binding a bound factor is refused, naming the binding to remove first
+([#474](https://github.com/Shannon-Bengtson/latris/issues/474) asks whether it should change the binding instead). `--attribute` names one of the values a
+factor holds (`sd:constant`) where the column measures that and not the factor itself. The answer is the
+binding with its `factor` and `dataset` by name, its `statement`, its `rung`, `accepted` (a sign-off about
+it stands) and `column_present` (whether the data has the column now; null when that can't be said). They
+run no project code, so they have routes: `GET` and `POST /api/data/bindings`, `DELETE
+/api/data/bindings/{binding}`.
+
+`analyse estimate`, `sd calibrate`, `bn learn` and the tests against data (`test add held-out-fit`,
+`implied-independence`, `refutation`) read a factor's binding to the data they are given when no column is
+named for it; a column named explicitly wins. Each says which it read: `bindings` in the answer and the
+recorded result (the binding's `id`, the `factor_id` and `factor`, the `column`, the `units`), and in a
+test's setup. A bound column is read as it is, never converted
+([#473](https://github.com/Shannon-Bengtson/latris/issues/473)). An analysis whose bound column the data
+no longer has exits 2 and says so.
+
+A binding is a target: `latris provenance <binding ID>` shows what is recorded about it, and **accepting**
+an output for a factor is a sign-off about its binding (`latris signoff add "…" --role "…" --target <binding ID>`),
+which stands until the binding, the step that makes the output, or anything upstream of that step changes.
+`latris check integrity` reports a binding to a column the output no longer has
+(`binding_column_missing`, an error), and one whose data or factor is gone (`binding_data_removed`,
+`binding_factor_removed`, warnings).
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,

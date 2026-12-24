@@ -166,6 +166,12 @@ def _latest_run(source: Source, paths: ProjectPaths) -> StepRun | None:
     return found
 
 
+def latest_run(source: Source, root: Path | ProjectPaths | None = None) -> StepRun | None:
+    """The newest successful run of a recipe output's step, with something stored: its record says the
+    output's columns without reading its bytes. None for a dataset, and for an output never run."""
+    return _latest_run(source, _paths(root)) if source.recipe is not None else None
+
+
 def current_fingerprint(ref: str, root: Path | ProjectPaths | None = None) -> str | None:
     """What the input a record names (*ref*) is now, without reading its bytes: a dataset's registered
     fingerprint, or the output fingerprint of the newest successful run of a recipe's step. None when it is

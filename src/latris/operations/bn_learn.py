@@ -51,6 +51,8 @@ class LearnProposal:
     rows_used: int
     rows_dropped_na: int
     diffs: list[NodeLearnDiff] = field(default_factory=list)
+    # the factors whose column came from their binding, and which binding (operations/bindings.py: ``used``)
+    bindings: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def affected_ids(self) -> list[str]:
@@ -76,8 +78,9 @@ def learn_cpts(
 ) -> LearnProposal:
     """Compute a parameter-learning preview (no writes).
 
-    Learns the full BN from ``dataset`` (every BN node must map to a column;
-    column name matches the node label or id, values must be declared states),
+    Learns the full BN from ``dataset`` (every BN node must map to a column: the
+    one it is bound to in this data, ``latris data bind``, or else one named like
+    its label or id; values must be declared states),
     then merges per node under the protect-expert policy. ``nodes`` optionally
     restricts which nodes are written.
     """
@@ -108,7 +111,10 @@ def learn_cpts(
     from latris.operations import data_access
 
     loaded = data_access.load(dataset, paths)
-    df, rows_used, rows_dropped = _load_mapped_dataframe(substrate, loaded.table, bn_nodes, ss_map)
+    from latris.operations import _bindings as binding_ops
+
+    bound = {n: b for n, b in binding_ops.bound(paths, loaded.ref).items() if n in bn_nodes}
+    df, rows_used, rows_dropped = _load_mapped_dataframe(substrate, loaded.table, bn_nodes, ss_map, bound)
 
     # Fit the whole network; pick out the nodes we're writing.
     model = DiscreteBayesianNetwork()
@@ -132,6 +138,7 @@ def learn_cpts(
         library_version=pgmpy.__version__,
         rows_used=rows_used,
         rows_dropped_na=rows_dropped,
+        bindings=binding_ops.used(bound, sorted(bound), {e.id: e.label for e in substrate.entities}),
     )
 
     for nid in sorted(target_ids):
@@ -173,7 +180,9 @@ def apply_learned(proposal: LearnProposal, *, root: Path | None = None) -> tuple
         purpose="parameter-estimation",
         algorithm=algorithm,
         library_version=proposal.library_version,
-        hyperparameters={"estimator": proposal.estimator, "prior": proposal.prior, "ess": proposal.ess},
+        hyperparameters={"estimator": proposal.estimator, "prior": proposal.prior, "ess": proposal.ess,
+                         **({"bindings": {b["factor"]: b["id"] for b in proposal.bindings}}
+                            if proposal.bindings else {})},
         input_dataset_ids=[proposal.dataset_id],
         input_fingerprints={proposal.dataset_id: proposal.dataset_fingerprint},
         output_summary=f"Learned CPTs for {len(affected)} node(s) from {proposal.dataset_id}",
@@ -209,8 +218,10 @@ def apply_learned(proposal: LearnProposal, *, root: Path | None = None) -> tuple
 # ── internals ────────────────────────────────────────────────────────
 
 
-def _load_mapped_dataframe(substrate, df, bn_nodes, ss_map):
-    """Map a dataset's columns→node ids by convention, validate states."""
+def _load_mapped_dataframe(substrate, df, bn_nodes, ss_map, bound=None):
+    """Map a dataset's columns→node ids, validate states. A node bound to a column of this data (``bound``:
+    node id → binding) is read from that column; any other by convention (a column named for its id or
+    label)."""
 
     labels = {e.id: e.label for e in substrate.entities}
     col_lower = {c.lower(): c for c in df.columns}
@@ -218,7 +229,12 @@ def _load_mapped_dataframe(substrate, df, bn_nodes, ss_map):
     missing: list[str] = []
     for nid in bn_nodes:
         label = labels.get(nid, "")
-        if nid in df.columns:
+        if bound and nid in bound:
+            if bound[nid].column not in df.columns:
+                raise ValueError(f"{label or nid} is bound to column {bound[nid].column!r}, which the data no "
+                                 "longer has: bind it again (`latris data bind`)")
+            rename[bound[nid].column] = nid
+        elif nid in df.columns:
             rename[nid] = nid
         elif label and label.lower() in col_lower:
             rename[col_lower[label.lower()]] = nid
@@ -227,7 +243,8 @@ def _load_mapped_dataframe(substrate, df, bn_nodes, ss_map):
     if missing:
         raise ValueError(
             "dataset is missing a column for: " + ", ".join(sorted(missing))
-            + " (column name must match the node label or id)"
+            + " (bind each to its column with `latris data bind`, or name the column for the node's label "
+              "or id)"
         )
 
     df = df[list(rename.keys())].rename(columns=rename)
