@@ -230,3 +230,71 @@ def test_the_report_traces_each_bound_factor(project: Path) -> None:
     assert "Keep the rows with at least this much exercise." in section
     assert "**Exercise** rests on judgement alone" in section
     assert "step prep/cleaned is unreviewed" in section
+
+
+def _rewrite_runs(root: Path, step: str, **changes: object) -> None:
+    """Change the runs of *step* of ``prep`` in ``data/runs.jsonl`` as another writer's records would read
+    (``changes``), or drop them (``changes`` empty): the runner itself appends and never edits."""
+    import json
+
+    from latris.schema.recipes import StepRun
+
+    file = ProjectPaths(root).data_runs_jsonl
+    kept = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        run = StepRun.model_validate_json(line)
+        if run.step == step:
+            if not changes:
+                continue
+            run = run.model_copy(update=changes)
+        kept.append(json.dumps(run.model_dump(mode="json")))
+    file.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
+def _cleaned(root: Path) -> data_trace.DataTraceStep:
+    return data_trace.trace("Heart health", root=root).bindings[0].steps[1]
+
+
+def test_a_run_made_isolated_or_without_listening_says_so(project: Path) -> None:
+    _rewrite_runs(project, "cleaned", isolated=True)
+    assert _cleaned(project).latest_run.recorded == "isolated"
+
+    _rewrite_runs(project, "cleaned", isolated=False, observed=None)
+    step = _cleaned(project)
+    assert step.latest_run.recorded == "unobserved"
+    assert "recorded without observing what the step read" in " ".join(
+        CliRunner().invoke(cli, ["data", "trace", "Heart health"]).output.split())
+
+
+def test_a_step_never_run_and_a_run_that_failed_are_named(project: Path) -> None:
+    _rewrite_runs(project, "cleaned")
+    t = data_trace.trace("Heart health", root=project)
+    assert t.bindings[0].steps[1].latest_run is None
+    assert "step prep/cleaned has never run" in t.concerns
+    shown = " ".join(CliRunner().invoke(cli, ["data", "trace", "Heart health"]).output.split())
+    assert "latest run none" in shown
+    from latris.exporters.markdown import render
+
+    assert "never run" in render(ProjectPaths(project), ai=False).split("### From each factor to its data", 1)[1]
+
+    _rewrite_runs(project, "scored", succeeded=False, error="it raised KeyError: 'heart'", checks=[])
+    t = data_trace.trace("Heart health", root=project)
+    run = t.bindings[0].steps[0].latest_run
+    assert (run.succeeded, run.failed_checks) == (False, [])
+    assert "step prep/scored: its latest run failed (it raised KeyError: 'heart')" in t.concerns
+    shown = " ".join(CliRunner().invoke(cli, ["data", "trace", "Heart health"]).output.split())
+    assert "latest run failed (it raised KeyError: 'heart')" in shown
+
+
+def test_the_report_keeps_the_trace_when_the_dataset_is_gone(project: Path) -> None:
+    from latris.exporters.markdown import render
+    from latris.operations.datasets import remove_dataset
+
+    remove_dataset("survey", root=project)
+    assert bindings.load(ProjectPaths(project))  # the binding of the output stays
+
+    text = render(ProjectPaths(project), ai=False)
+    assert "_None registered._" in text
+    section = text.split("### From each factor to its data", 1)[1]
+    assert "**Heart health** rests on data" in section
+    assert "is no longer registered" in section
