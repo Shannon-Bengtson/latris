@@ -117,8 +117,8 @@ checks and verified before reuse. A new kind is one `Kind` registered there plus
 `Kind`, never a branch in `recipes.py` (`tests/operations/test_data_kinds.py`). The run's state (`Running`, which
 `recipes._Running` names) and the table's Parquet helpers live there too. A data input annotated as a pyarrow dataset is handed lazily,
 as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it); the record is the same either way, so
-never record or fingerprint anything by how an input was handed. Each step's output goes to the store as Parquet and a
-`StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
+never record or fingerprint anything by how an input was handed. Each step's output is stored as its kind stores it (a table as
+Parquet, a grid as Zarr unless it was left uncomputed; DATA.md → "A kind of data") and a `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
