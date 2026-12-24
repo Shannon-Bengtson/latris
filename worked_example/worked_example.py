@@ -3361,6 +3361,19 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--role", "Lead modeller",
             "--target", _binding.group(1) if _binding else "missing"])
     ex.run(["provenance", _binding.group(1) if _binding else "missing"])
+    ex.note("The trace follows a factor back to its data: the output and column it is bound to and who accepted "
+            "it, each step that leads there (its docstring's first line, where its code came from, its review, "
+            "checks and tests, and how its latest run was recorded), and the dataset at the top, with where it "
+            "came from and its fingerprint. It ends with what needs a look. A factor with no binding rests on "
+            "judgement alone.")
+    ex.run(["data", "trace", "Exercise"])
+    ex.run(["data", "trace", "Heart health"])
+    ex.note("The report carries the same trace for every factor, in its datasets section:")
+    ex.run(["export", "md", "--no-ai", "--no-link", "--output", "reports/report.md"])
+    _report = (est_root / "reports" / "report.md").read_text(encoding="utf-8")
+    _traced = _report.split("### From each factor to its data", 1)[-1].split("\n## ", 1)[0].strip()
+    ex.transcript.append("The report's trace (`reports/report.md`):\n\n```\n### From each factor to its data\n\n"
+                         f"{_traced}\n```\n")
     ex.note("A factor has one binding: binding a bound factor is refused, so nothing is replaced by accident. "
             "One that is no longer wanted is removed, named by its ID or by its factor.")
     ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
