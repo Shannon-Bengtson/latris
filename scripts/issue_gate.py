@@ -19,6 +19,7 @@ words passed on by a session (``relay``), which ``answered`` counts as theirs an
     python scripts/issue_gate.py template                                  (a task's headings, to fill in)
     python scripts/issue_gate.py propose --repo OWNER/REPO --title T --body-file FILE [--label L ...] [--check]
     python scripts/issue_gate.py candidates --repo OWNER/REPO [--tier strong|standard] [--json]
+    python scripts/issue_gate.py clear --repo OWNER/REPO --issue N                (right after claiming it)
     python scripts/issue_gate.py missing --repo OWNER/REPO --issue N
     python scripts/issue_gate.py approve --repo OWNER/REPO --issue N [N ...] --words "what the founder said"
     python scripts/issue_gate.py relay --repo OWNER/REPO --issue N --words "the founder's answer"
@@ -42,6 +43,13 @@ and ``approve`` refuse a task without (``/ready`` labels it ``standard``). ``can
 offers ``hard`` tasks first and then the rest; ``--tier standard`` leaves ``hard`` tasks out, except a
 ``priority`` one that has been free to start for ``HARD_WAIT`` with no strong builder taking it, so the
 critical path never stalls when the strong builders can't run. With no ``--tier``, every task is offered as before.
+
+Two builders aren't put in the same file (#466). ``candidates`` holds a task that names, under
+``## Where to look``, a file an open piece holds (its branch changes it, or its task names it:
+``nightly_batch.holds``), unless it is a piece the task is built on. Builders that start together can
+still claim two such tasks at once, so ``clear``, run right after claiming, says whether the task is still
+clear: of two just-claimed tasks naming one file, the one first in the queue keeps it, and the other steps
+back, saying so on its issue and freeing its empty branch.
 """
 
 from __future__ import annotations
@@ -68,7 +76,7 @@ SECTIONS = ("What and why", "Done when", "Where to look", "Repos", "Out of scope
 HINTS = {
     "What and why": "<what is wrong or wanted, why, and where it came from>",
     "Done when": "<the command or check that proves it: a test, an output, a figure>",
-    "Where to look": "<the files or modules>",
+    "Where to look": "<the files it will change, each a whole path in backticks (`src/latris/x.py`), and the modules>",
     "Repos": "<which of latris, latris-app, latris-site, latris-examples, in order>",
     "Out of scope": "<what this task does not do>",
     "Rests on": "<the decisions and docs it follows, linked, or: none>",
@@ -164,9 +172,7 @@ def unfit(title: str, body: str, labels: list[str], repo: str, exists) -> list[s
 
 
 def _section(body: str | None, name: str) -> str:
-    text = (body or "").replace("\r\n", "\n")
-    parts = re.split(r"^#{2,3}[ \t]+(.+?)[ \t]*$", text, flags=re.M)
-    return next((parts[i + 1] for i in range(1, len(parts) - 1, 2) if parts[i].strip().lower() == name), "")
+    return nightly_batch.section(body, name)
 
 
 def founder_said(comment: dict, owner: str) -> bool:
@@ -332,15 +338,8 @@ def judge(issue: dict, timeline: list[dict], owner: str, busy: set[int], last_ed
 def waits_on(body: str | None, repo: str) -> list[tuple[str, int]]:
     """The issues a task says it needs first: every ``#n`` (this repository's) or ``name#n`` (a sibling's,
     same owner) under its ``Waits on`` heading, and only there. Approval says the founder is no longer
-    needed; this says whether what the task builds on is there yet."""
-    section = _section(body, "waits on")
-    owner = repo.split("/")[0]
-    found = []
-    for name, number in re.findall(r"(?<![\w/.])(?:([A-Za-z][\w.-]*)#|(?<![\w-])#)(\d+)\b", section):
-        ref = (f"{owner}/{name}" if name else repo, int(number))
-        if ref not in found:
-            found.append(ref)
-    return found
+    needed; this says whether what the task builds on is there yet. Read as ``nightly_batch`` reads it."""
+    return nightly_batch.waits_on(body, repo)
 
 
 def still_waiting(issue: dict, repo: str, is_open, carries=None) -> str:
@@ -536,10 +535,36 @@ def queue_line(repo: str) -> str:
     return line
 
 
-def candidates(repo: str, tier: str | None = None) -> tuple[list[dict], list[tuple[dict, str]]]:
+def file_hold(issue: dict, repo: str, found: list[dict], built_on: list[str],
+              now: dt.datetime) -> tuple[str, list[str]]:
+    """Why a task is held for a file an open piece holds, or "", and the notes to print (a stale piece,
+    changes that couldn't be read). A piece the task is built on holds nothing against it."""
+    name = repo.split("/")[1]
+    files = nightly_batch.task_files(issue.get("body"))
+    notes, held = [], []
+    for other in nightly_batch.overlaps(name, files, found, {f"{name}#{issue['number']}", *built_on}, now):
+        if other["stale"]:
+            notes.append(f"{other['issue']} holds nothing: no commit of its own and no mark for "
+                         f"{nightly_batch.STALE.days} days (stale)")
+            continue
+        if other["unread"]:
+            notes.append(f"{other['issue']}: its changes couldn't be read in {', '.join(other['unread'])}; it "
+                         "holds the files its task names")
+        how = "; ".join(f"`{f}`, which {other['issue']} " + ("changes" if other["how"][f] == "changes"
+                                                             else "names in its task") for f in other["files"])
+        held.append(how)
+    if not held:
+        return "", notes
+    return (f"it names {'; '.join(held)}: held until that piece is merged, so two builders aren't in one file",
+            notes)
+
+
+def candidates(repo: str, tier: str | None = None, notes: list[str] | None = None,
+               now: dt.datetime | None = None) -> tuple[list[dict], list[tuple[dict, str]]]:
     """The ``agent-ready`` issues a builder may take, best first, and the rest with why not. A taken
     issue carries ``on``: the open pieces it is to be built on (empty for most). ``tier`` is the
-    builder's: ``strong`` takes ``hard`` tasks first, ``standard`` leaves them to the strong builders."""
+    builder's: ``strong`` takes ``hard`` tasks first, ``standard`` leaves them to the strong builders.
+    ``notes``, when given, gets what the output says besides (a stale piece, changes not read)."""
     owner = _owner(repo)
     prs = [{"branch": p["head"]["ref"], "title": p["title"], "body": p.get("body") or "",
             "author": (p.get("user") or {}).get("login", ""),
@@ -555,18 +580,32 @@ def candidates(repo: str, tier: str | None = None) -> tuple[list[dict], list[tup
         return _is_open(states, where, number, closed_at)
 
     carry: dict | None = None
+    found: list[dict] | None = None
+    unreadable = False
+
+    def open_pieces() -> list[dict]:
+        nonlocal found, unreadable
+        if found is None:  # read once, and only when some task needs it
+            try:
+                found = nightly_batch.pieces(owner)
+            except Exception:  # noqa: BLE001  (pieces can't be read: say so below)
+                found, unreadable = [], True
+                notes.append("the open pieces couldn't be read: no task is held for a file, nor offered on a "
+                             "piece; run `clear` after claiming")
+        return found
 
     def carries(where: str, number: int) -> bool:
         nonlocal carry
         if carry is None:  # read once, and only when some task waits on an open issue
-            try:
-                carry = nightly_batch.can_carry(nightly_batch.pieces(owner))
-            except Exception:  # noqa: BLE001  (pieces can't be read: wait for the merge, as before)
-                carry = {}
+            pieces_now = open_pieces()  # none read: wait for the merge, as before
+            carry = {} if unreadable else nightly_batch.can_carry(pieces_now)
         return where.startswith(f"{owner}/") and f"{where.split('/')[1]}#{number}" in carry
 
+    read = False
+    notes = notes if notes is not None else []
+
     graphql = True
-    now = dt.datetime.now(dt.UTC)
+    now = now or dt.datetime.now(dt.UTC)
     for issue in best_first(_open_ready(repo), tier):
         timeline = _timeline(repo, issue["number"])
         edited = touched = None
@@ -588,10 +627,79 @@ def candidates(repo: str, tier: str | None = None) -> tuple[list[dict], list[tup
         claim = claimed_by(timeline, owner, branches, now)
         if claim and not why:
             why = f"a builder took it into the piece on `{claim}`"
+        if not why and nightly_batch.task_files(issue.get("body")):
+            pieces_now = open_pieces()
+            if not read:
+                nightly_batch.read_files(pieces_now, owner)  # each piece's changes, once a run
+                read = True
+            why, said = file_hold(issue, repo, pieces_now, builds_on(issue, repo, is_open), now)
+            notes.extend(n for n in said if n not in notes)
         if not why:
             issue["on"] = builds_on(issue, repo, is_open)
         (skip.append((issue, why)) if why else take.append(issue))
     return take, skip
+
+
+def clashes(issue: dict, repo: str, found: list[dict], built_on: list[str], now: dt.datetime) -> list[str]:
+    """What keeps a task a builder has just claimed from being clear, or [] when it is clear: every file it
+    names that an open piece holds, unless that piece is also just claimed (no hand-over, no commit of its
+    own) and comes after this task in the queue: then that one steps back."""
+    name = repo.split("/")[1]
+    mine = f"{name}#{issue['number']}"
+    me = {"issue": mine, "body": issue.get("body"), "labels": [label["name"] for label in issue.get("labels", [])]}
+    by_issue = {piece["issue"]: piece for piece in found}
+    out = []
+    for other in nightly_batch.overlaps(name, nightly_batch.task_files(issue.get("body")), found,
+                                        {mine, *built_on}, now):
+        piece = by_issue[other["issue"]]
+        if other["stale"]:
+            continue
+        fresh = (piece["state"] == "building" and not piece["unread"]
+                 and not any(piece.get("ahead", {}).values()))  # no commit of its own, empty or not
+        if fresh and nightly_batch.first(me, piece) == mine:
+            continue  # claimed at the same moment, and later in the queue: it steps back
+        why = "comes first in the queue" if fresh else (
+            "was claimed first and has work on it" if piece["state"] == "building" else f"is {piece['state']}")
+        out.append(f"{', '.join(f'`{f}`' for f in other['files'])}: {other['issue']} holds it and {why}")
+    return out
+
+
+def clear(repo: str, number: int, now: dt.datetime | None = None) -> int:
+    """Run by a builder right after it claims a task's branch: 0 when the task is clear (it then marks
+    the piece as being worked on, so the claim has a date others can read), else 1, after stepping back:
+    a comment on the issue saying why, and the claim's branch deleted where it holds no commit of its own,
+    so the task is offered again once the piece in its way is merged."""
+    owner, name = _owner(repo), repo.split("/")[1]
+    now = now or dt.datetime.now(dt.UTC)
+    issue = _issue(repo, number)
+    found = nightly_batch.read_files(nightly_batch.pieces(owner), owner)
+    carry = nightly_batch.can_carry(found)
+    states: dict[tuple[str, int], bool] = {}
+    built = [ref for ref in builds_on(issue, repo, lambda r, n: _is_open(states, r, n)) if ref in carry]
+    problems = clashes(issue, repo, found, built, now)
+    _, said = file_hold(issue, repo, found, built, now)
+    for note in said:
+        print(f"note: {note}")
+    if not problems:
+        print(f"{name}#{number} is clear: no open piece holds a file its task names.")
+        _comment(repo, number, f"{nightly_batch.WORKING}\nA builder is working on this piece now." + SIGNATURE)
+        return 0
+    branch = nightly_batch.branch_for(name, number)
+    freed = []
+    for there in nightly_batch.REPOS:
+        mine = next((p for p in found if p["issue"] == f"{name}#{number}"), None)
+        if not mine or there not in mine["heads"]:
+            continue
+        if mine["ahead"].get(there) == 0 and there not in mine["unread"] and not mine["handover"]:
+            nightly_batch._gh("api", "-X", "DELETE", f"repos/{owner}/{there}/git/refs/heads/{branch}")
+            freed.append(there)
+    lines = ["Stepped back from this task: another builder's piece holds a file it names.",
+             *[f"- {p}" for p in problems],
+             (f"The claim on `{branch}` is freed ({', '.join(freed)}), so the task is offered again once that "
+              "piece is merged." if freed else f"`{branch}` has work on it and was left as it is.")]
+    _comment(repo, number, "\n".join(lines) + SIGNATURE)
+    print("\n".join(lines))
+    return 1
 
 
 def propose(repo: str, title: str, body: str, labels: list[str], check: bool) -> int:
@@ -757,10 +865,10 @@ def main() -> int:
     new.add_argument("--body-file", required=True, help="the filled-in template; - for standard input")
     new.add_argument("--label", action="append", default=[], help="its kind, and any other label (cross-repo, ...)")
     new.add_argument("--check", action="store_true", help="say whether it could be opened; open nothing")
-    for name in ("candidates", "missing", "approve", "relay", "ready", "audit"):
+    for name in ("candidates", "clear", "missing", "approve", "relay", "ready", "audit"):
         p = sub.add_parser(name)
         p.add_argument("--repo", required=True)
-        if name in ("missing", "ready", "relay"):
+        if name in ("missing", "ready", "relay", "clear"):
             p.add_argument("--issue", type=int, required=True)
         if name == "approve":
             p.add_argument("--issue", type=int, nargs="+", required=True)
@@ -798,6 +906,8 @@ def main() -> int:
         return ready(args.repo, args.issue, args.comment)
     if args.what == "relay":
         return relay(args.repo, args.issue, args.words)
+    if args.what == "clear":
+        return clear(args.repo, args.issue)
     if args.what == "audit":
         found, words = audit(args.repo, args.hours), relayed(args.repo, args.hours)
         if args.json:
@@ -809,11 +919,13 @@ def main() -> int:
         for item in words:
             print(f"said #{item['number']} ({item['at']}): {item['words']}")
         return 0
-    take, skip = candidates(args.repo, args.tier)
+    notes: list[str] = []
+    take, skip = candidates(args.repo, args.tier, notes)
     if args.json:
         print(json.dumps({"take": [{"number": i["number"], "title": i["title"], "on": i.get("on", [])}
                                    for i in take],
-                          "skip": [{"number": i["number"], "title": i["title"], "why": why} for i, why in skip]},
+                          "skip": [{"number": i["number"], "title": i["title"], "why": why} for i, why in skip],
+                          "notes": notes},
                          indent=1))
         return 0
     for issue in take:
@@ -821,6 +933,8 @@ def main() -> int:
         print(f"take #{issue['number']}: {issue['title']}{on}")
     for issue, why in skip:
         print(f"skip #{issue['number']}: {why}")
+    for note in notes:
+        print(f"note: {note}")
     if not take:
         print("No agent-ready issue can be taken: nothing the founder approved is free.")
     return 0

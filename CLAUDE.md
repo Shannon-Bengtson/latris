@@ -268,7 +268,12 @@ writes them; `scripts/issue_gate.py` checks them):
 - `## What and why`
 - `## Done when`: the command or check that proves it, such as a test, an
   output or a figure.
-- `## Where to look`: the files or modules.
+- `## Where to look`: the files or modules. Name each file it will change
+  as its whole path in backticks (`` `src/latris/repo/store.py` ``): those
+  are what keeps two builders out of one file (below, "The nightly batch").
+  A folder, a bare file name and the files most pieces change (Markdown,
+  `llms.txt`, the worked example, help topics, generated files:
+  `nightly_batch.SHARED`) hold nothing.
 - `## Repos`: which of the four, in order.
 - `## Out of scope`
 - `## Rests on`: the decisions and docs it follows, linked, or "none".
@@ -534,6 +539,23 @@ scheduled tasks). A builder marks the piece it is at
 (`nightly_batch.py working`), and another run leaves a marked piece alone
 for four hours or until it is handed over or sent back. They stop taking new
 issues once `nightly_batch.LIMIT` pieces are open.
+
+**Two builders aren't put in the same file** (#466). An open piece holds the
+files its branch changes and the files its task names under `## Where to
+look`; `candidates` holds a task that names one of them (unless it is built
+on that piece) and says which file and which issue. Builders that start
+together can still claim two such tasks at once, so right after claiming a
+builder runs `issue_gate.py clear`, and again before its first push of
+work: of two tasks just claimed that name one
+file, the one first in the queue (`priority`, then the oldest, whatever the
+tier) keeps it, and the other steps back, saying so on its issue and
+freeing its empty branch (`clear` marks a task that is clear as being
+worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
+pieces that hold the same files and which goes first (the one the other's
+`## Waits on` names, otherwise the queue's order); only that one is reworked
+now. A piece with no commit of its own and no mark (hand-over, send-back,
+working) for `nightly_batch.STALE` holds nothing, and is listed as stale; one
+with neither goes by its issue's last change.
 
 Pieces are tested alone by their builders and together by the batch, and
 the release runs the sibling check and CI's full matrix on what `main`
