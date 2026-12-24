@@ -58,11 +58,12 @@ def test_the_default_limit_outlasts_the_lag_seen():
     assert (wfp.TRIES - 1) * wfp.INTERVAL >= 15 * 60
 
 
-def test_pip_is_asked_with_no_cache_and_no_dependencies(monkeypatch: pytest.MonkeyPatch):
+def test_pip_is_asked_with_no_cache_no_dependencies_and_utf8(monkeypatch: pytest.MonkeyPatch):
     seen: list[list[str]] = []
 
     def run(cmd, **kwargs):
         seen.append(cmd)
+        assert kwargs.get("encoding") == "utf-8"  # TESTING.md → "Every machine"
         return subprocess.CompletedProcess(cmd, 0 if "latris==0.31.0" in cmd else 1, "", "")
 
     monkeypatch.setattr(wfp.subprocess, "run", run)

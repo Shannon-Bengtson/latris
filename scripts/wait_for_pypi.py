@@ -33,7 +33,7 @@ def pip_finds(package: str, version: str) -> bool:
             [sys.executable, "-m", "pip", "download", "--no-deps", "--no-cache-dir",
              "--only-binary=:all:", "--disable-pip-version-check", "--quiet",
              "--dest", dest, f"{package}=={version}"],
-            capture_output=True, text=True, check=False,
+            capture_output=True, text=True, encoding="utf-8", check=False,
         )
     return done.returncode == 0
 
