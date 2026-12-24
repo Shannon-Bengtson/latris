@@ -704,9 +704,9 @@ factor has one binding (one for each of its values, where `--attribute` names on
 factor is refused ([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). The readers, effect
 estimation, SD calibration, BN learning and the tests against data, ask `_bindings.bound` for the data they
 were given: a factor bound to a column of that data is read from it when no column is named, a named column
-wins, and each says in its answer and its record which bindings it read. A bound column is read as it is;
-whether units that differ and convert should be converted is
-[#473](https://github.com/Shannon-Bengtson/latris/issues/473).
+wins, and each says in its answer and its record which bindings it read. A bound column is read as it is:
+units that differ and convert are not converted (decided in
+[#473](https://github.com/Shannon-Bengtson/latris/issues/473), 2026-12-24: not for now).
 
 A binding is a target, and acceptance is a sign-off about it. What the sign-off covers is
 `_bindings.upstream`: the step that makes the output and every step upstream of it, each by its definition

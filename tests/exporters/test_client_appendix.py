@@ -15,6 +15,7 @@ import pytest
 
 from latris.exporters import markdown as md_exporter
 from latris.exporters.packs import APPENDIX, DETAIL_CHUNKS, PACKS
+from latris.exporters.report import structure
 from latris.exporters.report.context import links_in_words
 from latris.operations import checkpoints as cp
 from latris.operations import edges as edge_ops
@@ -227,7 +228,10 @@ HELD_SECTIONS = ("Diagram", "Results", "Decisions", "What the person reviewed")
 
 
 def _sections(report: str, headings: tuple[str, ...]) -> str:
-    by_heading = {part.split("\n", 1)[0]: "## " + part for part in re.split(r"(?m)^## ", report)[1:]}
+    """The named sections as they were written before every report had major sections: each is now a level
+    down under one (``###``), so its headings are raised a level to compare the words."""
+    by_heading = {part.split("\n", 1)[0]: re.sub(r"(?m)^#(#{2,} )", r"\1", "### " + part)
+                  for part in re.split(r"(?m)^#{2,3} ", report)[1:]}
     return re.sub(r"\d{4}-\d{2}-\d{2}( \d{2}:\d{2} UTC)?", "<when>", "".join(by_heading[h] for h in headings))
 
 
@@ -255,15 +259,18 @@ def test_the_review_report_has_the_same_sections_as_the_audit_report(project) ->
 
 def test_only_the_client_pack_keeps_the_detail_last_and_places_every_chunk() -> None:
     assert [name for name, pack in PACKS.items() if pack.modeller_detail_last] == ["client"]
-    appendix = dict(PACKS["client"].parts)[APPENDIX]
-    assert set(DETAIL_CHUNKS) <= set(appendix), "a chunk no part names is left at the end, outside the appendix"
+    appendix = dict(structure.parts(PACKS["client"]))[APPENDIX]
+    assert set(DETAIL_CHUNKS) <= set(appendix), "a chunk the structure doesn't place is left outside the appendix"
 
 
-def test_a_client_report_of_chosen_sections_is_as_it_was(project) -> None:
-    """Sections asked for by name aren't grouped into parts, so there is no appendix to keep anything for."""
+def test_a_client_report_of_chosen_sections_keeps_the_detail_for_its_appendix(project) -> None:
+    """Sections chosen from the client pack are written as the pack writes them (#480): the reader's part
+    above, the modeller's detail in the appendix."""
     report = md_exporter.render(ProjectPaths(project[0]), pack="client", sections=["diagram", "person_input"],
                                 ai=False)
-    assert "(+1 alternative route)" in report and "checkpoint by checkpoint" not in report
+    above, appendix = _split(report)
+    assert "(+1 alternative route)" not in above and "(+1 alternative route)" in appendix
+    assert "checkpoint by checkpoint" in appendix
     assert report.count("not asked — the person asked the AI to just build.") >= 2
 
 

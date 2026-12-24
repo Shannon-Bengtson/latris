@@ -112,8 +112,9 @@ def render(
 
     config = get_pack(pack) if pack else None
     included = interpretation_only = None
-    if sections or config:
-        included, interpretation_only = structure.to_write(structure.resolve(sections or config.sections))
+    named = sections or (config.sections if config else None)
+    if named:
+        included, interpretation_only = structure.to_write(structure.resolve(named))
     foundation = load_model(ProjectFoundation, paths.project_yaml)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     members = view_member_ids(paths, model_type)

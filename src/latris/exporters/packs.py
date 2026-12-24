@@ -38,7 +38,7 @@ class PackConfig:
     results_form: Literal["technical", "reader", "reader_then_technical"] = "technical"
 
 
-# Pieces of a section the structure places on their own (``exporters/report/structure.py``): the person's own expectation
+# Pieces of a section the structure places on their own (``report/structure.py``): the person's own expectation
 # (from "foundation"), and the interpretation after its answer, split into what it found and how sure it is.
 # What ``PackConfig.modeller_detail_last`` moves out of a section into a chunk of its own: the loops with
 # their route counts (from "diagram"), the results a modeller reads (from "results"), and what was said
