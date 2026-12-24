@@ -66,7 +66,7 @@ def bind(inp: BindInput, ctx: OpContext) -> Done[BindingView]:
 
     Effect estimation, SD calibration, BN learning and the tests against data then read that column for the
     factor when no column is named, and say in their record that they did. A factor has one binding: binding
-    it again changes it, and a changed binding is no longer accepted. Accept the output for the factor with a
+    a bound factor is refused, naming the binding to remove first. Accept the output for the factor with a
     sign-off about the binding (`latris signoff add … --role … --target <id>`): it lapses when the binding, the step
     that makes the output, or anything upstream of that step changes.
     """

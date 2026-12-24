@@ -945,7 +945,8 @@ dataset (`<dataset>` in place of `<recipe>/<output>`), in the units given
 ([DATA.md](DATA.md) → "Binding outputs to factors"; SCHEMA_NOTES.md → "Bindings"). `data bind` refuses a
 factor the model doesn't have, an output that has never run, a column the data doesn't have, and units that
 can't be read as the factor's own (it names both); it exits 2 with the reason. A factor has one binding:
-binding it again changes it (the same ID), and clears its check. `--attribute` names one of the values a
+binding a bound factor is refused, naming the binding to remove first
+([#474](https://github.com/Shannon-Bengtson/latris/issues/474) asks whether it should change the binding instead). `--attribute` names one of the values a
 factor holds (`sd:constant`) where the column measures that and not the factor itself. The answer is the
 binding with its `factor` and `dataset` by name, its `statement`, its `rung`, `accepted` (a sign-off about
 it stands) and `column_present` (whether the data has the column now; null when that can't be said). They

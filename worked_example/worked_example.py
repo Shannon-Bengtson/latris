@@ -3272,8 +3272,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--role", "Lead modeller",
             "--target", _binding.group(1) if _binding else "missing"])
     ex.run(["provenance", _binding.group(1) if _binding else "missing"])
-    ex.note("A factor has one binding, changed by binding it again; one that is no longer wanted is removed, "
-            "named by its ID or by its factor.")
+    ex.note("A factor has one binding: binding a bound factor is refused, so nothing is replaced by accident. "
+            "One that is no longer wanted is removed, named by its ID or by its factor.")
+    ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
     ex.run(["data", "binding", "remove", "Age"])
     ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "

@@ -21,6 +21,7 @@ from typing import Any
 
 from latris.operations import _actor, data_access
 from latris.operations._bindings import (
+    REMOVED_DATA,
     bound,
     dataset_name,
     factor_labels,
@@ -132,17 +133,25 @@ def get_binding(ref: str, *, root: Path | None = None) -> dict[str, Any]:
 # ── units ────────────────────────────────────────────────────────────
 
 
-def _check_units(paths: ProjectPaths, units: str, factor_id: str, label: str) -> None:
+def _check_units(paths: ProjectPaths, units: str, factor_id: str, label: str, attribute: str | None) -> None:
     """Refuse units the factor's own can't be read in, naming both. Nothing to check when the binding
-    gives none or the factor has none."""
-    from latris.operations.contract import units_compatible
+    gives none or the factor has none.
+
+    A binding of the factor itself follows the rule a decision threshold's units do: units that convert to
+    the factor's in any model type that gives it units are accepted. A binding of one of its values, named
+    with its model type (``sd:constant``), is held to that model type's units alone: a column that converts
+    only to what another type holds the factor in is not that value's."""
+    from latris.operations.contract import predictor_types, units_compatible
     from latris.operations.thresholds import factor_units
 
-    held = factor_units(paths, factor_id)
+    model_type = (attribute or "").partition(":")[0] if ":" in (attribute or "") else None
+    asked = [model_type] if model_type in predictor_types() else None
+    held = factor_units(paths, factor_id, asked)
     if not units or not held or any(units_compatible(units, own) for own in held.values()):
         return
     own = " and ".join(dict.fromkeys(held.values()))
-    raise ValueError(f"{label} is in {own}, and a column in {units} can't be read as it: bind a column in "
+    of = f"{label} ({attribute})" if asked else label
+    raise ValueError(f"{of} is in {own}, and a column in {units} can't be read as it: bind a column in "
                      f"units that convert to {own}, or say the column's units as they are")
 
 
@@ -177,8 +186,9 @@ def bind(
     has never been run (its columns aren't known yet), a column it doesn't have, and units that can't be
     read against the factor's own.
 
-    A factor has one binding (one for each of its values where ``attribute`` names one): binding it again
-    changes that binding, which keeps its ID, loses its check, and so is no longer accepted."""
+    A factor has one binding (one for each of its values where ``attribute`` names one): binding a bound
+    factor is refused, naming the binding to remove first (whether it should change the binding instead is
+    latris#474)."""
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     try:
@@ -196,19 +206,22 @@ def bind(
     if column not in columns:
         raise ValueError(f"{source.name} has no column {column!r} (its columns: {', '.join(columns) or 'none'})")
     units = (units or "").strip()
-    _check_units(paths, units, entity.id, entity.label)
+    _check_units(paths, units, entity.id, entity.label, attribute)
 
     bindings = load(paths)
     was = next((b for b in bindings if b.factor_id == entity.id and b.attribute == attribute), None)
+    if was is not None:
+        of = entity.label + (f" ({attribute})" if attribute else "")
+        raise ValueError(f"{of} is already bound, to column {was.column} of "
+                         f"{dataset_name(paths, was.dataset_id) or REMOVED_DATA}: remove that binding first "
+                         f"(`latris data binding remove {was.id}`), then bind it again")
     made = Binding(
-        id=was.id if was is not None else new_id("binding"), factor_id=entity.id, attribute=attribute,
-        dataset_id=source.ref, column=column, units=units, checked=_actor.check(paths.root, checked),
-        **_actor.written_by(paths.root),
+        id=new_id("binding"), factor_id=entity.id, attribute=attribute, dataset_id=source.ref, column=column,
+        units=units, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
     )
-    bindings = [made if b.id == made.id else b for b in bindings] if was is not None else [*bindings, made]
     said = words(made, entity.label, source.name)
-    sha = auto_commit(paths.root, subject=f"{'Binding changed' if was is not None else 'Bound'}: {said[:60]}",
-                      body=f"id: {made.id}", paths=[save(paths, bindings)])
+    sha = auto_commit(paths.root, subject=f"Bound: {said[:60]}", body=f"id: {made.id}",
+                      paths=[save(paths, [*bindings, made])])
     return made, sha
 
 

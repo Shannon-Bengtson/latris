@@ -107,6 +107,14 @@ def _edit_recipe(root: Path, step: str, **changes: object) -> None:
     dump_model(recipe.model_copy(update={"steps": steps}), file)
 
 
+def _change(root: Path, binding_id: str, **fields: object) -> None:
+    """Change a binding in its file by hand, as an editor would: no operation runs."""
+    file = ProjectPaths(root).data_bindings_yaml
+    register = load_model(BindingRegister, file)
+    changed = [b.model_copy(update=fields) if b.id == binding_id else b for b in register.bindings]
+    dump_model(BindingRegister(bindings=changed), file)
+
+
 # ── Making, changing, removing ─────────────────────────────────────────────────────────────────────────
 
 
@@ -157,16 +165,22 @@ def test_an_output_never_run_has_no_columns_to_bind(project: Path) -> None:
         _bind(project, data="later/again")
 
 
-def test_binding_a_factor_again_changes_its_binding_and_clears_its_check(project: Path) -> None:
+def test_binding_a_bound_factor_is_refused_naming_the_binding_to_remove(project: Path) -> None:
     first = _bind(project)
     maturity.mark_checked(first.id, root=project)
+
+    with pytest.raises(ValueError, match=rf"Heart health is already bound, to column score of prep/scored: remove "
+                                         rf"that binding first \(`latris data binding remove {first.id}`\)"):
+        _bind(project, column="heart")
+
+    assert bindings.load(ProjectPaths(project)) == [bindings.load(ProjectPaths(project))[0]]
+    (kept,) = bindings.load(ProjectPaths(project))
+    assert (kept.id, kept.column) == (first.id, "score") and kept.checked is not None  # nothing was replaced
     assert maturity.rung(first.id, root=project) == "checked"
 
-    second = _bind(project, column="heart")
-
-    assert second.id == first.id and second.column == "heart" and second.checked is None
-    assert [b.id for b in bindings.load(ProjectPaths(project))] == [first.id]
-    assert maturity.rung(first.id, root=project) == "proposed"
+    bindings.remove_binding(first.id, root=project)
+    again = _bind(project, column="heart")  # removed first: a new binding, with nothing about it
+    assert again.id != first.id and again.column == "heart" and again.checked is None
 
 
 def test_removing_a_binding_by_its_id_or_its_factor_takes_its_evidence_and_keeps_what_was_argued(
@@ -242,9 +256,41 @@ def test_units_that_cannot_be_read_as_the_factors_are_refused_naming_both(growth
 
     same = bindings.bind("Population", "counts", "pop", units="kiloperson", root=growth)[0]
     assert same.units == "kiloperson"
+    bindings.remove_binding(same.id, root=growth)
     scaled = bindings.bind("Population", "counts", "pop", units="person", root=growth)[0]  # converts: accepted
-    assert scaled.units == "person" and scaled.id == same.id
+    assert scaled.units == "person"
+    bindings.remove_binding(scaled.id, root=growth)
     assert bindings.bind("Population", "counts", "pop", root=growth)[0].units == ""  # none given: nothing to check
+
+
+def test_a_binding_of_one_value_is_held_to_its_own_model_types_units(
+    growth: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A factor two model types hold in units that don't convert: a column in one type's units is the
+    factor's, and is not the value the other type holds."""
+    from latris.operations import thresholds
+
+    held = {"sd": "kiloperson", "eq": "kg"}
+    asked: list[list[str] | None] = []
+
+    def units(paths, factor_id, model_types=None):  # noqa: ANN001, ANN202
+        asked.append(model_types)
+        return {t: u for t, u in held.items() if model_types is None or t in model_types}
+
+    monkeypatch.setattr(thresholds, "factor_units", units)
+
+    with pytest.raises(ValueError, match=r"Population \(sd:initial_value\) is in kiloperson, and a column in kg "
+                                         "can't be read as it"):
+        bindings.bind("Population", "counts", "pop", units="kg", attribute="sd:initial_value", root=growth)
+    assert asked == [["sd"]] and bindings.list_bindings(root=growth) == []
+
+    of_value = bindings.bind("Population", "counts", "pop", units="person", attribute="sd:initial_value",
+                             root=growth)[0]
+    of_factor = bindings.bind("Population", "counts", "pop", units="kg", root=growth)[0]  # the factor: either type's
+    assert (of_value.attribute, of_factor.attribute) == ("sd:initial_value", None)
+    assert asked[-1] is None
+    # A value's binding is its own: the analyses read the factor's.
+    assert list(bindings.bound(ProjectPaths(growth), of_factor.dataset_id).values()) == [of_factor]
 
 
 # ── A target, and its acceptance ───────────────────────────────────────────────────────────────────────
@@ -283,9 +329,9 @@ def test_acceptance_lapses_when_the_binding_changes(project: Path) -> None:
     made = _bind(project)
     _accept(project, made.id)
 
-    _bind(project, column="heart")
+    _change(project, made.id, column="heart")  # in its file, as an editor would
 
-    assert not _standing(project, made.id) and maturity.rung(made.id, root=project) == "proposed"
+    assert not _standing(project, made.id) and maturity.rung(made.id, root=project) == "checked"
     paths = ProjectPaths(project)
     (signoff,) = maturity.Ladder(paths).about(made.id)
     assert signoff.closed is None  # kept as a record, no longer standing
@@ -590,7 +636,8 @@ def test_the_diff_shows_a_binding_made_changed_and_removed(project: Path) -> Non
     start = git.head_sha(project)
     made = _bind(project)
     bound = git.head_sha(project)
-    _bind(project, column="heart", units="points")
+    _change(project, made.id, column="heart", units="points")
+    auto_commit(project, subject="Another column", paths=[ProjectPaths(project).data_bindings_yaml])
     maturity.mark_checked(made.id, root=project)
     changed = git.head_sha(project)
     bindings.remove_binding(made.id, root=project)

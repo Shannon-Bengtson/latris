@@ -185,7 +185,7 @@ Once a factor is bound, the analyses and tests that read that data read its colu
 
 Latris checks what it can when you bind. The output must have run, so its columns are known, and must have the column. Where the model gives the factor units, the column's units must convert to them; units that can't (kilograms for a factor in people) are refused, naming both. Units that convert but differ (tonnes for a factor in kilotonnes) are accepted, and the column is still read as it is, never converted: rescale it in a step if the analysis needs the factor's own units.
 
-A factor has one binding. Binding it again changes that binding, and a changed binding is no longer checked or accepted.
+A factor has one binding. To bind it to another column or another output, remove its binding first (`latris data binding remove`) and bind it again: binding a bound factor is refused, so nothing is replaced by accident.
 
 **Accepting an output for a factor** is a sign-off about the binding: `latris signoff add "Accepted as the measure of heart health" --role "Lead modeller" --target <binding ID>`. It covers the binding, the step that makes the output, every step upstream of it and the datasets they start from. Change any of them (a column, a setting, a line of step code, a dataset's bytes), in Latris or in an editor, and the acceptance no longer stands until someone accepts it again. Renaming a step or installing other package versions doesn't undo it. Like any part of the project, a binding can have decisions, assumptions, challenges and evidence recorded about it (`--target <binding ID>`), and `latris provenance <binding ID>` shows them. The report lists each binding with how it stands, beside the datasets.
 

@@ -236,7 +236,10 @@ stores, so a rename changes nothing), the `column`, and the column's
 `units` (as the person wrote them; empty when they gave none). Bindings
 are stored in `data/bindings.yaml` (`BindingRegister`), in the order they
 were made. A factor has one binding (one for each `attribute`): `latris
-data bind` on a bound factor changes that binding, which keeps its ID.
+data bind` on a bound factor is refused, naming the binding to remove first
+([#474](https://github.com/Shannon-Bengtson/latris/issues/474) asks whether it should
+change the binding instead). A binding changed in its file by hand is read
+as changed.
 
 It carries the provenance fields (its `origin`, its `checked`, the `author`
 and the `agent` that wrote it), is a target, and stands on the ladder.
@@ -255,7 +258,8 @@ environment.
 isn't there, an output with no successful run (its columns aren't known), a
 column the data doesn't have, and units that convert to the factor's own in
 none of the model types that give it units (the rule a decision threshold's
-units follow). Units that convert but differ (a column in t, a factor in
+units follow; a binding of one value, named with its model type as
+`sd:constant` is, is held to that model type's units alone). Units that convert but differ (a column in t, a factor in
 kt) are accepted and **nothing is converted**: an analysis reads the column
 as it is and says so ([#473](https://github.com/Shannon-Bengtson/latris/issues/473)
 asks whether it should convert).
