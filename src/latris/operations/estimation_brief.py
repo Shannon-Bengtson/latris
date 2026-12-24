@@ -36,9 +36,10 @@ from latris.operations.estimation import (
     _descendants,
     _map_columns,
     _require_acyclic,
+    dag_edges,
     is_valid_adjustment,
+    require_in_dag,
 )
-from latris.operations.membership import without_left_out
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model, load_model_or_default
 from latris.schema import Substrate
@@ -289,10 +290,11 @@ def brief(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(without_left_out(paths, "dag", substrate).edges)  # the DAG as its check reads it
+    edges = dag_edges(paths, substrate)
     _require_acyclic(edges, labels)
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id
+    require_in_dag(paths, substrate, x, y)
     if x == y:
         raise EstimationError("the treatment and the outcome are the same factor")
     if y not in _descendants(x, edges):
@@ -477,9 +479,10 @@ def record_external(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(without_left_out(paths, "dag", substrate).edges)  # the DAG as its check reads it
+    edges = dag_edges(paths, substrate)
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id
+    require_in_dag(paths, substrate, x, y)
     if x == y:
         raise EstimationError("the treatment and the outcome are the same factor")
     _check_numbers(estimator, estimate, ci_low, ci_high)

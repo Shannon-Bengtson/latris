@@ -57,7 +57,7 @@ def map_to_view(
         origin="ai-proposed" if ai_proposed else "human-direct",
         checked=None if ai_proposed or default_origin() != "human-direct" else check(paths.root),
     )
-    rest = _rest_of_the_map(paths, registry, substrate, l2_id, view_kind)
+    rest = _rest_of_the_map(paths, registry, substrate, mapping)
     registry.entries.append(mapping)
     registry.entries.extend(rest)
     registry.left_out = [x for x in registry.left_out if not (x.l2_id == l2_id and x.l3_view == view_kind)]
@@ -72,25 +72,26 @@ def map_to_view(
     return mapping, sha
 
 
-def _rest_of_the_map(
-    paths, registry: MappingRegistry, substrate: Substrate, l2_id: str, view_kind: str,  # noqa: ANN001
-) -> list[Mapping]:
-    """The mappings that go with putting ``l2_id`` back into a view that still reads the whole map.
+def _rest_of_the_map(paths, registry: MappingRegistry, substrate: Substrate, back: Mapping) -> list[Mapping]:  # noqa: ANN001
+    """The mappings that go with ``back``, which puts an element back into a view that still reads the whole map.
 
     A model type nothing is mapped to is the whole map, but for what was left out of it; once it has a
     mapping it is what is mapped to it (``operations/membership.py``). So the one mapping that puts an
     element back would make the type that element alone. Everything else the type was reading is mapped
     with it, as opening the type does (``views.auto_project``), and the type is the whole map again but
     for what is still left out. Empty in every other case: the element wasn't left out, or the type
-    already has mappings or members of its own."""
+    already has mappings or members of its own.
+
+    They are as ``back`` is: proposed by an AI and unchecked when it is, checked by the person who made it
+    when a person did. Nothing here records a check no person made."""
     from latris.operations import membership
 
+    l2_id, view_kind = back.l2_id, back.l3_view
     if not registry.is_left_out(l2_id, view_kind) or not membership.reads_whole_map(paths, view_kind):
         return []
     out = {x.l2_id for x in registry.left_out if x.l3_view == view_kind}
     ids = [e.id for e in substrate.entities] + [e.id for e in substrate.edges]
-    checked = None if default_origin() != "human-direct" else check(paths.root)
-    return [Mapping(l2_id=i, l3_view=view_kind, l3_id=i, origin="human-direct", checked=checked)
+    return [Mapping(l2_id=i, l3_view=view_kind, l3_id=i, origin=back.origin, checked=back.checked)
             for i in ids if i != l2_id and i not in out]
 
 

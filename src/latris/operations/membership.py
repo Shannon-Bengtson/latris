@@ -163,8 +163,9 @@ def _as_joined(paths: ProjectPaths, model_type: str) -> Members | None:
 
 def without_left_out(paths: ProjectPaths, model_type: str, substrate=None):  # noqa: ANN001, ANN201
     """The map (``substrate``, or the project's) without what a person left out of ``model_type``: for an
-    analysis that reads the whole map on that type's behalf (a DAG's paths and adjustment sets, a fuzzy
-    cognitive map's run), so it reads what the type's checks read. The same object when nothing is left out."""
+    analysis that reads the whole map on that one type's behalf (a fuzzy cognitive map's run and indices,
+    the effect a DAG identifies), so it reads what the type's checks read. The same object when nothing is
+    left out. The graph analyses that take no model type don't use it (latris#483)."""
     substrate = substrate if substrate is not None else _substrate(paths)
     out = left_out(paths, model_type)
     if not out:

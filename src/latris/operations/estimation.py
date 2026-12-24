@@ -60,6 +60,25 @@ ASSUMPTIONS = (
 )
 
 
+def dag_edges(paths: Any, substrate: Substrate) -> list:
+    """The causal links of the DAG as its check reads it: without what a person left out of it
+    (``operations/membership.py``)."""
+    return ga.causal_edges(without_left_out(paths, "dag", substrate).edges)
+
+
+def require_in_dag(paths: Any, substrate: Substrate, *factor_ids: str) -> None:
+    """Refuse an effect of or on a factor a person left out of the DAG: with its links gone it would be
+    estimated on a graph that says nothing about it."""
+    kept = {e.id for e in without_left_out(paths, "dag", substrate).entities}
+    labels = {e.id: e.label for e in substrate.entities}
+    gone = [labels.get(f, f) for f in factor_ids if f not in kept]
+    if gone:
+        one = len(gone) == 1
+        raise EstimationError(f"{' and '.join(gone)} {'is' if one else 'are'} left out of the DAG, so no effect of "
+                              f"or on {'it' if one else 'them'} is identified there: put {'it' if one else 'them'} "
+                              "back (`latris mapping add`), or estimate another effect")
+
+
 class EstimationError(ValueError):
     """The effect can't be estimated as asked; the message says why and what would fix it."""
 
@@ -317,10 +336,11 @@ def estimate(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(without_left_out(paths, "dag", substrate).edges)  # the DAG as its check reads it
+    edges = dag_edges(paths, substrate)
     _require_acyclic(edges, labels)
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id
+    require_in_dag(paths, substrate, x, y)
     if x == y:
         raise EstimationError("the treatment and the outcome are the same factor")
 

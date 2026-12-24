@@ -475,6 +475,85 @@ def test_an_effect_is_estimated_on_the_dag_without_the_link_left_out_of_it(
     said = est.estimate("A", "D", "cases", root=root)
     assert said["effect"]["estimate"] == pytest.approx(2.0, abs=0.05)
 
+    # A factor left out of the DAG is not estimated on a graph that has lost its links.
+    from latris.operations import estimation_brief
+
+    mappings.leave_out(ids["D"], "dag", root=root)
+    for run in (lambda: est.estimate("A", "D", "cases", root=root),
+                lambda: est.estimate("D", "B", "cases", root=root),
+                lambda: estimation_brief.brief("A", "D", dataset="cases", root=root)):
+        with pytest.raises(est.EstimationError, match="D is left out of the DAG.*put it back"):
+            run()
+    mappings.map_to_view(ids["D"], "dag", root=root)
+    assert est.estimate("A", "D", "cases", root=root)["effect"]["estimate"] == pytest.approx(2.0, abs=0.05)
+
+
+@pytest.mark.parametrize("ai_proposed", [False, True])
+def test_the_mappings_that_put_a_whole_map_type_back_are_as_the_one_that_asked_for_them(
+    loop: tuple[Path, dict[str, str]], ai_proposed: bool,
+) -> None:
+    """Putting an element back into a type that reads the whole map maps the rest with it. When an AI
+    proposes the put-back, none of those mappings may say a person checked it."""
+    root, ids = loop
+    select_model_types(["dag"], root=root)
+    mappings.leave_out(ids["C->A"], "dag", root=root)
+
+    mappings.map_to_view(ids["C->A"], "dag", ai_proposed=ai_proposed, root=root)
+
+    written = mappings.list_mappings("dag", root=root)
+    assert {m.l2_id for m in written} == set(ids.values())  # the whole map again
+    if ai_proposed:
+        assert all(m.origin == "ai-proposed" and m.checked is None for m in written)
+    else:
+        assert all(m.origin == "human-direct" and m.checked is not None for m in written)
+
+
+def test_a_type_emptied_by_leaving_everything_out_is_drawn_empty_not_as_the_whole_map(
+    loop: tuple[Path, dict[str, str]],
+) -> None:
+    from latris.exporters import mermaid
+    from latris.exporters._scope import view_member_ids
+
+    root, ids = loop
+    paths = ProjectPaths(root)
+    select_model_types(["cld", "dag"], root=root)
+    assert view_member_ids(paths, "dag") is None  # nothing mapped, nothing left out: the whole map
+    whole = mermaid.render(paths, model_type="dag")
+    assert all(name in whole for name in ('"A"', '"B"', '"C"', '"D"'))
+
+    for name in "ABCD":
+        mappings.leave_out(ids[name], "dag", root=root)
+
+    assert view_member_ids(paths, "dag") == set()
+    entities, edges, _ = mermaid._scoped(paths, "dag")
+    assert entities == [] and edges == []
+    assert view_member_ids(paths, "cld") is None  # the loop map still draws everything
+
+    mappings.leave_out(ids["A"], "cld", root=root)
+    drawn, links, _ = mermaid._scoped(paths, "cld")
+    assert {e.id for e in drawn} == {ids[n] for n in "BCD"} and {e.id for e in links} == {ids["B->C"]}
+
+
+def test_cycle_detection_names_the_same_factor_under_every_hash_seed() -> None:
+    """It used to walk a set of factor ids, so the factor a cycle was reported at moved with the
+    interpreter's hash seed. Run in fresh interpreters with different seeds: always the first link's."""
+    import os
+    import subprocess
+    import sys
+
+    code = ("from collections import namedtuple\n"
+            "from latris.operations._graph_checks import find_cycle\n"
+            "E = namedtuple('E', 'from_id to_id')\n"
+            "pairs = [('node_k', 'node_c'), ('node_c', 'node_k'), ('node_a', 'node_z'), ('node_z', 'node_a'),\n"
+            "         ('node_m', 'node_b'), ('node_b', 'node_m'), ('node_q', 'node_d'), ('node_d', 'node_q')]\n"
+            "print(find_cycle([E(a, b) for a, b in pairs])[1])\n")
+    named = set()
+    for seed in ("0", "1", "2", "3", "4", "5", "6", "7"):
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, encoding="utf-8",
+                              env={**os.environ, "PYTHONHASHSEED": seed})
+        named.add(done.stdout.strip())
+    assert named == {"node_k"}
+
 
 def test_a_cycle_is_reported_at_the_same_factor_whatever_order_a_set_comes_in(
     loop: tuple[Path, dict[str, str]],
