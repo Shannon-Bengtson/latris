@@ -92,6 +92,12 @@ def render(
 ) -> str:
     """Render the project as Markdown, optionally filtered by pack or sections.
 
+    A report is laid out under the major sections of ``structure.py``, whatever it holds. ``pack`` says how
+    it is written (for whom: the wording, the IDs, what opens it) and, alone, what it holds. ``sections``
+    says what it holds: the pack's manner with those sections, or the technical form with no pack. Their
+    order changes nothing, and a name that is no section is refused. With neither, every section is written
+    in turn with no major sections, as it always was.
+
     When ``model_type`` is given the report is scoped to that formalism: the
     substrate is filtered to the view's members and findings/interpretation are
     filtered to that model type. ``model_type=None`` renders the whole model
@@ -101,13 +107,13 @@ def render(
     fenced ``latris-chart`` block before each result for the app to draw.
     """
     from latris.exporters.packs import get_pack
+    from latris.exporters.report import structure
     from latris.operations.maturity import Ladder
 
-    included = None
-    if sections:
-        included = set(sections)
-    elif pack:
-        included = set(get_pack(pack).sections)
+    config = get_pack(pack) if pack else None
+    included = interpretation_only = None
+    if sections or config:
+        included, interpretation_only = structure.to_write(structure.resolve(sections or config.sections))
     foundation = load_model(ProjectFoundation, paths.project_yaml)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     members = view_member_ids(paths, model_type)
@@ -152,9 +158,8 @@ def render(
     def _include(section: str) -> bool:
         return included is None or section in included
 
-    # Each section's lines start at a marker; the report is reassembled in
-    # the pack's own section order at the end (reader packs lead with the
-    # answer, not the change log).
+    # Each section's lines start at a marker; the report is regrouped under
+    # its major sections at the end (the answer first, the record last).
     starts: list[tuple[str, int]] = []
 
     def _begin(section: str) -> None:
@@ -166,8 +171,7 @@ def render(
 
         narrative = build_narrative(paths, model_type=model_type, ai=ai)
 
-    config = get_pack(pack) if pack else None
-    parted = bool(config and config.parts and not sections)
+    parted = included is not None
     rep = ReportContext(
         out=out, include=_include, begin=_begin,
         all_findings=all_findings,
@@ -203,8 +207,9 @@ def render(
         substrate=substrate,
         reader=pack in READER_PACKS,
         parted=parted,
-        detail_last=bool(config and parted and config.modeller_detail_last),
-        results_form=_results_form(config, parted, sections),
+        interpretation_only=interpretation_only,
+        detail_last=bool(config and config.modeller_detail_last),
+        results_form=config.results_form if config else "technical",
     )
     for name, section in SECTIONS:
         _begin(name)
@@ -212,13 +217,11 @@ def render(
     if rep.results_form != "technical":
         _define_scale(rep, starts, config)
 
-    if config and rep.parted:
-        out = _in_parts(out, starts, config.parts)
-        if rep.detail_last:
-            out = links_in_words(out, [(rep.labels.get(e.from_id, e.from_id), rep.labels.get(e.to_id, e.to_id))
-                                       for e in substrate.edges], tuple(n.label for n in substrate.entities))
-    else:
-        out = _in_pack_order(out, starts, pack=pack, sections=sections)
+    if rep.parted:
+        out = _in_parts(out, starts, structure.parts(config))
+    if rep.detail_last:
+        out = links_in_words(out, [(rep.labels.get(e.from_id, e.from_id), rep.labels.get(e.to_id, e.to_id))
+                                   for e in substrate.edges], tuple(n.label for n in substrate.entities))
 
     # ---------- Footer badge ----------
     out.append("---")
@@ -232,29 +235,19 @@ def render(
     return "\n".join(out)
 
 
-def _results_form(config, parted: bool, sections: list[str] | None) -> str:
-    """How this report words its results (``PackConfig.results_form``): a pack's own form, the reader's form
-    alone where a pack that keeps the technical form for its appendix is rendered without its parts, and the
-    technical form for a list of sections a caller chose."""
-    if config is None or sections:
-        return "technical"
-    if config.results_form == "reader_then_technical" and not parted:
-        return "reader"
-    return config.results_form
-
-
 def _define_scale(rep: ReportContext, starts: list[tuple[str, int]], config) -> None:
     """The project's scale of probability words, defined as a section of its own (``SCALE_CHUNK``), when the
     report's text outside its appendix uses one of the scale's words; nothing otherwise, nor on a scale with no
     words (``counts``)."""
     from latris.exporters.packs import APPENDIX, SCALE_CHUNK
+    from latris.exporters.report import structure
     from latris.exporters.report.scale import scale_lines, uses_a_word
     from latris.operations import reader
 
     scale = reader.scale(reader.for_project(rep.paths.root))
     if not scale.bands:
         return
-    appendix = {name for heading, names in (config.parts if rep.parted else ()) if heading == APPENDIX
+    appendix = {name for heading, names in structure.parts(config) if heading == APPENDIX
                 for name in names}
     bounds = [*(i for _, i in starts[1:]), len(rep.out)]
     head = rep.out[: starts[0][1]] if starts else []
@@ -297,36 +290,13 @@ SECTIONS: tuple[tuple[str, Callable[[ReportContext], None]], ...] = (
 )
 
 
-def _in_pack_order(
-    out: list[str], starts: list[tuple[str, int]], *, pack: str | None, sections: list[str] | None
-) -> list[str]:
-    """Reorder rendered sections to follow the pack's (or caller's) list."""
-    from latris.exporters.packs import get_pack
-
-    order = sections or (get_pack(pack).sections if pack else None)
-    if not order:
-        return out
-    if "interpretation" in order:
-        # The rest of a split interpretation goes after the diagram when the
-        # diagram follows the answer, else straight after the answer.
-        after = "diagram" if "diagram" in order[order.index("interpretation") :] else "interpretation"
-        if after == "diagram" and "results" in order and order.index("results") == order.index("diagram") + 1:
-            after = "results"  # answer → diagram → the numbers behind it → the rest of the interpretation
-        order = list(order)
-        order.insert(order.index(after) + 1, "interpretation_rest")
-    bounds = [*(i for _, i in starts[1:]), len(out)]
-    chunks = {key: out[start:end] for (key, start), end in zip(starts, bounds, strict=True)}
-    head = out[: starts[0][1]] if starts else []
-    ranked = [k for k in order if k in chunks] + [k for k, _ in starts if k not in order]
-    return head + [line for k in ranked for line in chunks[k]]
-
-
 def _in_parts(
     out: list[str], starts: list[tuple[str, int]], parts: tuple[tuple[str | None, tuple[str, ...]], ...]
 ) -> list[str]:
-    """Regroup rendered sections into the pack's parts: a ``##`` per part, each section a level below.
+    """Regroup rendered sections under the major sections (``structure.parts``): a ``##`` for each, every
+    section a level below.
 
-    A part with nothing in it gets no heading; the untitled opening part (``None``) keeps its levels.
+    A major section with nothing in it gets no heading; the untitled opening (``None``) keeps its levels.
     """
     bounds = [*(i for _, i in starts[1:]), len(out)]
     chunks = {key: out[start:end] for (key, start), end in zip(starts, bounds, strict=True)}
@@ -339,7 +309,7 @@ def _in_parts(
             result += lines
         elif any(line.strip() for line in lines):
             result += [f"## {heading}", "", *demote(lines)]
-    # Anything a pack's parts don't name still reaches the report, at the end.
+    # Anything the structure doesn't place still reaches the report, at the end.
     for name, _ in starts:
         if name not in placed:
             result += demote(chunks[name])

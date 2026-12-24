@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from latris.exporters._format import actor_name as _actor_name
-from latris.exporters.report.context import INTERPRETATION_REST, READER_PACKS, ReportContext, md_escape, recorded_about
-from latris.exporters.report.interpretation import render_interpretation, render_reader_interpretation
+from latris.exporters.report.context import ReportContext, md_escape, recorded_about
+from latris.exporters.report.interpretation import (
+    render_interpretation,
+    render_interpretation_chunks,
+    render_reader_interpretation,
+)
 from latris.schema import (
     FINDING_CATEGORIES,
 )
@@ -168,28 +172,22 @@ def _unreviewed_links(rep: ReportContext) -> str:
 
 
 def section_interpretation(rep: ReportContext) -> None:
-    if rep.include("interpretation"):
-        if rep.parted:
-            from latris.exporters.packs import get_pack
+    if not rep.include("interpretation"):
+        return
+    only = rep.interpretation_only
+    if not rep.parted:
+        rep.out.extend(render_interpretation(rep.paths, model_type=rep.model_type))
+        return
+    if rep.reader:
+        from latris.exporters.packs import get_pack
 
-            opening = get_pack(rep.pack).opening if rep.pack else ()
-            chunks = render_reader_interpretation(
-                rep.paths, model_type=rep.model_type, opening=opening,
-                how_sure=_unreviewed_links(rep) if rep.detail_last else "",
-            )
-            for i, name in enumerate(("interpretation", "interpretation_analysis", "interpretation_confidence")):
-                if i:
-                    rep.begin(name)
-                rep.out.extend(chunks.get(name, []))
-            return
-        reader = rep.pack in READER_PACKS
-        lines = render_interpretation(rep.paths, model_type=rep.model_type, answer_first=reader)
-        if reader and INTERPRETATION_REST in lines:
-            # Reader packs: the answer stands alone as its own section, and
-            # the rest of the interpretation follows the diagram.
-            cut = lines.index(INTERPRETATION_REST)
-            rep.out.extend(lines[:cut])
-            rep.begin("interpretation_rest")
-            rep.out.extend(lines[cut + 1 :])
-        else:
-            rep.out.extend(line for line in lines if line != INTERPRETATION_REST)
+        chunks = render_reader_interpretation(
+            rep.paths, model_type=rep.model_type, opening=get_pack(rep.pack).opening if rep.pack else (),
+            how_sure=_unreviewed_links(rep) if rep.detail_last else "", only=only,
+        )
+    else:
+        chunks = render_interpretation_chunks(rep.paths, model_type=rep.model_type, only=only)
+    for i, name in enumerate(("interpretation", "interpretation_analysis", "interpretation_confidence")):
+        if i:
+            rep.begin(name)
+        rep.out.extend(chunks.get(name, []))
