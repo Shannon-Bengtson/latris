@@ -20,8 +20,9 @@ the exception. Allowed: a file opened only to write, or one the step made itself
 code being loaded (told by who opened it: the import system, never by the file's name), and the source
 of a loaded module of the project's steps read as text; Python's own files and the system's shared data
 libraries read for themselves (time zones, public certificates, locale, and the few device and kernel
-files that say what the machine is: ``_PSEUDO``); and the files of the step's own inputs, by their exact
-paths, which aren't noted either. Nothing else is: there is no way to allow a read.
+files that say what the machine is: ``_PSEUDO``); Python pairing two sockets of its own on the loopback
+address where the system has no ``socketpair`` (Windows: ``_PAIRING``); and the files of the step's own
+inputs, by their exact paths, which aren't noted either. Nothing else is: there is no way to allow a read.
 
 The hook decides that and raises, and does nothing else: it keeps every event for the listener, which
 notes them outside it, when the observation is asked for, and drops an event that can't be read. A decision
@@ -39,6 +40,7 @@ import importlib.machinery
 import os
 import shutil
 import site
+import socket
 import sys
 import sysconfig
 import threading
@@ -107,6 +109,16 @@ _LOOKUPS = frozenset({"socket.getaddrinfo", "socket.gethostbyname", "socket.geth
 # Where multiprocessing's own sockets are (a pool started through a fork server connects to one).
 _POOL_SOCKET = "pymp-"
 
+# Python's own stand-in for ``socket.socketpair`` where the system has none (Windows): it connects a socket to
+# a listener it has just opened on the loopback address, checks the two ends are each other's, and reaches
+# nothing else. asyncio's event loop makes such a pair to wake itself, and Zarr reads and writes through one, so
+# on Windows a step handed a grid raised a connection where on Linux and macOS (a real ``socketpair``) it raises
+# no event at all (latris#481). Told by the code that connected, ``socket.py``'s own function, and the address,
+# the loopback one; any other connection from there, or a loopback one from anywhere else, is still stopped.
+_PAIRING = frozenset({(os.path.normcase(socket.__file__), "_fallback_socketpair"),
+                      (os.path.normcase(socket.__file__), "socketpair")})
+_LOOPBACK = frozenset({"127.0.0.1", "::1"})
+
 _O_ACCMODE = getattr(os, "O_ACCMODE", os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
 
 
@@ -126,6 +138,8 @@ def _hook(event: str, args: tuple[Any, ...]) -> None:
     # audit events, and tracing this hook then waits on the same lock forever.
     listener = _listener
     if listener is not None and event in _WANTED:
+        if event == "socket.connect" and _pairing(sys._getframe(1), args):
+            return  # Python pairing two sockets of its own, as the system's socketpair does unseen elsewhere
         # An open by the import system (code being loaded) or by one of Python's own folder walks reads no data.
         loading = event == "open" and (_loading(sys._getframe(1)) or _walking(sys._getframe(1)))
         listener.pending.append((event, args, loading))
@@ -170,6 +184,17 @@ def _walking(frame: Any) -> bool:
     """Whether *frame*, the code that made an ``open`` event, is one of Python's own folder walks."""
     code = frame.f_code
     return (os.path.normcase(code.co_filename), code.co_name) in _WALKS
+
+
+def _pairing(frame: Any, args: tuple[Any, ...]) -> bool:
+    """Whether a ``socket.connect`` event, made by the code in *frame*, is Python's own stand-in for
+    ``socket.socketpair`` connecting the pair it is making (``_PAIRING``): from that function, to the loopback
+    address."""
+    code = frame.f_code
+    if (os.path.normcase(code.co_filename), code.co_name) not in _PAIRING:
+        return False
+    address = args[1] if len(args) > 1 else None
+    return isinstance(address, tuple) and len(address) >= 2 and address[0] in _LOOPBACK
 
 
 def _install() -> None:

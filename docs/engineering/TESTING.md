@@ -262,7 +262,11 @@ coverage falls back to its slower tracer, so measure locally on 3.14 too
 On Windows the cost is the disk. The suite writes thousands of small projects under the temporary
 folder, and a Windows runner's `C:` checks every file as it is written. CI's test job makes a Dev Drive
 (a virtual disk that Windows scans after a write, not during it) and points `TMP` and `TEMP` at it:
-the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The job stops after 90 minutes whatever the
+the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The Dev Drive has a fixed size (`ci.yml`), and the suite's
+folders, all kept, came to more than that (8.3 GB on Linux on 2026-12-24, when a release stopped on it,
+#481): so a passing test's `tmp_path` is removed as the test ends and a failing one's is kept to look at
+(`tmp_path_retention_policy = "failed"` in `pyproject.toml`; the same run then peaked at 440 MB). A fixture's folder made with
+`tmp_path_factory` (a `built_once` project) stays for the run. The job stops after 90 minutes whatever the
 machine, so a hung run does not hold a release for six hours.
 
 ## Running
