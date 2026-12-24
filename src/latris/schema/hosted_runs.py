@@ -23,6 +23,7 @@ from pydantic import Field, field_validator, model_validator
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, now_utc
+from latris.schema.datasets import DatasetKind
 from latris.schema.fingerprint import Fingerprint
 from latris.schema.ids import validate_id
 from latris.schema.recipes import DraftStep, Recipe, Step, StepRun
@@ -62,12 +63,16 @@ def valid_code_path(value: str) -> str:
 
 class RunInput(_Base):
     """One dataset a run reads: the registered dataset it is (``dataset_id``), the ``fingerprint`` of its
-    bytes (the object holding them in the project's store), by which the runner is given them, and their
-    ``format`` (``csv``, ``tsv``), which says how they are read."""
+    bytes (the object holding them in the project's store), by which the runner is given them, their
+    ``format`` (``csv``, ``tsv``, ``zarr``), which says how they are read, and their ``kind`` (a table, a
+    grid). A dataset whose bytes are a folder (a Zarr grid) is a tree in the store: ``fingerprint`` names its
+    manifest, and ``objects`` every other object the runner is given of it, each file the manifest lists."""
 
     dataset_id: str
     fingerprint: Fingerprint
     format: str
+    kind: DatasetKind = "table"
+    objects: list[Fingerprint] = Field(default_factory=list)
 
     @field_validator("dataset_id")
     @classmethod

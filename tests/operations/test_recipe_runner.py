@@ -248,7 +248,7 @@ def test_an_output_that_is_not_the_table_its_record_names_is_refused(root: Path,
     (lambda r: r.model_copy(update={"steps": [r.steps[1], r.steps[0]]}), "reads long, and no record before it"),
     (lambda r: r.model_copy(update={"steps": [r.steps[0], r.steps[1].model_copy(
         update={"inputs": {"table": "sha256:" + "1" * 64}})]}), "isn't 'long' as this run has it"),
-    (lambda r: r.model_copy(update={"outputs": {}}), "don't hold its table"),
+    (lambda r: r.model_copy(update={"outputs": {}}), "don't hold its output"),
     (lambda r: r.model_copy(update={"isolated": False}), "the runner says otherwise"),
     (lambda r: r.model_copy(update={"run_id": "run-9"}), "they are of run 'run-9'"),
     (lambda r: r.model_copy(update={"steps": [r.steps[0].model_copy(update={"step": "other"}), r.steps[1]]}),

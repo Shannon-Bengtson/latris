@@ -123,6 +123,10 @@ def _estimate(p: dict[str, Any], sha: str | None) -> None:
     e, u = p["effect"], p["unadjusted"]
     console.print(escape(estimation.describe(p)) + ".\n")
     console.print(f"Adjusted for: {escape(', '.join(p['adjustment']) or 'nothing')} ({escape(p['adjustment_how'])})")
+    from latris.cli._data_bindings import read_line
+
+    if read_line(p.get("bindings")):
+        console.print(read_line(p.get("bindings")))
     if p["minimal_sets"]:
         sets = "; ".join("{" + ", ".join(s) + "}" if s else "{}" for s in p["minimal_sets"])
         console.print(f"[dim]Minimal valid sets in the DAG: {escape(sets)}[/dim]")

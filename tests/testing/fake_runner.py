@@ -36,7 +36,8 @@ class FakeRunner:
         self._check()
         run_id = f"run-{len(self.requests) + 1}"
         self.requests[run_id] = RunRequest.model_validate_json(request.model_dump_json())  # as over a wire
-        self.inputs[run_id] = {item.fingerprint: b"".join(read(item.fingerprint)) for item in request.inputs.values()}
+        self.inputs[run_id] = {fingerprint: b"".join(read(fingerprint)) for item in request.inputs.values()
+                               for fingerprint in [item.fingerprint, *item.objects]}
         self.states[run_id] = RunState(run_id=run_id, state="queued")
         return run_id
 

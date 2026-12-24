@@ -45,7 +45,7 @@ from latris.schema import (
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# Ensure root lineage (compatibility bridge)
+# Ensure root lineage (a first version for a project that has none)
 # ---------------------------------------------------------------------------
 
 
@@ -59,7 +59,7 @@ def ensure_root_lineage(root: Path | None = None) -> LineageNode:
     root = paths.root
 
     if paths.lineage_node_yaml.exists():
-        node = _load_lineage_node_compat(paths.lineage_node_yaml)
+        node = load_model(LineageNode, paths.lineage_node_yaml)
         return node
 
     # Synthesise from project metadata.
@@ -688,11 +688,6 @@ def reconcile(
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
-
-
-def _load_lineage_node_compat(path: Path) -> LineageNode:
-    """Load a LineageNode from a YAML file."""
-    return load_model(LineageNode, path)
 
 
 def _synthesise_root(root: Path) -> LineageNode | None:

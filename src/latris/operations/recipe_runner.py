@@ -34,16 +34,15 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
-from latris.operations import _actor, data_access, recipe_drafts, recipe_edit, recipes, step_identity
+from latris.operations import _actor, data_access, data_kinds, recipe_drafts, recipe_edit, recipes, step_identity
 from latris.operations import datasets as dataset_ops
-from latris.operations._table_identity import as_table, column_type, table_fingerprint
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
 from latris.repo import git, store
 from latris.repo.layout import ProjectPaths, contained_path
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_jsonl_append, dump_model, load_model
-from latris.schema import new_id
+from latris.schema import Dataset, new_id
 from latris.schema.common import now_utc
 from latris.schema.fingerprint import fingerprint_from_hex
 from latris.schema.hosted_runs import (
@@ -150,15 +149,29 @@ def _request(
         for source in step.inputs.values():
             if source in after.datasets and source not in inputs:
                 dataset = dataset_ops.get_dataset(after.datasets[source], root=paths.root)
-                # The dataset's object in the store, its bytes checked against their fingerprint first.
-                file = data_access.dataset_bytes(dataset, paths)
+                # The dataset's objects in the store (its kind says which), each checked against its
+                # fingerprint first.
+                data_access.dataset_bytes(dataset, paths)
+                objects = data_kinds.of(dataset.kind).objects(paths.root, dataset.fingerprint)
+                for fingerprint in objects:
+                    files[fingerprint] = _checked_object(paths, dataset, fingerprint)
                 inputs[source] = RunInput(dataset_id=dataset.id, fingerprint=dataset.fingerprint,
-                                          format=dataset.format)
-                files[dataset.fingerprint] = file
+                                          format=dataset.format, kind=dataset.kind, objects=objects[1:])
     request = RunRequest(recipe=recipe, draft=draft, replaces=replaces, code=code, uncommitted=uncommitted,
                          inputs=inputs, outputs=list(outputs), recipe_commit=commit,
                          author=_actor.author(paths.root))
     return request, files
+
+
+def _checked_object(paths: ProjectPaths, dataset: Any, fingerprint: str) -> Path:
+    """The object *fingerprint* of *dataset*'s bytes, checked against its fingerprint."""
+    try:
+        store.verify(paths.root, fingerprint)
+    except store.MissingObjectError:
+        raise data_access.MissingDataError(f"dataset {dataset.name!r}", fingerprint, dataset.location) from None
+    except store.CorruptObjectError:
+        raise data_access.CorruptDataError(f"dataset {dataset.name!r}", fingerprint) from None
+    return store.path(paths.root, fingerprint)
 
 
 def _reader(files: Mapping[str, Path]) -> ReadObject:
@@ -432,17 +445,21 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
                       replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied))
     recipe_drafts._write(paths, draft)
     view: StepView | None = None
-    if last.stored_as is not None:
+    if last.stored_as is not None and last.output_type == "table":  # a grid's try has no table view
         output = recipes._from_store(paths.root, last.stored_as)
+        project = recipes._Running(paths=paths, recipe=request.to_run, commit="", author=request.author,
+                                   environment=step_identity.environment(), record=False, made=dict(by_step))
         tables: dict[str, tuple[Any, str | None]] = {}
-        for argument, source in step.inputs.items():
-            try:
-                if source in by_step:
-                    tables[argument] = (recipes._from_store(paths.root, by_step[source].stored_as or ""), None)
-                else:
-                    tables[argument] = (recipes._dataset_table(paths, request.recipe.datasets[source]), None)
-            except Exception as exc:  # noqa: BLE001 - an input that can't be read here: the view says so
-                tables[argument] = (None, f"{source!r} can't be read ({type(exc).__name__}: {exc})")
+        with project.opened:
+            for argument, source in step.inputs.items():
+                try:
+                    if project.kind_of(source).name != "table":
+                        tables[argument] = (None, f"{source!r} is a {project.kind_of(source).name}, which a "
+                                                  "table's view doesn't show")
+                    else:
+                        tables[argument] = (project.table(source)[0], None)
+                except Exception as exc:  # noqa: BLE001 - an input that can't be read here: the view says so
+                    tables[argument] = (None, f"{source!r} can't be read ({type(exc).__name__}: {exc})")
         view = step_view.view_of_run(request.to_run, step, last, output, tables, sample=run.sample,
                                      listed=run.listed)
     return run.model_copy(update={
@@ -454,18 +471,21 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
 
 
 def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: ReadObject) -> list[StepRun]:
-    """The records of *results* as they may be stored, having stored the tables the request asked for.
+    """The records of *results* as they may be stored, having stored the outputs the request asked for.
 
     Refused (``ResultsRefused``, and nothing stored) unless: each record is of a step the request's run
     needed, once, under the step's and the recipe's own ids and names, with the step's settings; each of
-    its inputs is the request's dataset (by its table's fingerprint) or the output of an earlier record;
-    only the last record failed, and every step a record's step reads has an earlier record that succeeded;
-    every record says the run was isolated exactly when the results do; the code a record names is the
-    request's, and a record that made a table names all the code its step runs; and every table asked for is there, its bytes matching their
-    fingerprint and reading as the table its record describes (a table, of those rows and columns, with the
-    step's key among them, and the record's fingerprint).
+    its inputs is the request's dataset (by the fingerprint its kind gives what a step is handed of it) or
+    the output of an earlier record; only the last record failed, and every step a record's step reads has
+    an earlier record that succeeded; every record says the run was isolated exactly when the results do;
+    the code a record names is the request's, and a record that made an output names all the code its step
+    runs and describes, whole, an output of its kind; and every output asked for is there: each of its
+    objects (a table's one, a grid's manifest and every file it lists) matching its fingerprint, and the
+    whole holding what its record says, as its kind checks it (``Kind.accept``: a table of those rows and
+    columns, with the step's key among them, and the record's fingerprint; a grid of the record's
+    fingerprint).
 
-    A table the request didn't ask for is never read, and its record is stored without it (``stored_as``
+    An output the request didn't ask for is never read, and its record is stored without it (``stored_as``
     is None: the store doesn't hold it). The person who asked and the commit are the request's, whatever
     the records say."""
     recipe = request.to_run
@@ -477,18 +497,18 @@ def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: 
 
     asked = set(request.outputs)
     with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
-        held: dict[str, Path] = {}
+        received = Path(scratch)
+        held: list[str] = []
         for record in records:
             if record.step not in asked or record.output is None:
                 continue
             offered = results.outputs.get(record.step)
             if offered is None or offered != record.stored_as:
-                raise ResultsRefused(f"step {record.step!r}: the results don't hold its table as its record "
+                raise ResultsRefused(f"step {record.step!r}: the results don't hold its output as its record "
                                      "names it")
-            held[record.step] = _checked_table(Path(scratch) / f"{len(held)}.parquet", needed[record.step], record,
-                                               read(offered))
-        for file in held.values():  # only once every one of them holds
-            store.put_file(paths.root, file)
+            held += _checked_output(received, needed[record.step], record, read)
+        for fingerprint in dict.fromkeys(held):  # only once every one of them holds
+            store.put_file(paths.root, store.path(received, fingerprint))
     return [record.model_copy(update={
         "author": request.author, "recipe_commit": request.recipe_commit,
         "stored_as": record.stored_as if record.step in asked and record.output is not None else None,
@@ -503,6 +523,19 @@ def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, nee
     datasets: dict[str, str] = {}
     made: dict[str, StepRun] = {}
     code = _code_of_steps(request, needed.values())
+    project = recipes._Running(paths=paths, recipe=recipe, commit="", author=request.author,
+                               environment=step_identity.environment(), record=False)
+    with project.opened:
+        _hold_each(request, recipe, needed, results, project, datasets, made, code)
+    if all(record.succeeded for record in records) and set(made) != set(needed):
+        missing = [name for name in needed if name not in made]
+        raise ResultsRefused(f"no record of {recipes._listed(missing)}, which the run needed")
+
+
+def _hold_each(request: RunRequest, recipe: Recipe, needed: Mapping[str, Step], results: RunResults,
+               project: Any, datasets: dict[str, str], made: dict[str, StepRun],
+               code: Mapping[str, Mapping[str, str]]) -> None:
+    records = results.steps
     for position, record in enumerate(records):
         step = needed.get(record.step)
         if step is None:
@@ -524,18 +557,18 @@ def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, nee
                                      f"({recipes._listed(step.inputs)})")
             for argument, source in step.inputs.items():
                 if source in recipe.datasets:
-                    if source not in datasets:
-                        datasets[source] = table_fingerprint(recipes._dataset_table(paths, recipe.datasets[source]))
+                    if source not in datasets:  # as its kind fingerprints what a step is handed of it
+                        datasets[source] = recipes._fingerprint_of(project, source)
                     expected: str | None = datasets[source]
+                elif source in made and made[source].succeeded:
+                    earlier = made[source]  # a lazy output: the fingerprint of the run that made it
+                    expected = earlier.fingerprint if earlier.lazy else earlier.output
                 else:
-                    expected = made[source].output if source in made and made[source].succeeded else None
+                    expected = None
                 if record.inputs[argument] != expected:
                     raise ResultsRefused(f"step {record.step!r}: what it was handed as {argument!r} isn't "
                                          f"{source!r} as this run has it")
         made[record.step] = record
-    if all(record.succeeded for record in records) and set(made) != set(needed):
-        missing = [name for name in needed if name not in made]
-        raise ResultsRefused(f"no record of {recipes._listed(missing)}, which the run needed")
 
 
 def _code_of_steps(request: RunRequest, steps: Iterable[Step]) -> dict[str, dict[str, str]]:
@@ -580,7 +613,7 @@ def _held_to_request(
             if text is None or _code_fingerprint(text) != fingerprint:
                 raise ResultsRefused(f"step {record.step!r}: data/{name}, which its record says it ran, isn't "
                                      "the code that was handed over")
-    if record.succeeded:  # a record that says it made a table says, whole, what code made it
+    if record.succeeded:  # a record that says it made an output says, whole, what code made it
         if record.code is None:
             raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't say what code ran")
         missing = sorted(set(code) - set(record.code.files))
@@ -588,44 +621,50 @@ def _held_to_request(
             raise ResultsRefused(f"step {record.step!r}: its record doesn't name data/{missing[0]}, which the step "
                                  "runs, among the code it ran")
     if record.succeeded:
-        if record.output is None or record.stored_as is None or record.output_type != "table" or record.rows is None:
-            raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't describe a table")
+        try:
+            kind = data_kinds.of_record(record)
+        except ValueError as exc:
+            raise ResultsRefused(f"step {record.step!r}: {exc}") from None
+        if not kind.describes(record):
+            raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't describe a "
+                                 f"{kind.name}")
     elif record.output is None and record.stored_as is not None:
-        raise ResultsRefused(f"step {record.step!r}: its record names a stored object and no table")
+        raise ResultsRefused(f"step {record.step!r}: its record names a stored object and no output")
 
 
-def _checked_table(target: Path, step: Step, record: StepRun, chunks: Iterator[bytes]) -> Path:
-    """*chunks* written to *target*, having held them to *record*: the bytes its ``stored_as`` names, which
-    read as the table it describes."""
-    import pandas as pd
-
-    digest = hashlib.sha256()
+def _checked_output(received: Path, step: Step, record: StepRun, read: ReadObject) -> list[str]:
+    """The objects of *record*'s output, received into the store under *received* from *read*, each held to
+    its fingerprint, and the whole held to what the record says by its kind (``Kind.accept``)."""
+    assert record.stored_as is not None
+    kind = data_kinds.of_record(record)
+    _receive(received, step, record.stored_as, read)
     try:
-        with open(target, "wb") as fh:
-            for chunk in chunks:
-                digest.update(chunk)
-                fh.write(chunk)
+        objects = kind.objects(received, record.stored_as)
+    except store.StoreError as exc:
+        raise ResultsRefused(f"step {record.step!r}: its output can't be read ({exc})") from None
+    for fingerprint in objects[1:]:
+        _receive(received, step, fingerprint, read)
+    try:
+        kind.accept(received, step, record)
+    except ValueError as exc:
+        raise ResultsRefused(f"step {record.step!r}: {exc}") from None
+    return objects
+
+
+def _receive(received: Path, step: Step, fingerprint: str, read: ReadObject) -> None:
+    """The object *fingerprint*, from *read*, into the store under *received*: refused unless its bytes are
+    that fingerprint's."""
+    if store.has(received, fingerprint):
+        return
+    try:
+        store.receive(received, fingerprint, read(fingerprint))
+    except store.CorruptObjectError:
+        raise ResultsRefused(f"step {step.name!r}: its output's bytes don't match their fingerprint "
+                             f"({fingerprint})") from None
     except RunnerError:
         raise
     except Exception as exc:  # noqa: BLE001 - whatever a host's runner raises while giving the bytes
         raise RunnerError(f"the runner couldn't give an output ({type(exc).__name__}: {exc})") from exc
-    if fingerprint_from_hex(digest.hexdigest()) != record.stored_as:
-        raise ResultsRefused(f"step {record.step!r}: its output's bytes don't match their fingerprint "
-                             f"({record.stored_as})")
-    try:
-        table = as_table(pd.read_parquet(target, engine="pyarrow"))
-        fingerprint = table_fingerprint(table)
-        columns = [(name, column_type(table[name])) for name in table.columns]
-    except Exception as exc:  # noqa: BLE001 - bytes that aren't a table Latris can read
-        raise ResultsRefused(f"step {record.step!r}: its output isn't a table ({type(exc).__name__}: {exc})") from None
-    if fingerprint != record.output:
-        raise ResultsRefused(f"step {record.step!r}: its output isn't the table its record names ({record.output})")
-    if len(table) != record.rows or columns != [(c.name, c.type) for c in record.columns]:
-        raise ResultsRefused(f"step {record.step!r}: its output's rows and columns aren't those its record gives")
-    lacking = [name for name in step.key if name not in table.columns]
-    if lacking:
-        raise ResultsRefused(f"step {record.step!r}: its output lacks the step's key ({', '.join(lacking)})")
-    return target
 
 
 # ── Carrying a request out ─────────────────────────────────────────────────────────────────────────────
@@ -653,18 +692,18 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
         target = contained_path(paths.data_dir, paths.data_dir / name)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
-    files: dict[str, Path] = {}
+    registered: dict[str, Dataset] = {}
     for name, item in request.inputs.items():
-        target = paths.root / "inputs" / f"{valid_name(name, 'dataset name')}.{item.format}"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256()
-        with open(target, "wb") as fh:
-            for chunk in read(item.fingerprint):
-                digest.update(chunk)
-                fh.write(chunk)
-        if fingerprint_from_hex(digest.hexdigest()) != item.fingerprint:
-            raise ValueError(f"input {name!r}: the bytes given aren't its fingerprint's ({item.fingerprint})")
-        files[name] = target
+        valid_name(name, "dataset name")
+        for fingerprint in [item.fingerprint, *item.objects]:
+            try:
+                store.receive(paths.root, fingerprint, read(fingerprint))
+            except store.CorruptObjectError:
+                raise ValueError(f"input {name!r}: the bytes given aren't its fingerprint's ({fingerprint})") from None
+        # The dataset as the run knows it: its bytes in this folder's store, read as its kind reads them.
+        registered[name] = Dataset(id=item.dataset_id, name=name, description="", kind=item.kind,
+                                   format=item.format, source_type="file", location=f"input {name!r} of the run",
+                                   fingerprint=item.fingerprint, size=store.size(paths.root, item.fingerprint))
 
     recipe = request.to_run
     steps = recipes.needed(recipe, request.outputs)
@@ -675,9 +714,10 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
         raise recipes.RecipeError(recipe.name, problems)
     running = recipes._Running(paths=paths, recipe=recipe, commit="", author=request.author,
                                environment=step_identity.environment(), fresh=True, record=False,
-                               dataset_files=files)
-    with recipes._step_code(paths) as load:
+                               registered=registered, compute=set(request.outputs))
+    with recipes._step_code(paths) as load, running.opened:
         functions, check_functions = recipes._load_functions(recipe, steps, load, paths)
+        running.again = recipes.calling_again(running, functions, check_functions)
         for step in steps:
             try:
                 identity: dict[str, Any] | None = recipes._identity(running, step)

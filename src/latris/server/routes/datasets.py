@@ -86,9 +86,11 @@ async def upload_dataset(
     name: str | None = Form(None),
     description: str = Form(""),
 ) -> Result[Dataset]:
-    """Register an uploaded CSV/TSV: its bytes go to the store. It is named after the file the person chose
-    (never the temporary copy), which is also where it came from; a second upload of the same file name gets a
-    number, and one given the name of a dataset already registered is a new version of it."""
+    """Register an uploaded file: a CSV or TSV (a table) or a NetCDF file (a grid, where the grid libraries
+    are installed; without them the answer says what to install). Its bytes go to the store. It is named
+    after the file the person chose (never the temporary copy), which is also where it came from; a second
+    upload of the same file name gets a number, and one given the name of a dataset already registered is a
+    new version of it."""
     if not (name and name.strip()):
         name = ds_ops.free_name(Path(file.filename or "upload.csv").stem, root)
     suffix = Path(file.filename or "upload.csv").suffix

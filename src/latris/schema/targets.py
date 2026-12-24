@@ -77,16 +77,26 @@ THRESHOLD = TargetKind(
     name="threshold", id_kind="threshold", words="a decision threshold", attributes=("description", "value"),
 )
 
+# A step of a recipe (DATA.md → "Trust"), named ``<recipe>/<step>``. ``definition`` is what the step does: its
+# code, settings, docstring, checks and key, which a review of it covers. A recipe's output is not a kind of
+# target and a step has no ``output`` attribute (#463): what is said about an output is said about its
+# step, and accepting it is a sign-off about its binding to a factor (#368).
+STEP = TargetKind(name="step", id_kind="step", words="a step of a recipe", attributes=("definition",))
+
+# A binding (``schema/bindings.py``): the statement that a column of a recipe's output, or of a dataset,
+# measures a factor. Accepting an output for a factor is a sign-off about its binding (DATA.md → "Trust").
+# ``column`` is which column it reads and ``units`` what it is read in.
+BINDING = TargetKind(name="binding", id_kind="binding", words="a binding of data to a factor",
+                     attributes=("column", "units"))
+
 TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,
-    THRESHOLD,
+    THRESHOLD, STEP, BINDING,
 )
 
 # Kinds that have IDs and stores today and become targets one at a time (PROVENANCE.md → "Targets"):
 # each needs its provenance shown where the thing is shown before entries may be written about it.
-NOT_YET_TARGETS: dict[IDKind, str] = {
-    "step": "a step of a recipe (DATA.md → \"Trust\"): reviewed, decided about and challenged once #366 lands",
-}
+NOT_YET_TARGETS: dict[IDKind, str] = {}
 
 _ENTRY = "an entry: entries are about parts of the model, never about each other"
 _ORIGIN = "a record of what produced a thing (a `source_id` points at it), not a part of the model"

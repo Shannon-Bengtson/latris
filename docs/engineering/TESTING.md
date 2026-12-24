@@ -161,7 +161,7 @@ what to do.
 | `tests/operations/test_every_entry_every_target.py` | Every entry on every target: for each kind of entry and each kind of target, the entry is added by the name a person types, resolves, is in the thing's block and the register, is beside the thing in the report, shows in the diff naming it, and is kept or removed with it. The kinds the report has no place for are listed with why; the list only shrinks. |
 | `tests/operations/test_one_ladder.py` | One ladder: no stored model keeps a rung or an approval flag (the exceptions are listed with what they say instead); only a person checks; only `operations/maturity.py` works out a rung; a person's citation check is the check, and any other change of verdict clears it. |
 | `tests/schema/test_one_block.py` | One block and one name: a stored schema model that declares `origin`, `source_id`, `checked` or `rationale` inherits `Provenanced` (the exceptions are listed there with their reasons; the list only shrinks), and the names the block replaced (`authored_by`, `reason`, `informants`, `maturity`, …) stay out of the schema. |
-| `tests/test_operation_parity.py` | One description per operation (#155): every operation in `operations/specs/` has a command, a route, a place and an example (an operation with a command and no route is in `NO_ROUTE` with why: `data run`, which runs a project's own code, and `data remote set`, `data push` and `data pull`, which make the machine reach a place the caller names; their CLI JSON is still held to their declared `output`), and its CLI `--json` and its route give the same JSON for each example, run on two copies of one fixture project; that JSON, read into the operation's declared `output` (its route's response model) and written back, is unchanged, so the API description says what the route sends. Every CLI command is an operation or is in `NOT_OPERATIONS` with why (it reads this machine, holds a key, or talks to the shared copy with credentials); `cli/` and `server/` import nothing private from `operations/` (`PRIVATE_IMPORTS_LEFT` is empty); and no OpenAPI schema keeps a module-path name. |
+| `tests/test_operation_parity.py` | One description per operation (#155): every operation in `operations/specs/` has a command, a route, a place and an example (an operation with a command and no route is in `NO_ROUTE` with why: `data run`, which runs a project's own code, and `data remote set`, `data push` and `data pull`, which make the machine reach a place the caller names; their CLI JSON is still held to their declared `output`), and its CLI `--json` and its route give the same JSON for each example, run on two copies of one fixture project; that JSON, read into the operation's declared `output` (its route's response model) and written back, is unchanged, so the API description says what the route sends. Every CLI command is an operation or is in `NOT_OPERATIONS` with why (it reads this machine, holds a key, or talks to the shared copy with credentials); `cli/` and `server/` import nothing private from `operations/` (`PRIVATE_IMPORTS_LEFT` is empty); no OpenAPI schema keeps a module-path name; and a person's check has one option name, `--checked` (`--unchecked` to clear it): no operation names an option `--verified` or `--unverified` (#445). |
 | `tests/schema/test_no_shims.py` | No shims (#154): no comment or docstring in `schema/` says a field or a reader is there for older records ("written before", "legacy", "back-compat", …). Older projects are refused on load, so the schema reads one shape; a deliberate exception is listed with why, and the list is empty. |
 | `tests/test_help_covers_model_types.py` | Every stable model type in the registry has a help topic of its own (category `model-types`, the type named in its title) and an entry in the overview topic's list of current types; no topic stands for two types, and the overview lists nothing that isn't one. |
 | `tests/test_public_content_check.py` | The public-content scanner (`scripts/check_public_content.py`, run on every pull request by `public-content.yml` against a private list) finds a listed term in added lines, file names and commit messages, and never prints the term. |
@@ -289,7 +289,8 @@ The suite runs from the source tree, where every file is present whether or not 
 help topic, a library model or an example project left out of the wheel passes every test and fails
 for whoever installs the release. CI's `build` job therefore installs the wheel it has just built into
 an empty environment and runs `scripts/smoke_wheel.py` from another directory: the console script, the
-bundled guide (`latris docs`), a project started from the library with its checks and its report, an
+bundled guide (`latris docs`), a project started from the library with its checks and its report, the
+step templates with the tests each ships with (a step added from one brings them, and they pass), an
 example project (`latris.testing`), and the server's health, help topics, library and state. The script
 refuses to run against the source tree. Locally:
 
@@ -322,7 +323,7 @@ at its cause (what it waits for, what it shares), never with a retry or a longer
 The alarm sees only `main`, where a merged pull request's commit runs nothing, and nearly every failure
 happens on a pull request's or a batch's run. So the weekly health report also reads the past week's CI
 runs on every branch and lists the tests that look flaky ("Flaky test suspects", under "Weekly"); the
-weekly triage files each new one as a `flaky` issue, opened `proposed`, or comments on the open one.
+weekly health agent files each new one as a `flaky` issue, opened `proposed`, or comments on the open one.
 
 ## Weekly
 
@@ -355,7 +356,7 @@ These runs look at what a push doesn't:
   holds can't be told, and counts for neither rule. A failure a later commit on the same branch fixed (the
   branch's next commit to pass changed the test's file) meets neither rule; a later pass that didn't is
   the test passing again. It says "None" when there are none, and that it couldn't read the runs when the
-  API refuses; it never fails the run. Which suspects are real is the triage's to judge: it files each
+  API refuses; it never fails the run. Which suspects are real is the weekly agent's to judge: it files each
   new one as a `flaky` issue, opened `proposed`, or comments on the open one. Tested with recorded API
   replies in `tests/test_health_report.py`, and so is the suite's time from CI. The report fails (exits 1)
   on a known vulnerability, a failing test, CI's suite over its limit at the median, a suite not finished in
@@ -436,8 +437,9 @@ These runs look at what a push doesn't:
   combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
   whose one pull request is the run that tests them on GitHub.
 
-- **Mutation report** (`.github/workflows/mutation.yml`, after the other two): coverage says a line was
-  run, not that anything checked what it computed. `scripts/mutation_report.py` runs
+- **Mutation report** (`.github/workflows/mutation.yml`, started by hand: no schedule; the weekly health
+  agent starts it each week with `gh workflow run mutation.yml` and reads its report before it triages):
+  coverage says a line was run, not that anything checked what it computed. `scripts/mutation_report.py` runs
   [mutmut](https://mutmut.readthedocs.io), which changes the numeric kernels one small way at a time (a
   `<` to `<=`, a `+` to `-`, an argument to `None`) and runs the tests that reach each change. A change
   the tests pass with is a *survivor*: behaviour no test holds in place. The report (the run's summary
@@ -450,8 +452,9 @@ These runs look at what a push doesn't:
   committed). Read survivors as a list of candidate tests: some are harmless (the change leaves the
   result the same), the rest say which check is missing — often a property.
 
-Scheduled runs start from the default branch, and GitHub pauses them in a repository with no activity for
-60 days; re-enable them from the Actions tab.
+None of the weekly workflows has a schedule of its own: the weekly health agent runs the health report in
+its session and starts the mutation report and the branch tidy-up, and a person starts `health.yml` when
+the agent couldn't run.
 
 ## Keeping this current
 

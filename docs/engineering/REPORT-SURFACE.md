@@ -125,13 +125,15 @@ holds each form to it with property tests).
 | A number at the precision its spread supports | `rounded` | "41 kt" |
 | A probability as a count, the group named, beside the percentage | `count` | "about 84 in 100 patients with both signs (84%)" |
 | A range in words | `spread` | "most likely about 41 kt; 95 in 100 runs fall between 28 and 55" |
+| A range alone, for a central value outside it (the mean of a skewed run) | `between` | "90 in 100 runs fall between 0 and 50" |
+| A count of things (runs, cycles), in full | `whole` | "2,000" |
 | A change as an absolute, the relative figure only beside it | `change` | "from 2 in 100 to 4 in 100 (twice as likely)" |
 | A word beside a probability, always with the number | `worded` (`word` for the word alone) | "likely (80%)" |
 | A probability as a count, its percentage and the word together | `chance` | "about 27 in 100 cases (27%, unlikely)" |
 | A difference between probabilities in percentage points | `points` | "8.2 percentage points" |
 | How often something happens, as a count over a round number of years | `frequency` | "about 5 times in 100 years"; "2.5 times a year" |
 | The round number a probability is counted out of | `out_of` | 10,000 for 0.0012 |
-| A number someone set (a threshold), never rounded | `given` | "0.0025" |
+| A number someone set (a threshold, a cycle's length), as written: never rounded, thousands separated, never an exponent | `given` | "0.0025"; "1,250 USD" |
 
 The rules, each a constant or a few lines in the module:
 
@@ -209,10 +211,15 @@ the list of kinds that have no reader's form yet, which only shrinks. The
 Bayesian network's kinds have one ([#407](https://github.com/Shannon-Bengtson/latris/issues/407)
 carries the other probability model types), and so do the fault tree's, the event tree's and the
 bow-tie's own kinds and their Monte Carlo ([#435](https://github.com/Shannon-Bengtson/latris/issues/435)),
+the decision tree's and the Markov model's analyses and probabilistic sensitivity analyses, analysis of
+competing hypotheses and process tracing ([#436](https://github.com/Shannon-Bengtson/latris/issues/436)),
 and every other model type's kinds and the shared analyses (tornado, global sensitivity, network
-measures, influence, survival) ([#408](https://github.com/Shannon-Bengtson/latris/issues/408)). Results
+measures, influence, survival) ([#408](https://github.com/Shannon-Bengtson/latris/issues/408)). An
+input's notation is put in words there too ("the chance that Demand is High", "the chance of going from
+Healthy to Sick each cycle"), and a list too long for a sentence ends "and others" rather than with a
+count the result doesn't hold. Results
 that aren't probabilities follow the same rules: a value is `rounded` to what its spread supports, with
-its units; a range is a `spread` in words; what drives a result (a tornado's widest bar, a global
+its units (at most three figures, enough to tell a decision's options apart where they can be); a range is a `spread` in words; what drives a result (a tornado's widest bar, a global
 sensitivity's largest share, a Monte Carlo's strongest driver) is named in words, its statistic left in
 the technical form; a network measure or an influence class is said by factor name, the measure unnamed.
 Their tests (`tests/operations/test_reader_claims_*.py`) hold each claim, on a library model where one
@@ -222,12 +229,33 @@ percentile, elasticity and the like).
 A frequency is a count over a round number of years, with no percentage and no word from a scale: a
 frequency isn't a probability, and turning it into one takes an assumption the analysis didn't make
 (decided in [#453](https://github.com/Shannon-Bengtson/latris/issues/453), 2026-12-22: not for now). A
-Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". The report's Results section,
-the interpretation's claims and the prompts that draft from those claims
-still show the checker's form, not the reader's; where they word a
-probability (a process trace's posterior), the word is on the project's
-scale ("One scale per project", above). FOUNDATIONS.md → "Numbers worded
-for a reader" has the sources.
+Monte Carlo's range is its 5th to 95th percentile, said as "90 in 100 runs". FOUNDATIONS.md → "Numbers
+worded for a reader" has the sources.
+
+**Where the reader's form is shown**
+([#409](https://github.com/Shannon-Bengtson/latris/issues/409)). A report pack says how its Results
+section words results (`PackConfig.results_form`): `client` and `publication` show each result's
+reader's form (its heading, its charts and `reader_summary`) where the results are and its technical form
+(tables, run date, notes) in the Technical appendix, under "Results for the modeller" (the
+`results_detail` chunk); `workshop` shows the reader's form alone, in a Results section of its own;
+`audit` and `review` keep the technical form. A kind with no reader's form yet is shown in its technical
+form where it is, in every pack. Each chart is drawn once, beside the reader's form. The interpretation
+sections someone deciding reads (`InterpretSectionSpec.reader_form`: the answer, the confidence
+assessment, sensitivity, implications and key findings) take each result's `reader_claims` in place of
+its claims (`result_claims.claims_by_section(..., for_reader=True)`), so prose written against the
+technical claims shows as out of date like any whose claims changed; the other sections keep the
+technical claims. Their prompt is told to write from the claims as worded (AI_LAYER.md → "Interpret
+prompts"). Where the technical form words a probability (a process trace's posterior), the word is on
+the project's scale too ("One scale per project", above).
+
+**The scale, defined in the report.** A report that words results for a reader and whose text outside
+its appendix uses one of the project's scale's words, matched as whole words in any case, defines the
+scale in a section of its own, "Probability words" (`exporters/report/scale.py`; the `probability_scale`
+chunk): each band's word and range in whole percent, the scale's rule at its edges (`Scale.edges`) and
+its reference, all read from `operations/reader.py`'s registry. The client and publication packs place it
+in their appendix; the workshop pack, which has none, at its end. A report without any of the words, or
+of a project on `counts`, has none. The Methods section still cites the scale where a shown result is
+worded with it (above).
 
 ## The aggregate report
 

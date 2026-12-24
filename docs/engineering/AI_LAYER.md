@@ -490,7 +490,16 @@ for the compose staging area.
 `InterpretEvidenceCoverage`, `InterpretAnswer`,
 `InterpretImplications`, `InterpretConfidence`,
 `InterpretOpenQuestions` — generate audience-targeted prose for each
-interpretation section type.
+interpretation section type. The sections someone deciding reads (the
+answer, the confidence assessment, sensitivity, implications and key
+findings: `InterpretSectionSpec.reader_form`) are given each recorded
+result's reader's form as their claims (`ResultKind.reader_claims`, where
+the kind has one), and their prompt is told to write from the claims as
+worded: every number kept exactly as a claim gives it, at most one or two
+numbers a paragraph, no statistics terms, a probability as a count with
+its group named (`READER_FORM_NOTE` in `ai/context/interpret.py`). The
+wording itself is never the prompt's: it is `operations/reader.py`'s
+(REPORT-SURFACE.md → "The reader's form").
 
 **Configure prompt** (1): `SuggestEdgePolarities` — propose CLD/FCM
 edge polarities or weights from evidence and model context.
@@ -572,6 +581,16 @@ operation checks it and makes it a draft step (docs/engineering/DATA.md →
   wiring the recipe check refuses, an input the person fixed changed) leaves
   no draft and no file, and the error says why. The call stays in
   `ai/interactions.jsonl`, marked `rejected` with that reason.
+
+- **Combining steps** (`--combine <step>`, repeatable, in order): the step
+  replaces those consecutive steps of the recipe (DATA.md → "Combining
+  steps"). The prompt and its inputs are the same; the `description` the
+  model is given (and the call records) is the person's words, if any,
+  followed by each step's function, wiring, settings and code, asking for
+  one step that makes exactly the table the last of them makes. The step
+  takes the last one's name, an answer that reads anything the first step
+  doesn't is refused, and `data step combine … --run` tries it and says
+  whether its output is identical.
 
 The command runs no project code, so it has a route, unlike `data step try`.
 

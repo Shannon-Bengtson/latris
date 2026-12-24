@@ -23,11 +23,12 @@ every operation has a route. Templates are Latris's own code and are imported to
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import importlib
 import inspect
 import pkgutil
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -262,6 +263,29 @@ def _template_file(paths: ProjectPaths, template: Template) -> tuple[str, list[P
     return f"steps/{template.name}.py:{template.function}", copied
 
 
+@contextlib.contextmanager
+def template_tests(paths: ProjectPaths, recipe: Recipe, step: Step, template: str | None) -> Iterator[list[Path]]:
+    """Inside, the tests *template* ships are in the test register as tests of *step* (DATA.md →
+    "Templates": a template comes with its tests), and what is yielded is the file to commit with the step
+    (nothing when there is no template, or it ships no tests). A change refused inside leaves the register
+    as it was."""
+    from latris.operations import model_tests
+
+    register = model_tests.with_template_tests(paths, recipe, step, template) if template else None
+    if register is None:
+        yield []
+        return
+    before = paths.tests_yaml.read_bytes() if paths.tests_yaml.exists() else None
+    try:
+        yield [model_tests.save(paths, register)]
+    except BaseException:
+        if before is None:
+            paths.tests_yaml.unlink(missing_ok=True)
+        else:
+            paths.tests_yaml.write_bytes(before)
+        raise
+
+
 def _run_of(paths: ProjectPaths, run: str) -> str:
     """A step's ``run`` as the recipe writes it: ``steps/clean.py:tidy``; ``clean.py:tidy`` is read as the same
     when there is a ``data/steps/clean.py``."""
@@ -274,10 +298,12 @@ def _run_of(paths: ProjectPaths, run: str) -> str:
 def add_step(
     recipe_query: str, name: str, *, template: str | None = None, run: str | None = None,
     inputs: Mapping[str, str] | None = None, params: Mapping[str, Any] | None = None,
-    key: Sequence[str] = (), rationale: str = "", ai: bool = False, root: Path | None = None,
+    key: Sequence[str] = (), rationale: str = "", keep: bool = False, ai: bool = False,
+    root: Path | None = None,
 ) -> tuple[Step, str]:
     """Add a step to *recipe*: from a template (its file copied into ``data/steps/`` when it isn't there) or
-    from a function already under ``data/steps/`` (``run``)."""
+    from a function already under ``data/steps/`` (``run``). *keep* marks it as one whose result is stored
+    though it is no output (a lazy grid it returns is then computed)."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     if (template is None) == (run is None):
@@ -291,12 +317,13 @@ def add_step(
     else:
         run = _run_of(paths, str(run))
     step = Step(id=new_id("step"), name=name, run=run, inputs=dict(inputs or {}), params=dict(params or {}),
-                key=list(key), **{**_origin(ai), "rationale": rationale})
+                key=list(key), keep=keep, **{**_origin(ai), "rationale": rationale})
     after = _with(recipe, steps=[*(s.model_dump() for s in recipe.steps), step.model_dump()])
     try:
-        sha = _save(paths, after, subject=f"Recipe {recipe.name}: add step {name}",
-                    body=f"step: {step.id}\nrun: {run}" + (f"\ntemplate: {template}" if template else ""),
-                    ai=ai, files=copied)
+        with template_tests(paths, after, step, template) as tests:
+            sha = _save(paths, after, subject=f"Recipe {recipe.name}: add step {name}",
+                        body=f"step: {step.id}\nrun: {run}" + (f"\ntemplate: {template}" if template else ""),
+                        ai=ai, files=[*copied, *tests])
     except ValueError:
         for file in copied:  # nothing is kept of a refused change
             file.unlink(missing_ok=True)
@@ -307,10 +334,11 @@ def add_step(
 def set_step(
     recipe_query: str, step_query: str, *, inputs: Mapping[str, str] | None = None,
     params: Mapping[str, Any] | None = None, unset: Sequence[str] = (), key: Sequence[str] | None = None,
-    rationale: str | None = None, ai: bool = False, root: Path | None = None,
+    rationale: str | None = None, keep: bool | None = None, ai: bool = False, root: Path | None = None,
 ) -> tuple[Step, str]:
     """Change a step: set inputs and settings (adding or replacing each named), take settings out (*unset*),
-    replace its key or its rationale. A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
+    replace its key or its rationale, or say whether its result is kept though it is no output (*keep*).
+    A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     step = _step(recipe, step_query)
@@ -318,8 +346,8 @@ def set_step(
     if missing:
         raise ValueError(f"step {step.name!r} has no setting {', '.join(map(repr, missing))} to take out "
                          f"(settings: {', '.join(step.params) or 'none'})")
-    if not (inputs or params or unset or key is not None or rationale is not None):
-        raise ValueError("nothing to change: give --input, --set, --unset, --key or --rationale")
+    if not (inputs or params or unset or key is not None or rationale is not None or keep is not None):
+        raise ValueError("nothing to change: give --input, --set, --unset, --key, --rationale or --keep")
     new_params = {k: v for k, v in step.params.items() if k not in unset}
     new_params.update(params or {})
     changed = step.model_dump()
@@ -328,6 +356,8 @@ def set_step(
         changed["key"] = list(key)
     if rationale is not None:
         changed["rationale"] = rationale
+    if keep is not None:
+        changed["keep"] = keep
     changed["checked"] = None  # changing a thing clears a person's check of it (PROVENANCE.md → "One ladder")
     if ai:
         changed["origin"] = "ai-proposed"
@@ -335,7 +365,8 @@ def set_step(
     after = _with(recipe, steps=[new_step.model_dump() if s.id == step.id else s.model_dump() for s in recipe.steps])
     what = [*(f"input {k}={v}" for k, v in (inputs or {}).items()), *(f"set {k}" for k in (params or {})),
             *(f"unset {k}" for k in unset), *(["key"] if key is not None else []),
-            *(["rationale"] if rationale is not None else [])]
+            *(["rationale"] if rationale is not None else []),
+            *([f"keep: {str(keep).lower()}"] if keep is not None else [])]
     sha = _save(paths, after, subject=f"Recipe {recipe.name}: change step {step.name}",
                 body=f"step: {step.id}\n" + "\n".join(what), ai=ai)
     return new_step, sha
@@ -374,7 +405,9 @@ def rename_step(
 
 def remove_step(recipe_query: str, step_query: str, *, ai: bool = False, root: Path | None = None) -> tuple[Step, str]:
     """Take a step out of a recipe, and out of its outputs. Refused, naming them, while other steps read it.
-    Its file stays: other steps, or another recipe, may run it."""
+    Its file stays: other steps, or another recipe, may run it. The evidence about the step goes with it;
+    what was argued about it (a decision, a challenge, a sign-off) stays, as about a step since removed
+    (PROVENANCE.md → "Removal")."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     step = _step(recipe, step_query)
@@ -384,8 +417,11 @@ def remove_step(recipe_query: str, step_query: str, *, ai: bool = False, root: P
                          "(data step set … --input) or remove them first")
     after = _with(recipe, steps=[s.model_dump() for s in recipe.steps if s.id != step.id],
                   outputs=[o for o in recipe.outputs if o != step.name])
+    from latris.operations.provenance import drop_evidence_about
+
+    evidence_file, _ = drop_evidence_about(paths, {step.id})
     sha = _save(paths, after, subject=f"Recipe {recipe.name}: remove step {step.name}",
-                body=f"step: {step.id}", ai=ai)
+                body=f"step: {step.id}", ai=ai, files=[evidence_file] if evidence_file is not None else [])
     return step, sha
 
 

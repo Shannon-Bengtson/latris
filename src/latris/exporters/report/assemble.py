@@ -204,10 +204,13 @@ def render(
         reader=pack in READER_PACKS,
         parted=parted,
         detail_last=bool(config and parted and config.modeller_detail_last),
+        results_form=_results_form(config, parted, sections),
     )
     for name, section in SECTIONS:
         _begin(name)
         section(rep)
+    if rep.results_form != "technical":
+        _define_scale(rep, starts, config)
 
     if config and rep.parted:
         out = _in_parts(out, starts, config.parts)
@@ -227,6 +230,39 @@ def render(
     out.append("")
 
     return "\n".join(out)
+
+
+def _results_form(config, parted: bool, sections: list[str] | None) -> str:
+    """How this report words its results (``PackConfig.results_form``): a pack's own form, the reader's form
+    alone where a pack that keeps the technical form for its appendix is rendered without its parts, and the
+    technical form for a list of sections a caller chose."""
+    if config is None or sections:
+        return "technical"
+    if config.results_form == "reader_then_technical" and not parted:
+        return "reader"
+    return config.results_form
+
+
+def _define_scale(rep: ReportContext, starts: list[tuple[str, int]], config) -> None:
+    """The project's scale of probability words, defined as a section of its own (``SCALE_CHUNK``), when the
+    report's text outside its appendix uses one of the scale's words; nothing otherwise, nor on a scale with no
+    words (``counts``)."""
+    from latris.exporters.packs import APPENDIX, SCALE_CHUNK
+    from latris.exporters.report.scale import scale_lines, uses_a_word
+    from latris.operations import reader
+
+    scale = reader.scale(reader.for_project(rep.paths.root))
+    if not scale.bands:
+        return
+    appendix = {name for heading, names in (config.parts if rep.parted else ()) if heading == APPENDIX
+                for name in names}
+    bounds = [*(i for _, i in starts[1:]), len(rep.out)]
+    head = rep.out[: starts[0][1]] if starts else []
+    outside = head + [line for (name, start), end in zip(starts, bounds, strict=True) if name not in appendix
+                      for line in rep.out[start:end]]
+    if uses_a_word(outside, scale):
+        rep.begin(SCALE_CHUNK)
+        rep.out.extend(scale_lines(scale))
 
 
 SECTIONS: tuple[tuple[str, Callable[[ReportContext], None]], ...] = (

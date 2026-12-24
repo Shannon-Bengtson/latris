@@ -471,9 +471,28 @@ def spread(central: float, low: float, high: float, *, level: float = 0.95, unit
     figures = _figures_for(lo, hi)
     shown = _to_figures(mid, figures)
     middle = f"{'' if shown == mid else 'about '}{_text(shown)}"
+    centre = unit_text.with_units(middle, units) if units else middle
+    return f"most likely {centre}; {between(low, high, level=level, draws=draws)}"
+
+
+def whole(n: int) -> str:
+    """A count of things (runs, cycles) as a reader is shown it: in full, thousands set apart ("2,000").
+    Never rounded: it is how many there were, not a measured value."""
+    if isinstance(n, bool) or int(n) != n:
+        raise ValueError(f"a count is a whole number, not {n!r}")
+    return f"{int(n):,}"
+
+
+def between(low: float, high: float, *, level: float = 0.95, draws: str = "runs") -> str:
+    """An interval alone, in :func:`spread`'s words: "95 in 100 runs fall between 28 and 55". For a central
+    value that isn't inside it (the mean of a skewed run, say), said apart from it."""
+    lo, hi = _interval(low, high)
+    share = _probability(level, "the level")
+    if not 0 < share < 1:
+        raise ValueError(f"the level must be between 0 and 1, not {level!r}")
+    figures = _figures_for(lo, hi)
     held = _count_text(share, _denominator(share))
-    return (f"most likely {unit_text.with_units(middle, units) if units else middle}; {held} {draws} fall between "
-            f"{_text(_to_figures(lo, figures))} and {_text(_to_figures(hi, figures))}")
+    return f"{held} {draws} fall between {_text(_to_figures(lo, figures))} and {_text(_to_figures(hi, figures))}"
 
 
 def chance(p: float, group: str | None = None, scale_id: str | None = None) -> str:

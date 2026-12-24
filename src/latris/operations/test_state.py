@@ -245,12 +245,16 @@ def limits(model_type: str, paths: ProjectPaths) -> list[str]:
     """What the interpretation's limits must say of the tests: each failure nobody has accepted."""
     from latris.operations.targets import names
 
-    failed = failed_about(_active(paths, model_type))
+    # A failed test of a step is a limit of every model type's results: the data stands under them all.
+    failed = failed_about([s for s in _active(paths) if model_type == s.test.model_type or s.test.subject is not None])
     if not failed:
         return []
     labels = names(paths)
-    return [f"A test of {labels.get(s.test.observe.target_id, 'the model')} fails and nobody has accepted the "
-            f"failure ({s.test.statement}): results that rest on it are not supported by the model's tests."
+    return [(f"A test of the step {labels.get(s.test.observe.target_id, '(since removed)')} fails and nobody has "
+             f"accepted the failure ({s.test.statement}): results that rest on data the step prepares are not "
+             "supported by its tests.") if s.test.subject is not None else
+            (f"A test of {labels.get(s.test.observe.target_id, 'the model')} fails and nobody has accepted the "
+             f"failure ({s.test.statement}): results that rest on it are not supported by the model's tests.")
             for s in failed]
 
 

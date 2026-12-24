@@ -302,13 +302,16 @@ class _Listener:
     """Notes what the events say, once each, in the order first seen."""
 
     def __init__(self, root: Path, *, step: str | None = None, allowed: tuple[Path, ...] = (),
-                 store: Path | None = None) -> None:
+                 store: Path | None = None, writing: tuple[Path, ...] = ()) -> None:
         self._root = os.path.realpath(root)
         self._steps = os.path.realpath(ProjectPaths(root).data_steps_dir)  # the project's step code
         self._own = _pythons_own_folders()
         self.step = step  # the step being run, when what it may not do is stopped; None only observes
         self._allowed = frozenset(os.path.normcase(os.path.realpath(p)) for p in allowed)
         self._store = os.path.realpath(store) if store is not None else None
+        # Empty folders the runner made for what is being written while it listens (a lazy grid computed into
+        # the store's scratch folder): what is in them is that writing's own, never read from elsewhere.
+        self._writing = tuple(os.path.realpath(p) for p in writing)
         # Files the step set out to make (create, or empty) and may read back once it has: each with what it
         # was before (None: not there), since the hook runs before the open, which may yet fail.
         self._made: dict[str, tuple[int, int, int] | None] = {}
@@ -433,7 +436,7 @@ class _Listener:
             self._made.setdefault(key, _state(real) if exists else None)
         if not reads or empties or not exists:
             return None  # nothing that was there before is read
-        if self._made_it(key, real) or key in self._allowed or self._file(path, loading=loading) is None:
+        if self._its_own(key, real, path, loading):
             return None
         if self._store is not None and _under(real, (self._store,)):
             return (f"{step} opened a stored table that isn't one of its own inputs. {handed}: name the step or "
@@ -443,12 +446,19 @@ class _Listener:
         return (f"{step} opened `{shown[0]}`. {handed}: add it under `datasets:` at the top of the recipe and "
                 "pass it in as an input.")
 
+    def _its_own(self, key: str, real: str, path: str, loading: bool) -> bool:
+        """Whether a file that was there before may be read: one the step made, one it was handed, one being
+        written for it, or one that isn't data (its code, a library's own files)."""
+        return (self._made_it(key, real) or key in self._allowed or _under(real, self._writing)
+                or self._file(path, loading=loading) is None)
+
     def read(self, event: str, args: tuple[Any, ...], loading: bool = False) -> None:
         """Note what one event says. A file the step was handed (``allowed``) isn't noted: reading it, lazily,
         is reading what it was given, not something beyond it."""
         if event == "open":
             path = _text(args[0]) if args else None
-            if path is not None and os.path.normcase(os.path.realpath(os.path.abspath(path))) not in self._allowed:
+            real = os.path.realpath(os.path.abspath(path)) if path is not None else ""
+            if path is not None and os.path.normcase(real) not in self._allowed and not _under(real, self._writing):
                 shown = self._file(path, loading=loading)
                 if shown is not None:
                     mode, flags = (*args[1:3], None, None)[:2]
@@ -478,16 +488,17 @@ class _Listener:
 
 @contextlib.contextmanager
 def listening(root: Path, *, step: str | None = None, allowed: tuple[Path, ...] = (),
-              store: Path | None = None) -> Iterator[_Listener]:
+              store: Path | None = None, writing: tuple[Path, ...] = ()) -> Iterator[_Listener]:
     """Listen while the block runs; what it yields, called, gives the observation so far. Given the *step*'s
     name, what a step may not do is stopped (``StepStopped``, and the listener's ``stopped`` says why);
     *allowed* are the store objects it may read, by their paths, and *store* the store's folder, so a stored
     table that isn't one of them is named as one. The listener is cleared on the way out, whatever the block
-    did."""
+    did. *writing* are empty folders the runner is writing into while it listens: what is in them is
+    neither stopped nor noted."""
     global _listener
     if _listener is not None:
         raise RuntimeError("a step is already being observed: steps run one at a time")
-    listener = _Listener(root, step=step, allowed=allowed, store=store)
+    listener = _Listener(root, step=step, allowed=allowed, store=store, writing=writing)
     _install()
     _listener = listener
     try:

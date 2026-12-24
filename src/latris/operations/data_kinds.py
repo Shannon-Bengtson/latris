@@ -1,0 +1,603 @@
+"""The kinds of data a step is handed and returns: one place for each (docs/engineering/DATA.md → "Running a
+recipe" → "A kind of data").
+
+The runner (``operations/recipes.py``) doesn't know a table from a grid. For each thing a step reads or
+returns it asks the kind: how a dataset or an earlier step's output is opened, handed over and
+fingerprinted; which files the step may read because of it; and how what the step returned is recognised,
+fingerprinted, stored, described in its record, held to checks, and verified before it is reused.
+
+A kind's ``name`` is what a registered dataset says it is (``Dataset.kind``) and what a step's record says
+it made (``StepRun.output_type``), so a new kind also adds its name to those two lists in ``schema/``. It
+adds a ``Kind`` here (or in a module of its own) and calls ``register``; nothing in the runner changes.
+
+How an input was asked for is the annotation on the step function's parameter, as the runner read it
+(``asked``): the kind decides what an annotation means for it. A table asked for as a pyarrow dataset is
+handed lazily; a grid asked for that way is refused.
+
+What a kind keeps for the length of one run (tables it read, grids it opened) is its own, in
+``running.state``; anything it opens that must be closed when the run ends goes on ``running.opened``.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from latris.operations import _grid_identity, data_access, step_checks
+from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
+from latris.repo import store
+from latris.repo.layout import ProjectPaths
+from latris.schema.datasets import Dataset
+from latris.schema.recipes import ColumnSummary, Environment, Recipe, Step, StepCheck, StepRun
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import pyarrow.dataset as pads
+
+# How a step's function asks for a table lazily: this annotation on the parameter.
+LAZY_ANNOTATION = "pyarrow.dataset.Dataset"
+# What a step that asks for a grid as a pyarrow dataset is told: a grid is handed as an xarray dataset.
+_GRID_NOT_SCANNED = ("{what} is a grid, and a grid can't be handed as a pyarrow dataset: leave the parameter "
+                     "without that annotation (or annotate it as xarray.Dataset), and it is handed the grid lazily")
+
+
+def asks_for_scan(asked: Any) -> bool:
+    """Whether a parameter's annotation (*asked*) is a pyarrow dataset: the object itself, or its name
+    written out in full where the step's file doesn't import it."""
+    if asked is None:
+        return False
+    if isinstance(asked, str):
+        return asked == LAZY_ANNOTATION
+    import pyarrow.dataset as pads
+
+    return asked is pads.Dataset
+
+
+# Rows in each row group of a stored table. A lazy read skips whole row groups, so this is the finest a
+# filter can cut. It is pyarrow's own default, written out so that a stored table's bytes don't follow it.
+ROW_GROUP_ROWS = 1024 * 1024
+
+
+# ── A run in progress ───────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Running:
+    """A run in progress: what each dataset and each finished step holds."""
+
+    paths: ProjectPaths
+    recipe: Recipe
+    commit: str
+    author: Any
+    environment: Environment
+    fresh: bool = False
+    record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
+    earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
+    reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
+    made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
+    compute: set[str] = field(default_factory=set)  # steps whose lazy output is computed whatever the recipe says
+    live: dict[str, Any] = field(default_factory=dict)  # step name → the lazy output it returned, never stored
+    state: dict[str, Any] = field(default_factory=dict)  # kind's name → what that kind keeps for this run
+    registered: dict[str, Any] = field(default_factory=dict)  # dataset's local name → its registration
+    again: Callable[[str], StepRun] | None = None  # calls a reused lazy step's function again, recording nothing
+    opened: contextlib.ExitStack = field(default_factory=contextlib.ExitStack)  # what is open while the run lasts
+
+    def computes(self, step: Step) -> bool:
+        """Whether a lazy output *step* returns is computed and stored: it is for something (an output, marked
+        ``keep``, held to checks, or the draft being tried)."""
+        return bool(step.name in self.recipe.outputs or step.keep or step.checks or step.name in self.compute)
+
+    def dataset(self, source: str) -> Any:
+        """The registered dataset the recipe calls *source*."""
+        from latris.operations import datasets as dataset_ops
+
+        if source not in self.registered:
+            self.registered[source] = dataset_ops.get_dataset(self.recipe.datasets[source], root=self.paths.root)
+        return self.registered[source]
+
+    def kind_of(self, source: str) -> Kind:
+        """The kind of data *source* (a finished step's name, or a dataset's local name) gives."""
+        if source in self.made:
+            return of_record(self.made[source])
+        return of(self.dataset(source).kind)
+
+    def hand(self, source: str, asked: Any = None) -> tuple[Any, str]:
+        """What *source* gives a step whose parameter is annotated *asked*, and its fingerprint: its kind
+        says what (a table of the step's own to change as it likes, or a scan of it; a grid, lazily). The
+        fingerprint is the same however it was asked for."""
+        if source in self.made:
+            return self.kind_of(source).hand_output(self, source, self.made[source], asked)
+        return self.kind_of(source).hand_dataset(self, source, asked)
+
+    def table(self, source: str) -> tuple[Any, str]:
+        """``hand`` for an input asked for in the ordinary way."""
+        return self.hand(source)
+
+
+# The runner's watch on what a step reads, held while a lazy output is computed: that is the step's own code
+# running. It is given the empty folder the output is written into.
+Watch = Callable[[Path], contextlib.AbstractContextManager[Any]]
+
+
+@dataclass
+class Output:
+    """What a kind made of what a step returned: the fields of the step's record that describe it, and how
+    to get the thing the step's checks are held on (opened only when the step lists checks)."""
+
+    fields: dict[str, Any]
+    held: Callable[[], contextlib.AbstractContextManager[Any]]
+
+
+class Kind:
+    """One kind of data. The methods are what the runner asks; a kind implements those it can be asked."""
+
+    name: str
+    not_stored = ""  # what a run's commit says of an output of this kind that was made and not stored
+
+    # ── Inputs ──────────────────────────────────────────────────────────────────────────────────────
+
+    def dataset_fingerprint(self, running: Running, source: str) -> str:
+        """The fingerprint of the registered dataset the recipe calls *source*, as a step is handed it."""
+        raise NotImplementedError
+
+    def hand_dataset(self, running: Running, source: str, asked: Any) -> tuple[Any, str]:
+        """What that dataset gives a step, and its fingerprint."""
+        raise NotImplementedError
+
+    def hand_output(self, running: Running, source: str, record: StepRun, asked: Any) -> tuple[Any, str]:
+        """What the finished step *source* (its *record*) gives a step that reads it, and its fingerprint."""
+        raise NotImplementedError
+
+    def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
+        """The files a step may open because it was handed that dataset."""
+        return ()
+
+    def output_files(self, running: Running, source: str, record: StepRun) -> Iterable[Path]:
+        """The files a step may open because it was handed that step's output."""
+        return ()
+
+    def facts(self, handed: Any, asked: Any, compared: bool) -> step_checks.InputFacts | None:
+        """What a built-in check compares the step's output with, taken before the step has the input;
+        None when this input has none to give. *compared*: a check of the step names this input."""
+        return None
+
+    # ── Outputs ─────────────────────────────────────────────────────────────────────────────────────
+
+    def made(self, returned: Any) -> bool:
+        """Whether what a step returned is of this kind."""
+        raise NotImplementedError
+
+    def output(self, running: Running, step: Step, returned: Any, watch: Watch) -> Output:
+        """Fingerprint and store what *step* returned, and say what its record holds. A kind whose output can
+        still be uncomputed computes it under *watch*, so that what it reads is held to the step's rule."""
+        raise NotImplementedError
+
+    def refuses(self, check: StepCheck) -> str | None:
+        """Why a built-in check can't be held on an output of this kind; None when it can."""
+        return None
+
+    def verify(self, root: Path, record: StepRun) -> None:
+        """Raise (``OSError`` or ``store.StoreError``) unless what *record* stored is there, unchanged."""
+        raise NotImplementedError
+
+    # ── A run handed to a host's runner (``operations/recipe_runner.py``) ─────────────────────────────
+
+    def objects(self, root: Path, fingerprint: str) -> list[str]:
+        """The objects of the store that hold what *fingerprint* names, it first: what a runner is handed
+        of a dataset of this kind, and what is taken back of an output. The first must be in the store
+        under *root* already; the rest are read from it."""
+        return [fingerprint]
+
+    def describes(self, record: StepRun) -> bool:
+        """Whether a record that says it succeeded describes, whole, an output of this kind."""
+        raise NotImplementedError
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> None:
+        """Hold what the store under *root* holds as *record*'s ``stored_as`` (every one of its ``objects``,
+        each already checked against its fingerprint) to what *record* says it is; ``ValueError`` saying
+        why not. A runner's output is taken only once this passes."""
+        raise NotImplementedError
+
+
+# ── Tables ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _to_store(root: Path, table: pd.DataFrame, fingerprint: str) -> str:
+    """Store *table* as Parquet and return the object's fingerprint, having read it back: what the store
+    gives the next step must be the table that was fingerprinted."""
+    buffer = io.BytesIO()
+    table.to_parquet(buffer, engine="pyarrow", index=False, row_group_size=ROW_GROUP_ROWS)
+    stored_as = store.put_bytes(root, buffer.getvalue())
+    back = _from_store(root, stored_as)
+    if _fingerprint_or_none(back) != fingerprint:
+        kinds = [(name, column_type(table[name]), _type_or_dtype(back[name])) for name in table.columns
+                 if name in back.columns]
+        changed = [f"{name} ({was} comes back as {now})" for name, was, now in kinds if was != now]
+        raise ValueError("its table doesn't read back from the store as it was written: "
+                         f"{', '.join(changed) or 'its values change'}. Give each such column a plain type in "
+                         "the step (a category of numbers or of true and false isn't kept by Parquet)")
+    return stored_as
+
+
+def _fingerprint_or_none(table: pd.DataFrame) -> str | None:
+    try:
+        return table_fingerprint(table)
+    except TableTypeError:
+        return None
+
+
+def _type_or_dtype(column: pd.Series) -> str:
+    try:
+        return column_type(column)
+    except TableTypeError:
+        return f"Python objects ({column.dtype})"
+
+
+def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
+    """A stored table, its bytes checked against their fingerprint first: changed bytes are never used quietly."""
+    import pandas as pd
+
+    store.verify(root, stored_as)
+    return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
+
+
+def _scan(root: Path, stored_as: str) -> pads.Dataset:
+    """A stored table to read lazily: a scan over that one object, and nothing else in the store.
+
+    Its bytes are checked against their fingerprint first, like any read from the store. The check streams
+    the file in blocks and keeps none of it; the table's values are read only as the step asks for them,
+    by column and by row group."""
+    import pyarrow.dataset as pads
+
+    store.verify(root, stored_as)
+    return pads.dataset(str(store.path(root, stored_as)), format="parquet")
+
+
+def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
+    """Where a registered dataset's bytes are: its object in the store."""
+    from latris.operations import datasets as dataset_ops
+
+    return store.path(paths.root, dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint)
+
+
+def _dataset_table(paths: ProjectPaths, dataset: str | Dataset) -> pd.DataFrame:
+    """A registered dataset's table (by its ID, or its registration as a run has it), read from the store by
+    the one loader (``operations/data_access.py``)."""
+    if isinstance(dataset, str):
+        return as_table(data_access.load(dataset, paths).table)
+    source = data_access.Source(ref=dataset.id, name=dataset.name, dataset=dataset)
+    return as_table(data_access.load_source(source, paths).table)
+
+
+def _finite(value: Any) -> float | None:
+    import math
+
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def summarise(table: pd.DataFrame) -> list[ColumnSummary]:
+    """Each column's statistics over every row (``schema/recipes.py::ColumnSummary`` says which apply)."""
+    import numpy as np
+
+    out: list[ColumnSummary] = []
+    for name in table.columns:
+        column = table[name]
+        kind = column_type(column)
+        present = column.dropna()
+        summary = ColumnSummary(name=name, type=kind, missing=int(column.isna().sum()),
+                                distinct=int(present.nunique()))
+        inner = kind.removeprefix("category[").removesuffix("]")
+        if kind == "bool" and len(present):
+            summary.mean = _finite(present.astype("float64").mean())
+        elif inner != "bool" and (inner.startswith(("int", "uint", "float"))) and len(present):
+            numbers = present.astype("float64")
+            summary.minimum, summary.maximum = _finite(numbers.min()), _finite(numbers.max())
+            summary.mean = _finite(numbers.mean())
+            with np.errstate(invalid="ignore"):  # an infinite value has no spread: None, without a warning
+                summary.std = _finite(numbers.std()) if len(numbers) > 1 else None
+        elif inner.startswith(("datetime", "timedelta")) and len(present):
+            summary.minimum, summary.maximum = present.min().isoformat(), present.max().isoformat()
+        elif inner == "string" and len(present):
+            texts = present.astype("object")
+            summary.minimum, summary.maximum = str(min(texts)), str(max(texts))
+        out.append(summary)
+    return out
+
+
+@dataclass
+class _Tables:
+    read: dict[str, tuple[Any, str]] = field(default_factory=dict)  # dataset's local name → table, fingerprint
+    stored: dict[str, str] = field(default_factory=dict)  # dataset's local name → its table's object in the store
+
+
+class TableKind(Kind):
+    """A table: pandas to a step, Parquet in the store, fingerprinted by ``_table_identity``.
+
+    Asked for as a pyarrow dataset, it is handed lazily: a scan over its object in the store. A step's
+    output is in the store already. A dataset's object is the bytes it was registered with, not a Parquet
+    table, so its table is read through the loader and put in the store first, once a run, and the scan
+    is over that copy (scanning the dataset's own object is #438). That copy isn't one of the step's own
+    files: pyarrow's scan of it raises no event, so the scan isn't stopped, but the step opening the copy
+    itself is."""
+
+    name = "table"
+
+    def _state(self, running: Running) -> _Tables:
+        return running.state.setdefault(self.name, _Tables())  # type: ignore[no-any-return]
+
+    def _dataset(self, running: Running, source: str) -> tuple[Any, str]:
+        read = self._state(running).read
+        if source not in read:
+            table = _dataset_table(running.paths, running.dataset(source))  # as the run has it registered
+            read[source] = (table, table_fingerprint(table))
+        return read[source]
+
+    def dataset_fingerprint(self, running: Running, source: str) -> str:
+        return str(self._dataset(running, source)[1])
+
+    def hand_dataset(self, running: Running, source: str, asked: Any) -> tuple[Any, str]:
+        table, fingerprint = self._dataset(running, source)
+        if not asks_for_scan(asked):
+            return table.copy(deep=True), fingerprint  # the step's own, to change as it likes
+        stored = self._state(running).stored
+        if source not in stored:
+            stored[source] = _to_store(running.paths.root, table, fingerprint)
+        return _scan(running.paths.root, stored[source]), fingerprint
+
+    def hand_output(self, running: Running, source: str, record: StepRun, asked: Any) -> tuple[Any, str]:
+        assert record.stored_as is not None and record.output is not None
+        if asks_for_scan(asked):
+            return _scan(running.paths.root, record.stored_as), record.output
+        return _from_store(running.paths.root, record.stored_as), record.output
+
+    def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
+        with contextlib.suppress(store.StoreError):  # the bytes as they were registered
+            return (store.path(running.paths.root, running.dataset(source).fingerprint),)
+        return ()
+
+    def output_files(self, running: Running, source: str, record: StepRun) -> Iterable[Path]:
+        return () if record.stored_as is None else (store.path(running.paths.root, record.stored_as),)
+
+    def facts(self, handed: Any, asked: Any, compared: bool) -> step_checks.InputFacts | None:
+        # A table handed lazily is counted from its scan only when a check compares with it, so a step
+        # that asked for one year of a large table doesn't have the whole of it counted for nothing.
+        if asks_for_scan(asked):
+            return step_checks.facts_of_scan(handed) if compared else None
+        return step_checks.facts_of(handed)
+
+    def made(self, returned: Any) -> bool:
+        return True  # whatever no other kind recognises is held to being a table (``as_table`` refuses the rest)
+
+    def output(self, running: Running, step: Step, returned: Any, watch: Watch) -> Output:
+        table = as_table(returned)
+        fingerprint = table_fingerprint(table)
+        fields = {"stored_as": _to_store(running.paths.root, table, fingerprint), "output": fingerprint,
+                  "output_type": self.name, "rows": len(table), "columns": summarise(table),
+                  "succeeded": True}
+        return Output(fields, lambda: contextlib.nullcontext(table))
+
+    def verify(self, root: Path, record: StepRun) -> None:
+        assert record.stored_as is not None
+        store.verify(root, record.stored_as)
+
+    def describes(self, record: StepRun) -> bool:
+        return record.output is not None and record.stored_as is not None and record.rows is not None
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> None:
+        import pandas as pd
+
+        assert record.stored_as is not None
+        try:
+            table = as_table(pd.read_parquet(store.path(root, record.stored_as), engine="pyarrow"))
+            fingerprint = table_fingerprint(table)
+            columns = [(name, column_type(table[name])) for name in table.columns]
+        except Exception as exc:  # noqa: BLE001 - bytes that aren't a table Latris can read
+            raise ValueError(f"its output isn't a table ({type(exc).__name__}: {exc})") from None
+        if fingerprint != record.output:
+            raise ValueError(f"its output isn't the table its record names ({record.output})")
+        if len(table) != record.rows or columns != [(c.name, c.type) for c in record.columns]:
+            raise ValueError("its output's rows and columns aren't those its record gives")
+        lacking = [name for name in step.key if name not in table.columns]
+        if lacking:
+            raise ValueError(f"its output lacks the step's key ({', '.join(lacking)})")
+
+
+# ── Grids ───────────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class _Grids:
+    opened: dict[str, Any] = field(default_factory=dict)  # dataset's local name or step's name → its grid
+    files: dict[str, tuple[Path, ...]] = field(default_factory=dict)  # … → the files that grid is read from
+
+
+class GridKind(Kind):
+    """A grid: an ``xarray.Dataset`` to a step, lazily; Zarr in the store, a tree of objects; fingerprinted
+    by ``_grid_identity``.
+
+    A grid that is still lazy (dask-backed) when a step returns it is computed only when it is for
+    something (``running.computes``). Otherwise it is handed on as it is (``running.live``), its record
+    says ``lazy`` and has no fingerprint or statistics, and a step that reads it records the fingerprint
+    of the run that made it. A lazy grid an earlier step handed on is still read from what that step read."""
+
+    name = "grid"
+    not_stored = "a lazy grid, not computed"
+
+    def _state(self, running: Running) -> _Grids:
+        return running.state.setdefault(self.name, _Grids())  # type: ignore[no-any-return]
+
+    def _opened(self, running: Running, source: str, stored_as: str, fmt: str, what: str, came_from: str) -> Any:
+        """The grid *source* gives, opened once for the run from the store (lazily), its files noted."""
+        from latris.operations import _grids
+
+        state = self._state(running)
+        if source not in state.opened:
+            try:
+                grid, files = running.opened.enter_context(_grids.from_store(running.paths.root, stored_as, fmt=fmt))
+            except store.MissingObjectError as exc:
+                raise data_access.MissingDataError(what, exc.fingerprint, came_from) from None
+            except store.CorruptObjectError as exc:
+                raise data_access.CorruptDataError(what, exc.fingerprint) from None
+            state.opened[source], state.files[source] = grid, files
+        return state.opened[source]
+
+    def _of_dataset(self, running: Running, source: str, dataset: Any) -> Any:
+        return self._opened(running, source, dataset.fingerprint, dataset.format, f"dataset {dataset.name!r}",
+                            dataset.location)
+
+    def dataset_fingerprint(self, running: Running, source: str) -> str:
+        """A grid dataset's own fingerprint: the one its registration recorded, when it was taken by the
+        rules of now; otherwise taken again from its bytes."""
+        dataset = running.dataset(source)
+        if dataset.grid is not None and dataset.grid.rules == _grid_identity.RULES_TEXT:
+            return str(dataset.grid.fingerprint)
+        return _grid_identity.grid_fingerprint(self._of_dataset(running, source, dataset))
+
+    def hand_dataset(self, running: Running, source: str, asked: Any) -> tuple[Any, str]:
+        if asks_for_scan(asked):
+            raise ValueError(_GRID_NOT_SCANNED.format(what=f"dataset {source!r}"))
+        grid = self._of_dataset(running, source, running.dataset(source))
+        return grid.copy(), self.dataset_fingerprint(running, source)  # a new view of it each time
+
+    def hand_output(self, running: Running, source: str, record: StepRun, asked: Any) -> tuple[Any, str]:
+        if asks_for_scan(asked):
+            raise ValueError(_GRID_NOT_SCANNED.format(what=f"the output of step {source!r}"))
+        if record.lazy:
+            if source not in running.live:
+                again = running.again(source) if running.again is not None else None
+                if again is None or source not in running.live:
+                    why = again.error if again is not None else "nothing can call it again here"
+                    raise ValueError(f"step {source!r} returned a grid that wasn't kept, and it couldn't be "
+                                     f"made again: {why}")
+            assert record.fingerprint is not None
+            return running.live[source].copy(), record.fingerprint
+        assert record.stored_as is not None and record.output is not None
+        grid = self._opened(running, source, record.stored_as, "zarr", f"the output of step {source!r}",
+                            f"running recipe {running.recipe.name} (`latris data run`)")
+        return grid.copy(), record.output
+
+    def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
+        files = self._state(running).files
+        if source in files:
+            return files[source]  # the files of its tree
+        with contextlib.suppress(store.StoreError):
+            return (store.path(running.paths.root, running.dataset(source).fingerprint),)
+        return ()
+
+    def output_files(self, running: Running, source: str, record: StepRun) -> Iterable[Path]:
+        return self._state(running).files.get(source, ())
+
+    def made(self, returned: Any) -> bool:
+        return bool(_grid_identity.is_grid(returned))
+
+    def output(self, running: Running, step: Step, returned: Any, watch: Watch) -> Output:
+        """What a step's record says of the grid it returned, having stored it unless it is lazy and for
+        nothing. A lazy grid is computed as it is written, under *watch*."""
+        from latris.operations import _grids
+
+        grid = _grid_identity.as_grid(returned)
+        for name in grid.variables:
+            _grid_identity.type_of(grid[name])  # a type no fingerprint covers is refused before anything is stored
+        root = running.paths.root
+        fields: dict[str, Any]
+        if _grid_identity.is_lazy(grid) and not running.computes(step):
+            running.live[step.name] = grid
+            fields = {"output_type": self.name, "lazy": True, "grid": _grids.summarise(grid, computed=False),
+                      "succeeded": True}
+        elif _grid_identity.is_lazy(grid):
+            # Computed once, as it is written; its fingerprint and statistics are then of what the store holds.
+            stored_as = _grids.to_store(root, grid, watch=watch)
+            with _grids.from_store(root, stored_as) as (back, _):
+                fields = {"stored_as": stored_as, "output": _grid_identity.grid_fingerprint(back),
+                          "output_type": self.name, "grid": _grids.summarise(back), "succeeded": True}
+        else:
+            fingerprint = _grid_identity.grid_fingerprint(grid)
+            stored_as = _grids.to_store(root, grid)
+            with _grids.from_store(root, stored_as) as (back, _):
+                if _grid_identity.grid_fingerprint(back) != fingerprint:
+                    said = _grid_identity.compare(grid, back, fingerprints=(fingerprint, None))
+                    raise ValueError("its grid doesn't read back from the store as it was written: "
+                                     f"{'; '.join(said.structure) or said.explanation}")
+            fields = {"stored_as": stored_as, "output": fingerprint, "output_type": self.name,
+                      "grid": _grids.summarise(grid), "succeeded": True}
+
+        @contextlib.contextmanager
+        def held() -> Iterator[Any]:  # checks are held on what the store holds
+            with _grids.from_store(root, fields["stored_as"]) as (stored, _):
+                yield stored
+
+        return Output(fields, held)
+
+    def refuses(self, check: StepCheck) -> str | None:
+        return (f"{check.check} holds a table to something, and the step returned a grid: check a grid "
+                "with a function of your own (under 'run'), which is handed the grid")
+
+    def verify(self, root: Path, record: StepRun) -> None:
+        assert record.stored_as is not None
+        store.verify_tree(root, record.stored_as)
+
+    def objects(self, root: Path, fingerprint: str) -> list[str]:
+        """A Zarr folder's manifest and every file it lists; a NetCDF file is one object."""
+        try:
+            files = store.tree_files(root, fingerprint)
+        except store.CorruptObjectError:  # not a manifest: a grid in one file
+            return [fingerprint]
+        return [fingerprint, *dict.fromkeys(f.fingerprint for f in files)]
+
+    def describes(self, record: StepRun) -> bool:
+        if record.lazy:  # handed on uncomputed: nothing of it is stored, or taken back
+            return record.fingerprint is not None and record.stored_as is None
+        return record.output is not None and record.stored_as is not None and record.grid is not None
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> None:
+        from latris.operations import _grids
+
+        assert record.stored_as is not None
+        try:
+            with _grids.from_store(root, record.stored_as) as (grid, _):
+                fingerprint = _grid_identity.grid_fingerprint(grid)
+        except Exception as exc:  # noqa: BLE001 - objects that aren't a grid Latris can read
+            raise ValueError(f"its output isn't a grid stored as Zarr ({type(exc).__name__}: {exc})") from None
+        if fingerprint != record.output:
+            raise ValueError(f"its output isn't the grid its record names ({record.output})")
+
+
+# ── The kinds there are ─────────────────────────────────────────────────────────────────────────────
+
+TABLE = TableKind()
+KINDS: dict[str, Kind] = {}
+
+
+def register(kind: Kind) -> None:
+    """Make *kind* one the runner asks, under its name."""
+    KINDS[kind.name] = kind
+
+
+register(TABLE)
+register(GridKind())
+
+
+def of(name: str | None) -> Kind:
+    """The kind called *name*. None is a table: a record written before records said what they made."""
+    try:
+        return KINDS[name or TABLE.name]
+    except KeyError:
+        raise ValueError(f"{name!r} isn't a kind of data this Latris knows ({', '.join(sorted(KINDS))})") from None
+
+
+def of_record(record: StepRun) -> Kind:
+    """The kind of what a step's *record* says it made."""
+    return of(record.output_type)
+
+
+def of_returned(returned: Any) -> Kind:
+    """The kind of what a step returned: the one that recognises it, or a table."""
+    for kind in KINDS.values():
+        if kind is not TABLE and kind.made(returned):
+            return kind
+    return TABLE

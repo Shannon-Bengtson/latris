@@ -1,10 +1,23 @@
-"""Recipes and the runner, for tables (docs/engineering/DATA.md → "The recipe", "Running a recipe").
+"""Recipes and the runner, for tables and grids (docs/engineering/DATA.md → "The recipe", "Running a recipe").
+
+The runner doesn't tell one kind of data from another: for each input and each output it asks the kind
+(``operations/data_kinds.py``, which has a place for each). What follows says what the kinds there are do.
 
 A recipe (``data/recipes/<name>.yaml``) wires steps into a graph; a step is a plain Python function in a
 file under ``data/steps/``. This module reads recipes, says whether one's wiring fits its functions
 (``check``), and runs one (``run``): the steps an output needs, in dependency order, each handed its inputs
 as pandas tables, its output stored as Parquet in the data store (``repo/store.py``) and a ``StepRun``
 appended to ``data/runs.jsonl``.
+
+**Grids.** A dataset of kind ``grid`` reaches a step as an ``xarray.Dataset``, lazily (``operations/_grids.py``),
+and a step that returns a ``Dataset`` or a named ``DataArray`` made a grid: stored as Zarr, a tree in the
+store, under the grid's own fingerprint (``operations/_grid_identity.py``). A grid that is still lazy
+(dask-backed) when the step returns it is computed only when it is for something: the step is an output of
+the recipe, is marked ``keep``, lists checks, or is the draft being tried. Otherwise it is handed on as it
+is, its record says ``lazy`` and has no fingerprint or statistics, and a step that reads it records the
+fingerprint of the run that made it. Such a step has nothing stored to reuse: when its fingerprint matches an
+earlier run's it isn't run, unless a step that reads it has to run, and then it is called again without a
+new record.
 
 **The function's signature is the contract.** Its ordinary parameters are data inputs and its keyword-only
 parameters are settings::
@@ -13,6 +26,15 @@ parameters are settings::
 
 ``check`` reads a signature from the file's text and imports nothing, so it is safe where a project's code
 must not run (a server). ``run`` imports the files, and holds each loaded function to the same wiring.
+
+**A step asks for a large table lazily in the same place**, by annotating the data input as a pyarrow
+dataset::
+
+    def one_year(table: pyarrow.dataset.Dataset, *, year): ...
+
+It is then handed a scan over the input's Parquet object in the store, and only the columns and row groups
+its selections and filters need are read (``_asked``, ``data_kinds.TableKind``). An input with any other annotation,
+or none, is a pandas table. What a run records is the same either way.
 
 **Checks.** A step lists conditions held on every run's output (DATA.md → "Checks and tests"): built-in
 ones by name (``operations/step_checks.py``) or a function under ``data/steps/`` that takes the output and
@@ -43,7 +65,6 @@ import contextlib
 import hashlib
 import importlib.util
 import inspect
-import io
 import sys
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -51,9 +72,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _observe, step_checks, step_identity
-from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
+from latris.operations import _actor, _observe, data_kinds, step_checks, step_identity
 from latris.operations.commit import auto_commit
+from latris.operations.data_kinds import (  # noqa: F401 - the names other modules read here
+    ROW_GROUP_ROWS,
+    _dataset_file,
+    _dataset_table,
+    _from_store,
+    _scan,
+    _to_store,
+    summarise,
+)
+from latris.operations.data_kinds import Running as _Running
 from latris.operations.errors import NotFoundError
 from latris.repo import git, store
 from latris.repo.layout import ProjectPaths, contained_path
@@ -63,8 +93,7 @@ from latris.schema import new_id
 from latris.schema.common import default_provenance, now_utc
 from latris.schema.recipes import (
     CheckResult,
-    ColumnSummary,
-    Environment,
+    Observation,
     Recipe,
     Step,
     StepCheck,
@@ -428,14 +457,18 @@ def _check_problems(step: Step, paths: ProjectPaths) -> list[Problem]:
 
 def _run_checks(
     step: Step, table: pd.DataFrame, inputs: Mapping[str, step_checks.InputFacts],
-    functions: Mapping[str, Callable[..., Any]],
+    functions: Mapping[str, Callable[..., Any]], kind: data_kinds.Kind = data_kinds.TABLE,
 ) -> list[CheckResult]:
-    """The result of each check *step* lists, on its output *table*. A function check is handed a copy, so
-    it can't change what is stored; one that raises, or returns something other than a list of problems in
-    words, has failed and says so."""
+    """The result of each check *step* lists, on its output *table* (of *kind*; a built-in check holds a
+    table to something, and another kind says why it can't be held to one). A function check is handed a
+    copy, so it can't change what is stored; one that raises, or returns something other than a list of
+    problems in words, has failed and says so."""
     results: list[CheckResult] = []
     for check in step.checks:
-        if check.check is not None:
+        refused = kind.refuses(check) if check.check is not None else None
+        if refused is not None:
+            problems = [refused]
+        elif check.check is not None:
             problems = step_checks.run_built_in(check, table, inputs, step)
         else:
             try:
@@ -653,108 +686,56 @@ def _load_functions(
     return functions, checks
 
 
-def _call(function: Callable[..., Any], step: Step, tables: Mapping[str, pd.DataFrame]) -> Any:
+def _asked(function: Callable[..., Any]) -> dict[str, Any]:
+    """How *function* asks for each of its data inputs: the annotation on the parameter, which the input's
+    kind reads (``data_kinds``: a table annotated as a pyarrow dataset, ``LAZY_ANNOTATION``, is handed
+    lazily), whatever name the file imported it under. None for a parameter with no annotation.
+
+    An annotation written as text (``from __future__ import annotations``, in quotes, or both) is read in
+    the file's own names; one that names nothing there (an import under ``TYPE_CHECKING``) is given as the
+    text it was written as."""
+    try:
+        written = dict(inspect.get_annotations(function))
+    except Exception:  # noqa: BLE001 - an annotation that can't be evaluated asks for nothing
+        return {}
+    names = dict(getattr(function, "__globals__", {}))
+    return {name: _resolved(written.get(name), names) for name in _contract_of(function).data}
+
+
+def _resolved(annotation: Any, names: dict[str, Any]) -> Any:
+    """What *annotation* stands for: text is read in *names* until it is text no longer (a quoted
+    annotation in a file with postponed annotations is text twice over)."""
+    for _ in range(4):  # as written, postponed, quoted, and one to spare; never a loop on text naming itself
+        if not isinstance(annotation, str):
+            return annotation
+        text = annotation.strip()
+        try:
+            annotation = eval(text, dict(names))  # noqa: S307 - the step's own code, which is about to run
+        except Exception:  # noqa: BLE001 - names nothing in the file
+            return text
+    return None
+
+
+def _facts(running: _Running, step: Step, handed: Mapping[str, Any],
+           asked: Mapping[str, Any]) -> dict[str, step_checks.InputFacts]:
+    """What the step's checks compare its output with: each input's facts, before the step has it, as its
+    kind gives them (``Kind.facts``)."""
+    if not step.checks:
+        return {}
+    compared = step_checks.compared(step)
+    out: dict[str, step_checks.InputFacts] = {}
+    for argument, thing in handed.items():
+        facts = running.kind_of(step.inputs[argument]).facts(thing, asked.get(argument), argument in compared)
+        if facts is not None:
+            out[argument] = facts
+    return out
+
+
+def _call(function: Callable[..., Any], step: Step, tables: Mapping[str, Any]) -> Any:
     positional = [n for n, p in inspect.signature(function).parameters.items() if p.kind is p.POSITIONAL_ONLY]
     args = [tables[n] for n in positional if n in tables]
     kwargs = {n: t for n, t in tables.items() if n not in positional}
     return function(*args, **kwargs, **step.params)
-
-
-def _to_store(root: Path, table: pd.DataFrame, fingerprint: str) -> str:
-    """Store *table* as Parquet and return the object's fingerprint, having read it back: what the store
-    gives the next step must be the table that was fingerprinted."""
-    buffer = io.BytesIO()
-    table.to_parquet(buffer, engine="pyarrow", index=False)
-    stored_as = store.put_bytes(root, buffer.getvalue())
-    back = _from_store(root, stored_as)
-    if _fingerprint_or_none(back) != fingerprint:
-        kinds = [(name, column_type(table[name]), _type_or_dtype(back[name])) for name in table.columns
-                 if name in back.columns]
-        changed = [f"{name} ({was} comes back as {now})" for name, was, now in kinds if was != now]
-        raise ValueError("its table doesn't read back from the store as it was written: "
-                         f"{', '.join(changed) or 'its values change'}. Give each such column a plain type in "
-                         "the step (a category of numbers or of true and false isn't kept by Parquet)")
-    return stored_as
-
-
-def _fingerprint_or_none(table: pd.DataFrame) -> str | None:
-    try:
-        return table_fingerprint(table)
-    except TableTypeError:
-        return None
-
-
-def _type_or_dtype(column: pd.Series) -> str:
-    try:
-        return column_type(column)
-    except TableTypeError:
-        return f"Python objects ({column.dtype})"
-
-
-def _from_store(root: Path, stored_as: str) -> pd.DataFrame:
-    """A stored table, its bytes checked against their fingerprint first: changed bytes are never used quietly."""
-    import pandas as pd
-
-    store.verify(root, stored_as)
-    return as_table(pd.read_parquet(store.path(root, stored_as), engine="pyarrow"))
-
-
-def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
-    """Where a registered dataset's bytes are: its object in the store."""
-    from latris.operations import datasets as dataset_ops
-
-    return store.path(paths.root, dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint)
-
-
-def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``)."""
-    from latris.operations import data_access
-
-    return as_table(data_access.load(dataset_id, paths).table)
-
-
-def _table_in(file: Path) -> pd.DataFrame:
-    """The table a dataset's *file* holds, read in the format its name's ending says (a run request's input,
-    carried out outside a project: ``operations/recipe_runner.run_request``)."""
-    from latris.operations._tables import format_of, read_table
-
-    return as_table(read_table(file, format_of(file.name)))
-
-
-def _finite(value: Any) -> float | None:
-    import math
-
-    number = float(value)
-    return number if math.isfinite(number) else None
-
-
-def summarise(table: pd.DataFrame) -> list[ColumnSummary]:
-    """Each column's statistics over every row (``schema/recipes.py::ColumnSummary`` says which apply)."""
-    import numpy as np
-
-    out: list[ColumnSummary] = []
-    for name in table.columns:
-        column = table[name]
-        kind = column_type(column)
-        present = column.dropna()
-        summary = ColumnSummary(name=name, type=kind, missing=int(column.isna().sum()),
-                                distinct=int(present.nunique()))
-        inner = kind.removeprefix("category[").removesuffix("]")
-        if kind == "bool" and len(present):
-            summary.mean = _finite(present.astype("float64").mean())
-        elif inner != "bool" and (inner.startswith(("int", "uint", "float"))) and len(present):
-            numbers = present.astype("float64")
-            summary.minimum, summary.maximum = _finite(numbers.min()), _finite(numbers.max())
-            summary.mean = _finite(numbers.mean())
-            with np.errstate(invalid="ignore"):  # an infinite value has no spread: None, without a warning
-                summary.std = _finite(numbers.std()) if len(numbers) > 1 else None
-        elif inner.startswith(("datetime", "timedelta")) and len(present):
-            summary.minimum, summary.maximum = present.min().isoformat(), present.max().isoformat()
-        elif inner == "string" and len(present):
-            texts = present.astype("object")
-            summary.minimum, summary.maximum = str(min(texts)), str(max(texts))
-        out.append(summary)
-    return out
 
 
 def _earlier_runs(paths: ProjectPaths) -> dict[tuple[str, str, str], StepRun]:
@@ -786,75 +767,32 @@ def _identity(running: _Running, step: Step, known: Mapping[str, Any] | None = N
 
 
 def _fingerprint_of(running: _Running, source: str) -> str:
-    """The fingerprint of what *source* gives a step, without reading a stored table to find it."""
+    """The fingerprint of what *source* gives a step, without reading a stored output to find it."""
     if source in running.made:
-        output = running.made[source].output
-        assert output is not None
+        made = running.made[source]
+        output = made.fingerprint if made.lazy else made.output  # a lazy output: the run that made it
+        if output is None:
+            raise ValueError(f"step {source!r} left nothing to read")
         return output
-    if source not in running.datasets:
-        table = running.dataset_table(source)
-        running.datasets[source] = (table, table_fingerprint(table))
-    return running.datasets[source][1]
+    return running.kind_of(source).dataset_fingerprint(running, source)
 
 
 def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None:
     """The newest earlier run of *step* with this *fingerprint* whose output may be reused: it succeeded,
-    and its stored table is in the store with its bytes unchanged."""
+    and what it stored is in the store, unchanged (as its kind verifies it)."""
     if running.fresh:
         return None
     earlier = running.earlier.get((step.id, step.name, fingerprint))
+    if earlier is not None and earlier.lazy:
+        # Nothing was stored and nothing has to be: the step is called again only if a step that reads it runs.
+        return None if running.computes(step) else earlier
     if earlier is None or earlier.stored_as is None or earlier.output is None:
         return None
     try:
-        store.verify(running.paths.root, earlier.stored_as)
-    except (OSError, store.StoreError):
-        return None  # gone or changed: run the step again
+        data_kinds.of_record(earlier).verify(running.paths.root, earlier)
+    except (OSError, ValueError, store.StoreError):
+        return None  # gone or changed (or of a kind this Latris doesn't know): run the step again
     return earlier
-
-
-@dataclass
-class _Running:
-    """A run in progress: what each dataset and each finished step holds."""
-
-    paths: ProjectPaths
-    recipe: Recipe
-    commit: str
-    author: Any
-    environment: Environment
-    fresh: bool = False
-    record: bool = True  # False: a draft's run (``operations/recipe_drafts.py``), recorded nowhere in the project
-    earlier: dict[tuple[str, str, str], StepRun] = field(default_factory=dict)  # (step ID, name, fingerprint) → newest
-    reused: list[str] = field(default_factory=list)  # names of the steps whose stored output was reused
-    datasets: dict[str, tuple[pd.DataFrame, str]] = field(default_factory=dict)  # local name → table, fingerprint
-    made: dict[str, StepRun] = field(default_factory=dict)  # step name → its record
-    # Local name → the file holding that dataset, when the run isn't in a project: a run request's inputs
-    # (``operations/recipe_runner.py``). None: each dataset is the project's registered one.
-    dataset_files: Mapping[str, Path] | None = None
-
-    def dataset_file(self, source: str) -> Path:
-        """The file of the dataset the recipe calls *source*."""
-        if self.dataset_files is not None:
-            return self.dataset_files[source]
-        return _dataset_file(self.paths, self.recipe.datasets[source])
-
-    def dataset_table(self, source: str) -> pd.DataFrame:
-        """The table of the dataset the recipe calls *source*, read from its file."""
-        if self.dataset_files is not None:
-            return _table_in(self.dataset_files[source])
-        return _dataset_table(self.paths, self.recipe.datasets[source])
-
-    def table(self, source: str) -> tuple[pd.DataFrame, str]:
-        """What *source* (a dataset's local name or a finished step's) gives a step: a table of the step's
-        own to change as it likes, and its fingerprint."""
-        if source in self.made:
-            record = self.made[source]
-            assert record.stored_as is not None and record.output is not None
-            return _from_store(self.paths.root, record.stored_as), record.output
-        if source not in self.datasets:
-            table = self.dataset_table(source)
-            self.datasets[source] = (table, table_fingerprint(table))
-        table, fingerprint = self.datasets[source]
-        return table.copy(deep=True), fingerprint
 
 
 class _Stopped(Exception):
@@ -862,30 +800,49 @@ class _Stopped(Exception):
 
 
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
-    """The files a step may open while it runs: those of its own declared inputs, by their exact paths (a
-    table handed over lazily is read from its file as the step uses it). An earlier step's output is its
-    store object, and so is a dataset's bytes. Nothing else of the store or the project is."""
+    """The files a step may open while it runs: those of its own declared inputs, by their exact paths, as
+    each input's kind names them (``Kind.dataset_files``, ``Kind.output_files``). A lazy output an earlier
+    step handed on is still read from what that step read, so those files are the step's too. Called once
+    the inputs are handed over. Nothing else of the store or the project is."""
+    by_name = {s.name: s for s in running.recipe.steps}
     out: list[Path] = []
-    for source in step.inputs.values():
+    seen: set[str] = set()
+    todo = list(step.inputs.values())
+    while todo:
+        source = todo.pop(0)
+        if source in seen:
+            continue
+        seen.add(source)
         record = running.made.get(source)
         if record is not None:
-            if record.stored_as is not None:
-                out.append(store.path(running.paths.root, record.stored_as))
+            out.extend(running.kind_of(source).output_files(running, source, record))
+            if record.lazy and source in by_name:
+                todo.extend(by_name[source].inputs.values())
         elif source in running.recipe.datasets:
-            out.append(running.dataset_file(source))
+            out.extend(running.kind_of(source).dataset_files(running, source))
     return tuple(out)
+
+
+def _joined(first: Observation | None, second: Observation) -> Observation:
+    """What was seen while the step ran and while its lazy output was computed, each thing once."""
+    if first is None:
+        return second
+    seen = list(first.seen) + [s for s in second.seen if s not in first.seen]
+    return first.model_copy(update={"seen": seen, "more": first.more + second.more})
 
 
 def _run_step(
     running: _Running, step: Step, function: Callable[..., Any],
     check_functions: Mapping[str, Callable[..., Any]] | None = None, identity: Mapping[str, Any] | None = None,
+    *, append: bool = True,
 ) -> StepRun:
     """Run one step and append its record (unless the run records nothing), whether it succeeded, raised or
     failed a check. *identity* is what ``_identity`` worked out for it, when the caller has it already.
 
-    The runner listens for what the step reads only while its function runs: not while its module and its
-    inputs are loaded, its output stored or its checks run. A step that opens a file it wasn't handed,
-    connects or starts a process is stopped there (DATA.md → "What a step read: observed, not guaranteed"):
+    The runner listens for what the step reads only while its function runs, and while a lazy output it
+    returned is computed as it is written: not while its module and its inputs are loaded, its output put in
+    the store or its checks run. A step that opens a file it wasn't handed, connects or starts a process is
+    stopped there (DATA.md → "What a step read: observed, not guaranteed"):
     its record's error says what it did and what to do instead, and the run stops."""
     started_at, started = now_utc(), _clock()
     record: dict[str, Any] = {"inputs": {}}
@@ -895,11 +852,31 @@ def _run_step(
         if identity is None:  # an input couldn't be read: this raises, and the record says why
             record.update(_identity(running, step, known))
         tables: dict[str, Any] = {}
+        asked = _asked(function)
         for argument, source in step.inputs.items():
-            tables[argument], record["inputs"][argument] = running.table(source)
-        # Taken before the step has the tables: it may change them.
-        facts = {argument: step_checks.facts_of(table) for argument, table in tables.items()} if step.checks else {}
-        with _observe.listening(running.paths.root, step=step.name, allowed=_own_objects(running, step),
+            tables[argument], record["inputs"][argument] = running.hand(source, asked.get(argument))
+        # Taken before the step has its inputs: it may change them.
+        facts = _facts(running, step, tables, asked)
+        allowed = _own_objects(running, step)
+
+        @contextlib.contextmanager
+        def watching(folder: Path) -> Iterator[None]:
+            """The same watch again, while a lazy output the step returned is computed: what it reads then is
+            added to what the step was seen to read, and what it may not do stops the step. *folder* is the
+            empty one it is written into."""
+            with _observe.listening(running.paths.root, step=step.name, allowed=allowed,
+                                    store=running.paths.root / store.location(), writing=(folder,)) as again:
+                try:
+                    yield
+                except Exception:
+                    if again.stopped is None:
+                        raise
+                finally:
+                    record["observed"] = _joined(record.get("observed"), again())
+            if again.stopped is not None:
+                raise _Stopped(again.stopped)
+
+        with _observe.listening(running.paths.root, step=step.name, allowed=allowed,
                                 store=running.paths.root / store.location()) as observed:
             try:
                 returned = _call(function, step, tables)
@@ -910,14 +887,13 @@ def _run_step(
                 record["observed"] = observed()
         if observed.stopped is not None:  # even when the step caught it and went on
             raise _Stopped(observed.stopped)
-        table = as_table(returned)
-        fingerprint = table_fingerprint(table)
-        record.update(
-            stored_as=_to_store(running.paths.root, table, fingerprint), output=fingerprint, output_type="table",
-            rows=len(table), columns=summarise(table), succeeded=True,
-        )
-        record["checks"] = _run_checks(step, table, facts, check_functions or {})
-        failed = [c.check for c in record["checks"] if not c.passed]
+        kind = data_kinds.of_returned(returned)
+        made = kind.output(running, step, returned, watching)
+        record.update(made.fields)
+        if step.checks:
+            with made.held() as held:
+                record["checks"] = _run_checks(step, held, facts, check_functions or {}, kind)
+        failed = [c.check for c in record.get("checks", []) if not c.passed]
         if failed:
             record.update(succeeded=False, error=f"{len(failed)} check{'' if len(failed) == 1 else 's'} failed "
                                                  f"on the output: {', '.join(failed)}")
@@ -930,9 +906,23 @@ def _run_step(
         recipe=running.recipe.name, recipe_commit=running.commit, params=dict(step.params),
         author=running.author, started_at=started_at, duration_seconds=round(_clock() - started, 3), **record,
     )
-    if running.record:
+    if running.record and append:
         dump_jsonl_append(run, running.paths.data_runs_jsonl)
     return run
+
+
+def calling_again(
+    running: _Running, functions: Mapping[str, Callable[..., Any]],
+    check_functions: Mapping[str, Mapping[str, Callable[..., Any]]],
+) -> Callable[[str], StepRun]:
+    """How a run gets a lazy grid whose step was reused (nothing of it is stored): the step's function is
+    called again, under the same watch, and nothing is recorded for it."""
+    by_name = {s.name: s for s in running.recipe.steps}
+
+    def again(name: str) -> StepRun:
+        return _run_step(running, by_name[name], functions[name], check_functions.get(name), append=False)
+
+    return again
 
 
 def _require_table_libraries() -> None:
@@ -958,7 +948,9 @@ def run(
     runs every step regardless.
 
     A recipe whose wiring doesn't fit its functions is refused before anything runs (``RecipeError``).
-    Each step is handed its inputs as pandas tables; its output is stored as Parquet in the data store and
+    Each step is handed its inputs as pandas tables (one it asked for lazily, as a scan over its stored
+    object: ``_asked``; a grid as an ``xarray.Dataset``); its output is stored in the data store (a
+    table as Parquet, a grid as Zarr; a lazy grid that is for nothing isn't) and
     its ``StepRun`` appended to ``data/runs.jsonl``, with the result of each check the step lists and what
     the runner saw the step read beyond what it was handed. A step that raises, or whose output fails a
     check, stops the run: its record says so, the steps after it don't run, and the steps before it keep
@@ -976,8 +968,9 @@ def run(
     running = _Running(paths=paths, recipe=recipe, commit=_head(paths.root), author=_actor.author(paths.root),
                        environment=step_identity.environment(), fresh=fresh,
                        earlier={} if fresh else _earlier_runs(paths))
-    with _step_code(paths) as load:
+    with _step_code(paths) as load, running.opened:
         functions, check_functions = _load_functions(recipe, steps, load, paths)
+        running.again = calling_again(running, functions, check_functions)
         for step in steps:
             try:
                 identity: dict[str, Any] | None = _identity(running, step)
@@ -999,7 +992,8 @@ def run(
     sha = auto_commit(
         paths.root,
         subject=f"Data run: {recipe.name} ({len(ran)} step{'' if len(ran) == 1 else 's'} ran{reused}{failed})",
-        body="\n".join(f"{r.step}: {r.output if r.succeeded else r.error}" for r in ran),
+        body="\n".join(f"{r.step}: {(r.output or data_kinds.of_record(r).not_stored) if r.succeeded else r.error}"
+                       for r in ran),
         paths=[paths.data_runs_jsonl],
     ) if ran else ""
     outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}

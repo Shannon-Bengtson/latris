@@ -14,6 +14,7 @@ from latris.operations import nodes as node_ops
 from latris.operations.analysis_results import report_results
 from latris.operations.datasets import add_dataset
 from latris.operations.init import init_project
+from tests.operations.technical_claims import technical_claims
 
 TRUE_EFFECT = 2.0
 
@@ -219,7 +220,7 @@ def test_record_report_claims_and_stale_on_data_change(project):
     assert [r.run.id for r in res] == [run_id] and not res[0].stale
     md = render(ProjectPaths(project), model_type="dag", ai=False)
     assert "Effect estimate" in md and "Unadjusted" in md and "This is the effect only if" in md
-    answer = extract_claims("answer_to_question", "dag", root=project)
+    answer = technical_claims("answer_to_question", "dag", root=project)
     assert any("Effect of Exercise on Heart health" in c for c in answer)
     assert any("Adjusting for Age moved the estimate" in c for c in answer)
     limits = extract_claims("assumptions_limitations", "dag", root=project)

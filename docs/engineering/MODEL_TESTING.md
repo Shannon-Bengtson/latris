@@ -4,7 +4,8 @@
 `schema/model_tests.py`, `operations/model_tests.py` (the register and its
 rules), `operations/test_kinds/` (one plugin per kind),
 `operations/test_state.py` (what results feed), `exporters/testing.py` (the
-report section). Open work is under [Open](#open).*
+report section), `operations/step_tests.py` (a test of a step of a recipe).
+Open work is under [Open](#open).*
 
 A model in Latris can be shown to be well-formed, and its result can be shown
 with its uncertainty. Neither says whether the model has been held against
@@ -287,6 +288,98 @@ need no split:
 Guarded by `tests/operations/test_independence_tests.py` and
 `test_refutation_tests.py`.
 
+## Tests of a step
+
+A step of a recipe turns inputs into outputs, as a model does, so the
+behaviour kinds that need only an input and an output apply to it
+([DATA.md](DATA.md) → "Checks and tests"). A test with a known answer is what
+catches an error of meaning that a view and summary statistics miss (DATA.md →
+"A recorded step that was wrong").
+
+A step test is a test like any other: the same register, runs, states and
+rules, a target with its own provenance. What differs is its `subject`, in
+place of a model type's setup and observation:
+
+```yaml
+- id: test_01J…
+  model_type: ""                   # a step belongs to no model type
+  kind: limiting-case
+  statement: A temperature that depends only on the calendar day has no anomaly
+  subject:
+    recipe_id: recipe_…
+    step_id: step_…
+    inputs:                        # what each data input of the step is handed
+      temperature: {file: tests/fixtures/calendar.csv, dates: [date]}
+    column: anomaly                # what is read from the output, as one number
+    statistic: max-abs
+  observe: {target_id: step_…}
+  criterion: {equals: 0.0, tolerance: 1.0e-09}
+```
+
+- **What the step is given**, for each of its data inputs: `rows` written in
+  the test (a small table, at most 200 rows), a fixture `file` of the project
+  (CSV or Parquet, by its path from the project's folder, committed with it),
+  or a registered `dataset`. `dates` names the columns of rows or of a CSV
+  file to read as dates. Every input the step's function requires must be
+  given: the test never reads the recipe's own data.
+- **Its settings** are the step's own, as the recipe has them. A test that
+  came with a template states its own (`params`), since it holds the
+  template's code, however the project uses the step.
+- **What is read**: `column` of the output, over the rows whose columns have
+  the values `where` gives. With a `statistic` (`min`, `max`, `mean`,
+  `median`, `sum`, `std`, `max-abs`, `count`, `missing`, `distinct`), that
+  statistic of those rows; with none, the value of the one row they must then
+  be (a column's value at a key).
+- **What is moved**: `changes` set a setting or a column of an input `to` a
+  value, or move a number `by` an amount (`+20%`, `-5`); `sweep` takes a
+  setting across a range, or multiplies an input column by each factor of
+  one.
+
+| Kind | Of a step |
+|---|---|
+| `direction` | With the changes in place, the reading is higher, lower or the same as without them |
+| `monotonic` | Across the range of one setting, or of one input column scaled, the reading only rises or only falls. A setting that is a whole number in the recipe takes whole numbers |
+| `magnitude` | The reading lies within the bounds |
+| `extreme-condition`, `limiting-case` | The reading takes the known value, within the tolerance. Unlike a model's, it needs no change: what the step is given is the condition |
+
+Any other kind is refused, saying why it can't be of a step and which can
+(`step_tests.why_not`).
+
+**A run stands while the step's definition is as it was**: its code (its file
+and every project file it imports), its settings, its checks and its key, as
+a person's review of a step reads them (`step_review.definition`), together
+with the bytes of a fixture file and the version of a dataset the test hands
+it. A change to any of them, in Latris or in an editor, makes the test read
+as not run since the step changed. A step removed from its recipe leaves its
+tests inconclusive.
+
+**Running a step test runs the project's code**, so it happens where a
+recipe may run: on the command line ([DATA.md](DATA.md) → "Where it runs").
+Over the API, `POST /api/tests/run` refuses a step test that is named and
+leaves the step tests as they stand when it runs every test; writing,
+listing, confirming and waiving one run nothing and work everywhere. The
+step's function runs as the recipe's runner runs it: a step that opens a
+file it wasn't handed, connects or starts a process is stopped, and the test
+is inconclusive, as it is when the step raises or its output has no such
+column.
+
+**A template's tests come with it.** Each template Latris ships has tests
+with known answers (`step_templates/_tests.yaml`). Adding a step from a
+template, or keeping a draft of one, writes them into the register as tests
+of that step, in the same commit, recorded as `imported`; nothing runs until
+`latris test run`. They pass on the template as shipped, and one fails when
+an edit to the project's copy changes what it holds.
+
+**The report** says how many of the project's steps have tests, and under
+"What was not tested" names each recipe output that rests on a step with
+none (the output's own step and every step upstream of it). A step test that
+fails and that nobody has accepted is listed in the interpretation's limits
+of every model type of the project, as a model's own failed test is in its
+type's: the data stands under them all (`test_state.limits`).
+
+Guarded by `tests/operations/test_step_tests.py` and
+`tests/step_templates/test_shipped_tests.py`.
+
 ## Comparison tests
 
 The model's result against a result from somewhere else, within a stated
@@ -427,6 +520,10 @@ not a person's model.
   checked against the originals: [#172](https://github.com/Shannon-Bengtson/latris/issues/172).
 - A path model's fit statistics as tests against data, once path models
   exist: [#47](https://github.com/Shannon-Bengtson/latris/issues/47).
+- A step test of a step that reads a grid, and running step tests where
+  Latris is hosted: with gridded data
+  ([#370](https://github.com/Shannon-Bengtson/latris/issues/370)) and a
+  host's runner ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
 
 ## Sources
 

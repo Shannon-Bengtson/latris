@@ -104,12 +104,18 @@ def definition(test: ModelTest) -> str:
         asked["refutation"] = said(test.refutation)
     if test.library is not None:
         asked["library"] = said(test.library)
+    if test.subject is not None:
+        asked["subject"] = said(test.subject)
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _model_fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
     from latris.operations.analysis_results import fingerprint
 
+    if test.subject is not None:  # a test of a step ran on the step's definition and what it was handed
+        from latris.operations import step_tests
+
+        return step_tests.fingerprint(test, paths)
     started: dict[str, str] = {}
     if test.setup.scenario:
         from latris.operations.scenarios import saved
@@ -197,6 +203,7 @@ def standings(*, include_retired: bool = False, root: Path | None = None) -> lis
         state: TestState = "not-run"
         if latest is not None:
             of = test.model_type if test.other is None else f"{test.model_type}+{test.other.model_type}"
+            of = f"step-test:{test.id}" if test.subject is not None else of
             of += f"@{test.setup.scenario}" if test.setup.scenario else ""
             of += f"&{test.kind}" if test_kinds.kind(test.kind).also_reads is not None else ""
             if of not in fingerprints:
@@ -207,11 +214,30 @@ def standings(*, include_retired: bool = False, root: Path | None = None) -> lis
                 if state == "failed":
                     waiver = _waiver(test, mine, decisions)
                     state = "waived" if waiver else "failed"
-        setup, criterion = test_kinds.kind(test.kind).words(test, names)
+        setup, criterion = _words(test, names)
         out.append(Standing(test, state, latest, stale, len(mine), waiver, setup, criterion,
                             _confirmed(test, mine[0] if mine else None),
                             edited_after_run=any(r.definition != definition(test) for r in mine)))
     return out
+
+
+def _words(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
+    """The setup and the criterion as a reader is shown them: the kind's words, or a step test's."""
+    if test.subject is not None:
+        from latris.operations import step_tests
+
+        return step_tests.words(test, names)
+    return test_kinds.kind(test.kind).words(test, names)
+
+
+def _prepare(test: ModelTest, paths: ProjectPaths) -> None:
+    """Refuse a test its kind can't hold as written."""
+    if test.subject is not None:
+        from latris.operations import step_tests
+
+        step_tests.prepare(test, paths)
+    else:
+        test_kinds.kind(test.kind).prepare(test, paths)
 
 
 def standing(ref: str, *, root: Path | None = None) -> Standing:
@@ -227,7 +253,7 @@ _STATE_WORDS = {"passed": "passed", "failed": "failed", "waived": "failed and ac
 def state_words(s: Standing) -> str:
     """A test's state for a reader: "not run since the model changed" says why."""
     if s.state == "not-run" and s.stale:
-        return "not run since the model or the test changed"
+        return f"not run since the {'model' if s.test.subject is None else 'step'} or the test changed"
     return _STATE_WORDS[s.state]
 
 
@@ -293,7 +319,7 @@ def _statement(kind: test_kinds.Kind, test: ModelTest, paths: ProjectPaths) -> s
     from latris.operations.targets import names
     from latris.operations.test_kinds import behaviour
 
-    setup, criterion = kind.words(test, {**names(paths), **behaviour.cell_names([test], paths)})
+    setup, criterion = _words(test, {**names(paths), **behaviour.cell_names([test], paths)})
     return f"With {setup}: {criterion}" if setup else criterion[:1].upper() + criterion[1:]
 
 
@@ -382,6 +408,21 @@ def _choice_on_both_sides(paths: ProjectPaths, model_type: str, observe: dict[st
     return observe, {**other, "observe": theirs}
 
 
+def _observed_column(paths: ProjectPaths, dataset_id: str, column: str, target_id: str,
+                     entities: list[Any]) -> tuple[str, str | None]:
+    """The column a test against data compares its output with, and the binding it came from when it did:
+    the one named, or else the one the output's factor is bound to in this data, or else one named like
+    the factor."""
+    if column:
+        return column, None
+    from latris.operations import _bindings
+
+    binding = _bindings.bound(paths, dataset_id).get(target_id)
+    if binding is not None:
+        return binding.column, binding.id
+    return next(e.label for e in entities if e.id == target_id), None
+
+
 def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
                 data: dict[str, Any] | None) -> DataSetup | None:
     """What a test against data reads, from what a caller named: the dataset as it is now, the split, and a
@@ -407,9 +448,9 @@ def _data_setup(paths: ProjectPaths, model_type: str, observe: dict[str, Any],
         raise ValueError("fitting for a test needs rows held out: say the split (the time after which rows are "
                          "held out, or --split), and the model is fitted on the other rows")
     sampled = design in ("holdout", "k-fold")
+    column, binding_id = _observed_column(paths, read.ref, column, target.target_id, entities)
     setup = DataSetup(
-        dataset_id=read.ref, dataset_fingerprint=read.fingerprint, time=time,
-        column=column or next(e.label for e in entities if e.id == target.target_id),
+        dataset_id=read.ref, dataset_fingerprint=read.fingerprint, time=time, column=column, binding_id=binding_id,
         also={resolve_entity(name, entities).id: col for name, col in (data.get("also") or {}).items()},
         where={str(k): str(v) for k, v in (data.get("where") or {}).items()},
         split=DataSplit(
@@ -444,14 +485,18 @@ def _independence(paths: ProjectPaths, observe: dict[str, Any],
     given = [resolve_entity(str(name), entities) for name in said.get("given") or []]
     read = data_access.load(str(said["dataset"]), paths)
     overrides = {resolve_entity(name, entities).id: col for name, col in (said.get("columns") or {}).items()}
-    columns = _map_columns(read.table, [x, y, *given], overrides)
+    from latris.operations import _bindings as binding_ops
+
+    bound = {f: b for f, b in binding_ops.bound(paths, read.ref).items() if f not in overrides}
+    columns = _map_columns(read.table, [x, y, *given], overrides, bound)
     missing = [e.label for e in (x, y, *given) if e.id not in columns]
     if missing:
         raise ValueError(f"the dataset has no column named like {', '.join(missing)}: say which column holds "
                          "each (factor=column)")
     return Observation(target_id=x.id), Independence(
         dataset_id=read.ref, dataset_fingerprint=read.fingerprint, of=y.id,
-        given=[e.id for e in given], columns=columns, measure=said.get("measure") or "linear")
+        given=[e.id for e in given], columns=columns, measure=said.get("measure") or "linear",
+        bindings={e.id: bound[e.id].id for e in (x, y, *given) if e.id in bound})
 
 
 def _structure(k: test_kinds.Kind, paths: ProjectPaths, observe: dict[str, Any],
@@ -496,6 +541,7 @@ def add_test(
     source: str | None = None,
     rationale: str | None = None,
     model_type: str | None = None,
+    step: dict[str, Any] | None = None,
     checked: bool = False,
     root: Path | None = None,
 ) -> tuple[ModelTest, str]:
@@ -526,6 +572,10 @@ def add_test(
     ``source`` is a reference's key: where the criterion comes from, cited as evidence on the test's
     criterion in the same commit. A kind whose criterion is a source's result needs one.
 
+    ``step`` makes it a test of a step of a recipe, not of a model: ``{step, inputs, changes, sweep, column,
+    where, statistic}`` (``operations/step_tests.subject_from`` says what each is). ``observe`` and the
+    model's own options are then left out.
+
     A test written by an AI agent is recorded as AI-proposed and unconfirmed (``confirm_test``).
     ``checked``: the test arrives already confirmed (a build spec carrying a person's check).
     """
@@ -534,6 +584,13 @@ def add_test(
 
     paths = require_project(root)
     k = test_kinds.kind(kind)
+    if step:
+        of_a_model = [changes, sweep, scenario, rank, than, choice, other, data, independence, refutation,
+                      model_type, *((observe or {}).get(x) for x in ("target", "cell", "metric", "state"))]
+        return _add_step_test(paths, k, statement, step, source=source, rationale=rationale, checked=checked,
+                              of_a_model=any(of_a_model),
+                              criterion={"expect": expect, "min": minimum, "max": maximum, "equals": equals,
+                                         "tolerance": tolerance})
     model_type = active_model_type(model_type, root=paths.root)
     why_not = k.unable(model_type)
     if why_not:
@@ -583,6 +640,72 @@ def add_test(
         test.observe.metric = None  # the whole series is compared, not one number of it
     k.prepare(test, paths)
     test.statement = (statement or "").strip() or _statement(k, test, paths)
+    return _record(paths, test, source)
+
+
+def _add_step_test(paths: ProjectPaths, k: test_kinds.Kind, statement: str | None, said: dict[str, Any], *,
+                   criterion: dict[str, Any], source: str | None, rationale: str | None,
+                   checked: bool, of_a_model: bool = False) -> tuple[ModelTest, str]:
+    """Record a test of a step (``add_test(step=…)``). *of_a_model*: the caller also said something only
+    a model's test says, which is refused."""
+    from latris.operations import step_tests
+
+    if of_a_model:
+        raise ValueError("a test of a step says what the step is given and what is read from its output "
+                         "(--input, --column, --where, --statistic); it reads no factor of a model and "
+                         "belongs to no model type")
+    why_not = step_tests.why_not(k.name)
+    if why_not:
+        raise ValueError(why_not)
+    rationale = (rationale or "").strip()
+    if not rationale:
+        raise ValueError("a test needs a rationale: why must the step behave this way?")
+    subject, reads = step_tests.subject_from(paths, said)
+    test = ModelTest(
+        id=new_id("test"), model_type="", kind=k.name, statement="-", observe=reads, subject=subject,
+        criterion=_criterion(paths, "", criterion), rationale=rationale,
+        checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
+    )
+    step_tests.prepare(test, paths)
+    test.statement = (statement or "").strip() or _statement(k, test, paths)
+    return _record(paths, test, (source or "").strip() or None)
+
+
+def with_template_tests(paths: ProjectPaths, recipe: Any, step: Any, template: str) -> ModelTestRegister | None:
+    """The register with the tests *template* ships added as tests of *step* (of *recipe*, which need not
+    be written yet): what the caller that adds the step writes and commits with it (``save``). None when
+    the template ships none. They are imported, not anyone's expectation here, and nothing runs until the
+    tests are run."""
+    from latris.operations import step_tests
+
+    shipped = step_tests.template_tests(template)
+    if not shipped:
+        return None
+    register = load(paths)
+    author = _actor.author(paths.root)
+    for said in shipped:
+        k = test_kinds.kind(said["kind"])
+        subject, reads = step_tests.subject_from(paths, {
+            **{key: said.get(key) for key in ("inputs", "changes", "sweep", "column", "where", "statistic")},
+            "params": said.get("params") or {}, "template": template}, of=(recipe, step))
+        test = ModelTest(
+            id=new_id("test"), model_type="", kind=k.name, statement=said["statement"], observe=reads,
+            subject=subject, rationale=said["rationale"], origin="imported", author=author,
+            criterion=_criterion(paths, "", {key: said.get(key) for key in ("expect", "min", "max", "equals",
+                                                                             "tolerance")}))
+        step_tests.prepare(test, paths)
+        register.tests.append(test)
+    return register
+
+
+def save(paths: ProjectPaths, register: ModelTestRegister) -> Path:
+    """Write the register and return its file, for a caller that commits it with something else."""
+    return _save(paths, register)
+
+
+def _record(paths: ProjectPaths, test: ModelTest, source: str | None) -> tuple[ModelTest, str]:
+    """Add *test* to the register and commit it, citing *source* on its criterion when one is given."""
+    k, rationale = test_kinds.kind(test.kind), test.rationale
     register = load(paths)
     register.tests.append(test)
     subject = f"Test added ({k.name}): {test.statement[:60]}"
@@ -778,7 +901,7 @@ def edit_test(
             fresh = fresh.model_copy(update={"tolerance": test.criterion.tolerance,
                                              "tolerance_relative": test.criterion.tolerance_relative})
         test.criterion = Criterion.model_validate(fresh.model_dump())
-        test_kinds.kind(test.kind).prepare(test, paths)
+        _prepare(test, paths)
     if definition(test) != was:
         changed.append("criterion")
         test.checked = None  # what a person confirmed is no longer what the test says
@@ -820,8 +943,9 @@ def _questions_after(paths: ProjectPaths, results: list[tuple[ModelTest, ModelTe
             verb = "failed" if run.outcome == "failed" else "could not decide"
             log.entries.append(_entries.new_entry(
                 Question, paths,
-                statement=f"The test “{test.statement}” {verb}. {run.detail} Change the model, or accept the "
-                          f"failure with a reason (`latris test waive`).",
+                statement=f"The test “{test.statement}” {verb}. {run.detail} Change the "
+                          f"{'model' if test.subject is None else 'step'}, or accept the failure with a reason "
+                          "(`latris test waive`).",
                 target_id=test.id, origin="computed", source_id=None, agent=None,  # latris raised it
                 concerns="test_outcome",
             ))
@@ -830,11 +954,16 @@ def _questions_after(paths: ProjectPaths, results: list[tuple[ModelTest, ModelTe
 
 
 def run_tests(
-    refs: list[str] | None = None, *, stale_only: bool = False, root: Path | None = None
+    refs: list[str] | None = None, *, stale_only: bool = False, steps: bool = False, root: Path | None = None
 ) -> tuple[list[Standing], str | None]:
     """Run the tests named (every active test when none is), or only those not run since something they
     read changed. Each run is recorded with the model it ran on. Returns where each test now stands and
-    the commit (None when there was nothing to run). Anyone may run a test, an AI agent included."""
+    the commit (None when there was nothing to run). Anyone may run a test, an AI agent included.
+
+    A test of a step runs the project's own step code, which only the command line does
+    (docs/engineering/DATA.md → "Where it runs"): *steps* says the caller may, and only `latris test run`
+    on the command line passes it. Without it (a route, a build, any other caller) a step test that is named
+    is refused, and running every test leaves the step tests as they stand."""
     import latris
 
     paths = require_project(root)
@@ -852,20 +981,14 @@ def run_tests(
     automatic = _add_automatic(paths, register) if not refs else []
     if automatic:
         _save(paths, register)
-    chosen = [_find(r, register) for r in refs] if refs else [t for t in register.tests if t.retired is None]
-    retired = [t for t in chosen if t.retired is not None]
-    if retired:
-        raise ValueError(f"{retired[0].id} is retired: a retired test isn't run")
-    if stale_only:
-        waiting = {s.test.id for s in standings(root=paths.root) if s.state == "not-run"}
-        chosen = [t for t in chosen if t.id in waiting]
+    chosen = _chosen(paths, register, refs, stale_only=stale_only, steps=steps)
     if not chosen:
         return [], None
     author, agent = _actor.author(paths.root), _actor.agent()
     paths.tests_dir.mkdir(parents=True, exist_ok=True)
     results: list[tuple[ModelTest, ModelTestRun]] = []
     for test in chosen:
-        found = test_kinds.kind(test.kind).run(test, paths)
+        found = _run(test, paths)
         run = ModelTestRun(
             id=new_id("test-run"), test_id=test.id, outcome=found.outcome, measured=found.measured,
             baseline=found.baseline, units=found.units, detail=found.detail, contaminated=found.contaminated,
@@ -885,6 +1008,34 @@ def run_tests(
                       body="\n".join(f"{r.id}: {t.id} {r.outcome}" for t, r in results), paths=touched)
     ran = {t.id for t, _ in results}
     return [s for s in standings(root=paths.root) if s.test.id in ran], sha
+
+
+def _chosen(paths: ProjectPaths, register: ModelTestRegister, refs: list[str] | None, *, stale_only: bool,
+            steps: bool) -> list[ModelTest]:
+    """The tests a run is of: those named (every active one when none is), without the step tests unless
+    the caller may run a step's code, and only those waiting to be run when *stale_only*."""
+    chosen = [_find(r, register) for r in refs] if refs else [t for t in register.tests if t.retired is None]
+    retired = [t for t in chosen if t.retired is not None]
+    if retired:
+        raise ValueError(f"{retired[0].id} is retired: a retired test isn't run")
+    if not steps:
+        named = [t for t in chosen if t.subject is not None] if refs else []
+        if named:
+            raise ValueError(f"{named[0].id} is a test of a step: running it runs the project's own step code, "
+                             f"which is done from the command line (`latris test run {named[0].id}`)")
+        chosen = [t for t in chosen if t.subject is None]
+    if stale_only:
+        waiting = {s.test.id for s in standings(root=paths.root) if s.state == "not-run"}
+        chosen = [t for t in chosen if t.id in waiting]
+    return chosen
+
+
+def _run(test: ModelTest, paths: ProjectPaths) -> test_kinds.Measured:
+    if test.subject is not None:
+        from latris.operations import step_tests
+
+        return step_tests.run(test, paths)
+    return test_kinds.kind(test.kind).run(test, paths)
 
 
 def confirm_test(ref: str, *, root: Path | None = None) -> tuple[ModelTest, str]:
@@ -960,6 +1111,7 @@ def remove_test(ref: str, *, root: Path | None = None) -> tuple[ModelTest, str]:
 
 __all__ = [
     "Standing",
+    "with_template_tests",
     "add_test",
     "confirm_test",
     "definition",
