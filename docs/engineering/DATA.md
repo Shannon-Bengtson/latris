@@ -531,9 +531,18 @@ The kind never reaches the remote itself: it names the objects (`Kind.dataset_st
 `Kind.output_stored`, `Kind.in_use`), and the runner has them fetched and kept ("No data in git" → "Fetched
 when read, and kept under a size"; `tests/operations/test_data_remote_kinds.py`).
 
-One piece still to come asks more of a kind, as a method on `Kind` and not as a branch in the runner.
-Handing a run to a host ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)) asks which files
-carry an input there, and for the check of an output that comes back.
+Handing a run to a host's runner (below, "Where it runs") asks a kind more: which objects of the store hold
+an input or an output (`Kind.objects`: a table's one; a Zarr grid's manifest and every file it lists; a
+NetCDF grid's one); which fields of a record only an output of that kind fills (`Kind.own`: a table's rows
+and columns; a grid's description and whether it was left uncomputed); whether a record that came back
+describes, whole, an output of that kind (`describes`: a lazy grid's names its run's fingerprint, nothing
+stored and no statistics); and the check of an output that comes back (`accept`: a table read back, a grid
+opened; fingerprinted and described again, and the record must name that fingerprint and give that
+description). `data_kinds.described` puts the first three together: a record describes one output of one
+kind, whole, or none at all. `data_kinds.agrees` is how a description that came back is compared with the
+one worked out again: the same throughout, except that a mean or a standard deviation, which another
+machine may add up in another order, may differ by rounding (`ROUNDING`). What is stored is the
+description worked out again, not the one that came back.
 
 ### The record
 
@@ -546,18 +555,111 @@ follows OpenLineage where that fits.
 
 ### Where it runs
 
-Running a recipe is the command line's: no server route runs a project's step code, so a server that
-hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated. The way to is
-a **runner the host supplies** through a server plugin: it is given a recipe run and its inputs, runs it
-in a sandbox of its own (only the recipe's declared data, no network), and returns the records and
-outputs, which the server checks (types, fingerprints, only the declared outputs) before storing. Only
-when one is supplied do the routes to run a recipe and try a draft step exist. A run is handed to the
-runner as a self-contained request (the recipe, its code, its inputs by fingerprint) and answered with
-a run id, so where it runs is the host's business: the same machine now, other machines or many
-workers later, with the same records. One sandbox serves a
-whole run, so `isolated` in its records means the run, not each step, could see nothing but the recipe's
-data; the read rule still stops a step reaching for anything it wasn't handed
-([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
+Running a recipe is the command line's: no route of Latris's own runs a project's step code, so a
+server that hosts Latris for other people runs none unless whoever hosts it adds a way to, isolated. The
+way to is a **runner the host supplies** (`operations/recipe_runner.py`, `server/recipe_runner.py`). The
+library says what a runner is given and what it gives back, and nothing about how the isolation is done:
+that is the host's.
+
+**Supplying one.** A server plugin (the `latris.server_plugins` entry point group) calls
+`register_runner(app, runner)`, once. A runner is anything with these five calls (`Runner`):
+
+| Call | Given | Answers |
+|---|---|---|
+| `submit` | a run request, and a way to read the bytes of each object of its inputs by fingerprint | a run id, at once |
+| `state` | the run id | `queued` (with its place, when it can tell), `running` (with the step), `finished`, `failed` (with why) or `cancelled` |
+| `results` | the run id, once finished | each step's record, and the fingerprint of each output asked for (a table's object; a grid's manifest) |
+| `output` | the run id and the fingerprint of an object of one of those outputs (a grid's manifest, or a file it lists) | that object's bytes |
+| `cancel` | the run id | the run's state afterwards |
+
+**Only when one is supplied** does the server have routes that run a recipe or try a draft step. They
+hand the run to the runner and answer with its id at once; no step runs in the server:
+
+- `POST /api/data/recipes/{recipe}/run` (body: `output`), as `data run`;
+- `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`);
+- `GET /api/data/runs/{run_id}`: the run's state and, once it has finished, what the command would have
+  answered (`result` for a run, `tried` for a try);
+- `POST /api/data/runs/{run_id}/cancel`.
+
+With none, none of the four exists, and `data run`, `data step try` and `data step keep` stay commands
+with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+
+**A run request is self-contained** (`schema/hosted_runs.py::RunRequest`): the recipe; for a try, the
+draft step; the text of every code file the run's steps use (their own, their checks', and each project
+file those import; a step's own chart function will travel the same way,
+[#401](https://github.com/Shannon-Bengtson/latris/issues/401)); each dataset they read, named by the
+fingerprint of its bytes, with its kind and format (a grid kept as a Zarr folder is a tree in the store:
+its manifest's fingerprint names it, and the request lists every object of it, each file the manifest
+lists, so the runner is given them all); the steps whose outputs are asked for; the commit, and who
+asked. It names no
+folder, machine or project, and making one runs and imports nothing. So where a run happens is the
+runner's business: the same machine now, other machines or many workers later, with the same records.
+`recipe_runner.run_request` carries a request out in an empty folder with Latris's own runner, given
+only the request and its inputs' bytes: it is what a host's sandbox calls, and it holds each step to the
+read rule there too. Each input's objects go into that folder's store, checked against their
+fingerprints, and its kind opens it as it would in a project; a lazy grid one step hands on is handed to
+the next there, and its record names the fingerprint of its run, as a run here records it. Every step of a handed-over run runs: a stored result is reused only where its
+fingerprint matches, and a fingerprint covers the environment, which only the runner knows.
+
+**Nothing a runner returns is stored unchecked** (`recipe_runner.accept`). The first time the run's
+state is asked for after it finishes, under the project's write lock, every record is held to being the
+one a run of Latris's own would have written for the request, and every output asked for to having come
+back with it:
+
+- each record must be of a step the run needed, once, under the step's own ids, name and settings, handed
+  the request's data or the output of an earlier record; only the last may have failed, and every step a
+  record's step reads must have an earlier record that succeeded (a failed record too: a run can't stop at
+  a step it never reached);
+- each record must say what code its step runs, whole and nothing more: every file of the request the step
+  runs (its own, its checks' and what they import), each matching the text that was sent. It must say what
+  environment it ran in, under the same rules as this Latris's (`step_identity.RULES`: the runner runs the
+  same Latris), and its fingerprint must be the one its step, inputs, code and environment give, worked
+  out again here. A step that failed because an input couldn't be read names no input and has no
+  fingerprint;
+- a record that succeeded has no error, describes, whole, one output of one kind
+  (`data_kinds.described`), and gives the result of each check its step lists, in order, each of them
+  passed. A record that failed says why, and either describes no output at all (the step raised) or a
+  whole one that a check then failed on (or whose checks couldn't be run: it then gives none of them);
+- an output may be left uncomputed (a lazy grid, handed on in the runner) only by a step that succeeded
+  and that the run was not to compute: not an output of the recipe, not marked `keep`, not held to checks,
+  and not asked for (`Running.computes`, as the runner itself decides it);
+- each output asked for must be there: a record of a step the request asked for either failed before it
+  made anything, or the results hold its output under the fingerprint the record stores it as, every
+  object of it matching its fingerprint (a grid's manifest and each file it lists), and the whole read as
+  what its record describes (`Kind.accept`): a table, with the step's key, of the record's own fingerprint,
+  rows, columns and each column's statistics; a grid, opened from its objects, of the record's own
+  fingerprint, with the dimensions, coordinates, variables and statistics its record gives. Both are
+  worked out again from what came back (`data_kinds.agrees` allows a mean or a standard deviation to
+  differ by rounding and nothing else to differ), and what is stored is the description worked out here.
+  So a run is never recorded as having made an output that didn't come back;
+- only the outputs asked for are stored: a recipe's outputs (or the one asked for) and its steps marked
+  `keep`; for a try, the draft's and those of the steps it reads, which its view shows. Any other is
+  never read, and its record is kept without it (`stored_as` is empty: the store doesn't hold it);
+- who asked, the commit, which of the code was uncommitted and each record's id are the server's to say,
+  whatever the records say.
+
+What stays the runner's word, since only it was there: the environment it ran in, what each step was seen
+to read, when it ran and for how long, a failed step's error, what each check found, whether the run was
+isolated (below), the description of an output nobody asked for (a lazy grid's structure among them),
+and, as for any run, that the output is what the step's code makes of its inputs. Every field of a record
+is one or the other: `tests/operations/test_recipe_runner.py::HELD` lists them, and fails on a field
+nobody placed.
+
+Results that fail any of this are refused whole: nothing is stored, and the run is `failed`, saying
+what was wrong. An accepted run of a recipe is recorded as `data run` records one (its records appended
+to `data/runs.jsonl` and committed); an accepted try leaves a draft, as `data step try` does, and nothing
+else. A runner that raises, or answers with something that isn't an answer (a state of another run
+among them), gives the route an error
+(`502`, `runner_error`), and the run can be asked for again. The server keeps a note of each run it
+handed over under `.graph-tooling/runs/`, on that machine only and never committed, until a day after
+the run ends.
+
+**What `isolated` means for a run.** One sandbox serves a whole run, all its steps, not one per step.
+A runner that runs the recipe with only its declared data present and no network says so in its
+results, and every record of the run is then marked `isolated` (a record that says otherwise is
+refused). So `isolated` in a record means the run, not each step, could see nothing but the recipe's
+data; inside the run the read rule still stops a step reaching for anything it wasn't handed.
+`run_request` marks its records as its caller says: only the host knows what its sandbox is.
 
 Wherever the CLI does: today a laptop, over a small working extent or everything it can hold. Where
 heavy work runs is the runner's choice, not the step's: a step uses dask's default threads, and a step

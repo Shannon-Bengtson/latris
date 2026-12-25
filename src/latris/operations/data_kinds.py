@@ -28,15 +28,20 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel
+
 from latris.operations import _grid_identity, data_access, step_checks
 from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
+from latris.schema.datasets import Dataset
+from latris.schema.grids import GridVariableSummary
 from latris.schema.recipes import ColumnSummary, Environment, Recipe, Step, StepCheck, StepRun
 
 if TYPE_CHECKING:
@@ -152,6 +157,7 @@ class Kind:
 
     name: str
     not_stored = ""  # what a run's commit says of an output of this kind that was made and not stored
+    own: tuple[str, ...] = ()  # the fields of a step's record that only an output of this kind fills
 
     # ── Inputs ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -212,6 +218,28 @@ class Kind:
 
     def verify(self, root: Path, record: StepRun) -> None:
         """Raise (``OSError`` or ``store.StoreError``) unless what *record* stored is there, unchanged."""
+        raise NotImplementedError
+
+    # ── A run handed to a host's runner (``operations/recipe_runner.py``) ─────────────────────────────
+
+    def objects(self, root: Path, fingerprint: str) -> list[str]:
+        """The objects of the store that hold what *fingerprint* names, it first: what a runner is handed
+        of a dataset of this kind, and what is taken back of an output. The first must be in the store
+        under *root* already; the rest are read from it."""
+        return [fingerprint]
+
+    def describes(self, record: StepRun) -> bool:
+        """Whether a record that says it made an output of this kind describes one, whole: every field such
+        an output has, set as this kind's own runs set them together. ``described`` asks it, having seen that
+        the record fills no other kind's fields (``own``)."""
+        raise NotImplementedError
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
+        """Hold what the store under *root* holds as *record*'s ``stored_as`` (every one of its ``objects``,
+        each already checked against its fingerprint) to what *record* says it is; ``ValueError`` saying
+        why not. A runner's output is taken only once this passes. Returns the record's fields that describe
+        the output, as worked out here from what came back: those are what is stored (``agrees`` says how far
+        the record's own may differ from them)."""
         raise NotImplementedError
 
 
@@ -276,11 +304,13 @@ def _dataset_file(paths: ProjectPaths, dataset_id: str) -> Path:
     return store.path(paths.root, dataset_ops.get_dataset(dataset_id, root=paths.root).fingerprint)
 
 
-def _dataset_table(paths: ProjectPaths, dataset_id: str) -> pd.DataFrame:
-    """A registered dataset's table, read from the store by the one loader (``operations/data_access.py``)."""
-    from latris.operations import data_access
-
-    return as_table(data_access.load(dataset_id, paths).table)
+def _dataset_table(paths: ProjectPaths, dataset: str | Dataset) -> pd.DataFrame:
+    """A registered dataset's table (by its ID, or its registration as a run has it), read from the store by
+    the one loader (``operations/data_access.py``)."""
+    if isinstance(dataset, str):
+        return as_table(data_access.load(dataset, paths).table)
+    source = data_access.Source(ref=dataset.id, name=dataset.name, dataset=dataset)
+    return as_table(data_access.load_source(source, paths).table)
 
 
 def _finite(value: Any) -> float | None:
@@ -336,6 +366,7 @@ class TableKind(Kind):
     itself is."""
 
     name = "table"
+    own = ("rows", "columns")
 
     def _state(self, running: Running) -> _Tables:
         return running.state.setdefault(self.name, _Tables())  # type: ignore[no-any-return]
@@ -343,7 +374,7 @@ class TableKind(Kind):
     def _dataset(self, running: Running, source: str) -> tuple[Any, str]:
         read = self._state(running).read
         if source not in read:
-            table = _dataset_table(running.paths, running.recipe.datasets[source])
+            table = _dataset_table(running.paths, running.dataset(source))  # as the run has it registered
             read[source] = (table, table_fingerprint(table))
         return read[source]
 
@@ -375,7 +406,7 @@ class TableKind(Kind):
 
     def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
         with contextlib.suppress(store.StoreError):  # the bytes as they were registered
-            return (_dataset_file(running.paths, running.recipe.datasets[source]),)
+            return (store.path(running.paths.root, running.dataset(source).fingerprint),)
         return ()
 
     def output_files(self, running: Running, source: str, record: StepRun) -> Iterable[Path]:
@@ -402,6 +433,30 @@ class TableKind(Kind):
     def verify(self, root: Path, record: StepRun) -> None:
         assert record.stored_as is not None
         store.verify(root, record.stored_as)
+
+    def describes(self, record: StepRun) -> bool:
+        return record.output is not None and record.stored_as is not None and record.rows is not None
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
+        import pandas as pd
+
+        assert record.stored_as is not None
+        try:
+            table = as_table(pd.read_parquet(store.path(root, record.stored_as), engine="pyarrow"))
+            fingerprint = table_fingerprint(table)
+            found: dict[str, Any] = {"rows": len(table), "columns": summarise(table)}
+        except Exception as exc:  # noqa: BLE001 - bytes that aren't a table Latris can read
+            raise ValueError(f"its output isn't a table ({type(exc).__name__}: {exc})") from None
+        if fingerprint != record.output:
+            raise ValueError(f"its output isn't the table its record names ({record.output})")
+        # The record's description (its rows, and each column's name, type and statistics) is held to the
+        # table that came back: a runner can't store a right table with a wrong account of it.
+        if not agrees({name: getattr(record, name) for name in found}, found):
+            raise ValueError("its output's rows and columns aren't those its record gives")
+        lacking = [name for name in step.key if name not in table.columns]
+        if lacking:
+            raise ValueError(f"its output lacks the step's key ({', '.join(lacking)})")
+        return found
 
 
 # ── Grids ───────────────────────────────────────────────────────────────────────────────────────────
@@ -431,6 +486,7 @@ class GridKind(Kind):
 
     name = "grid"
     not_stored = "a lazy grid, not computed"
+    own = ("grid", "lazy")
 
     def _state(self, running: Running) -> _Grids:
         return running.state.setdefault(self.name, _Grids())  # type: ignore[no-any-return]
@@ -503,7 +559,7 @@ class GridKind(Kind):
         if source in files:
             return files[source]  # the files of its tree
         with contextlib.suppress(store.StoreError):
-            return (_dataset_file(running.paths, running.recipe.datasets[source]),)
+            return (store.path(running.paths.root, running.dataset(source).fingerprint),)
         return ()
 
     def output_files(self, running: Running, source: str, record: StepRun) -> Iterable[Path]:
@@ -558,6 +614,44 @@ class GridKind(Kind):
         assert record.stored_as is not None
         store.verify_tree(root, record.stored_as)
 
+    def objects(self, root: Path, fingerprint: str) -> list[str]:
+        """A Zarr folder's manifest and every file it lists; a NetCDF file is one object."""
+        try:
+            files = store.tree_files(root, fingerprint)
+        except store.CorruptObjectError:  # not a manifest: a grid in one file
+            return [fingerprint]
+        return [fingerprint, *dict.fromkeys(f.fingerprint for f in files)]
+
+    def describes(self, record: StepRun) -> bool:
+        if record.grid is None:
+            return False
+        if record.lazy:
+            # Handed on uncomputed: it names the run that made it, nothing of it is stored or taken back,
+            # and nobody worked out its statistics.
+            structure = [GridVariableSummary(name=v.name, dimensions=v.dimensions, type=v.type, units=v.units)
+                         for v in record.grid.variables]
+            return (record.fingerprint is not None and record.output is None and record.stored_as is None
+                    and not record.grid.computed and record.grid.variables == structure)
+        return record.output is not None and record.stored_as is not None and record.grid.computed
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
+        from latris.operations import _grids
+
+        assert record.stored_as is not None
+        try:
+            with _grids.from_store(root, record.stored_as) as (grid, _):
+                fingerprint = _grid_identity.grid_fingerprint(grid)
+                described = _grids.summarise(grid) if fingerprint == record.output else None
+        except Exception as exc:  # noqa: BLE001 - objects that aren't a grid Latris can read
+            raise ValueError(f"its output isn't a grid stored as Zarr ({type(exc).__name__}: {exc})") from None
+        if fingerprint != record.output:
+            raise ValueError(f"its output isn't the grid its record names ({record.output})")
+        # The record's description (dimensions, coordinates, variables and their statistics) is held to the grid
+        # that came back, as a table's rows and columns are: a runner can't store a right grid with a wrong one.
+        if not agrees(record.grid, described):
+            raise ValueError("its output's dimensions, coordinates and variables aren't those its record gives")
+        return {"grid": described}
+
 
 # ── The kinds there are ─────────────────────────────────────────────────────────────────────────────
 
@@ -593,3 +687,65 @@ def of_returned(returned: Any) -> Kind:
         if kind is not TABLE and kind.made(returned):
             return kind
     return TABLE
+
+
+# ── What a record says it made ──────────────────────────────────────────────────────────────────────
+
+# A mean or a spread is worked out by adding every value, and another machine may add them in another
+# order: how far one may lie from the one worked out here, as a share of the size of the values.
+ROUNDING = 1e-9
+_ADDED_UP = ("mean", "std")
+
+
+def _filled(record: StepRun, name: str) -> bool:
+    return bool(getattr(record, name) != StepRun.model_fields[name].get_default(call_default_factory=True))
+
+
+def described(record: StepRun) -> Kind | None:
+    """The kind of output *record* describes: whole, and with nothing of another kind's (``Kind.own``). None
+    for a record that describes no output at all (a step that raised before it made one). ``ValueError``,
+    saying what the record does, for one that is neither: part of an output, an output of no kind, or of
+    two.
+
+    This is what a record a host's runner sends back is held to (``operations/recipe_runner.accept``), so
+    that a record that is stored reads as one of Latris's own runs would have written it."""
+    filled = {kind.name: [name for name in kind.own if _filled(record, name)] for kind in KINDS.values()}
+    if record.output_type is None:
+        if record.output is None and record.stored_as is None and not any(filled.values()):
+            return None
+        raise ValueError("describes an output of no kind")
+    kind = of(record.output_type)
+    other = sorted(name for owner, names in filled.items() if owner != kind.name for name in names)
+    if other:
+        raise ValueError(f"describes a {kind.name} with what only another kind's record has ({', '.join(other)})")
+    if not kind.describes(record):
+        raise ValueError(f"doesn't describe a {kind.name}")
+    return kind
+
+
+def agrees(said: Any, found: Any) -> bool:
+    """Whether the description a runner gave of an output (*said*) is the one worked out here from what came
+    back (*found*): the same throughout, except that a mean or a spread may differ by rounding (``ROUNDING``,
+    against the largest of the values it summarises)."""
+    if isinstance(found, BaseModel):
+        if type(said) is not type(found):
+            return False
+        ends = [abs(end) for end in (getattr(found, "minimum", None), getattr(found, "maximum", None))
+                if isinstance(end, int | float)]
+        for name in type(found).model_fields:
+            mine, theirs = getattr(found, name), getattr(said, name)
+            if name in _ADDED_UP and isinstance(mine, float) and isinstance(theirs, int | float):
+                size = max([abs(mine), *ends])
+                if not math.isclose(theirs, mine, rel_tol=0.0, abs_tol=ROUNDING * size):
+                    return False
+            elif not agrees(theirs, mine):
+                return False
+        return True
+    if isinstance(found, dict):  # in any order: a grid's dimensions are the same read back from a store
+        return (isinstance(said, dict) and set(said) == set(found)
+                and all(agrees(said[key], value) for key, value in found.items()))
+    if isinstance(found, list):
+        return (isinstance(said, list) and len(said) == len(found)
+                and all(agrees(theirs, mine) for theirs, mine in zip(said, found, strict=True)))
+    return bool(said == found)
+

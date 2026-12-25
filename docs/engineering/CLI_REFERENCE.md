@@ -1256,7 +1256,8 @@ prints the numbers; `--json` gives the figure. Charts need the `data` extra (`pi
 `/api/data/recipes/{recipe}/steps/{step}/view`, which takes `sample` and `listed`, and
 `/api/data/recipes/{recipe}/steps/{step}/chart`, which takes `columns`, `kind` and `input`) and `--json`
 prints what they answer. `data run` has a command and
-no route: no server route runs a project's step code ([DATA.md](DATA.md) → "Where it runs"). A recipe
+no route: no route of Latris's own runs a project's step code, and a server has one only when its host
+supplies a runner ([DATA.md](DATA.md) → "Where it runs"). A recipe
 reads a registered dataset's bytes from the store, through the same loader as every analysis. A recipe is
 written by hand, or built by command (above).
 

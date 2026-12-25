@@ -109,7 +109,16 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 has `route=None` (`tests/test_operation_parity.py::NO_ROUTE`), as do `data step try` and `data step keep`
-(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. A draft
+(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. The one way
+a server runs a recipe is a runner its host supplies (`server/recipe_runner.register_runner`, called by a
+server plugin; `operations/recipe_runner.py`): only then do the routes to run a recipe and try a draft exist,
+they hand the run over as a self-contained `RunRequest` (`schema/hosted_runs.py`) and never call the
+in-process runner, and nothing the runner returns is stored before `accept` has checked it: every record is
+held to being the one `recipes._run_step` would have written for the request, and every output asked for to
+having come back. So a change to what `_run_step` records (a new field, a new way to fail) changes `accept`
+with it, and a new thing a runner may return gets its check there (an output's own check is its kind's:
+`Kind.objects`, `own`, `describes`, `accept`, put together by `data_kinds.described`; a new field of a record
+that describes an output goes in its kind's `own`). A draft
 step's run goes through the runner with `_Running.record` off, so it is appended nowhere; drafts live in
 `.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. `data step
 propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) has the AI write a draft that has

@@ -583,6 +583,7 @@ or leaves out one it can.
 | The version a shared project opens on | *(an ID, one line)* | `.graph-tooling/preferred-version` |
 | Telemetry mirror (gitignored, never shared) | *(one event per line; see TELEMETRY.md)* | `.graph-tooling/telemetry.jsonl` |
 | Draft steps (never committed: the folder ignores itself; on the machine that tried them) | `DraftStep` (one file per draft: the step as tried, its run, what it was tried against; `operations/recipe_drafts.py`) | `.graph-tooling/drafts/<draft id>.yaml` |
+| A server's notes of the runs it handed to its host's runner (never committed: the folder ignores itself; on that machine, until a day after each run ends; no command or report reads them) | `SubmittedRun` (one file per run: the request handed over, the run's state, and what was stored of it; `operations/recipe_runner.py`) | `.graph-tooling/runs/<run id>.yaml` |
 | The data store (gitignored; read and written by `repo/store.py` alone) | *(content-addressed objects, each named by its fingerprint; see DATA.md → "No data in git")* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | What git leaves out (written by `init`; see GIT_INTEGRATION.md) | *(text)* | `.gitignore` |
 

@@ -364,6 +364,16 @@ class ProjectPaths:
         """A draft step's file, named for its ID."""
         return self.data_drafts_dir / f"{safe_filename_stem(draft_id)}.yaml"
 
+    @property
+    def data_submitted_runs_dir(self) -> Path:
+        """The server's notes of the runs it handed to a host's runner (``operations/recipe_runner.py``). Local
+        to this machine and never committed: the folder ignores itself."""
+        return self.state_dir / "runs"
+
+    def data_submitted_run(self, run_id: str) -> Path:
+        """The note of one handed-over run, named for the id its runner gave it."""
+        return self.data_submitted_runs_dir / f"{safe_filename_stem(run_id)}.yaml"
+
     # Analysis
     @property
     def tests_dir(self) -> Path:

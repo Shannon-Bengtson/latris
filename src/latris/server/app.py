@@ -24,6 +24,7 @@ from latris.ai.adapters import mock_enabled
 from latris.ai.adapters.base import LLMCallError
 from latris.operations.errors import NotFoundError, ResolveError
 from latris.operations.gates import GateBlockedError
+from latris.operations.recipe_runner import RunnerError
 from latris.operations.spec import to_json
 from latris.operations.sync import SyncError
 from latris.repo.git import GitError, IdentityError
@@ -292,6 +293,12 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     @app.exception_handler(LLMCallError)
     async def _llm_error(_request: Request, exc: LLMCallError) -> JSONResponse:
         return JSONResponse(status_code=502, content={"error": "llm_error", "detail": str(exc)})
+
+    @app.exception_handler(RunnerError)
+    async def _runner_error(_request: Request, exc: RunnerError) -> JSONResponse:
+        # The host's runner for recipes failed or answered badly (server/recipe_runner.py): the fault is
+        # behind this server, as a failed model call is.
+        return JSONResponse(status_code=502, content={"error": "runner_error", "detail": str(exc)})
 
     @app.exception_handler(GitError)
     async def _git_error(_request: Request, exc: GitError) -> JSONResponse:
