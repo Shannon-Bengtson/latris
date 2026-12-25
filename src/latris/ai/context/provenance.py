@@ -24,12 +24,19 @@ from latris.repo.layout import ProjectPaths
 
 def _about_a_step(paths: ProjectPaths, step: StepTarget, blocks: str, task: str) -> ContextPack:
     """A proposing prompt pointed at a step of a recipe: the project, the step as a reader knows it
-    (``ai/context/steps.py``), the prompt's own *blocks*, and its *task* worded for a step."""
+    (``ai/context/steps.py``), the prompt's own *blocks*, what was proposed about the step before (tagged
+    approved, rejected or pending), and its *task* worded for a step."""
+    past = _past_interactions_for_target(paths, step.step_id)
     user_message = (
         "# Project foundation\n"
         f"{_foundation_summary(_load_foundation(paths))}"
         + step.block
         + blocks
+        # What was proposed about this step before, tagged as a person left it, so one they rejected isn't
+        # proposed again (AI_LAYER.md: rejected proposals are memory).
+        + _format_kv_block("Prior AI interactions on this step", past)
+        + ("_The interactions above are for context only: don't propose again what a person rejected, "
+           "and don't repeat what was approved._\n" if past else "")
         + "\n# Task\n"
         + task
         + f" Give `target_id` as the step's ID, {step.step_id}."
@@ -207,7 +214,7 @@ def _build_raise_questions(paths: ProjectPaths, inputs: dict[str, Any]) -> Conte
     if step is not None:
         return _about_a_step(
             paths, step,
-            _format_kv_block("Prior interactions on this target", _past_interactions_for_target(paths, step.step_id)),
+            "",
             "Identify 2–5 unresolved questions about this step. Focus on: what its docstring leaves unsaid, "
             "a setting whose value is unexplained, a change in its newest run that needs explaining, missing "
             "checks, and where someone who knows the data is needed. Questions should be specific and "

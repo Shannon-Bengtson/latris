@@ -200,6 +200,7 @@ def _called_and_applied(prompt: str, paths: ProjectPaths, step_id: str) -> str:
     _holds_no_data_and_no_code(rendered)
     assert f"Give `target_id` as the step's ID, {step_id}." in rendered
     assert "# Target element" not in rendered  # a step isn't described as a factor or a link
+    assert "## Prior AI interactions on this step\n_(none)_" in rendered and "for context only" not in rendered
     called = ai_calls.call(prompt, {"target_id": step_id}, root=paths.root)
     assert called.proposal is not None and called.proposal["target_id"] == step_id
     applied, _ = ai_calls.apply_pending(called.interaction_id, root=paths.root)
@@ -240,7 +241,6 @@ def test_raise_questions_is_about_the_step(project) -> None:
     ))
     rendered = _called_and_applied("RaiseQuestions", paths, capped)
     assert "unresolved questions about this step" in rendered
-    assert "## Prior interactions on this target" in rendered
     entries = load_model(QuestionLog, paths.questions_yaml).entries
     assert [(e.statement, e.target_id) for e in entries] == [("Why was one row removed?", capped)]
 
@@ -259,3 +259,24 @@ def test_the_prompts_refuse_what_is_neither_a_factor_a_link_nor_a_step(project) 
     for prompt in ("GenerateAssumptions", "SuggestDecisions", "RaiseQuestions"):
         with pytest.raises(ValueError, match="not a factor or a link"):
             build_context(prompt, {"target_id": "dataset:counts"}, paths)
+
+
+@pytest.mark.parametrize("prompt", ["GenerateAssumptions", "SuggestDecisions", "RaiseQuestions"])
+def test_what_was_proposed_about_the_step_before_is_replayed_with_its_tag(project, prompt: str) -> None:
+    from latris.ai import interactions as inter_ops
+
+    paths, capped, plain = project
+    for target, summary, adoption in ((capped, "The cap of 50 is arbitrary.", "rejected"),
+                                      (capped, "The sensor saturates.", "approved"),
+                                      (plain, "About the other step.", "rejected")):
+        inter_ops.record_interaction(
+            prompt_name=prompt, prompt_inputs={}, model_id="mock", response_summary=summary,
+            target_ids=[target], adoption=adoption, root=paths.root,
+        )
+    user = build_context(prompt, {"target_id": capped}, paths).user
+    block = user.split("## Prior AI interactions on this step\n")[1].split("\n# Task")[0]
+    rejected, approved = (next(line for line in block.splitlines() if summary in line)
+                          for summary in ("The cap of 50 is arbitrary.", "The sensor saturates."))
+    assert "[REJECTED BY HUMAN]" in rejected and "[APPROVED BY HUMAN]" in approved
+    assert "About the other step." not in user  # only this step's
+    assert "don't propose again what a person rejected" in block

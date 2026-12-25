@@ -541,6 +541,9 @@ it to a person:
   or retyped). A step with no key is not compared: the counts of what it
   read stand beside its output's. A step with no run to show says so.
 
+The three proposing prompts also replay what was proposed about the step
+before, tagged approved, rejected or pending.
+
 No value of the data goes into the prompt (no row, cell or column
 statistic), and neither does the step's code; the prompt says so and
 tells the model to go only by what it was shown. Building the prompt
