@@ -405,13 +405,15 @@ def test_a_loop_broken_for_a_type_by_leaving_a_link_out_is_not_said_to_lie_in_it
 
     root, ids = loop
     select_model_types(["cld", "bn"], root=root)
-    (found,) = analysis.analyse_loops(root=root)
+    (found,) = analysis.analyse_loops(root=root, model_type="cld")
     assert analysis.loop_model_types([found], root=root) == [["cld", "bn"]]
+    assert len(analysis.analyse_loops(root=root, model_type="bn")) == 1
 
     mappings.leave_out(ids["C->A"], "bn", root=root)
 
-    (found,) = analysis.analyse_loops(root=root)  # the map still has it, and so does the loop map
+    (found,) = analysis.analyse_loops(root=root, model_type="cld")  # the loop map still has it
     assert analysis.loop_model_types([found], root=root) == [["cld"]]
+    assert not analysis.analyse_loops(root=root, model_type="bn")  # read inside the network, it is gone
 
 
 def test_a_fuzzy_cognitive_map_runs_without_a_factor_left_out_of_it(loop: tuple[Path, dict[str, str]]) -> None:

@@ -360,7 +360,7 @@ def test_a_factor_cant_be_set_and_observed(mixed_root):
 def test_loops_say_which_model_types_they_lie_in(mixed_root):
     from latris.operations.analysis import analyse_loops, loop_model_types
 
-    loops = analyse_loops(root=mixed_root)
+    loops = analyse_loops(root=mixed_root, model_type="cld")  # read inside the loop map, which is the whole map
     tags = loop_model_types(loops, root=mixed_root)
     by_members = {frozenset(_labels(mixed_root, lp.node_ids)): tag for lp, tag in zip(loops, tags, strict=True)}
     r1 = frozenset({"Bottom-water anoxia", "Internal P release", "Water-column phosphorus", "Cyanobacteria biomass"})

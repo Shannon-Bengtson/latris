@@ -300,8 +300,9 @@ def apply_replication(rep_id: str, root: Path, *, verified_by: Literal["human", 
 
 def measure_checks(rep_id: str, root: Path, runs: list[str]) -> list[CheckOutcome]:
     """Each check of ``rep_id`` read from the project built at ``root``, whose analyses ran as ``runs``."""
-    reader = _Reader(root, runs)
-    return [_outcome(c, reader) for c in get_replication(rep_id).checks]
+    rep = get_replication(rep_id)
+    reader = _Reader(root, runs, rep.model_type)
+    return [_outcome(c, reader) for c in rep.checks]
 
 
 def check_replication(rep_id: str, *, root: Path | None = None) -> ReplicationReport:
@@ -369,9 +370,10 @@ def _agrees(check: ReplicationCheck, actual: Any) -> bool:
 class _Reader:
     """Reads a measure from the built project: recorded analysis results, or the graph itself."""
 
-    def __init__(self, root: Path, runs: list[str]) -> None:
+    def __init__(self, root: Path, runs: list[str], model_type: str) -> None:
         self.root = root
         self.runs = runs
+        self.model_type = model_type  # the replication's: the type its graph measures are read inside
         self._payloads: dict[int, dict[str, Any]] = {}
 
     def measure(self, check: ReplicationCheck) -> Any:
@@ -434,12 +436,13 @@ class _Reader:
         return p["times"], runs[0]["series"][_node_id(p, variable)]
 
     def _graph(self) -> tuple[dict[str, str], list[Any]]:
-        """Factor labels by id, and the causal links (the subgraph DAG analysis works on)."""
+        """Factor labels by id, and the causal links (the subgraph DAG analysis works on), as the
+        replication's model type reads them."""
         from latris.operations.graph_analysis import causal_edges
+        from latris.operations.membership import as_read
         from latris.repo.project import require_project
-        from latris.schema import Substrate
 
-        substrate = load_model(Substrate, require_project(self.root).conceptual_yaml)
+        substrate = as_read(require_project(self.root), self.model_type)
         return {e.id: e.label for e in substrate.entities}, causal_edges(substrate.edges)
 
     def _ids(self, labels: dict[str, str], *names: str) -> list[str]:
@@ -484,7 +487,8 @@ class _Reader:
         from latris.repo.project import require_project
         from latris.schema import Substrate
 
-        loops = [loop for loop in analyse_loops(root=self.root) if loop.classification == m.polarity]
+        loops = [loop for loop in analyse_loops(root=self.root, model_type=self.model_type)
+                 if loop.classification == m.polarity]
         if m.component_of is not None:
             substrate = load_model(Substrate, require_project(self.root).conceptual_yaml)
             labels = {e.id: e.label for e in substrate.entities}
@@ -500,7 +504,8 @@ class _Reader:
 
         labels, _ = self._graph()
         source, target = self._ids(labels, m.source, m.target)
-        effects = {e.entity_id: e.effect for e in analyse_propagation(source, root=self.root)}
+        effects = {e.entity_id: e.effect
+                   for e in analyse_propagation(source, root=self.root, model_type=self.model_type)}
         if target not in effects:
             raise ValueError(f"{m.target!r} isn't reached from {m.source!r}")
         return str(effects[target])

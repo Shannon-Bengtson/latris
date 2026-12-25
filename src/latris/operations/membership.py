@@ -33,6 +33,9 @@ held. Nothing here removes a left-out factor's states or tables; a table or an
 equation that still depends on one is a problem the type's own check reports
 (``operations/bn.py``, ``operations/sd.py``), and nothing is computed from it.
 
+A graph analysis of the map (``latris analyse loops``, ``d-sep`` and the rest) reads no map of its own: it
+runs inside a model type that accepts it and reads :func:`as_read`, what that type is made of.
+
 :func:`members` is what a model type *computes on*. :func:`check_scope` is what
 its readiness checks look at: the same set when the model shares its map with a
 qualitative type, but the whole map when the model is only that type — in a
@@ -187,6 +190,26 @@ def check_scope(paths: ProjectPaths, model_type: str) -> Members | None:
     if _quantified(model_type) and not shares_map(paths, model_type):
         return _without(paths, None, left_out(paths, model_type))  # the whole map, but for what was left out
     return members(paths, model_type)
+
+
+def as_read(paths: ProjectPaths, model_type: str, substrate=None):  # noqa: ANN001, ANN201
+    """The map (``substrate``, or the project's) as ``model_type`` reads it (:func:`members`): only the
+    factors and links the type is made of, without what a person left out of it. What a graph analysis
+    of the map reads, since it only ever runs inside a model type (``operations/analysis.py``). The same
+    object when the type is the whole map with nothing left out.
+
+    It is :func:`members`, as latris#491 names, not :func:`check_scope`: the two differ only for a
+    quantified type that is a project's only type and has values on some of its factors, where the
+    readiness check also looks at the factors still to be filled in and this reads the ones that have
+    joined."""
+    substrate = substrate if substrate is not None else _substrate(paths)
+    scope = members(paths, model_type)
+    if scope is None:
+        return substrate
+    return substrate.model_copy(update={
+        "entities": [e for e in substrate.entities if e.id in scope.entity_ids],
+        "edges": [e for e in substrate.edges if e.id in scope.edge_ids],
+    })
 
 
 def outside_links(paths: ProjectPaths, model_type: str) -> list[tuple[str, str, str]]:

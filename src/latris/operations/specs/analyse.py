@@ -1,5 +1,6 @@
-"""The model map's graph analyses (loops, propagation, drivers, d-separation, the Markov blanket, paths,
-adjustment sets), effect estimates and their hand-off (a brief out, an external estimate back), each type's
+"""The graph analyses (loops, propagation, drivers, d-separation, the Markov blanket, paths, adjustment sets:
+each runs inside a model type that accepts it, never on the map as such), effect estimates and their
+hand-off (a brief out, an external estimate back), each type's
 uncertainty and sensitivity analysis, and influence and dependence and the network measures for the types
 that are the whole map
 (``latris analyse …``, ``/api/analysis``)."""
@@ -11,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
+from latris.operations.spec import Arg, Done, OpContext, Opt, name_equals, operation
 from latris.operations.specs._data_bindings import BindingUsed
 from latris.operations.specs._formalism import DatasetUsed
 from latris.schema.common import ProvenanceOrigin, SupportVerdict
@@ -71,7 +72,37 @@ Options = Annotated[dict[str, Any], BeforeValidator(_options)]
 Settings = Annotated[dict[str, float | str], BeforeValidator(_settings)]
 
 
-# ── The model map's structure ─────────────────────────────────────────────────────────────────────────
+# ── Graph analyses, each inside a model type that accepts it ──────────────────────────────────────────
+
+
+def _inside(analysis: str) -> Any:
+    """The ``--type`` option of a graph analysis. Which model types accept it is declared with the
+    formalisms (``Formalism.graph_analyses``); the help reads it from there."""
+    from latris.operations import formalisms
+
+    return Opt(None, "--type", "-t",
+               help=f"The model type to read ({', '.join(formalisms.accepting(analysis))} accept this "
+                    "analysis). Default: the project's only one of them; with several, name one.")
+
+
+def _type_read(analysis: str, model_type: str | None, ctx: OpContext) -> str:
+    from latris.operations.analysis import reading_type
+
+    return reading_type(analysis, model_type, root=ctx.root)
+
+
+def _graph_example(analysis: str, **example: Any) -> Any:
+    """An operation's example, naming a model type that accepts the analysis: the first that is the whole
+    map, so that the example's factors are part of it whatever else the project holds."""
+    def examples() -> list[dict[str, Any]]:
+        from latris.operations import formalisms
+
+        whole = formalisms.whole_map_types()
+        accept = formalisms.accepting(analysis)
+        return [{**example, "model_type": next((t for t in accept if t in whole), accept[0])}]
+
+    return examples
+
 
 
 class Loop(BaseModel):
@@ -82,24 +113,35 @@ class Loop(BaseModel):
     model_types: list[str]  # the selected model types it lies in
 
 
+class LoopsInput(BaseModel):
+    model_type: str | None = _inside("loops")
+
+
 class Loops(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
+    model_type: str  # the model type read
     loops: list[Loop]
     count: int  # how many are listed
     complete: bool = True  # false when there are more than the cap and the list stopped there
 
 
 @operation("analyse.loops", cli="analyse loops", route=("GET", "/api/analysis/loops"), step=STRUCTURE,
-           output=Loops, examples=[{}])
-def loops(inp: NoInput, ctx: OpContext) -> Loops:
-    """List the feedback loops with R/B classification (up to a cap; ``complete`` says whether that is all)."""
+           output=Loops, examples=_graph_example("loops"))
+def loops(inp: LoopsInput, ctx: OpContext) -> Loops:
+    """List a model type's feedback loops with R/B classification (up to a cap; ``complete`` says whether
+    that is all).
+
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
     from latris.operations.analysis import analyse_loops, loop_model_types
 
-    found = analyse_loops(ctx.root)
+    read = _type_read("loops", inp.model_type, ctx)
+    found = analyse_loops(ctx.root, model_type=read)
     labels = _labels(ctx)
     tags = loop_model_types(found, root=ctx.root)
-    return Loops(loops=[Loop(classification=lp.classification, node_ids=list(lp.node_ids),
+    return Loops(model_type=read, loops=[Loop(classification=lp.classification, node_ids=list(lp.node_ids),
                              edge_ids=list(lp.edge_ids), labels=[labels.get(n, n) for n in lp.node_ids],
                              model_types=tag) for lp, tag in zip(found, tags, strict=True)], count=len(found),
                  complete=found.complete)
@@ -107,6 +149,14 @@ def loops(inp: NoInput, ctx: OpContext) -> Loops:
 
 class TargetInput(BaseModel):
     target: str = Arg(help="The factor (ID, label or ID prefix).")
+
+
+class PropagateInput(TargetInput):
+    model_type: str | None = _inside("propagate")
+
+
+class BlanketInput(TargetInput):
+    model_type: str | None = _inside("blanket")
 
 
 class Effect(BaseModel):
@@ -122,6 +172,7 @@ class Effect(BaseModel):
 class Propagation(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
+    model_type: str  # the model type read
     source_id: str
     source: str
     effects: list[Effect]
@@ -129,20 +180,25 @@ class Propagation(BaseModel):
 
 
 @operation("analyse.propagate", cli="analyse propagate", route=("GET", "/api/analysis/propagate/{target}"),
-           step=STRUCTURE, output=Propagation, examples=[{"target": "Workload"}])
-def propagate(inp: TargetInput, ctx: OpContext) -> Propagation:
-    """Trace qualitative impact from a variable through the graph."""
+           step=STRUCTURE, output=Propagation, examples=_graph_example("propagate", target="Workload"))
+def propagate(inp: PropagateInput, ctx: OpContext) -> Propagation:
+    """Trace qualitative impact from a variable along a model type's links.
+
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
     from latris.operations.analysis import analyse_propagation
 
+    read = _type_read("propagate", inp.model_type, ctx)
     source = _node(inp.target, ctx)
     labels = _labels(ctx)
-    effects = analyse_propagation(source, ctx.root)
+    effects = analyse_propagation(source, ctx.root, model_type=read)
     ambiguous = sum(e.effect == "ambiguous" for e in effects)
     note = (f"{ambiguous} of {len(effects)} effects are ambiguous: routes of both signs reach them, usually "
             "because feedback loops carry the change back round. direct_effect is the sign along the shortest "
             "route — what happens first, before the loops respond; which wins later depends on strengths and "
             "delays, which only a quantified model (a simulation) can say.") if ambiguous else None
-    return Propagation(source_id=source, source=labels.get(source, source), note=note, effects=[
+    return Propagation(model_type=read, source_id=source, source=labels.get(source, source), note=note, effects=[
         Effect(entity_id=e.entity_id, label=labels.get(e.entity_id, e.entity_id), effect=e.effect,
                paths_positive=e.paths_positive, paths_negative=e.paths_negative, direct_effect=e.direct_effect,
                direct_steps=e.direct_steps)
@@ -153,9 +209,11 @@ class DSepInput(BaseModel):
     x: str = Arg(help="Source variable (ID, label, or prefix).")
     y: str = Arg(help="Target variable (ID, label, or prefix).")
     given: list[str] = Opt([], "--given", "-g", help="Conditioning variable (repeatable).")
+    model_type: str | None = _inside("d-sep")
 
 
 class DSeparation(BaseModel):
+    model_type: str  # the model type read
     x_id: str
     y_id: str
     given_ids: list[str]
@@ -166,20 +224,29 @@ class DSeparation(BaseModel):
 
 
 @operation("analyse.d-sep", cli="analyse d-sep", route=("GET", "/api/analysis/d-separation"), step=STRUCTURE,
-           output=DSeparation, examples=[{"x": "Age", "y": "Heart health", "given": ["Exercise"]}])
+           output=DSeparation,
+           examples=_graph_example("d-sep", x="Age", y="Heart health", given=["Exercise"]))
 def d_sep(inp: DSepInput, ctx: OpContext) -> DSeparation:
-    """Test d-separation between two variables given a conditioning set."""
+    """Test d-separation between two variables given a conditioning set, in a model type whose links are a
+    causal graph.
+
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
     from latris.operations.analysis import analyse_d_separation
 
+    read = _type_read("d-sep", inp.model_type, ctx)
     x, y = _node(inp.x, ctx), _node(inp.y, ctx)
     given = sorted({_node(g, ctx) for g in inp.given})
     labels = _labels(ctx)
-    return DSeparation(x_id=x, y_id=y, given_ids=given, x=labels[x], y=labels[y],
+    return DSeparation(model_type=read, x_id=x, y_id=y, given_ids=given, x=labels[x], y=labels[y],
                        given=[labels[g] for g in given],
-                       d_separated=bool(analyse_d_separation({x}, {y}, set(given), root=ctx.root)))
+                       d_separated=bool(analyse_d_separation({x}, {y}, set(given), root=ctx.root,
+                                                                 model_type=read)))
 
 
 class Blanket(BaseModel):
+    model_type: str  # the model type read
     target_id: str
     label: str
     blanket_ids: list[str]
@@ -187,21 +254,30 @@ class Blanket(BaseModel):
 
 
 @operation("analyse.blanket", cli="analyse blanket", route=("GET", "/api/analysis/blanket/{target}"),
-           step=STRUCTURE, output=Blanket, examples=[{"target": "Exercise"}])
-def blanket(inp: TargetInput, ctx: OpContext) -> Blanket:
-    """Show the Markov blanket of a variable."""
+           step=STRUCTURE, output=Blanket, examples=_graph_example("blanket", target="Exercise"))
+def blanket(inp: BlanketInput, ctx: OpContext) -> Blanket:
+    """Show the Markov blanket of a variable, in a model type whose links are a causal graph.
+
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
     from latris.operations.analysis import analyse_blanket
 
+    read = _type_read("blanket", inp.model_type, ctx)
     target = _node(inp.target, ctx)
     labels = _labels(ctx)
-    ids = sorted(analyse_blanket(target, ctx.root), key=lambda n: labels.get(n, n))
-    return Blanket(target_id=target, label=labels.get(target, target), blanket_ids=ids,
+    ids = sorted(analyse_blanket(target, ctx.root, model_type=read), key=lambda n: labels.get(n, n))
+    return Blanket(model_type=read, target_id=target, label=labels.get(target, target), blanket_ids=ids,
                    blanket=[labels.get(n, n) for n in ids])
 
 
 class PathsInput(BaseModel):
     from_node: str = Arg(help="Source variable.")
     to_node: str = Arg(help="Target variable.")
+
+
+class PathsInsideInput(PathsInput):
+    model_type: str | None = _inside("paths")
 
 
 class PathNode(BaseModel):
@@ -216,6 +292,7 @@ class GraphPath(BaseModel):
 
 
 class Paths(BaseModel):
+    model_type: str  # the model type read
     from_id: str
     to_id: str
     paths: list[GraphPath]
@@ -223,15 +300,20 @@ class Paths(BaseModel):
 
 
 @operation("analyse.paths", cli="analyse paths", route=("GET", "/api/analysis/paths"), step=STRUCTURE,
-           output=Paths, examples=[{"from_node": "Exercise", "to_node": "Heart health"}])
-def paths(inp: PathsInput, ctx: OpContext) -> Paths:
-    """Enumerate all paths between two variables with classification."""
+           output=Paths, examples=_graph_example("paths", from_node="Exercise", to_node="Heart health"))
+def paths(inp: PathsInsideInput, ctx: OpContext) -> Paths:
+    """Enumerate all paths between two variables in a model type, with classification.
+
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
     from latris.operations.analysis import analyse_paths
 
+    read = _type_read("paths", inp.model_type, ctx)
     a, b = _node(inp.from_node, ctx), _node(inp.to_node, ctx)
     labels = _labels(ctx)
-    found = analyse_paths(a, b, ctx.root)
-    return Paths(from_id=a, to_id=b, count=len(found), paths=[
+    found = analyse_paths(a, b, ctx.root, model_type=read)
+    return Paths(model_type=read, from_id=a, to_id=b, count=len(found), paths=[
         GraphPath(directed=p.is_directed, nodes=[
             PathNode(entity_id=n.entity_id, label=labels.get(n.entity_id, n.entity_id), role=n.classification)
             for n in p.nodes])
@@ -243,7 +325,12 @@ class EffectInput(BaseModel):
     outcome: str = Arg(help="Outcome variable.")
 
 
+class AdjustmentInput(EffectInput):
+    model_type: str | None = _inside("adjustment-sets")
+
+
 class AdjustmentSets(BaseModel):
+    model_type: str  # the model type read
     treatment_id: str
     outcome_id: str
     adjustment_sets: list[list[str]]  # factor IDs, each set sorted
@@ -256,16 +343,22 @@ class AdjustmentSets(BaseModel):
 
 
 @operation("analyse.adjustment-sets", cli="analyse adjustment-sets", route=("GET", "/api/analysis/adjustment-sets"),
-           step=STRUCTURE, output=AdjustmentSets, examples=[{"treatment": "Exercise", "outcome": "Heart health"}])
-def adjustment_sets(inp: EffectInput, ctx: OpContext) -> AdjustmentSets:
-    """Find valid adjustment sets via the backdoor criterion."""
+           step=STRUCTURE, output=AdjustmentSets,
+           examples=_graph_example("adjustment-sets", treatment="Exercise", outcome="Heart health"))
+def adjustment_sets(inp: AdjustmentInput, ctx: OpContext) -> AdjustmentSets:
+    """Find valid adjustment sets via the backdoor criterion, in a model type whose links are a causal graph.
+
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
     from latris.operations.analysis import analyse_adjustment_search
 
+    read = _type_read("adjustment-sets", inp.model_type, ctx)
     x, y = _node(inp.treatment, ctx), _node(inp.outcome, ctx)
     labels = _labels(ctx)
-    search = analyse_adjustment_search(x, y, ctx.root)
+    search = analyse_adjustment_search(x, y, ctx.root, model_type=read)
     sets = [sorted(s) for s in search.sets]
-    return AdjustmentSets(treatment_id=x, outcome_id=y, adjustment_sets=sets,
+    return AdjustmentSets(model_type=read, treatment_id=x, outcome_id=y, adjustment_sets=sets,
                           labels=[sorted(labels.get(n, n) for n in s) for s in sets], count=len(sets),
                           complete=search.complete, searched_to=search.searched_to, max_size=search.max_size,
                           max_checks=search.max_checks)
@@ -916,6 +1009,7 @@ class DriversInput(BaseModel):
     target: str = Arg(help="The factor (ID, label or ID prefix).")
     steps: int | None = Opt(None, "--steps", "-n", ge=1, help="Only the factors within this many links of it "
                                                                "(default: every factor with a chain to it).")
+    model_type: str | None = _inside("drivers")
 
 
 class Driver(BaseModel):
@@ -928,6 +1022,7 @@ class Driver(BaseModel):
 
 
 class Drivers(BaseModel):
+    model_type: str  # the model type read
     target_id: str
     target: str
     steps: int | None
@@ -936,15 +1031,21 @@ class Drivers(BaseModel):
 
 
 @operation("analyse.drivers", cli="analyse drivers", route=("GET", "/api/analysis/drivers/{target}"),
-           step=STRUCTURE, output=Drivers, examples=[{"target": "Burnout"}, {"target": "Burnout", "steps": 1}])
+           step=STRUCTURE, output=Drivers, examples=_graph_example("drivers", target="Burnout"))
 def drivers(inp: DriversInput, ctx: OpContext) -> Drivers:
-    """What drives a factor: every factor with a chain of directed links to it, nearest first (upstream;
-    `analyse propagate` runs downstream). A link's sign isn't read."""
-    from latris.operations import network_measures as nm
+    """What drives a factor in a model type: every factor with a chain of directed links to it, nearest
+    first (upstream; `analyse propagate` runs downstream). A link's sign isn't read.
 
+    It runs inside a model type that accepts it and reads that type as its
+    check does: without what was left out of it.
+    """
+    from latris.operations.analysis import analyse_drivers
+
+    read = _type_read("drivers", inp.model_type, ctx)
     target = _node(inp.target, ctx)
-    found = nm.project_drivers(target, steps=inp.steps, root=ctx.root)
-    return Drivers(target_id=target, target=_labels(ctx)[target], steps=inp.steps, count=len(found), drivers=[
+    found = analyse_drivers(target, ctx.root, steps=inp.steps, model_type=read)
+    return Drivers(model_type=read, target_id=target, target=_labels(ctx)[target], steps=inp.steps,
+                   count=len(found), drivers=[
         Driver(entity_id=d["id"], label=d["label"], steps=d["steps"], shortest_chains=d["shortest_chains"],
                next_id=d["next"], next_label=d["next_label"]) for d in found])
 

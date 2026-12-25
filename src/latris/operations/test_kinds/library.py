@@ -87,7 +87,7 @@ def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
         check = _check(test)
         index = getattr(check.measure, "analysis", None)
         runs = _result(test, paths, index) if index is not None else []
-        outcome = reps._outcome(check, reps._Reader(paths.root, runs))
+        outcome = reps._outcome(check, reps._Reader(paths.root, runs, test.model_type))
     except (ValueError, LookupError) as exc:
         return Measured("inconclusive", f"The test could not be run: {exc}.")
     actual = outcome.actual
