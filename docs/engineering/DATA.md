@@ -773,7 +773,8 @@ which factors rest on data and which on judgement alone.
 "Bindings"). `latris data bind <factor> <recipe>/<output> --column NAME [--units U]` makes one, of a
 recipe's output or of a registered dataset; `data binding list` and `data binding remove` are the others. A
 factor has one binding (one for each of its values, where `--attribute` names one), and binding a bound
-factor is refused ([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). The readers, effect
+factor changes that binding in place: it keeps its ID and what was recorded about it, and loses its check
+and its acceptance ([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). The readers, effect
 estimation, SD calibration, BN learning and the tests against data, ask `_bindings.bound` for the data they
 were given: a factor bound to a column of that data is read from it when no column is named, a named column
 wins, and each says in its answer and its record which bindings it read. A bound column is read as it is:

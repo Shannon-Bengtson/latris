@@ -46,6 +46,12 @@ class BindingView(Binding):
     column_present: bool | None = None  # whether the data has the column now; none when that can't be said
 
 
+class BoundView(BindingView):
+    """What ``data bind`` answers: the binding, and whether the factor had it already and this changed it."""
+
+    changed: bool = False  # the factor was bound already: this is that binding, with what it reads changed
+
+
 class BindInput(BaseModel):
     factor: str = Arg(help="The factor the data measures: its label or ID.")
     dataset: str = Arg(help="What measures it: a recipe's output as <recipe>/<output>, or a registered dataset "
@@ -58,23 +64,27 @@ class BindInput(BaseModel):
                                                          "(e.g. sd:constant). Left out: the factor itself.")
 
 
-@operation("data.bind", cli="data bind", route=("POST", BINDINGS), step=STEP, mutates=True, output=BindingView,
+@operation("data.bind", cli="data bind", route=("POST", BINDINGS), step=STEP, mutates=True, output=BoundView,
            examples=[{"factor": "Workload", "dataset": EXAMPLE_OUTPUT, "column": EXAMPLE_COLUMN,
                       "units": "hours"}])
-def bind(inp: BindInput, ctx: OpContext) -> Done[BindingView]:
+def bind(inp: BindInput, ctx: OpContext) -> Done[BoundView]:
     """Say which data measures a factor: a column of a recipe's output, or of a dataset.
 
     Effect estimation, SD calibration, BN learning and the tests against data then read that column for the
     factor when no column is named, and say in their record that they did. A factor has one binding: binding
-    a bound factor is refused, naming the binding to remove first. Accept the output for the factor with a
+    a bound factor changes its binding, which keeps its ID and what was recorded about it, and is no longer
+    checked or accepted (the answer says `changed`). Accept the output for the factor with a
     sign-off about the binding (`latris signoff add … --role … --target <id>`): it lapses when the binding, the step
     that makes the output, or anything upstream of that step changes.
     """
     from latris.operations import bindings
+    from latris.repo.project import require_project
 
+    had = {b.id for b in bindings.load(require_project(ctx.root))}
     made, sha = bindings.bind(inp.factor, inp.dataset, inp.column, units=inp.units, attribute=inp.attribute,
                               root=ctx.root)
-    return Done(BindingView.model_validate(bindings.get_binding(made.id, root=ctx.root)), sha)
+    described = bindings.get_binding(made.id, root=ctx.root)
+    return Done(BoundView.model_validate({**described, "changed": made.id in had}), sha)
 
 
 @operation("data.binding.list", cli="data binding list", route=("GET", BINDINGS), step=STEP,

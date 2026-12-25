@@ -228,6 +228,8 @@ reopened when its time comes.
 - **`cross-repo`**: the work needs changes in more than one of the four
   repos ("The four repos and a release"); the issue says which, in order.
 - **`agent:found`**: an agent filed it while doing other work.
+- **`trial-run`**: the weekly trial run filed it, from building a model with
+  the released Latris (with `agent:found`; "Who may do what").
 - **Builder tier**, exactly one on every task: `hard` or `standard`. The
   scheduled builders come in two tiers: strong ones on the most capable
   model and standard ones on the next, each told its tier in its scheduled
@@ -394,7 +396,12 @@ founder, 2026-12-25):
   `issue_gate.py propose` (so `proposed`) and labelled `agent:found`, after searching open and recently closed
   issues (it adds to a match instead), at most three in a run. Anything
   else it notices goes in its hand-over under `## Noticed`, which the
-  batch's pull request carries and the digest collects. The weekly health agent files `proposed`, `chore` or
+  batch's pull request carries and the digest collects. The one exception
+  to the three is the weekly trial run (the founder's decision,
+  2026-12-18): it builds models with the released Latris as a new user
+  would and may file up to ten problems it reproduced in a run, each
+  `proposed`, `agent:found` and labelled `trial-run`, in the repo it
+  belongs to: engineering only here. The weekly health agent files `proposed`, `chore` or
   `shape`, never `agent-ready`; the small fixes it may make itself (a broken
   step of the report, a ratchet that can shrink, a stale status line, a
   generated file) go into one piece a week, handed over on an issue and

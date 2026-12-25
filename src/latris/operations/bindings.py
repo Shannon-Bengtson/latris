@@ -21,7 +21,6 @@ from typing import Any
 
 from latris.operations import _actor, data_access
 from latris.operations._bindings import (
-    REMOVED_DATA,
     bound,
     dataset_name,
     factor_labels,
@@ -186,9 +185,12 @@ def bind(
     has never been run (its columns aren't known yet), a column it doesn't have, and units that can't be
     read against the factor's own.
 
-    A factor has one binding (one for each of its values where ``attribute`` names one): binding a bound
-    factor is refused, naming the binding to remove first (whether it should change the binding instead is
-    latris#474)."""
+    A factor has one binding (one for each of its values where ``attribute`` names one). Binding a bound
+    factor changes that binding in place (the founder's decision, latris#474): it keeps its ID, so what was
+    recorded about it stays about it, and takes the new data, column and units. A person's check of it is
+    cleared unless this call makes one, and a sign-off about it no longer stands, since it is no longer what
+    was signed. Binding it to what it is already bound to, in the same units, changes nothing and is
+    refused, saying so."""
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     try:
@@ -210,18 +212,27 @@ def bind(
 
     bindings = load(paths)
     was = next((b for b in bindings if b.factor_id == entity.id and b.attribute == attribute), None)
-    if was is not None:
-        of = entity.label + (f" ({attribute})" if attribute else "")
-        raise ValueError(f"{of} is already bound, to column {was.column} of "
-                         f"{dataset_name(paths, was.dataset_id) or REMOVED_DATA}: remove that binding first "
-                         f"(`latris data binding remove {was.id}`), then bind it again")
-    made = Binding(
-        id=new_id("binding"), factor_id=entity.id, attribute=attribute, dataset_id=source.ref, column=column,
-        units=units, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
-    )
+    if was is None:
+        made = Binding(
+            id=new_id("binding"), factor_id=entity.id, attribute=attribute, dataset_id=source.ref, column=column,
+            units=units, checked=_actor.check(paths.root, checked), **_actor.written_by(paths.root),
+        )
+        said = words(made, entity.label, source.name)
+        sha = auto_commit(paths.root, subject=f"Bound: {said[:60]}", body=f"id: {made.id}",
+                          paths=[save(paths, [*bindings, made])])
+        return made, sha
+
+    before = words(was, entity.label, dataset_name(paths, was.dataset_id))
+    if (was.dataset_id, was.column, was.units) == (source.ref, column, units):
+        raise ValueError(f"{before} is the binding already ({was.id}): nothing to change")
+    # The same binding, saying something else: as whoever binds it now wrote it, and checked only if they
+    # check it now (changing a thing through Latris clears its check).
+    made = was.model_copy(update={"dataset_id": source.ref, "column": column, "units": units,
+                                  "checked": _actor.check(paths.root, checked),
+                                  **_actor.written_by(paths.root)})
     said = words(made, entity.label, source.name)
-    sha = auto_commit(paths.root, subject=f"Bound: {said[:60]}", body=f"id: {made.id}",
-                      paths=[save(paths, [*bindings, made])])
+    sha = auto_commit(paths.root, subject=f"Binding changed: {said[:60]}", body=f"id: {made.id}\nwas: {before}",
+                      paths=[save(paths, [made if b.id == was.id else b for b in bindings])])
     return made, sha
 
 
