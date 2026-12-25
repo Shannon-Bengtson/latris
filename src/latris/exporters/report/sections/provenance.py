@@ -127,7 +127,7 @@ def section_person_input(rep: ReportContext) -> None:
     rep.out += ["## What the person reviewed", "", *intro]
     if rep.detail_last:
         # A reader outside the work is told what the person said, and how many checkpoints passed without
-        # them; each checkpoint's own line is in the appendix, where the pack's parts place this chunk.
+        # them; each checkpoint's own line is in the appendix, where the structure places this chunk.
         rep.out += [*_checkpoints_in_short(report.checkpoints), ""]
         rep.begin("person_input_detail")
         rep.out += ["## What the person reviewed, checkpoint by checkpoint", "", *intro]

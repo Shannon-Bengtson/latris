@@ -58,8 +58,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (regenerates REPLICATIONS.md's link-sourcing table; a test checks it),
   `check_public_content.py` (the
   scan for private terms; see "This repo is public"), `mutation_report.py`
-  (the weekly mutation report; TESTING.md → "Weekly"), `smoke_wheel.py` (run by CI
-  against the installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
+  (the weekly mutation report; TESTING.md → "Weekly"), `wait_for_pypi.py`
+  (how Publish's `follow-ups` waits until pip can install a release; see "The
+  four repos and a release"), `smoke_wheel.py` (run by CI against the
+  installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
   "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
@@ -268,7 +270,12 @@ writes them; `scripts/issue_gate.py` checks them):
 - `## What and why`
 - `## Done when`: the command or check that proves it, such as a test, an
   output or a figure.
-- `## Where to look`: the files or modules.
+- `## Where to look`: the files or modules. Name each file it will change
+  as its whole path in backticks (`` `src/latris/repo/store.py` ``): those
+  are what keeps two builders out of one file (below, "The nightly batch").
+  A folder, a bare file name and the files most pieces change (Markdown,
+  `llms.txt`, the worked example, help topics, generated files:
+  `nightly_batch.SHARED`) hold nothing.
 - `## Repos`: which of the four, in order.
 - `## Out of scope`
 - `## Rests on`: the decisions and docs it follows, linked, or "none".
@@ -535,6 +542,23 @@ scheduled tasks). A builder marks the piece it is at
 for four hours or until it is handed over or sent back. They stop taking new
 issues once `nightly_batch.LIMIT` pieces are open.
 
+**Two builders aren't put in the same file** (#466). An open piece holds the
+files its branch changes and the files its task names under `## Where to
+look`; `candidates` holds a task that names one of them (unless it is built
+on that piece) and says which file and which issue. Builders that start
+together can still claim two such tasks at once, so right after claiming a
+builder runs `issue_gate.py clear`, and again before its first push of
+work: of two tasks just claimed that name one
+file, the one first in the queue (`priority`, then the oldest, whatever the
+tier) keeps it, and the other steps back, saying so on its issue and
+freeing its empty branch (`clear` marks a task that is clear as being
+worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
+pieces that hold the same files and which goes first (the one the other's
+`## Waits on` names, otherwise the queue's order); only that one is reworked
+now. A piece with no commit of its own and no mark (hand-over, send-back,
+working) for `nightly_batch.STALE` holds nothing, and is listed as stale; one
+with neither goes by its issue's last change.
+
 Pieces are tested alone by their builders and together by the batch, and
 the release runs the sibling check and CI's full matrix on what `main`
 holds before it publishes anything (Versioning, below). The nightly
@@ -739,7 +763,8 @@ commit, it tells the app's repository, which opens its own issue: what failed
 there is not written in this public one. A failure after the checks (the
 upload, the follow-up requests) opens the issue with `priority` and without
 `agent-ready`, since finishing it takes an account. The full test matrix
-(Linux on each supported Python, macOS and Windows on the newest) runs only
+(Linux on each supported Python, macOS and Windows on the newest, Windows as
+three jobs that each run a third of the tests) runs only
 in a release and when CI is started by hand (`gh workflow run ci.yml --ref
 <branch>`, with `-f os=windows` or another to try one system alone); a pull
 request runs one machine, and a merged pull request's commit on `main` runs
@@ -800,10 +825,11 @@ A follow-up that is only what its workflow made merges itself once its own
 checks pass (each sibling's `CLAUDE.md` says which checks); one that needs a
 person waits for them, and so does any labelled `hold`: a failed check, a
 `--facts` finding, a commit someone added to the branch.
-Publish's last job, `follow-ups`, waits until PyPI serves the version, then
-sends each sibling a `latris-released` `repository_dispatch` with the version
-and the release notes; each sibling's `latris-release.yml` opens its pull
-request. A failed dispatch turns the job red and is listed in the run
+Publish's last job, `follow-ups`, waits until pip itself can install the
+version from PyPI (`scripts/wait_for_pypi.py`: PyPI's JSON page can show a
+release minutes before the index pip reads does), then sends each sibling a
+`latris-released` `repository_dispatch` with the version and the release
+notes; each sibling's `latris-release.yml` opens its pull request. A failed dispatch turns the job red and is listed in the run
 summary; rerun that job, or run the sibling's workflow by hand
 (`gh workflow run latris-release.yml -R Shannon-Bengtson/<repo> -f
 version=X.Y.Z`).

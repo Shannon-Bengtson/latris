@@ -168,7 +168,7 @@ what to do.
 | `tests/test_wording_guard.py` | What a person or a prompt reads (help topics; the strings and pydantic descriptions in `ai/prompts/`, `ai/context/`, `ai/proposals/`) says "model map", never "substrate" (code, paths and anything in backticks are left alone); the help topic of a model type whose links aren't causes says "causal" only to name a causal type; nothing describes Latris itself as a causal-modelling tool. |
 | `tests/test_docs_guard.py` | The docs say what the code does. In every Markdown doc (README, `docs/`, the help topics, the agent notes, `llms.txt`): relative links and `#anchors` resolve; every `latris ...` command and its `--options` exist (`latris <kind> <verb>` stands for every kind of entry); every command has a line in `CLI_REFERENCE.md`; every `/api/...` path is a route; every `src/latris/...` file, and every name a doc gives as <code>file.py::name</code>, exists; a count of ten or more model types is the registry's; every doc under `docs/` is linked from `docs/README.md`; a help topic's "see *Title*" names a topic. A section cited as `DOC.md → "Heading"` (in a doc or the code) exists; SCHEMA_NOTES' file map names every file `repo/layout.py` makes, and nothing else. What a doc names on purpose that isn't here (the app's routes, the planned `compile/`) is listed in the test with why. |
 | `tests/server/test_responses_are_typed.py` | Every route says what its JSON response is (#187): no 2xx JSON response in the OpenAPI document is free-form (a `dict[str, Any]`, or a list of them), since the app's API types are generated from it. A route built from an operation declares its `output`; a hand-written route's model subclasses `routes/_envelope.py::Response`, which forbids extra fields, so a model that misses one fails the route's tests rather than FastAPI dropping the field; a file or text download declares its `response_class`. The `Result` envelope's `commit_sha` is required in every response schema. Inside a typed response it walks every schema the responses reach (#191): a field that is still free-form is listed in `free_form_fields.txt`; and a field with a default on a model only responses use is required (the model sets `json_schema_serialization_defaults_required`, by `model_config` or, on a dataclass, `with_config`), unless the model leaves fields out (`AsGiven`, or a route that sends only the fields it set, listed in `MAY_LEAVE_OUT` with why). A model requests use too keeps one schema (the flag would split it into `-Input` and `-Output`); the test names the shared ones that have a default. |
-| `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/report/assemble.py::SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and places each in a part, and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
+| `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/report/assemble.py::SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and moves none out of the major section the report's structure places it under (`exporters/report/structure.py`; `tests/exporters/test_report_structure.py` holds that structure: every section placed exactly once, chosen sections laid out by it, an unknown one refused), and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
 | `tests/step_templates/test_convention.py` | Every step template follows the convention its package states (`latris/step_templates/__init__.py`), since a template is copied into people's projects and must stand alone: one public function named as its file, `TEMPLATE` and `VERSION`, no import beyond pandas, settings keyword-only, a required setting left out refused with what to give, settings in the library's words (`into` with `overwrite`, `rationale`, `statistic`, `remove_`; never `target`, `reason`, `func` or `drop_`) (that each leaves its input unchanged is checked in its own tests). |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
 | `tests/repo/test_store.py::test_the_store_folder_is_touched_by_the_store_alone` | The data store is a chokepoint (ARCHITECTURE.md → "The chokepoint files"): no module but `repo/store.py` (and `repo/layout.py`, which gives the paths) uses the store's paths, by attribute or by import, so every object is written atomically, read-only and checked by its fingerprint. |
@@ -262,8 +262,28 @@ coverage falls back to its slower tracer, so measure locally on 3.14 too
 On Windows the cost is the disk. The suite writes thousands of small projects under the temporary
 folder, and a Windows runner's `C:` checks every file as it is written. CI's test job makes a Dev Drive
 (a virtual disk that Windows scans after a write, not during it) and points `TMP` and `TEMP` at it:
-the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The job stops after 90 minutes whatever the
-machine, so a hung run does not hold a release for six hours.
+the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The Dev Drive has a fixed size (`ci.yml`), and the suite's
+folders, all kept, came to more than that (8.3 GB on Linux on 2026-12-24, when a release stopped on it,
+#481): so a passing test's `tmp_path` is removed as the test ends and a failing one's is kept to look at
+(`tmp_path_retention_policy = "failed"` in `pyproject.toml`; the same run then peaked at 440 MB). A fixture's folder made with
+`tmp_path_factory` (a `built_once` project) stays for the run.
+
+Windows is still the slowest machine by far, and it slowed faster than the suite grew: 30 minutes for
+6,597 tests on 2026-12-10, 54 for 9,720 on 2026-12-24 (Linux: 8 and 11). So CI runs Windows as three
+jobs at once, each a third of the tests: `python -m pytest --part 2/3` keeps the tests whose ID falls in
+that part (`tests/quiet_run.py`; every test is in exactly one part, on every machine, and
+`tests/test_quiet_run.py` holds that). A part builds its own `built_once` projects, so three parts cost a
+little more machine time than one run and finish in well under half the wait. Each test job ends its log
+with its slowest tests (`--durations=25`, a second and over), which is where to look when a machine slows.
+
+**A run that goes quiet stops itself and says where it was.** On 2026-12-24 a Windows run printed a
+result for every test, then nothing for 37 minutes, until the job's 90-minute limit stopped it; its log
+could not say where it was stuck. CI now sets `LATRIS_TEST_QUIET_LIMIT` (seconds; `ci.yml` sets ten
+minutes): once that long passes with no test reported, pytest writes every thread's stack to the log
+(`Timeout (0:10:00)!`, then the stacks) and exits with code 1, and each xdist worker has written its own
+stacks a little before, so the log holds the stuck one's (`tests/quiet_run.py`). A run stopped this way
+has failed, whatever its tests did: read the stacks, fix what hangs. Without the variable nothing
+watches, so a breakpoint in your own run can wait. The 90 minutes remain for what the watch can't see.
 
 ## Running
 
@@ -426,13 +446,13 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest, five machines, when it is started by hand and before every release
+  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
   scheduled: the release is the one run of every machine. A pull request runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
   `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A full-matrix run
   starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
-  half an hour (Windows is the slowest) and isn't cancelled by a merge to `main` while it runs (a push
+  half an hour (macOS is now the slowest job) and isn't cancelled by a merge to `main` while it runs (a push
   only replaces the run of an older push to the same branch or pull request). The agents' pieces are
   combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
   whose one pull request is the run that tests them on GitHub.

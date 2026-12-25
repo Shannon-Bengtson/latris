@@ -72,7 +72,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _observe, data_kinds, step_checks, step_identity
+from latris.operations import _actor, _observe, data_kinds, data_remote, step_checks, step_identity
 from latris.operations.commit import auto_commit
 from latris.operations.data_kinds import (  # noqa: F401 - the names other modules read here
     ROW_GROUP_ROWS,
@@ -143,12 +143,15 @@ class RecipeError(ValueError):
 class RunOutcome:
     """What a run did: the record of each step it needed, in order (the last one failed when ``succeeded``
     is False), and the fingerprint of each output. ``reused`` names the steps whose stored output was
-    reused: their record is the earlier run's, and nothing was appended for them."""
+    reused: their record is the earlier run's, and nothing was appended for them. ``fetched`` names the
+    stored objects that weren't on this machine and came from the remote, for a step that read one or
+    was reused."""
 
     recipe: Recipe
     runs: list[StepRun]
     outputs: dict[str, str]
     reused: list[str] = field(default_factory=list)
+    fetched: list[str] = field(default_factory=list)
 
     @property
     def succeeded(self) -> bool:
@@ -774,12 +777,15 @@ def _fingerprint_of(running: _Running, source: str) -> str:
         if output is None:
             raise ValueError(f"step {source!r} left nothing to read")
         return output
-    return running.kind_of(source).dataset_fingerprint(running, source)
+    kind = running.kind_of(source)
+    _have(running, kind.dataset_stored(running, source))  # its bytes are here before the kind reads them
+    return kind.dataset_fingerprint(running, source)
 
 
 def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None:
     """The newest earlier run of *step* with this *fingerprint* whose output may be reused: it succeeded,
-    and what it stored is in the store, unchanged (as its kind verifies it)."""
+    and what it stored is in the store, unchanged (as its kind verifies it), fetched from the remote first
+    when it isn't here and the remote holds it."""
     if running.fresh:
         return None
     earlier = running.earlier.get((step.id, step.name, fingerprint))
@@ -789,14 +795,73 @@ def _reusable(running: _Running, step: Step, fingerprint: str) -> StepRun | None
     if earlier is None or earlier.stored_as is None or earlier.output is None:
         return None
     try:
-        data_kinds.of_record(earlier).verify(running.paths.root, earlier)
+        # What isn't here is fetched from the remote, checked as it arrives: reuse still means the output
+        # is in the store, unchanged.
+        kind = data_kinds.of_record(earlier)
+        _have(running, kind.output_stored(earlier))
+        kind.verify(running.paths.root, earlier)
     except (OSError, ValueError, store.StoreError):
-        return None  # gone or changed (or of a kind this Latris doesn't know): run the step again
+        # Gone (here and on the remote), changed, of a kind this Latris doesn't know, or the remote can't
+        # give it: run the step again.
+        return None
     return earlier
 
 
 class _Stopped(Exception):
     """The step did what a step may not (``_observe.StepStopped``): its record's error is the reason alone."""
+
+
+def _in_use(running: _Running) -> list[str]:
+    """The stored objects the run still reads from, as each kind says (``Kind.in_use``): making room never
+    removes one."""
+    return [fp for kind in data_kinds.KINDS.values() for fp in kind.in_use(running)]
+
+
+def _have(running: _Running, needs: Iterable[data_kinds.Stored]) -> list[str]:
+    """Have each stored thing in *needs* in the local store before its kind opens it, fetched from the
+    project's remote when it isn't here (``data_remote.ensure``: checked as it arrives, a tree with every
+    file its manifest names); return the objects they are. Only a run comes here: nothing reached through a
+    route makes the server reach a remote (#403).
+
+    One that is neither here nor on the remote is left to whoever reads it, which stops the read as it
+    always did, naming what is missing (a dataset with where it came from: ``data_access.MissingDataError``).
+    A remote that can't be used, or bytes that arrive changed, stop the step here."""
+    root = running.paths.root
+    here: list[str] = []
+    for need in needs:
+        with contextlib.suppress(store.MissingObjectError):
+            running.fetched.extend(data_remote.ensure(
+                root, () if need.tree else (need.fingerprint,), trees=(need.fingerprint,) if need.tree else (),
+                keep=[*here, *_in_use(running)]))
+        here.append(need.fingerprint)
+        if need.tree:
+            with contextlib.suppress(store.StoreError):  # no manifest here: the read says so
+                here.extend(f.fingerprint for f in store.tree_files(root, need.fingerprint))
+    return here
+
+
+def _needs(running: _Running, step: Step) -> list[data_kinds.Stored]:
+    """The stored things a step reads, as each input's kind names them (``Kind.output_stored``,
+    ``Kind.dataset_stored``): the outputs of the earlier steps it takes as inputs and the bytes of the
+    datasets it takes. A lazy output an earlier step handed on is still read from what that step read, so
+    those are the step's too."""
+    by_name = {s.name: s for s in running.recipe.steps}
+    out: list[data_kinds.Stored] = []
+    seen: set[str] = set()
+    todo = list(step.inputs.values())
+    while todo:
+        source = todo.pop(0)
+        if source in seen:
+            continue
+        seen.add(source)
+        record = running.made.get(source)
+        if record is not None:
+            out.extend(running.kind_of(source).output_stored(record))
+            if record.lazy and source in by_name:
+                todo.extend(by_name[source].inputs.values())
+        elif source in running.recipe.datasets:
+            out.extend(running.kind_of(source).dataset_stored(running, source))
+    return list(dict.fromkeys(out))
 
 
 def _own_objects(running: _Running, step: Step) -> tuple[Path, ...]:
@@ -851,6 +916,11 @@ def _run_step(
     try:
         if identity is None:  # an input couldn't be read: this raises, and the record says why
             record.update(_identity(running, step, known))
+        # Everything in the store the step reads is here before any of it is opened: fetched from the
+        # remote when it isn't. Then the store is brought under its limit, if it has one, keeping what
+        # this step reads and what the run still has open.
+        reads = _have(running, _needs(running, step))
+        data_remote.make_room(running.paths.root, keep=[*reads, *_in_use(running)])
         tables: dict[str, Any] = {}
         asked = _asked(function)
         for argument, source in step.inputs.items():
@@ -962,6 +1032,7 @@ def run(
     if problems:
         raise RecipeError(recipe.name, problems)
     _require_table_libraries()
+    data_remote.store_limit()  # a limit that can't be read is refused before anything runs
     if output is not None and output not in recipe.outputs:
         raise ValueError(f"{output!r} isn't an output of recipe {recipe.name!r} (outputs: {_listed(recipe.outputs)})")
     steps = needed(recipe, [output] if output is not None else recipe.outputs)
@@ -985,6 +1056,7 @@ def run(
             running.made[step.name] = record
             if not record.succeeded:
                 break
+    data_remote.make_room(paths.root)  # what this run stored counts towards the store's limit
     runs = list(running.made.values())
     ran = [r for r in runs if r.step not in running.reused]
     failed = "" if runs[-1].succeeded else f", stopped at {runs[-1].step}"
@@ -997,7 +1069,8 @@ def run(
         paths=[paths.data_runs_jsonl],
     ) if ran else ""
     outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}
-    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused)), sha or None
+    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused),
+                      fetched=list(running.fetched)), sha or None
 
 
 def list_runs(*, recipe: str | None = None, root: Path | None = None) -> list[StepRun]:

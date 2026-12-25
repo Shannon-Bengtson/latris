@@ -41,14 +41,14 @@ one are by command group.
 | Test: Tests against outcomes | `prediction add`, `prediction list`, `prediction resolve` |
 | Interpret: Findings | `finding add`, `finding edit`, `finding list`, `finding remove`, `finding show` |
 | Interpret: Interpretation | `interpret initialise`, `interpret list`, `interpret refresh-claims`, `interpret restore-prose`, `interpret sections`, `interpret set-prose`, `interpret show` |
-| Communicate: Report | `export md`, `results hide`, `results unhide` |
+| Communicate: Report | `export md`, `export sections`, `results hide`, `results unhide` |
 | Communicate: Diagram | `export dot` |
 | Communicate: Sharing | `export formats`, `export model`, `export spec`, `link`, `sync link`, `sync report-link` |
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -472,6 +472,13 @@ latris mapping add <factor-or-link> <model-type>          # put it in (back in, 
 latris mapping leave-out <factor-or-link> <model-type> [--rationale "..."]   # and keep it out
 latris mapping list [--model-type <model-type>]           # mappings, and what's left out
 latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mapping
+    # What is left out of a type is out of it for its structure check, its results' staleness, its claims,
+    # its diagram and what it computes (ARCHITECTURE.md → "Mapping registry"), and a link goes with either
+    # of its ends: leaving a link out of a DAG or a Bayesian network clears the cycle it closed there. The
+    # factor keeps its states, tables, role and values, and `mapping add` restores them. A probability table
+    # conditioned on a factor left out (`cpt_parent_left_out`), or a system dynamics equation that names one
+    # (`reference_left_out`), is reported by `check structure`, and nothing is computed until it is redone or
+    # the factor is put back.
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
@@ -533,8 +540,21 @@ latris export dot --view system_map|cld|dag
 latris export spec [-m TYPE]                     # the model as a build spec (what a link carries; build --spec reads it)
 latris export model --format F                   # the model in a format another tool reads, on stdout
 latris export formats                            # the formats a model can be read from or written in
+latris export sections [--pack P] [-m TYPE]      # the report's major sections, and each section's place
 latris link [--model-type cld] [--app-url URL]   # a link that opens the model in the Latris app
 ```
+
+A report made from a pack or from chosen sections is laid out under the same major sections, in the same
+order (REPORT-SURFACE.md → "One structure"); `export md` with no `--pack` still prints every section in turn,
+with no major sections. `latris export sections` lists them: each major section's `name`, the
+`heading` the report prints (none for the title and context that open it) and its `sections`, each with its
+`id`, its `label` (the heading it prints), a `description`, the `packs` that hold it, `applies` (false, with
+`--model-type`, for a section a report of that model type can't have) and `former_ids` (names it had before,
+still read); then the `packs`, each with the sections it holds. `--pack` lays the structure out as that pack's
+report is: the client pack's opening in its Summary, under the opening's own headings. `GET
+/api/export/markdown` takes `pack`, `sections` (the ids to keep, in any order) or both: the pack says how the
+report is written, the sections what it holds, and a name that is no section is refused with the ones there
+are.
 
 `latris export model` writes the file to stdout and, on stderr, each thing the model holds that the format
 can't carry (`left_out` in the JSON); `latris export spec` carries everything. The formats come from one
@@ -663,6 +683,9 @@ latris analyse d-sep <x> <y> [--given <z> ...]
 latris analyse blanket <variable>
 latris analyse paths <from-variable> <to-variable>
 latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
+    # these take no model type and read the whole map, whatever was left out of a type (`mapping
+    # leave-out`); `analyse loops` says which types each loop lies in, and a loop with a link left out of
+    # a type doesn't lie in it. `analyse estimate` reads the DAG without what was left out of it
 latris analyse network [--type T] [--no-record]
     # a row per factor: in- and out-degree, weighted degree (where the links carry weights), betweenness,
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
@@ -791,7 +814,7 @@ date once one differs. Bytes that aren't in the store stop the command, naming t
 fingerprint and where it came from; bytes that don't match their fingerprint are refused.
 
 ```bash
-latris data store status    # the data store: how many objects and their size; which objects the commit needs, which are missing here
+latris data store status    # the data store: how many objects and their size, against this machine's limit if it has one; which objects the commit needs, which are missing here
 latris data store verify    # re-hash every object; exits 1 and names each that doesn't match
 latris data remote set <url-or-path>   # name the store's remote, in a committed file: a place, never a credential
 latris data remote show
@@ -839,10 +862,28 @@ it is the object; otherwise the object is `missing`. Both answer `ok`, `remote`,
 `needed` (how many objects the current commit refers to), `copied` (the fingerprints that arrived now),
 `already_there` (how many the destination held), `missing` (the ones the side they were to come from
 doesn't hold either) and `refused` (each with its `fingerprint` and a `message`), and exit 1 when
-anything is missing or refused. A second push or pull copies nothing. `data store status` adds `needed`
+anything is missing or refused. A second push or pull copies nothing. A remote that fails (it can't be
+reached, its disk is full, a file is locked) ends the command with exit 1 and a message naming the
+remote, and the object it was sending isn't kept there. `data store status` adds `needed`
 (the fingerprints of the objects the commit refers to; in a push's or a pull's answer `needed` is how
 many) and `missing` (the ones of those that aren't here), and prints each needed object as here or
-missing. `data remote show` is also
+missing.
+
+A machine needn't hold every object. `data run` fetches from the remote what a step reads that isn't
+here (a registered dataset's bytes when the run first reads it, an earlier step's stored output just before
+the step runs; for a grid kept as a folder, every file of the folder) and the output of a step it reuses, each checked as it
+arrives; its answer lists them as `fetched` (their fingerprints). `data step try` fetches the same way for
+the steps a draft reads. A step whose output the remote can't
+give whole and unchanged isn't reused: it runs again. The environment variable `LATRIS_STORE_LIMIT` keeps the local store under a size: a
+number of bytes, or a number with a unit (`500MB`, `20GB`, `1.5TB` in thousands; `KiB`, `MiB`, `GiB`,
+`TiB` in 1024s); anything else is refused. It is this machine's setting and is never written into the
+project. Past it, a run removes the objects used longest ago, before each step and when it ends, but
+never one the step reads, never one of a grid the run still has open, and never one the remote doesn't hold: the remote's copy is read and hashed
+before the one here goes. An object that was never pushed stays, and so does everything when no remote
+is set, so the store can stay over its limit.
+`data store status` shows it as `limit_bytes` (`null` when no limit is set) beside `total_bytes`, and
+says when the store is over it. `data view` fetches nothing: for a table that isn't here it says so,
+and `data pull` brings it. `data remote show` is also
 `GET /api/data/remote`. `data remote set`, `data push` and `data pull` are commands only: each makes
 the machine it runs on reach a place the caller names, and whether a server should do that for whoever
 calls its API is [#403](https://github.com/Shannon-Bengtson/latris/issues/403). What the commit refers
@@ -980,6 +1021,7 @@ no route, as `data step try` has none; drafts are listed and discarded as any ot
 latris data bind <factor> <recipe>/<output> --column NAME [--units U] [--attribute NAME]   # which data measures the factor
 latris data binding list             # each binding: the factor, the data and column, how it stands, whether it is accepted
 latris data binding remove <binding> # by its ID or the factor it binds; its citations go with it, what was argued stays
+latris data trace <factor>           # the factor traced back to its data: output, steps, datasets, and what needs a look
 ```
 
 A **binding** says once which data measures a factor: a column of a recipe's output, or of a registered
@@ -1009,6 +1051,19 @@ which stands until the binding, the step that makes the output, or anything upst
 `latris check integrity` reports a binding to a column the output no longer has
 (`binding_column_missing`, an error), and one whose data or factor is gone (`binding_data_removed`,
 `binding_factor_removed`, warnings).
+
+`data trace <factor>` follows a factor back to its data ([DATA.md](DATA.md) → "Binding outputs to
+factors"): `rests_on` is `data` when it is bound and `judgement` when it isn't; each of its `bindings` gives
+the `statement`, the `data` and `column`, whether it is `accepted` and by whom (`accepted_by`, "Name (role)"
+for each sign-off that stands), its `steps` (the step that makes the output first, then upstream: each with
+its docstring's first line as `summary`, what it reads, `code` and `code_words` as `data step show` gives
+them, `origin`, whether a person's review stands and how it was made, its `checks` with what they found on
+its latest run, its `tests` and where each stands, and `latest_run` with how it was `recorded`:
+`isolated`, `observed` or `unobserved`) and its `datasets` (where each came from, its fingerprint, and
+`recorded: claimed`). `concerns` names, in words, what in the chain is not accepted, unreviewed, untested,
+never run, or whose latest run failed (a check that didn't hold named). It reads files and runs nothing, so
+it has a route: `GET /api/data/trace/{factor}`. The report's datasets section draws the same trace for
+every factor once anything is bound.
 
 A recipe is a committed file, `data/recipes/<name>.yaml`, that wires steps into a graph
 ([DATA.md](DATA.md) → "The recipe"). A step is a plain Python function in a file under `data/steps/`,

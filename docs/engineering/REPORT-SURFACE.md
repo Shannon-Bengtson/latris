@@ -25,6 +25,38 @@ contract, app-side picture — applies to every formalism**, and every
 formalism, old or new, declares its report surface through the plugin
 registry (`operations/formalisms/`), not through branches in shared code.
 
+## One structure
+
+A report has one structure, kept in one place, `exporters/report/structure.py`: the major sections in
+reading order (the untitled title and context, then Summary, The model, What the analysis shows, How
+confident we are, Technical appendix) and, under each, its sections. Every section has exactly one place,
+the interpretation's sections included, each where it is written (the answer in the Summary, the confidence
+assessment under How confident we are). `tests/exporters/test_report_structure.py` fails when a section is
+added without one.
+
+Everything that lays a report out reads it, so nothing keeps a second list:
+
+- **`render`** groups what the sections wrote under the major sections, for a pack, for sections a caller
+  chose, or for both. A major section with nothing in it gets no heading, and the order a caller names
+  sections in changes nothing. A pack says how the report is written (for whom: the wording, the IDs, what
+  opens it) and, alone, what it holds; `sections` says what it holds. So `pack="client"` with one section left
+  out keeps the opening, the reader's wording and the appendix, and a pack with every one of its sections
+  named is the pack. Sections with no pack are written in the technical form. With neither, `render` writes
+  every section in turn with no major sections, as it always has.
+- **A pack** (`exporters/packs.py`) names the sections it holds and never where they go. It may write the
+  chunks of one major section in its own order (`PackConfig.order`: the publication pack's appendix starts
+  with the approach and the methods) and may open its Summary with some of the interpretation's sections
+  under its own headings (`PackConfig.opening`: the client pack).
+- **`latris export sections`** and `GET /api/export/sections` give the structure as JSON
+  (`structure.listing`): each major section with its sections, each section's id, label, description and the
+  packs that hold it, and the packs. With a pack it is laid out as that pack's report is; with a model type,
+  a section that report can't have is marked. An app that lets a person choose sections lists them from
+  this, and sends the ids back as `sections` on `GET /api/export/markdown`, with the pack.
+- **A name that is no section is refused**, naming it and the ones there are (`structure.resolve`).
+  `interpretation` still means all of the interpretation's sections, and the keys an app's report view saved
+  in `communicate/report_config.yaml` before it read the structure (`interp_answer` and the like;
+  `structure.FORMER_NAMES`) are read as the sections they mean. The stored file is not rewritten.
+
 ## What a formalism declares for the report
 
 | Hook | Where it lands |
@@ -101,6 +133,18 @@ The app doesn't copy lists or payloads from here:
   section from the same function, so a surface that draws its own figure
   per diagram (hosted page, Word, review pack) shows exactly the report's
   diagrams.
+- **`operations.data_trace.traces(paths)`**: the report's trace from each
+  factor back to its data (its datasets section, "From each factor to its
+  data"), as `FactorTrace` models, one per factor of the model map in the
+  model's order, and an empty list when nothing is bound. Each says whether
+  the factor rests on data or on judgement alone, and for each binding: its
+  acceptance and who gave it, the steps from the output upward (summary, code
+  origin, who wrote it, review, checks, tests, latest run and how it was
+  recorded) and the datasets at the top (where from, fingerprint, lineage
+  claimed), with `concerns` in words. `latris data trace <factor>` and
+  `GET /api/data/trace/{factor}` answer the same model for one factor, so a
+  surface that draws the trace its own way (a diagram, a page of the hosted
+  report) draws what the report says, and adds nothing of its own to it.
 - **`operations.elicitation.load_sessions(paths)`**: the recorded
   elicitation sessions a report lists. An index entry's `file_path` is
   relative to the project root, not the elicitations folder; `session_file`
@@ -237,7 +281,7 @@ worded for a reader" has the sources.
 section words results (`PackConfig.results_form`): `client` and `publication` show each result's
 reader's form (its heading, its charts and `reader_summary`) where the results are and its technical form
 (tables, run date, notes) in the Technical appendix, under "Results for the modeller" (the
-`results_detail` chunk); `workshop` shows the reader's form alone, in a Results section of its own;
+`results_detail` chunk); `workshop` shows the reader's form alone, where the results are;
 `audit` and `review` keep the technical form. A kind with no reader's form yet is shown in its technical
 form where it is, in every pack. Each chart is drawn once, beside the reader's form. The interpretation
 sections someone deciding reads (`InterpretSectionSpec.reader_form`: the answer, the confidence
@@ -252,8 +296,8 @@ the project's scale too ("One scale per project", above).
 its appendix uses one of the project's scale's words, matched as whole words in any case, defines the
 scale in a section of its own, "Probability words" (`exporters/report/scale.py`; the `probability_scale`
 chunk): each band's word and range in whole percent, the scale's rule at its edges (`Scale.edges`) and
-its reference, all read from `operations/reader.py`'s registry. The client and publication packs place it
-in their appendix; the workshop pack, which has none, at its end. A report without any of the words, or
+its reference, all read from `operations/reader.py`'s registry. It sits in the Technical appendix, where the
+structure places it, in every pack that words results for a reader. A report without any of the words, or
 of a project on `counts`, has none. The Methods section still cites the scale where a shown result is
 worded with it (above).
 

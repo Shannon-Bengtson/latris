@@ -168,6 +168,44 @@ def test_a_credential_is_renewed_when_the_clock_reaches_its_end(
     assert _asked(world) == 2
 
 
+def test_an_object_read_on_demand_is_fetched_with_the_members_credential(
+    world: SyncWorld, shared: tuple[Path, str, str], opened: list[dict[str, str] | None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What a run does for each object a step reads (``data_remote.ensure``) opens a shared project's
+    remote as push and pull do, and so does keeping the store under its limit (#379)."""
+    root, _, _ = shared
+    assert data_remote.push(root=root).ok
+    clone = _bobs_clone(world, shared)
+    wanted = sorted(data_remote.needed_objects(clone), key=lambda fp: store.size(root, fp))[-1]
+    before = _asked(world)
+    assert data_remote.ensure(clone, [wanted]) == [wanted]
+    assert _asked(world) == before + 1  # Bob's own
+    issued = world.plane.credentials_issued[-1]
+    assert opened[-1] == {"account_name": issued["account"], "sas_token": issued["sas_token"]}
+    store.verify(clone, wanted)
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "1")
+    assert data_remote.make_room(clone) == [wanted]  # the remote holds it, read and hashed with a credential
+    assert opened[-1] is not None and not store.has(clone, wanted)
+
+
+def test_reading_on_demand_while_not_signed_in_says_to_sign_in_and_removes_nothing(
+    world: SyncWorld, shared: tuple[Path, str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _, place = shared
+    assert data_remote.push(root=root).ok
+    clone = _bobs_clone(world, shared)
+    wanted = data_remote.needed_objects(clone)[0]
+    sync.logout()
+    with pytest.raises(store_remote.RemoteError, match="latris sync login"):
+        data_remote.ensure(clone, [wanted])
+    assert not store.has(clone, wanted)
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "1")
+    held = store.status(root).objects
+    assert data_remote.make_room(root) == []  # nobody to ask whether the remote holds them: they stay
+    assert store.status(root).objects == held
+
+
 # ── Not signed in, or not a member: the command says which ─────────────────────────────────────────────
 
 

@@ -13,6 +13,21 @@ status`` to cover it. Two do: recipes' run records (``data/runs.jsonl``), each n
 output is stored as (``_step_outputs``), and datasets' registrations (``data/datasets.yaml``), each naming
 its bytes and the earlier bytes in its history (``_dataset_bytes``).
 
+**An object is also fetched when a step reads it** (``ensure``): a run asks here for the objects each step
+reads (a registered dataset's bytes, an earlier step's output; for a tree, its manifest and then every file
+the manifest names), and one the local store lacks comes from the remote, checked as it arrives. Which
+objects those are is each kind of data's to say (``operations/data_kinds.py``). So a machine with little
+disk needn't pull everything. Only a run calls it (``operations/recipes.py``): nothing reached through a
+route makes the server reach a remote (#403). The remote is opened as ``push`` and ``pull`` open it
+(``data_remote_shared.open_for``), so a shared project's is reached with the member's credential; when none
+can be had (nobody signed in), that is a remote that can't be used, said as ``RemoteError`` in the service's
+own words.
+
+**And the local store can be kept under a size**
+(``store_limit``, the ``LATRIS_STORE_LIMIT`` setting of the machine, never of the project): past it,
+``make_room`` removes the objects used longest ago, and only ones the remote holds (read and hashed
+there first), so nothing is removed that couldn't be fetched again. An object that was never pushed is never removed.
+
 **Trees.** A folder is stored as a tree: a manifest object listing the folder's files, each an object
 (``repo/store.py``). A grid a step made is one, and so is a dataset registered from a Zarr folder. The
 commit names the manifest; the files it lists are needed too, and are read from the manifest once it is in
@@ -24,14 +39,17 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from collections.abc import Callable, Iterable
+import os
+import re
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 from typing import Literal
 
 from pydantic import ValidationError
 
-from latris.operations import data_remote_shared
+from latris.operations import data_remote_shared, sync
 from latris.operations.commit import auto_commit
 from latris.repo import git, store, store_remote
 from latris.repo.layout import ProjectPaths
@@ -296,3 +314,128 @@ def pull(*, root: Path | None = None) -> Transfer:
                 else:
                     done.copied.append(fp)
     return done
+
+
+# ── Fetching an object when it is read, and keeping the local store under a size ───────────────────────
+
+STORE_LIMIT_ENV = "LATRIS_STORE_LIMIT"
+_UNITS = {"": 1, "B": 1, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
+          "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3, "TIB": 1024**4}
+_LIMIT = re.compile(r"(\d+(?:\.\d+)?)\s*([A-Za-z]*)")
+
+
+def store_limit() -> int | None:
+    """The size the local store is kept under, in bytes, or ``None`` when no limit is set.
+
+    It is this machine's setting, the environment variable ``LATRIS_STORE_LIMIT``, never the project's:
+    a number of bytes, or a number with a unit (``500MB``, ``20GB``, ``1.5TB`` in thousands; ``KiB``,
+    ``MiB``, ``GiB``, ``TiB`` in 1024s). Anything else is refused in words."""
+    raw = os.environ.get(STORE_LIMIT_ENV, "").strip()
+    if not raw:
+        return None
+    match = _LIMIT.fullmatch(raw)
+    unit = _UNITS.get(match.group(2).upper()) if match else None
+    if match is None or unit is None:
+        raise ValueError(
+            f"{STORE_LIMIT_ENV} is {raw!r}, which isn't a size: give a number of bytes, or a number with "
+            "a unit, such as 500MB or 20GB (KB, MB, GB, TB; or KiB, MiB, GiB, TiB)"
+        )
+    return int(Fraction(match.group(1)) * unit)  # exact: a number of bytes is never rounded through a float
+
+
+def _remote_or_none(root: Path) -> store_remote.Remote | None:
+    """The project's remote, opened as ``push`` and ``pull`` open it (a shared project's with a credential
+    from the collaboration service), or ``None`` when none is set. A remote that is named and can't be
+    used is a ``RemoteError``, as one that can't be reached is."""
+    try:
+        remote = get_remote(root=root)
+        return None if remote is None else data_remote_shared.open_for(root, remote.location)
+    except ValueError as exc:
+        raise store_remote.RemoteError(str(exc)) from exc
+
+
+@contextlib.contextmanager
+def _no_credential_is_a_remote_that_fails() -> Iterator[None]:
+    """A shared project's remote asks the collaboration service for its credential when it is first used.
+    Having none (nobody signed in, not a member) is a remote that can't be used now: the same
+    ``RemoteError`` as one that can't be reached, in the service's words, which say what to do."""
+    try:
+        yield
+    except sync.SyncError as exc:
+        raise store_remote.RemoteError(str(exc)) from exc
+
+
+def ensure(root: Path, fingerprints: Collection[str], *, trees: Collection[str] = (),
+           keep: Collection[str] = ()) -> list[str]:
+    """Have each of these objects in the local store, to be read now; return the ones fetched.
+
+    *trees* are manifests: each is had first, and then every file it names, so a grid's whole folder is
+    here before it is opened. One the store holds is marked as used. One it lacks is fetched from the
+    project's remote and checked against its fingerprint as it arrives (nothing of a changed or
+    part-arrived object is kept: ``CorruptObjectError``). With no remote set, or when the remote lacks it
+    too, the read fails as it always did, naming the object (``MissingObjectError``). When anything was
+    fetched and a limit is set (``store_limit``), room is made afterwards, keeping all of these objects
+    and those in *keep* (what the run still reads from)."""
+    fetched: list[str] = []
+    wanted: list[str] = []
+    remote: list[store_remote.Remote] = []  # opened once, and only when something has to be fetched
+
+    def have(fp: str) -> None:
+        wanted.append(fp)
+        if store.has(root, fp):
+            store.use(root, fp)
+            return
+        if not remote:
+            opened = _remote_or_none(root)
+            if opened is None:
+                raise store.MissingObjectError(fp)
+            remote.append(opened)
+        with _no_credential_is_a_remote_that_fails():
+            if not remote[0].has(fp):
+                raise store.MissingObjectError(fp)
+            store.receive(root, fp, remote[0].read(fp))
+        fetched.append(fp)
+
+    try:
+        for fp in fingerprints:
+            have(fp)
+        for manifest in trees:
+            have(manifest)
+            for file in store.tree_files(root, manifest):
+                have(file.fingerprint)
+    finally:
+        # Also when one couldn't be had: what did arrive counts towards the limit all the same.
+        if fetched:
+            make_room(root, keep=[*wanted, *keep])
+    return fetched
+
+
+def make_room(root: Path, *, keep: Collection[str] = ()) -> list[str]:
+    """Bring the local store under its limit (``store_limit``); return the objects removed.
+
+    The objects used longest ago go first. Never one in *keep* (what the step running reads), and never
+    one the remote doesn't hold: before an object is removed here, what the remote holds under its name
+    is read and hashed, and it goes only when that is the object. So one that hasn't been pushed, one
+    whose copy on the remote is a part or has changed, and any object when no remote is set or it can't
+    be reached now, stays, and the store may remain over its limit. With no limit set nothing is
+    removed."""
+    limit = store_limit()
+    if limit is None or store.status(root).total_bytes <= limit:
+        return []
+    try:
+        remote = _remote_or_none(root)
+    except store_remote.RemoteError:
+        return []
+    if remote is None:
+        return []
+
+    def held_whole(fingerprint: str, size: int) -> bool:
+        # The length is asked first because it is cheap; it proves nothing. What the remote holds under
+        # the name is then read and hashed, and the copy here goes only when that is the object.
+        try:
+            with _no_credential_is_a_remote_that_fails():
+                return remote.has(fingerprint, size) and _is_the_object(remote, fingerprint)
+        except store.StoreError:
+            return False
+
+    return store.trim(root, limit, keep=frozenset(keep), removable=held_whole)

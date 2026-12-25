@@ -2473,6 +2473,21 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["mapping", "add", "Industrial Emissions", "dag", "--ai-proposed"])
     ex.run(["mapping", "approve", "Industrial Emissions", "dag"])
     ex.run(["view", "auto-project", "dag"])
+    ex.note("A model type that can't hold a loop needn't cost the map the link that closes one. Here the map "
+            "gets a link back from health to policy: a loop map wants it, and a DAG can't have it, so the DAG "
+            "refuses it and its check reports the cycle.")
+    ex.run(["edge", "add", "Respiratory Health", "Transport Policy"])
+    ex.run(["view", "auto-project", "dag"], expect_fail=True)
+    ex.run(["check", "structure", "--type", "dag"], expect_fail=True)
+    ex.note("Leaving the link out of the DAG clears the cycle there, and the map and the loop map keep it. "
+            "What is left out of a type is out of it for its check, its diagram, its results and what it "
+            "computes.")
+    ex.run(["mapping", "leave-out", "Respiratory Health -> Transport Policy", "dag",
+            "--rationale", "The policy response closes a loop; the DAG is the one-way mechanism."])
+    ex.run(["view", "auto-project", "dag"])
+    ex.run(["check", "structure", "--type", "dag"])
+    ex.note("The example goes on without that link.")
+    ex.run(["edge", "remove", "Respiratory Health -> Transport Policy"])
     ex.run(["view", "project", "dag"])
 
     # ── 10. Graph Analysis ────────────────────────────────────────────
@@ -3103,6 +3118,26 @@ def build_example(ex: WorkedExample) -> None:
             "them from. A step that failed stored nothing and needs nothing.")
     ex.run(["data", "store", "status"])
     ex.run(["data", "push"])
+    ex.note("A machine with little disk needn't hold every table. LATRIS_STORE_LIMIT, set on the machine and "
+            "never in the project, is the size its store is kept under: a run removes the objects used "
+            "longest ago, and only ones the remote holds (it reads and checks the remote's copy first), so "
+            "nothing is removed that couldn't be fetched again. Status shows the limit beside what the store holds.")
+    os.environ["LATRIS_STORE_LIMIT"] = "1KB"
+    try:
+        ex.run(["data", "store", "status"])
+        ex.note("Every step of this run is reused and its tables are here; the run ends by making room.")
+        ex.run(["data", "run", "heart-by-age"])
+        ex.run(["data", "store", "status"])
+        ex.note("A run gets the tables it needs when it needs them. Here two steps are reused and the "
+                "third runs (and is stopped again, as above). Their tables were removed, and so were the dataset's bytes, so the run fetches "
+                "each from the remote, checked against its fingerprint as it arrives, and says so. A table "
+                "is kept while a step reads it, though it alone is over this small limit.")
+        ex.run(["data", "run", "against-targets"], expect_fail=True)
+        ex.run(["data", "store", "status"])
+    finally:
+        del os.environ["LATRIS_STORE_LIMIT"]
+    ex.note("With no limit set nothing is ever removed, and pull brings back everything the commit refers to.")
+    ex.run(["data", "pull"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
             "as a sample. This step has no key, so nothing says which row of its input is which row of its "
@@ -3361,6 +3396,19 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["signoff", "add", "Hours of exercise as the survey asked for them", "--role", "Lead modeller",
             "--target", _binding.group(1) if _binding else "missing"])
     ex.run(["provenance", _binding.group(1) if _binding else "missing"])
+    ex.note("The trace follows a factor back to its data: the output and column it is bound to and who accepted "
+            "it, each step that leads there (its docstring's first line, where its code came from, its review, "
+            "checks and tests, and how its latest run was recorded), and the dataset at the top, with where it "
+            "came from and its fingerprint. It ends with what needs a look. A factor with no binding rests on "
+            "judgement alone.")
+    ex.run(["data", "trace", "Exercise"])
+    ex.run(["data", "trace", "Heart health"])
+    ex.note("The report carries the same trace for every factor, in its datasets section:")
+    ex.run(["export", "md", "--no-ai", "--no-link", "--output", "reports/report.md"])
+    _report = (est_root / "reports" / "report.md").read_text(encoding="utf-8")
+    _traced = _report.split("### From each factor to its data", 1)[-1].split("\n## ", 1)[0].strip()
+    ex.transcript.append("The report's trace (`reports/report.md`):\n\n```\n### From each factor to its data\n\n"
+                         f"{_traced}\n```\n")
     ex.note("A factor has one binding: binding a bound factor is refused, so nothing is replaced by accident. "
             "One that is no longer wanted is removed, named by its ID or by its factor.")
     ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
@@ -4195,6 +4243,13 @@ def build_example(ex: WorkedExample) -> None:
         "words, the appendix defines that scale under Probability words."
     )
     ex.run(["export", "md", "--pack", "client", "--no-ai", "--no-link"])
+    ex.note(
+        "Every pack's report has that structure, and so has a report made from chosen sections: the same "
+        "major sections in the same order, and each section in one place under them. `export sections` "
+        "lists it, with the packs that hold each section; an app that lets a person choose sections reads "
+        "the same list. With `--pack` it is laid out as that pack's report is."
+    )
+    ex.run(["export", "sections"])
 
     # ── 11d. Replications ────────────────────────────────────────────────
     ex.section(

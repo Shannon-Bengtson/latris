@@ -103,6 +103,21 @@ def opens_a_relative_path(table, *, name):
     return table
 
 
+def pairs_sockets(table):
+    import socket
+    left, right = socket.socketpair()
+    left.close()
+    right.close()
+    return table
+
+
+def starts_an_event_loop(table):
+    import asyncio
+    loop = asyncio.new_event_loop()
+    loop.close()
+    return table
+
+
 def looks_up(table):
     import socket
     socket.getaddrinfo("localhost", 80)
@@ -359,6 +374,38 @@ def test_a_network_connection_is_stopped(root: Path) -> None:
                          "the data before the run, add it under `datasets:` at the top of the recipe and pass it in "
                          "as an input.")
     assert ("network", f"127.0.0.1:{port}", None) in _seen(run)
+
+
+# Windows has no socketpair of its own, and Python makes one there by connecting to a listener on the loopback
+# address; asyncio's event loop makes one to wake itself, and Zarr reads a grid through such a loop (#481).
+FALLBACK = getattr(socket, "_fallback_socketpair", None)
+
+
+@pytest.mark.skipif(FALLBACK is None, reason="this Python has no stand-in socketpair to try")
+@pytest.mark.parametrize("function", ["pairs_sockets", "starts_an_event_loop"])
+def test_python_pairing_sockets_of_its_own_is_no_connection(root: Path, monkeypatch, function: str) -> None:
+    """What Windows does: ``socket.socketpair`` is Python's stand-in, which connects to its own listener."""
+    monkeypatch.setattr(socket, "socketpair", FALLBACK)
+    run = _run(root, function)
+    assert run.succeeded, run.error
+    assert not [what for kind, what, _ in _seen(run) if kind == "network"]
+
+
+def test_a_connection_is_told_from_a_pairing_by_the_code_that_made_it_and_where_to() -> None:
+    from types import SimpleNamespace
+
+    def frame(filename: str, name: str) -> SimpleNamespace:
+        return SimpleNamespace(f_code=SimpleNamespace(co_filename=filename, co_name=name))
+
+    pairing = frame(socket.__file__, "_fallback_socketpair")
+    assert _observe._pairing(pairing, (None, ("127.0.0.1", 50123)))
+    assert _observe._pairing(frame(socket.__file__, "socketpair"), (None, ("::1", 50123, 0, 0)))
+    assert not _observe._pairing(pairing, (None, ("192.0.2.1", 50123)))  # somewhere else, from there too
+    assert not _observe._pairing(pairing, (None, "/run/some.sock"))
+    assert not _observe._pairing(pairing, (None,))
+    assert not _observe._pairing(frame(socket.__file__, "create_connection"), (None, ("127.0.0.1", 80)))
+    assert not _observe._pairing(frame("/project/data/steps/socket.py", "_fallback_socketpair"),
+                                 (None, ("127.0.0.1", 80)))  # a step's own function of that name
 
 
 def _pool_methods() -> list[str]:

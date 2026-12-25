@@ -261,8 +261,8 @@ none of the model types that give it units (the rule a decision threshold's
 units follow; a binding of one value, named with its model type as
 `sd:constant` is, is held to that model type's units alone). Units that convert but differ (a column in t, a factor in
 kt) are accepted and **nothing is converted**: an analysis reads the column
-as it is and says so ([#473](https://github.com/Shannon-Bengtson/latris/issues/473)
-asks whether it should convert).
+as it is and says so (decided in [#473](https://github.com/Shannon-Bengtson/latris/issues/473),
+2026-12-24: not for now; rescale in a step of the recipe).
 
 **Who reads one** (`operations/_bindings.bound`): effect estimation, SD
 calibration, BN learning and the tests against data, for the data they are

@@ -164,40 +164,78 @@ class _FolderRemote:
         except OSError:
             return False
 
+    def _failed(self, what: str, exc: OSError) -> RemoteError:
+        return RemoteError(f"can't {what} the remote {self.location!r}: {exc}")
+
     def read(self, fingerprint: str) -> Iterator[bytes]:
         target = self._object(fingerprint)
         if not target.is_file():
             raise MissingObjectError(fingerprint)
-        return _blocks(target)
+        return self._read(target)
+
+    def _read(self, path: Path) -> Iterator[bytes]:
+        """The file's bytes, a block at a time; a failure of the folder is said as the remote's."""
+        try:
+            yield from _blocks(path)
+        except OSError as exc:
+            raise self._failed("read", exc) from exc
 
     def write(self, fingerprint: str, chunks: Iterator[bytes]) -> None:
+        """Every failure of the folder is a ``RemoteError`` naming the remote, and the object isn't kept.
+        What the source of *chunks* raises, and an interruption, pass through as they are."""
         target = self._object(fingerprint)
         tmp_dir = self._folder / "tmp"
         try:
             tmp_dir.mkdir(parents=True, exist_ok=True)
             fd, tmp_name = tempfile.mkstemp(dir=tmp_dir, prefix="put-", suffix=".part")
         except OSError as exc:
-            raise RemoteError(f"can't write to the remote {self.location!r}: {exc}") from exc
+            raise self._failed("write to", exc) from exc
         tmp = Path(tmp_name)
         try:
             sent = hashlib.sha256()
             size = 0
-            with os.fdopen(fd, "wb") as out:
-                for chunk in chunks:
+            try:
+                out = os.fdopen(fd, "wb")
+            except OSError as exc:
+                with contextlib.suppress(OSError):
+                    os.close(fd)
+                raise self._failed("write to", exc) from exc
+            try:
+                for chunk in chunks:  # what the source raises is the source's, and passes through
                     sent.update(chunk)
                     size += len(chunk)
-                    out.write(chunk)
-                out.flush()
-                os.fsync(out.fileno())
+                    try:
+                        out.write(chunk)
+                    except OSError as exc:
+                        raise self._failed("write to", exc) from exc
+                try:
+                    out.flush()
+                    os.fsync(out.fileno())
+                except OSError as exc:
+                    raise self._failed("write to", exc) from exc
+            except BaseException:  # failing already: what closing says is not what went wrong
+                with contextlib.suppress(OSError):
+                    out.close()
+                raise
+            try:
+                out.close()  # a filesystem may report a write it put off only here
+            except OSError as exc:
+                raise self._failed("write to", exc) from exc
             landed = hashlib.sha256()
-            for chunk in _blocks(tmp):
+            for chunk in self._read(tmp):
                 landed.update(chunk)
             _arrived(fingerprint, sent.hexdigest(), landed.hexdigest())
             if not self.has(fingerprint, size):  # absent, or a file of another length: replaced in one step
-                target.parent.mkdir(parents=True, exist_ok=True)
-                atomic_replace(tmp, target)
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    atomic_replace(tmp, target)
+                except OSError as exc:
+                    raise RemoteError(
+                        f"can't write to the remote {self.location!r}: {exc}. The object {fingerprint} "
+                        "wasn't kept there; push again when the remote can be written to"
+                    ) from exc
         finally:
-            with contextlib.suppress(FileNotFoundError):
+            with contextlib.suppress(OSError):
                 tmp.unlink()
 
 

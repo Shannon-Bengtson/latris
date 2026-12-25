@@ -38,7 +38,10 @@ hand-over or a send-back ends it). Yours needs you when:
 - it is **sent-back**: the batch couldn't take it, or a builder ran out of time with review
   findings it accepted still open, and the issue says why (a conflict the batch may not
   resolve, a test that fails once it is combined with another piece, the founder's `drop`, review
-  findings left to fix). Fix the cause on the branch, never by weakening a test;
+  findings left to fix). Fix the cause on the branch, never by weakening a test. When `pieces`
+  says it **shares** files with other open pieces, rework it only when it says `rework it now: it
+  goes first`; on `leave it`, leave it for a run after the pieces that go first are merged, so two
+  pieces aren't reworked against each other at once;
 - the founder commented on its issue after your newest hand-over (a comment from the owner's
   account that doesn't end with the agent line, or that carries `<!-- the-founder-said -->`): do
   what it asks, or answer; a design question goes back to them with the options;
@@ -86,7 +89,9 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    each other `agent-ready` issue. One whose `## Waits on` names an issue still open is held until
    that work is merged, or until its piece is handed over and has passed its second review: then
    it is offered with `(build it on latris#<m>: not merged yet)`, and you build it on that piece
-   (below). Take only what it offers. Also skip one with a comment from the
+   (below). One that names, under `## Where to look`, a file an open piece holds (its branch
+   changes it, or its task names it) is held until that piece is merged, so two builders aren't in
+   one file. Take only what it offers. Also skip one with a comment from the
    last fortnight saying someone is on it.
 3. One piece per run. It may carry **as many related issues as you judge belong together**
    (the same area, the same files, one fix for several reports, a feature and its follow-ups),
@@ -101,7 +106,12 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    free, say so and stop.
 4. Claim it before reading in depth, since other builders choose at the same moment:
    `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
-   exists, someone else has it: choose the next. Then claim each other issue you take into the
+   exists, someone else has it: choose the next. Right after the push, check that no builder that
+   started with you claimed a task in the same files:
+   `python scripts/issue_gate.py clear --repo Shannon-Bengtson/latris --issue <n>`. When it says
+   the task is clear (it marks the piece as being worked on for you), go on, and run it once more before your first push of work (a builder that
+   claimed a task in the same files a moment after you may come first in the queue). Otherwise it has stepped back for you (a comment on the issue, and
+   your empty branch deleted, so the task is offered again later): choose the next. Then claim each other issue you take into the
    piece: `python scripts/nightly_batch.py claim --issue latris#<m> --piece latris#<n>` (it marks
    the issue so `candidates` offers it to nobody else). Run `candidates` once more after claiming:
    if another builder took one of them first, drop it from your piece. A branch with no hand-over

@@ -94,7 +94,7 @@ def _shown(run: SubmittedRun, root: Root) -> HostedRun:
     if run.state == "finished" and run.settled:
         if run.kind == "run":
             result = RecipeRun(recipe=run.request.recipe.name, succeeded=all(r.succeeded for r in run.steps),
-                               steps=run.steps, outputs=run.outputs, reused=[])
+                               steps=run.steps, outputs=run.outputs, reused=[], fetched=[])
         elif run.draft is not None:
             tried = DraftTried(draft=draft_shown(run.draft, OpContext(root=root, surface="server")),
                                view=None if run.view is None else StepView.model_validate(run.view),

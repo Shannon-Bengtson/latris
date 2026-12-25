@@ -175,3 +175,19 @@ def _formats(formats: Any) -> None:
 # `export model` and `export formats`: a model in another tool's format (operations/specs/export.py).
 command(app, "export.model", human=_model)
 command(app, "export.formats", human=_formats)
+
+
+def _sections(structure: Any) -> None:
+    for major in structure.major_sections:
+        console.print(f"[bold]{escape(major.name)}[/bold]" + ("" if major.heading else "  [dim](no heading)[/dim]"))
+        for s in major.sections:
+            cannot = "" if s.applies else "  [yellow](not for this model type)[/yellow]"
+            console.print(f"  [cyan]{s.id}[/cyan]  {escape(s.label)} · {', '.join(s.packs) or 'no pack'}{cannot}\n"
+                          f"    {escape(s.description)}", soft_wrap=True)
+    console.print()
+    for pack in structure.packs:
+        console.print(f"[cyan]{pack.name}[/cyan]  for {escape(pack.audience)}", soft_wrap=True)
+
+
+# `export sections`: the report's one structure, as an app lists it (operations/specs/export.py).
+command(app, "export.sections", human=_sections)

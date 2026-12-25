@@ -64,9 +64,26 @@ def loop_model_types(loops: list[ga.Loop], root: Path | None = None) -> list[lis
     selected = load_model(ProjectFoundation, paths.project_yaml).selected_model_types
     scopes = {mt: members(paths, mt) for mt in selected}
     return [
-        [mt for mt, scope in scopes.items() if scope is None or set(loop.node_ids) <= scope.entity_ids]
+        [mt for mt, scope in scopes.items()
+         if scope is None or (set(loop.node_ids) <= scope.entity_ids and _links_in(loop, mt, paths))]
         for loop in loops
     ]
+
+
+def _links_in(loop: ga.Loop, model_type: str, paths: ProjectPaths) -> bool:
+    """Whether none of the loop's links was left out of ``model_type``: a loop a person broke for a type by
+    leaving a link out of it doesn't lie in that type."""
+    from latris.operations.membership import left_out
+
+    return not set(loop.edge_ids) & left_out(paths, model_type)
+
+
+def _map_of(model_type: str, root: Path | None) -> Substrate:
+    """The map as ``model_type`` reads it for an analysis of the whole map: without what a person left out
+    of that type (``operations/membership.py``)."""
+    from latris.operations.membership import without_left_out
+
+    return without_left_out(require_project(root), model_type)
 
 
 def analyse_propagation(entity_id: str, root: Path | None = None) -> list[ga.PropagationEffect]:
@@ -125,7 +142,7 @@ def infer_fcm(
     from latris.operations import fcm
 
     paths = require_project(root)
-    substrate = load_model(Substrate, paths.conceptual_yaml)
+    substrate = _map_of(fcm.MODEL_TYPE, paths.root)  # what was left out of the fuzzy cognitive map isn't run
     from latris.operations import formalisms
 
     store = formalisms.link_values(paths, "weight")
@@ -157,7 +174,7 @@ def fcm_steady_state(
     from latris.operations._resolve import resolve_target
 
     paths = require_project(root)
-    substrate = load_model(Substrate, paths.conceptual_yaml)
+    substrate = _map_of(fcm.MODEL_TYPE, paths.root)  # a factor left out of it can't be clamped or started
     label = {e.id: e.label for e in substrate.entities}
     ids = lambda d: {resolve_target(k, substrate): float(v) for k, v in (d or {}).items()}  # noqa: E731
     for name, values in (("clamp", clamp), ("initial", initial)):

@@ -60,7 +60,7 @@ CLASSIFICATION_GAPS = frozenset({"unclassified", "no_stocks"})
 FLOW_GAPS = frozenset({"flow_not_connected", "flow_edge_invalid", "flow_ambiguous", "stock_causal_input"})
 LOOP_GAPS = frozenset({"algebraic_loop"})
 EQUATION_GAPS = frozenset({
-    "missing_equation", "equation_invalid", "unknown_reference", "self_reference",
+    "missing_equation", "equation_invalid", "unknown_reference", "reference_left_out", "self_reference",
     "name_collision", "missing_information_link", "unused_information_link",
 })
 VALUE_GAPS = frozenset({"missing_initial_value", "missing_constant_value"})
@@ -332,6 +332,11 @@ class _Analysis:
         # edge leaving the model, or one between two non-SD entities (say, the rest
         # of a CLD on the same substrate), is outside the SD view and ignored.
         roles_of = self.roles_of = {k: v for k, v in role_map(roles).items() if k in in_view}
+        # A factor that holds an SD role and isn't among the factors given is one a person left out of the
+        # simulation (``operations/membership.py``): its role and values are kept for when it is put back,
+        # and an equation that still names it can't be worked out (``_references``).
+        self.left_out = {slugify(labels[k]): k for k, v in role_map(roles).items()
+                         if k not in in_view and k in labels and v in _NAMED}
         members = set(roles_of) | {n for e in self.flow_edges for n in (e.from_id, e.to_id)}
         causal = [e for e in edges if e.kind in MECHANISM_EDGE_KINDS and e.to_id in members]
         if lenient:  # links from loop-map factors aren't the simulation's (membership.outside_links reports them)
@@ -469,6 +474,12 @@ class _Analysis:
         deps: set[str] = set()
         for ref in sorted(p.names):
             target = resolve.get(ref)
+            if target is None and ref in self.left_out:
+                gone = name(self.left_out[ref])
+                add(v, "reference_left_out",
+                    f"Equation refers to '{ref}', and {gone} is left out of the simulation: put {gone} back, or "
+                    "change the equation so it doesn't need it.")
+                continue
             if target is None:
                 known = ", ".join(sorted(resolve)) or "(none)"
                 add(v, "unknown_reference", f"Equation refers to '{ref}', which is not an SD variable. Known: {known}.")

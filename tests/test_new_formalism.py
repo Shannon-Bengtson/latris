@@ -218,7 +218,7 @@ def _copy(tmp_path: Path) -> Path:
         assert text.count(find) == 1, f"{rel}: the place a new type is entered moved ({find!r})"
         path.write_text(text.replace(find, becomes), encoding="utf-8")
     for rel in (*GUARDS, "tests/__init__.py", "tests/operations/__init__.py", "tests/conftest.py",
-                "tests/type_literals.txt", "tests/properties.py", "pyproject.toml"):
+                "tests/quiet_run.py", "tests/type_literals.txt", "tests/properties.py", "pyproject.toml"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO / rel, root / rel)
     return root
