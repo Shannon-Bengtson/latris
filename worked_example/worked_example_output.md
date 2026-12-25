@@ -11028,12 +11028,18 @@ _Nobody has to write a recipe's file by hand: it can be built by command, a chan
 │                 │         │ order given.                                     │
 │ aggregate       │ 2       │ Work out ``statistic`` of ``column`` within each │
 │                 │         │ group of rows sharing the values of ``by``.      │
+│ anomaly         │ 1       │ Each variable of the field minus its climatology │
+│                 │         │ on the same calendar day, matched by month and   │
+│                 │         │ day, at every cell.                              │
 │ bin_values      │ 2       │ Add a column saying which bin each value of      │
 │                 │         │ ``column`` falls in.                             │
 │ cast_column     │ 2       │ Change the type of ``column`` to ``to``, value   │
 │                 │         │ by value, in place of the old column.            │
 │ change_case     │ 2       │ Write each text value of ``column`` in lower or  │
 │                 │         │ upper case.                                      │
+│ climatology     │ 1       │ The mean of each variable on each calendar day,  │
+│                 │         │ by month and day, over the baseline years from   │
+│                 │         │ ``first_year`` to ``last_year``, at every cell.  │
 │ clip            │ 2       │ Raise every value of ``column`` below ``lower``  │
 │                 │         │ to ``lower``, and lower every value above        │
 │                 │         │ ``upper`` to ``upper``.                          │
