@@ -309,6 +309,34 @@ def test_on_unevenly_spaced_longitudes_each_cell_weighs_its_own_width_too() -> N
     np.testing.assert_allclose(_grids.longitude_widths(np.array([170.0, 180.0, -170.0])), [10.0, 10.0, 10.0])
 
 
+EMPTY = '''
+"""A step that returns the grid it was handed with no cells along one dimension."""
+
+
+def empty(field, *, along="lon"):
+    return field.isel({along: slice(0, 0)}).load()
+'''
+
+
+@pytest.mark.parametrize("along", ["lon", "lat"])
+def test_a_grid_with_no_cells_along_latitude_or_longitude_has_zero_cells(root: Path, along: str) -> None:
+    """#478: a latitude–longitude grid with an empty longitude failed its statistics (the widths' first
+    value was read from an empty array), where it should say it has no cells."""
+    tas = _grids.summarise(field().isel({along: slice(0, 0)})).variables[0]
+    assert (tas.cells, tas.missing, tas.mean, tas.std, tas.minimum, tas.maximum) == (0, 0, None, None, None, None)
+    # Unevenly spaced longitudes ask for the widths too; an empty latitude leaves them to be read.
+    uneven = field().assign_coords(lon=("lon", [0.0, 10.0, 30.0, 100.0], field()["lon"].attrs))
+    assert _grids.summarise(uneven.isel({along: slice(0, 0)})).variables[0].cells == 0
+    (ProjectPaths(root).data_steps_dir / "empty.py").write_text(EMPTY, encoding="utf-8")
+    _recipe(root, [{"name": "empty", "run": "steps/empty.py:empty", "inputs": {"field": "tas"},
+                    "params": {"along": along}}], ["empty"], name="none")
+    outcome, _ = recipes.run("none", root=root)
+    assert outcome.succeeded, outcome.runs[-1].error
+    summary = outcome.runs[-1].grid
+    assert summary is not None and summary.dimensions[along] == 0
+    assert [(v.name, v.cells, v.mean) for v in summary.variables] == [("tas", 0, None)]
+
+
 def test_a_lazy_grid_that_is_for_nothing_is_not_computed_and_its_record_says_so(root: Path) -> None:
     _recipe(root, [
         {"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}},

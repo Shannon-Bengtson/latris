@@ -318,7 +318,8 @@ def _weights_for(grid: Any, variable: Any) -> Weights | None:
     dims = list(variable.dims)
     weights: Weights = [(area_weights(values), dims.index(lat))]
     widths = longitude_widths(longitudes)
-    if not np.allclose(widths, widths[0], rtol=1e-9, atol=0.0):  # evenly spaced: the same factor in every cell
+    # Evenly spaced, or no longitudes at all (no cells, nothing to weigh): the same factor in every cell.
+    if widths.size and not np.allclose(widths, widths[0], rtol=1e-9, atol=0.0):
         weights.append((widths, dims.index(lon)))
     return weights
 
