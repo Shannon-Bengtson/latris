@@ -313,6 +313,34 @@ def growth(built_once, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
+def test_a_value_the_factor_does_not_hold_is_refused_naming_both_and_nothing_is_stored(project: Path) -> None:
+    """latris#479: Heart health holds no system dynamics value, so a column can't measure its constant."""
+    for attribute in ("sd:constant", "bn:cpt", "weight"):
+        with pytest.raises(ValueError, match=rf"Heart health holds no '{attribute}': no model type of this "
+                                             r"project holds a value of it yet"):
+            _bind(project, attribute=attribute)
+    assert bindings.load(ProjectPaths(project)) == []
+    assert _bind(project).attribute is None  # the factor itself is still bound
+
+
+def test_the_command_refuses_a_value_the_factor_does_not_hold_with_exit_2(project: Path) -> None:
+    refused = CliRunner().invoke(cli, ["data", "bind", "Heart health", "prep/scored", "--column", "score",
+                                       "--attribute", "sd:constant"])
+    assert refused.exit_code == 2, refused.output
+    assert "Heart health holds no 'sd:constant'" in " ".join(refused.output.split())
+    assert bindings.load(ProjectPaths(project)) == []
+
+
+def test_a_value_the_factor_holds_is_bound_and_one_of_another_type_names_the_types_that_hold_it(
+    growth: Path,
+) -> None:
+    held = bindings.bind("Population", "counts", "pop", attribute="sd:initial_value", root=growth)[0]
+    assert held.attribute == "sd:initial_value"
+    with pytest.raises(ValueError, match=r"Population holds no 'bn:cpt': the model types that hold it here: sd\."):
+        bindings.bind("Population", "counts", "pop", attribute="bn:cpt", root=growth)
+    assert bindings.load(ProjectPaths(growth)) == [held]
+
+
 def test_units_that_cannot_be_read_as_the_factors_are_refused_naming_both(growth: Path) -> None:
     with pytest.raises(ValueError, match=r"Population is in kiloperson, and a column in kg can't be read as it"):
         bindings.bind("Population", "counts", "pop", units="kg", root=growth)

@@ -1042,7 +1042,10 @@ binding a bound factor changes its binding in place
 it, no longer checked, and a sign-off about it no longer standing. The answer's `changed` says which
 happened: false for a new binding, true for one changed. Binding a factor to the data, column and units it
 is bound to already changes nothing and exits 2, saying so. `--attribute` names one of the values a
-factor holds (`sd:constant`) where the column measures that and not the factor itself. The answer is the
+factor holds (`sd:constant`) where the column measures that and not the factor itself; a value of a model
+type that doesn't hold the factor (it isn't one of the factors the type computes on, nor one of its model's
+inputs or outputs) is refused, exit 2, naming the factor, the value and the types that do hold it
+([#479](https://github.com/Shannon-Bengtson/latris/issues/479)). The answer is the
 binding with its `factor` and `dataset` by name, its `statement`, its `rung`, `accepted` (a sign-off about
 it stands) and `column_present` (whether the data has the column now; null when that can't be said). They
 run no project code, so they have routes: `GET` and `POST /api/data/bindings`, `DELETE
