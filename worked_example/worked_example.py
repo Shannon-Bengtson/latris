@@ -3477,10 +3477,14 @@ def build_example(ex: WorkedExample) -> None:
     _traced = _report.split("### From each factor to its data", 1)[-1].split("\n## ", 1)[0].strip()
     ex.transcript.append("The report's trace (`reports/report.md`):\n\n```\n### From each factor to its data\n\n"
                          f"{_traced}\n```\n")
-    ex.note("A factor has one binding: binding a bound factor is refused, so nothing is replaced by accident. "
-            "One that is no longer wanted is removed, named by its ID or by its factor.")
-    ex.run(["data", "bind", "Exercise", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
+    ex.note("A factor has one binding. Binding a bound factor changes that binding: it keeps its ID and "
+            "everything recorded about it, and it is no longer checked or accepted, since the sign-off was "
+            "about the column it read before. Binding it to what it already reads changes nothing and says so.")
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
+    ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"])
+    ex.run(["data", "binding", "list"])
+    ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
+    ex.note("One that is no longer wanted is removed, named by its ID or by its factor.")
     ex.run(["data", "binding", "remove", "Age"])
     ex.note("Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; "
             "--se model gives those, recorded beside the robust estimate.")
