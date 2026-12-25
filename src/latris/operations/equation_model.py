@@ -501,6 +501,20 @@ def _unclassified(m: Model, substrate: Substrate, out: frozenset[str], add: _Add
                             "quantity or an output, or remove the link."))
 
 
+def _in_the_model(paths, substrate: Substrate, labels: dict[str, str], out: frozenset[str]) -> tuple[  # noqa: ANN001
+        dict[str, str], dict[str, str], list[Any], set[tuple[str, str]]]:
+    """What the equation model is made of, without what a person left out of it (``out``;
+    ``operations/membership.py``): the quantities' roles and the links among them, and beside them what
+    was left out (``Model.left_out``, ``Model.links_left_out``). A quantity left out is not in the model,
+    whatever role, value or formula it holds (all kept for when it is put back): it is not computed, and a
+    formula that still names it is reported."""
+    held = {k: v for k, v in get_roles(root=paths.root).items() if k in labels}
+    roles = {k: v for k, v in held.items() if k not in out}
+    between = [e for e in substrate.edges if e.kind in LINK_KINDS and e.from_id in roles and e.to_id in roles]
+    return (roles, {slugify(labels[i]): i for i in held if i in out},
+            [e for e in between if e.id not in out], {(e.from_id, e.to_id) for e in between if e.id in out})
+
+
 def load(*, root: Path | None = None, check_units: bool = True) -> Model:
     """Load the model and list what is wrong with it; a model with no problems can be computed."""
     from latris.operations.membership import left_out, shares_map
@@ -508,27 +522,21 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    # What a person left out of the equation model is not in it, whatever role, value or formula it holds
-    # (all kept for when it is put back): it is not computed, and a formula that still names it is reported.
     out = left_out(paths, MODEL_TYPE)
-    held = {k: v for k, v in get_roles(root=paths.root).items() if k in labels}
-    roles = {k: v for k, v in held.items() if k not in out}
+    roles, gone, reads, cut = _in_the_model(paths, substrate, labels, out)
     values = {e.target_id: e for e in get_values(root=paths.root).entries if roles.get(e.target_id) in VALUE_ROLES}
     formulas = {e.target_id: e for e in get_formulas(root=paths.root).entries
                 if roles.get(e.target_id) in FORMULA_ROLES}
     slugs = {i: slugify(labels[i]) for i in roles}
     m = Model(labels=labels, roles=roles, slugs=slugs, values=values, formulas=formulas, parsed={}, reads={},
               order=[], outputs=_by_label((i for i, r in roles.items() if r == "output"), labels),
-              left_out={slugify(labels[i]): i for i in held if i in out})
+              left_out=gone, links_left_out=cut)
     add = m.problems.append
     if not m.outputs:
         add(CheckProblem(None, "eq_no_output", "No output: say which quantity the model is for "
                                                   "(`latris eq formula <factor> \"<formula>\" <units> --output`)."))
     by_name = _name_problems(m, add)
     _definition_problems(m, add)
-    between = [e for e in substrate.edges if e.kind in LINK_KINDS and e.from_id in roles and e.to_id in roles]
-    reads = [e for e in between if e.id not in out]
-    m.links_left_out = {(e.from_id, e.to_id) for e in between if e.id in out}
     _parse_formulas(m, by_name, {(e.from_id, e.to_id) for e in reads}, add)
     _unused_links(m, reads, add)
     m.order = _order(m)
