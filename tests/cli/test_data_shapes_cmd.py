@@ -85,8 +85,9 @@ def test_shapes_are_registered_run_and_looked_at_from_the_command_line(project: 
     assert "extent (west, south, east, north): 178.5, -19, -178.2, -16.2, across the antimeridian" in _ok("data", "show", "fiji")
     assert "coordinate system: none named" in _ok("data", "show", "bare")
     listed = json.loads(_ok("--json", "data", "list"))["result"]
-    assert sorted((d["name"], d["kind"], d["format"], d["rows"]) for d in listed) == [
+    assert sorted((d["name"], d["kind"], d["format"], d["shapes"]["features"]) for d in listed) == [
         ("bare", "shapes", "shapefile", 3), ("fiji", "shapes", "geojson", 3), ("regions", "shapes", "gpkg", 3)]
+    assert all((d["rows"], d["columns"]) == (None, []) for d in listed)  # a table's, as for a grid
     assert all(d["shapes"]["geometry_types"] == {"MultiPolygon": 1, "Polygon": 2} for d in listed)
     assert "shapes" in _ok("data", "list")
 

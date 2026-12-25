@@ -166,13 +166,16 @@ def _wkb(layer: Any) -> list[bytes | None]:
 
 def test_a_geopackage_is_registered_as_shapes_with_what_it_holds(root: Path) -> None:
     dataset = datasets.get_dataset("regions", root=root)
-    assert (dataset.kind, dataset.format, dataset.rows, dataset.grid) == ("shapes", "gpkg", 3, None)
-    # Its attributes are its columns; the geometry isn't one of them.
-    assert [(c.name, c.dtype) for c in dataset.columns] == [
-        ("id", "string"), ("name", "string"), ("population", "int64"), ("density", "float64"),
-        ("surveyed", "datetime")]
+    assert (dataset.kind, dataset.format, dataset.grid) == ("shapes", "gpkg", None)
+    # Everything shapes hold is said under ``shapes``, as a grid's is under ``grid``: the dataset's own rows
+    # and columns are a table's, and stay empty so that nothing takes an attribute for a table's column.
+    assert (dataset.rows, dataset.columns, dataset.schema_info) == (None, [], None)
     info = dataset.shapes
     assert info is not None
+    # Its attributes, typed as a table's fingerprint types them; the geometry isn't one of them.
+    assert [(c.name, c.type) for c in info.columns] == [
+        ("id", "string"), ("name", "string"), ("population", "int64"), ("density", "float64"),
+        ("surveyed", "datetime")]
     assert (info.features, info.geometry_column, info.layer) == (3, "geometry", "regions")
     assert info.geometry_types == {"MultiPolygon": 1, "Polygon": 2} and (info.missing, info.empty) == (0, 0)
     assert (info.coordinate_system, info.coordinate_system_name, info.geographic) == ("EPSG:4326", "WGS 84", True)
@@ -184,12 +187,34 @@ def test_a_geopackage_is_registered_as_shapes_with_what_it_holds(root: Path) -> 
     assert store.has(root, dataset.fingerprint)
 
 
+def test_an_attribute_of_shapes_is_not_offered_as_a_tables_column(root: Path) -> None:
+    """What reads a dataset's columns reads a table's. So no factor is suggested from an attribute of shapes,
+    an analysis isn't offered one to read, and a factor can't be bound to one: each would otherwise be
+    offered here and refused where the data is loaded (shapes are reduced to a table in a step)."""
+    from latris.operations import analysis_inputs, bindings, compose
+    from latris.operations.nodes import add_node
+
+    add_node("Population", root=root)
+    assert compose.suggest_nodes_from_data(root=root) == []
+    offered = analysis_inputs.choices("", root=root)["datasets"]
+    assert offered == [{"name": "regions", "columns": []}]
+    with pytest.raises(ValueError, match=r"regions has no column 'population' \(its columns: none\)"):
+        bindings.bind("Population", "regions", "population", root=root)
+
+
+def test_the_report_says_what_a_shapes_dataset_holds(root: Path) -> None:
+    from latris.exporters import markdown
+
+    row = next(line for line in markdown.render(ProjectPaths(root)).splitlines() if line.startswith("| regions |"))
+    assert "| 3 features | 5 attributes |" in row
+
+
 @pytest.mark.parametrize("fmt", ["gpkg", "geojson", "geoparquet", "shapefile"])
 def test_each_format_is_read_with_its_geometries_attributes_and_coordinate_system(root: Path, tmp_path: Path,
                                                                                  fmt: str) -> None:
     layer = regions().drop(columns=["surveyed"])  # a shapefile keeps a date without its time
     dataset, sha = datasets.add_dataset(write(layer, tmp_path, fmt, "again"), root=root)
-    assert sha and (dataset.kind, dataset.format, dataset.rows) == ("shapes", fmt, 3)
+    assert sha and (dataset.kind, dataset.format, dataset.rows, dataset.columns) == ("shapes", fmt, None, [])
     handed, _ = _shapes.read_file(data_access.dataset_bytes(dataset, root), fmt)
     if fmt == "shapefile":  # whose writer turns each outer ring clockwise: the same squares, begun elsewhere
         assert handed.geometry.geom_equals(layer.geometry).all()
@@ -199,8 +224,11 @@ def test_each_format_is_read_with_its_geometries_attributes_and_coordinate_syste
     assert dataset.shapes.coordinate_system == "EPSG:4326" and dataset.shapes.extent == [10.0, 48.0, 14.0, 52.0]
     assert handed["id"].tolist() == ["north", "south", "island"]
     assert handed["population"].tolist() == [1200, 300, 0]
-    assert [c.name for c in dataset.columns] == ["id", "name", "population", "density"]
-    assert [c.dtype for c in dataset.columns] == ["string", "string", "int64", "float64"]
+    assert dataset.shapes.features == 3
+    assert [c.name for c in dataset.shapes.columns] == ["id", "name", "population", "density"]
+    # GeoJSON has one kind of number, which its reader takes as the narrowest that holds the values.
+    whole = "int32" if fmt == "geojson" else "int64"
+    assert [c.type for c in dataset.shapes.columns] == ["string", "string", whole, "float64"]
 
 
 def test_shapes_across_the_antimeridian_have_a_box_that_crosses_it(root: Path, tmp_path: Path) -> None:
@@ -338,7 +366,7 @@ def test_geojson_that_names_no_layer_is_read_and_registered_the_same_each_time(r
             '{"id": "b", "n": 5}, "geometry": {"type": "Point", "coordinates": [144.9, -37.8]}}]}')
     (tmp_path / "sites.geojson").write_text(text, encoding="utf-8")
     first, _ = datasets.add_dataset(tmp_path / "sites.geojson", root=root)
-    assert first.shapes is not None and (first.rows, first.shapes.layer) == (2, None)
+    assert first.shapes is not None and (first.rows, first.shapes.features, first.shapes.layer) == (None, 2, None)
     assert first.shapes.geometry_types == {"Point": 2} and first.shapes.coordinate_system == "EPSG:4326"
     again, sha = datasets.add_dataset(tmp_path / "sites.geojson", root=root)
     assert sha is None and again == first  # the same bytes: nothing to record

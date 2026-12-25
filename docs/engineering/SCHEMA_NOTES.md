@@ -924,10 +924,12 @@ Two top-level concerns have their own files. **Both are built.**
   zipped shapefile): a grid has no rows or columns, and `grid`
   (`schema/grids.py::GridInfo`) says what its file holds and what it
   doesn't say; a folder's `fingerprint` names its tree in the store and
-  `files` counts its files. Shapes' `rows` are their features and their
-  `columns` their attributes, and `shapes` (`schema/shapes.py::ShapesInfo`)
-  says the rest: geometry types, coordinate system, extent, the shapes'
-  own fingerprint, and what the file doesn't say. These are optional
+  `files` counts its files. Shapes have no rows or columns either:
+  `shapes` (`schema/shapes.py::ShapesInfo`) says what their file holds:
+  features, geometry types, coordinate system, extent, each attribute
+  column's name and type (`ShapesColumn`), the shapes' own fingerprint,
+  and what the file doesn't say. `rows`, `columns` and `schema_info` are
+  a table's alone. These are optional
   additions, so the schema version is unchanged (see "Schema version").
   Nothing changes a dataset in place: data is prepared by a recipe's
   steps (`schema/recipes.py`). Every reader, an analysis or a test, goes

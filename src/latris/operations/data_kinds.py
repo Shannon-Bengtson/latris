@@ -728,7 +728,7 @@ class ShapesKind(Kind):
     def registered(self, dataset: Dataset) -> str | None:
         if dataset.shapes is None:
             return "shapes"
-        return self._line(dataset.shapes, [(c.name, str(c.dtype)) for c in dataset.columns])
+        return self._line(dataset.shapes, [(c.name, c.type) for c in dataset.shapes.columns])
 
     def recorded(self, record: StepRun) -> str:
         if record.shapes is None:

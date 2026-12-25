@@ -73,8 +73,11 @@ class Dataset(Provenanced):
     when it has one.
 
     A dataset of ``kind`` ``grid`` (a NetCDF file or a Zarr folder) says what it holds in ``grid``, and has no
-    rows or columns. A folder's ``fingerprint`` names its tree in the store (a manifest listing each file's
-    fingerprint; ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
+    rows or columns. A dataset of ``kind`` ``shapes`` says what it holds in ``shapes``, its features and its
+    attribute columns among it, and has no rows or columns either: ``rows``, ``columns`` and ``schema_info``
+    are a table's, so what reads them never takes another kind of data for a table. A folder's
+    ``fingerprint`` names its tree in the store (a manifest listing each file's fingerprint;
+    ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
 
     id: str
     name: str

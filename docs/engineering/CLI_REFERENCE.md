@@ -809,8 +809,9 @@ command says to turn it into a table in a recipe's step.
 A GeoPackage (`.gpkg`), a GeoJSON file (`.geojson`), a GeoParquet file (`.geoparquet`, or a `.parquet` file
 that says it holds geometry) or a shapefile with its parts in one `.zip` is registered as **shapes**
 (`kind: shapes`, `format: gpkg`, `geojson`, `geoparquet` or `shapefile`; it needs the `geo` extra,
-`pip install "latris[geo]"`, which brings geopandas, pyogrio and shapely). Its `rows` are its features and
-its `columns` its attributes, with the types a table's columns have; `shapes` says the rest: `features`,
+`pip install "latris[geo]"`, which brings geopandas, pyogrio and shapely). Like a grid it has no `rows` or
+`columns` (those are a table's, and stay null and empty); `shapes` says what it holds: `features`, `columns`
+(each attribute's `name` and `type`, typed as a table's fingerprint types a column; the geometry isn't one),
 `geometry_types` (how many of each: `Point`, `Polygon`, `MultiPolygon` and so on), `missing` and `empty`
 (features with no geometry, and with an empty one), `geometry_column`, the `coordinate_system` (an
 authority's code where it is exactly one, such as `EPSG:4326`, otherwise its definition as WKT; null when

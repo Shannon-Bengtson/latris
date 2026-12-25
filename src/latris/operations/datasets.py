@@ -106,7 +106,8 @@ def add_dataset(
     doesn't say). A folder is stored as a tree: each file an object, and a manifest naming them. A GeoPackage,
     a GeoJSON or GeoParquet file, or a shapefile in a .zip is shapes (``kind`` ``shapes``; needs
     ``latris[geo]``): ``Dataset.shapes`` says what the layer holds (features, geometry types, coordinate
-    system, extent), and its attributes are the dataset's columns.
+    system, extent, attribute columns). A grid's and shapes' registrations leave ``rows`` and ``columns``
+    empty: those are a table's.
 
     The registration records the bytes' fingerprint and size, when they were retrieved, where they came from
     (``location``, as the caller gives it; by default the file's path in the project, or its name when it is
@@ -238,10 +239,10 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
 
 
 def _read_shapes(root: Path, file_path: Path, fmt: str, nothing: dict[str, Any]) -> dict[str, Any]:
-    """``_read_for_registration`` for a file of shapes (needs ``latris[geo]``): its features are the dataset's
-    rows, their attributes its columns, and ``Dataset.shapes`` says what the layer holds."""
+    """``_read_for_registration`` for a file of shapes (needs ``latris[geo]``): ``Dataset.shapes`` says what
+    the layer holds, its features and attribute columns among it. ``rows`` and ``columns`` stay empty, as for a
+    grid: they are a table's, and what reads them (a binding, an analysis's inputs) reads tables."""
     from latris.operations import _shapes, _shapes_identity
-    from latris.operations._tables import infer_column_specs
 
     _shapes.require_shapes_libraries()
     try:
@@ -249,14 +250,12 @@ def _read_shapes(root: Path, file_path: Path, fmt: str, nothing: dict[str, Any])
         info = _shapes.describe(shapes, _shapes_identity.shapes_fingerprint(shapes), layer)
     except (ValueError, _shapes_identity.ShapesTypeError) as exc:
         raise ValueError(f"{file_path.name}: {exc}") from None
-    columns = infer_column_specs(_shapes_identity.attributes(shapes))
     fingerprint = store.put_file(root, file_path)
     kinds = ", ".join(f"{count} {name}" for name, count in info.geometry_types.items()) or "no geometries"
     return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": fmt,
             "what": f"shapes: {info.features} feature{'' if info.features == 1 else 's'} ({kinds}), "
-                    f"{len(columns)} attribute{'' if len(columns) == 1 else 's'}",
-            "facts": {**nothing, "kind": "shapes", "rows": info.features, "columns": columns, "shapes": info,
-                      "schema_info": {"columns": [c.name for c in columns]}}}
+                    f"{len(info.columns)} attribute{'' if len(info.columns) == 1 else 's'}",
+            "facts": {**nothing, "kind": "shapes", "shapes": info}}
 
 
 def remove_dataset(

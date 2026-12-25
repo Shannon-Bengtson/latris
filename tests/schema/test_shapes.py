@@ -9,11 +9,11 @@ from pydantic import ValidationError
 
 from latris.repo.yaml_io import dump_jsonl_append, dump_model, iter_jsonl, load_model
 from latris.schema import (
-    ColumnSpec,
     ColumnSummary,
     Dataset,
     DatasetLibrary,
     HumanActor,
+    ShapesColumn,
     ShapesInfo,
     ShapesLayer,
     ShapesSummary,
@@ -29,11 +29,11 @@ LAYER = dict(features=3, geometry_column="geometry", geometry_types={"MultiPolyg
 
 
 def test_a_shapes_dataset_round_trips(tmp_path: Path) -> None:
-    info = ShapesInfo(**LAYER, layer="islands", not_found=[], fingerprint=fingerprint_of(b"shapes"),
-                      rules="latris-shapes/1")
+    info = ShapesInfo(**LAYER, columns=[ShapesColumn(name="id", type="string")], layer="islands", not_found=[],
+                      fingerprint=fingerprint_of(b"shapes"), rules="latris-shapes/1")
     dataset = Dataset(id=new_id("dataset"), name="islands", description="", kind="shapes", format="gpkg",
                       source_type="file", location="islands.gpkg", fingerprint=fingerprint_of(b"file"), size=10,
-                      rows=3, columns=[ColumnSpec(name="id", dtype="string")], shapes=info)
+                      shapes=info)
     library = DatasetLibrary(entries=[dataset])
     dump_model(library, tmp_path / "datasets.yaml")
     assert load_model(DatasetLibrary, tmp_path / "datasets.yaml") == library

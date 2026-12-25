@@ -238,9 +238,10 @@ def test_uploaded_shapes_are_registered_as_shapes_and_are_not_a_table(client: Te
     resp = client.post("/api/datasets/upload", files={"file": ("sites.geojson", geojson, "application/geo+json")})
     assert resp.status_code == 201, resp.text
     dataset = resp.json()["result"]
-    assert (dataset["name"], dataset["kind"], dataset["format"], dataset["rows"]) == ("sites", "shapes", "geojson", 2)
-    assert [c["name"] for c in dataset["columns"]] == ["id", "people"]
+    assert (dataset["name"], dataset["kind"], dataset["format"]) == ("sites", "shapes", "geojson")
+    assert (dataset["rows"], dataset["columns"]) == (None, [])  # a table's: shapes say theirs under "shapes"
     info = dataset["shapes"]
+    assert info["features"] == 2 and [c["name"] for c in info["columns"]] == ["id", "people"]
     assert info["geometry_types"] == {"Point": 2} and info["coordinate_system"] == "EPSG:4326"
     assert info["extent"] == [144.9, -37.8, 151.2, -33.9] and info["fingerprint"].startswith("sha256:")
     # A page of rows and a column's statistics read a table: shapes are refused in words, as a grid is.

@@ -82,7 +82,8 @@ def _holds(d: Any) -> str:
     """What a dataset holds, in a few words: a table's rows and columns, a grid's variables and dimensions, or
     the features of shapes and their attributes."""
     if d.shapes is not None:
-        return f"{_features(d.shapes)}, {len(d.columns)} attribute{'' if len(d.columns) == 1 else 's'}"
+        attributes = len(d.shapes.columns)
+        return f"{_features(d.shapes)}, {attributes} attribute{'' if attributes == 1 else 's'}"
     if d.grid is None:
         return f"{d.rows} rows, {len(d.columns)} columns"
     dims = ", ".join(f"{name} {size}" for name, size in d.grid.dimensions.items()) or "no dimensions"
@@ -97,7 +98,7 @@ def _list(items: list[Any]) -> None:
     for col in ("Name", "Kind", "Rows", "Columns", "Fingerprint", "From"):
         t.add_column(col)
     for d in items:
-        t.add_row(escape(d.name), d.kind, str(d.rows or "—"), str(len(d.columns)) if d.grid is None else "—",
+        t.add_row(escape(d.name), d.kind, str(d.rows or "—"), str(len(d.columns)) if d.kind == "table" else "—",
                   d.fingerprint[:19] + "…", escape(d.location))
     console.print(t)
 
@@ -121,8 +122,9 @@ def _show(d: Any) -> None:
     t = Table(show_header=True, header_style="bold")
     t.add_column("Attribute" if d.shapes is not None else "Column")
     t.add_column("Type")
-    for c in d.columns:
-        t.add_row(escape(c.name), escape(str(c.dtype)))
+    for name, kind in ([(c.name, c.type) for c in d.shapes.columns] if d.shapes is not None
+                       else [(c.name, str(c.dtype)) for c in d.columns]):
+        t.add_row(escape(name), escape(kind))
     console.print(t)
     print_block(console, d.id)
 

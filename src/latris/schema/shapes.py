@@ -58,9 +58,20 @@ class ShapesLayer(_Base):
     crosses_antimeridian: bool = False
 
 
+class ShapesColumn(_Base):
+    """One attribute column of a set of shapes as its file gives it: its name, and the type of its values as
+    a table's fingerprint names it (``operations/_table_identity.py``)."""
+
+    name: str
+    type: str
+
+
 class ShapesInfo(ShapesLayer):
-    """What a dataset of shapes holds, read from the file when it was registered. Its attribute columns are
-    the dataset's ``columns`` and its features its ``rows``.
+    """What a dataset of shapes holds, read from the file when it was registered: the layer
+    (``ShapesLayer``; ``features`` is how many there are) and its attribute columns (``columns``; the
+    geometry isn't one of them). Everything about shapes is said here, as a grid's is in ``GridInfo``: the
+    dataset's own ``rows`` and ``columns`` are a table's and stay empty, so nothing that reads a table's
+    columns takes an attribute of shapes for one.
 
     ``layer`` is the name the file gives the layer that was read, where its format names layers (a
     GeoPackage). ``not_found``
@@ -69,6 +80,7 @@ class ShapesInfo(ShapesLayer):
     shapes' own (geometries, attributes and coordinate system), as a step is handed them; ``rules`` the
     version of the rules it was taken by."""
 
+    columns: list[ShapesColumn] = Field(default_factory=list)
     layer: str | None = None
     not_found: list[str] = Field(default_factory=list)
     fingerprint: Fingerprint

@@ -183,9 +183,13 @@ of kind `shapes` (`latris data add`; the `geo` extra: `geopandas`, `pyogrio`, `s
 says what the file holds (`schema/shapes.py::ShapesInfo`; `operations/_shapes.describe`): how many features,
 counted by their geometry's type; how many have no geometry and how many an empty one; the geometry column's
 name; the coordinate system, as an authority's code where it is exactly one (`EPSG:4326`) and otherwise as
-its definition, with its name; and the extent, in the layer's own coordinates and in the order STAC writes a
-bounding box. The attribute columns are the dataset's columns, with the types a table's have, and its rows
-are its features. What the file doesn't say is listed in `not_found`, in words, and never guessed: a
+its definition, with its name; the extent, in the layer's own coordinates and in the order STAC writes a
+bounding box; and each attribute column's name and type (`columns`), typed as a table's fingerprint types
+a column, which is how a step is handed it. All of it is under `shapes`, as a grid's is under `grid`: the
+dataset's own `rows` and `columns` are a table's and stay empty, so nothing that reads a table's columns (a
+binding of a column to a factor, the data an analysis is offered, factors suggested from columns) takes an
+attribute of shapes for one, to be refused where the data is loaded (decided in [#500](https://github.com/Shannon-Bengtson/latris/issues/500)). What the
+file doesn't say is listed in `not_found`, in words, and never guessed: a
 shapefile with no `.prj` names no coordinate system. The registration also records the shapes' own
 fingerprint ("The identity of data").
 
@@ -207,7 +211,8 @@ such a box; `crosses_antimeridian`) when the features fit within half the globe 
 written: islands either side of 180° get a box a few degrees wide, not one round the world. Longitudes are
 compared as written and never wrapped. A feature more than half the globe wide (an outline drawn across the
 antimeridian and not cut there, as RFC 7946 asks) can't be told from one that really is that wide, so it is
-read as written and `not_found` says so.
+read as written and `not_found` says so. That the extent is taken across the antimeridian, and not written
+smallest to largest, was decided in [#501](https://github.com/Shannon-Bengtson/latris/issues/501).
 
 ## Steps
 
@@ -396,6 +401,12 @@ no SRID), a feature with no geometry marked apart from one whose geometry is emp
 every other column by the rules of a table's fingerprint. The file the shapes came from, its format, its
 layer's name and where the geometry column sits among the others aren't part of it. Feature order is, and so
 is the order of a geometry's points: the same polygon started from another corner has another fingerprint.
+The coordinate system goes in by its authority's code where it is exactly one, which reads the same on every
+machine, and by its definition (WKT) where it has none: a custom or local projection. The definition is
+written by the installed projection library (PROJ), and another version of it can write the same system
+differently, so a layer in a custom system can have another fingerprint on another machine, and the steps
+that read it run again there: a run too many, never a wrong reuse. Refusing such layers was the alternative
+(decided in [#499](https://github.com/Shannon-Bengtson/latris/issues/499)).
 A format can still change what is read, and then the fingerprint with it: a column's type is part of a
 table's fingerprint, and GeoJSON gives a whole-number column at the width its values need (`int32`) where a
 GeoPackage or GeoParquet gives the `int64` that was written; a shapefile shortens column names and holds
@@ -789,7 +800,8 @@ newest successful run's record and the shapes that run stored, and runs nothing:
   width. It says how many features it holds of how many, how many points of the stored ones, the tolerance,
   and whether anything was left out (`simplified`, `complete`): it is for looking at, never for measuring. A
   drawing that leaves no point out says its geometries are as they are stored. Latris draws no map: an app
-  does, from this.
+  does, from this. The defaults (the first 200 features, a thousandth of the longer side) were decided in
+  [#502](https://github.com/Shannon-Bengtson/latris/issues/502); nothing stored depends on them.
 - **The change** is given where the step reads one set of shapes and something says which feature is which:
   the step's `key`, or else a column named `id` that both have and that names each feature once. It counts
   the features added, removed and changed, and of the changed, how many in geometry and how many in their

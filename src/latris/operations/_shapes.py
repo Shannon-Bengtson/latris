@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from latris.operations import _shapes_identity as identity
 from latris.repo import store
-from latris.schema.shapes import ShapesInfo
+from latris.schema.shapes import ShapesColumn, ShapesInfo
 
 if TYPE_CHECKING:
     import numpy as np
@@ -214,8 +214,10 @@ _TYPE_NAMES = {"POINT": "Point", "LINESTRING": "LineString", "LINEARRING": "Line
 
 
 def describe(shapes: Any, fingerprint: str, layer: str | None = None) -> ShapesInfo:
-    """What *shapes* hold, for a dataset's registration. *fingerprint* is their own
-    (``_shapes_identity.shapes_fingerprint``)."""
+    """What *shapes* hold, for a dataset's registration: the layer and each attribute column's name and
+    type. *fingerprint* is their own (``_shapes_identity.shapes_fingerprint``)."""
+    from latris.operations._table_identity import column_type
+
     facts, wide = layer_facts(shapes)
     not_found: list[str] = []
     if facts["coordinate_system"] is None:
@@ -224,7 +226,9 @@ def describe(shapes: Any, fingerprint: str, layer: str | None = None) -> ShapesI
         not_found.append(f"whether {'the feature' if wide == 1 else f'the {wide} parts'} more than half the "
                          "globe wide cross the antimeridian: they aren't cut there, as GeoJSON asks, so they "
                          "are read as written")
-    return ShapesInfo(**facts, layer=layer, not_found=not_found, fingerprint=fingerprint,
+    attributes = identity.attributes(shapes)
+    columns = [ShapesColumn(name=str(name), type=column_type(attributes[name])) for name in attributes.columns]
+    return ShapesInfo(**facts, columns=columns, layer=layer, not_found=not_found, fingerprint=fingerprint,
                       rules=identity.RULES_TEXT)
 
 

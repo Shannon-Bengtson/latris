@@ -145,7 +145,7 @@ from latris.schema.sd import (
     SDTableSet,
     TablePoint,
 )
-from latris.schema.shapes import ShapesInfo, ShapesLayer
+from latris.schema.shapes import ShapesColumn, ShapesInfo, ShapesLayer
 from latris.schema.substrate import (
     Edge,
     EdgeKind,
@@ -164,6 +164,7 @@ __all__ = [
     "DataRemote",
     "ColumnSummary",
     "Recipe",
+    "ShapesColumn",
     "ShapesInfo",
     "ShapesLayer",
     "ShapesSummary",

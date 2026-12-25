@@ -204,7 +204,9 @@ A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `opera
 registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
 same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
 `Dataset.grid` saying what it holds, and a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile is shapes,
-with `Dataset.shapes`) and never changes the bytes. Everything that
+with `Dataset.shapes`) and never changes the bytes. `Dataset.rows` and `columns` are a table's: a grid and
+shapes say everything they hold under their own field (shapes' attribute columns are `Dataset.shapes.columns`),
+so what reads a dataset's columns (a binding, an analysis's inputs, suggested factors) reads a table's. Everything that
 reads data, an analysis, a test or a view, reads it through `operations/data_access.py` (`load`), which
 takes a dataset or a recipe's output (`<recipe>/<output>`) and returns the table and the fingerprint it
 read (a grid and shapes are refused there, saying to reduce them to a table in a step); never build a path to a data file. A result records what it read: a payload's `dataset` is
