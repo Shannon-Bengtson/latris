@@ -44,6 +44,7 @@ def test_a_log_gives_its_failing_tests_and_errors_once_each():
 
 @pytest.mark.parametrize(("job", "whose"), [
     ("the tests on this commit / tests (windows-latest, py3.11)", "library"),
+    ("the tests on this commit / tests (windows-latest, py3.14), part 1/3", "library"),
     ("the tests on this commit / worked example (--slow)", "library"),
     ("the app and the examples against this latris / latris-app against this latris", "app"),
     ("the app and the examples against this latris / latris-examples against this latris", "examples"),
@@ -63,11 +64,13 @@ def test_the_library_issue_names_each_test_with_the_machines_it_failed_on():
         _job("the tests on this commit / tests (ubuntu-latest, py3.11)", "`t::scipy`: AssertionError"),
         _job("the tests on this commit / tests (windows-latest, py3.11)", "`t::scipy`: AssertionError", "`t::enc`"),
         _job("the tests on this commit / tests (macos-latest, py3.14)"),
+        _job("the tests on this commit / tests (windows-latest, py3.14), part 2/3", "`t::part`"),  # Windows runs in parts
     ]
     body = release_report.render_library("0.26.0", "https://example.invalid/run", "1b09add2c", jobs, ["the app's tests"])
     assert "releasing 0.26.0" in body and "`1b09add`" in body and "Nothing was published" in body
     assert "- `t::scipy`: AssertionError (ubuntu 3.11, windows 3.11)" in body
     assert "- `t::enc` (windows 3.11)" in body
+    assert "- `t::part` (windows 3.14)" in body
     assert "- (the log names no failing test; see the run) (macos 3.14)" in body
     assert "Also failing in the same run: the app's tests" in body
     assert "No test is skipped" in body and "https://example.invalid/run" in body
