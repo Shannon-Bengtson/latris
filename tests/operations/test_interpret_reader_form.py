@@ -149,3 +149,61 @@ def test_every_claim_of_the_reader_sections_reads_for_a_reader(model: str, tmp_p
                 check_words(c, sorted(names), f"{model} {model_type} {section}")
             said = [c for c in claims if not c.startswith("  - ")]
             assert len(said) == len(set(said)), f"{model} {model_type} {section}: a claim said twice: {claims}"
+
+
+# ── an event tree: its frequencies said once, in a reader's words ─────
+
+
+def _lunar_base(base: Path) -> Path:
+    return _library(base, "nasa-lunar-base-smoldering")
+
+
+@pytest.fixture
+def lunar_base(built_once) -> Path:
+    return built_once(_lunar_base)
+
+
+def test_event_tree_answer_gives_no_raw_frequency(lunar_base: Path) -> None:
+    from latris.operations import formalisms
+
+    technical = formalisms.claims("event_tree", ProjectPaths(lunar_base), "answer")
+    assert any(" per year, mostly through " in c for c in technical)
+    claims = interpret.extract_claims("answer_to_question", "event_tree", root=lunar_base)
+    assert not [c for c in claims if " per year, mostly through " in c or "=yes" in c or "=no" in c], claims
+    assert any("times a year" in c or "times in" in c for c in claims)
+    sensitivity = interpret.extract_claims("sensitivity", "event_tree", root=lunar_base)
+    assert any("nobody has verified" in c for c in sensitivity), sensitivity
+
+
+# ── said once ─────────────────────────────────────────────────────────
+
+
+def test_a_claim_and_its_items_are_said_once() -> None:
+    model = ["Alone.", "Heading:", "  - a", "  - b"]
+    extra = ["Alone.", "Heading:", "  - a", "  - b",  # the same claim with the same items: once
+             "Other heading:", "  - c", "  - c",  # an item twice under its claim: once
+             "Heading:", "  - z",  # the same claim with other items: kept with them
+             "New."]
+    assert interpret._said_once(model, extra) == ["Other heading:", "  - c", "Heading:", "  - z", "New."]
+
+
+# ── ties ─────────────────────────────────────────────────────────────
+
+
+def test_factors_tied_for_the_most_links_are_named_together(tmp_path: Path, git_identity) -> None:
+    from latris.operations.edges import add_edge
+    from latris.operations.init import init_project
+    from latris.operations.nodes import add_node
+    from latris.operations.project import update_selected_models
+
+    root = tmp_path / "tied"
+    init_project(root, statement="What drives turnover?")
+    update_selected_models(["cld"], root=root)
+    for label in ("Pay", "Morale", "Workload", "Turnover"):
+        add_node(label, root=root)
+    for a, b in (("Pay", "Morale"), ("Workload", "Morale"), ("Morale", "Turnover"), ("Turnover", "Workload"),
+                 ("Pay", "Workload")):
+        add_edge(a, b, root=root)
+    claims = interpret.extract_claims("key_findings", "cld", root=root)
+    linked = [c for c in claims if "links" in c]
+    assert linked == ["Morale and Workload each have 3 links, more than any other factor."], claims

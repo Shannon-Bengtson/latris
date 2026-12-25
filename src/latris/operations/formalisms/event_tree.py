@@ -14,6 +14,7 @@ from latris.operations.formalisms import (
     Verification,
     _risk_mc,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -104,6 +105,20 @@ def _reader_summary(p: dict[str, Any]) -> str:
         said += f"; {p['initiator']} itself is expected {reader.frequency(p['frequency']['per_year'])}"
     return said + "."
 
+
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import event_tree
+
+    return event_tree.analyse(root=root)
+
+
+
+def _reader_model_claims(paths, section: str) -> list[str]:
+    """Its claims for a section someone deciding reads: the analysis's reader's form, and for sensitivity its own
+    claims, which name what nobody has checked and give no figure."""
+    claims = live_reader(_analysed, _reader_claims)(paths, section)
+    return [*_claims(paths, section), *claims] if section == "sensitivity" else claims
 
 def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     if p["problems"]:
@@ -470,6 +485,7 @@ register(Formalism(
     whole_label="(tree)",
     verification={"conservation": Verification(run=_verify_sequences)},
     claims=_claims,
+    reader_claims=_reader_model_claims,
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Give every heading its probability to see which values move the result.",

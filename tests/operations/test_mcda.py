@@ -165,14 +165,22 @@ def test_report_diagram_claims(built):
     assert "Multi-criteria decision analysis (additive value model)" in md
     src = mermaid(ProjectPaths(root), model_type="mcda")
     assert 'goal(["Choice"])' in src and "Cost<br/>60%" in src
-    answer = extract_claims("answer_to_question", "mcda", root=root)
-    assert any("ranks first" in c for c in answer)
-    impl = extract_claims("implications", "mcda", root=root)
-    assert any("weight on" in c or "No single weight" in c for c in impl)
+    from latris.operations import formalisms
+
+    # The type's own claims, as the modeller reads them.
+    paths = ProjectPaths(root)
+    assert any("ranks first" in c for c in formalisms.claims("mcda", paths, "answer"))
+    assert any("Cost (weight 60%)" in c for c in formalisms.claims("mcda", paths, "sensitivity"))
     gaps = extract_claims("evidence_gaps", "mcda", root=root)
     assert any("Weights with no recorded source" in c and "Travel time" in c for c in gaps)
+    # The interpretation's sections someone deciding reads say the same in a reader's words (#464).
+    answer = extract_claims("answer_to_question", "mcda", root=root)
+    assert any(c.startswith("Site B comes first with a score of about 65 out of 100") for c in answer)
+    impl = extract_claims("implications", "mcda", root=root)
+    assert any("weight on" in c or "No single weight" in c for c in impl)
     sens = extract_claims("sensitivity", "mcda", root=root)
-    assert any("Cost (weight 60%)" in c for c in sens) and not any("betweenness" in c for c in sens)
+    assert any("weight on Cost rises from about 60% to about 80%" in c for c in sens)
+    assert not any("betweenness" in c for c in sens)
 
 
 def test_routes(built):

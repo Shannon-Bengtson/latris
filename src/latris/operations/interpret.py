@@ -238,16 +238,7 @@ def extract_claims(
 
     extra = claims_by_section(model_type, paths, for_reader=for_reader).get(section_type, [])
     if for_reader:
-        # The model's own claim and its recorded result's reader's claim are the same sentence where they say
-        # the same thing (``formalisms.live_reader``), as are two results' that say the same: say it once. An
-        # item ("  - …") belongs to the claim before it, so it is kept wherever it falls.
-        said = set(claims)
-        kept: list[str] = []
-        for c in extra:
-            if c.startswith("  - ") or c not in said:
-                kept.append(c)
-                said.add(c)
-        extra = kept
+        extra = _said_once(claims, extra)
     if section_type in ("assumptions_limitations", "open_questions"):
         # A failed test nobody has accepted limits what the results can be used for, and it is open.
         from latris.operations import test_state
@@ -261,6 +252,36 @@ def extract_claims(
         claims = [c for c in claims if not c.startswith(placeholders)] + extra
     return claims
 
+
+
+def _blocks(claims: list[str]) -> list[tuple[str, tuple[str, ...]]]:
+    """Claims as (claim, its items): an item ("  - …") belongs to the claim before it."""
+    out: list[tuple[str, list[str]]] = []
+    for c in claims:
+        if c.startswith("  - ") and out:
+            out[-1][1].append(c)
+        else:
+            out.append((c, []))
+    return [(head, tuple(items)) for head, items in out]
+
+
+def _said_once(claims: list[str], extra: list[str]) -> list[str]:
+    """``extra`` without what is already said. The model's own claim and its recorded result's reader's claim are
+    the same sentence where they say the same thing (``formalisms.live_reader``), as are two results' that say
+    the same: a claim is said once, and a claim with items once with the same items, each item once."""
+    said = {head for head, items in _blocks(claims) if not items}
+    blocks = {b for b in _blocks(claims) if b[1]}
+    out: list[str] = []
+    for head, items in _blocks(extra):
+        if items:
+            if (head, items) in blocks:
+                continue
+            blocks.add((head, items))
+            out += [head, *dict.fromkeys(items)]
+        elif head not in said:
+            said.add(head)
+            out.append(head)
+    return out
 
 def refresh_claims(
     section_id: str,
@@ -856,9 +877,14 @@ def _key_centrality(model_type: str, paths, substrate, causal, for_reader: bool)
     # Highest degree
     by_degree = sorted(centrality, key=lambda c: c.degree_total, reverse=True)
     if by_degree and for_reader:
-        top_deg = by_degree[0]
-        claims.append(f"{entity_labels.get(top_deg.entity_id, '')} is linked to more factors than any other "
-                      f"({reader.whole(top_deg.degree_total)}).")
+        most = by_degree[0].degree_total
+        tied = [entity_labels.get(c.entity_id, "") for c in by_degree if c.degree_total == most]
+        if len(tied) == 1:
+            claims.append(f"{tied[0]} has more links than any other factor ({reader.whole(most)}).")
+        else:
+            named = tied[:3] + ([f"{reader.whole(len(tied) - 3)} more"] if len(tied) > 3 else [])
+            claims.append(f"{_reader_names(named)} each have {reader.whole(most)} links, more than any other "
+                          "factor.")
     elif by_degree:
         top_deg = by_degree[0]
         claims.append(
@@ -984,9 +1010,9 @@ def _extract_sensitivity(model_type: str, paths, *, for_reader: bool = False) ->
             max_degree = max(degrees)
             if max_degree > avg_degree * 2 and for_reader:
                 hub = max(centrality, key=lambda c: c.degree_total)
-                claims.append(f"{entity_labels.get(hub.entity_id, '')} is linked to {reader.whole(hub.degree_total)} "
-                              f"factors, against {reader.rounded(avg_degree)} for a factor on average: much of the "
-                              "model passes through it.")
+                claims.append(f"{entity_labels.get(hub.entity_id, '')} has {reader.whole(hub.degree_total)} links, "
+                              f"against {reader.rounded(avg_degree)} for a factor on average: much of the model "
+                              "passes through it.")
             elif max_degree > avg_degree * 2:
                 hub = max(centrality, key=lambda c: c.degree_total)
                 claims.append(
