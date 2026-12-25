@@ -1044,7 +1044,8 @@ happened: false for a new binding, true for one changed. Binding a factor to the
 is bound to already changes nothing and exits 2, saying so. `--attribute` names one of the values a
 factor holds (`sd:constant`) where the column measures that and not the factor itself; a value of a model
 type that doesn't hold the factor (it isn't one of the factors the type computes on, nor one of its model's
-inputs or outputs) is refused, exit 2, naming the factor, the value and the types that do hold it
+inputs or outputs), or one the type says the factor doesn't hold (a system dynamics stock holds
+`sd:initial_value`, not `sd:constant`), is refused, exit 2, naming the factor, the value and what it holds
 ([#479](https://github.com/Shannon-Bengtson/latris/issues/479)). The answer is the
 binding with its `factor` and `dataset` by name, its `statement`, its `rung`, `accepted` (a sign-off about
 it stands) and `column_present` (whether the data has the column now; null when that can't be said). They

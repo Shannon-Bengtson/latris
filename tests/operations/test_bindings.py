@@ -336,9 +336,15 @@ def test_a_value_the_factor_holds_is_bound_and_one_of_another_type_names_the_typ
 ) -> None:
     held = bindings.bind("Population", "counts", "pop", attribute="sd:initial_value", root=growth)[0]
     assert held.attribute == "sd:initial_value"
+    # The type holds the factor, and not that value of it: a stock has an initial value, not a constant.
+    with pytest.raises(ValueError, match=r"Population holds no 'sd:constant': in sd it holds sd:initial_value\."):
+        bindings.bind("Population", "counts", "pop", attribute="sd:constant", root=growth)
+    rate = bindings.bind("Growth rate", "counts", "pop", attribute="sd:constant", root=growth)[0]
+    with pytest.raises(ValueError, match=r"Growth holds no 'sd:initial_value': in sd it holds sd:equations\."):
+        bindings.bind("Growth", "counts", "pop", attribute="sd:initial_value", root=growth)
     with pytest.raises(ValueError, match=r"Population holds no 'bn:cpt': the model types that hold it here: sd\."):
         bindings.bind("Population", "counts", "pop", attribute="bn:cpt", root=growth)
-    assert bindings.load(ProjectPaths(growth)) == [held]
+    assert bindings.load(ProjectPaths(growth)) == [held, rate]
 
 
 def test_units_that_cannot_be_read_as_the_factors_are_refused_naming_both(growth: Path) -> None:

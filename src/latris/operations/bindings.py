@@ -198,24 +198,34 @@ def _holders(paths: ProjectPaths, factor_id: str, model_types: list[str]) -> lis
 
 
 def _check_held(paths: ProjectPaths, factor_id: str, label: str, attribute: str | None) -> None:
-    """Refuse a value the factor doesn't hold (latris#479): a binding of ``sd:constant`` is of a factor the
-    project's system dynamics model holds. The value is named with its model type (``sd:constant``), or by
-    an attribute some types declare (``weight``), which any of them holding the factor will do. Says which
-    model types do hold the factor, or that none does and it can be bound only as itself."""
+    """Refuse a value the factor doesn't hold (latris#479): ``sd:constant`` is bound only for a factor the
+    project's system dynamics model holds as a constant. The value is named with its model type
+    (``sd:constant``), or by an attribute some types declare (``weight``), which any of them holding it will
+    do. A type holds the factor when ``_holders`` says so, and holds that value of it when the type declares
+    which values each factor holds (``membership.held_values``) and lists it, or declares nothing. The
+    refusal says what the factor does hold, or that nothing does and it can be bound only as itself."""
+    from latris.operations import membership
     from latris.schema.model_types import MODEL_TYPE_REGISTRY
 
     if attribute is None:
         return
-    model_type, sep, _ = attribute.partition(":")
+    model_type, sep, rest = attribute.partition(":")
     if sep and model_type in MODEL_TYPE_REGISTRY:
-        asked = [model_type]
+        asked, name = [model_type], rest.partition(":")[0]
     else:
-        asked = [t for t, spec in MODEL_TYPE_REGISTRY.items() if attribute in spec.model_attributes]
-    if _holders(paths, factor_id, asked):
+        asked, name = [t for t, spec in MODEL_TYPE_REGISTRY.items() if attribute in spec.model_attributes], attribute
+    holders = _holders(paths, factor_id, asked)
+    held = {t: membership.held_values(paths, t, factor_id) for t in holders}
+    if any(values is None or name in values for values in held.values()):
         return
-    holding = _holders(paths, factor_id, list(MODEL_TYPE_REGISTRY))
-    which = (f"the model types that hold it here: {', '.join(holding)}" if holding
-             else "no model type of this project holds a value of it yet")
+    if holders:
+        said = [f"in {t} it holds " + (", ".join(f"{t}:{v}" for v in sorted(values)) if values else "none of its "
+                "values yet") for t, values in held.items() if values is not None]
+        which = "; ".join(said)
+    else:
+        holding = _holders(paths, factor_id, list(MODEL_TYPE_REGISTRY))
+        which = (f"the model types that hold it here: {', '.join(holding)}" if holding
+                 else "no model type of this project holds a value of it yet")
     raise ValueError(f"{label} holds no {attribute!r}: {which}. Bind it with no attribute to measure the "
                      "factor itself, or name a value it holds")
 

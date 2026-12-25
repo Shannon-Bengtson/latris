@@ -564,6 +564,25 @@ def _parameterised_nodes(paths: Any) -> set[str]:
     return nodes
 
 
+# A factor's SD role → the values it holds (``ModelTypeSpec.values``); a table is held besides, by any
+# factor that has one.
+_HELD_BY_ROLE = {"stock": ("initial_value",), "constant": ("constant",), "flow": ("equations",),
+                 "auxiliary": ("equations",)}
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which SD values a factor holds: a stock its initial value, a constant its value, a flow or an
+    auxiliary its equation, and any factor with a lookup table that table."""
+    from latris.operations import sd as sd_ops
+    from latris.operations import sd_inference
+
+    role = sd_inference.role_map(sd_ops._load_roles(paths)).get(factor_id)
+    held = set(_HELD_BY_ROLE.get(role or "", ()))
+    if any(t.target_id == factor_id for t in sd_ops.get_tables(root=paths.root).entries):
+        held.add("table")
+    return frozenset(held)
+
+
 def _problems(root: Path) -> list[CheckProblem]:
     from latris.operations import sd as sd_ops
 
@@ -897,6 +916,7 @@ register(Formalism(
     findings_priority=("dynamics", "inference", "sensitivity", "structure"),
     feedback_via_stocks=True,
     parameterised_nodes=_parameterised_nodes,
+    held_values=_held_values,
     scenario_store="latris.operations.sd_scenarios",
     predictor="latris.operations.predictors.sd",
     data_tester="latris.operations.sd_data_test",
