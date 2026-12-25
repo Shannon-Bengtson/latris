@@ -14,11 +14,13 @@ from pydantic import BaseModel, ConfigDict, SerializerFunctionWrapHandler, model
 
 from latris.operations.charts import ChartKind, StepChart
 from latris.operations.grid_view import CELLS, MOST_CELLS, GridView
+from latris.operations.shapes_view import DRAWN, MOST_DRAWN, ShapesView
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema import Dataset, StepRun
 from latris.schema._base import SchemaModel
-from latris.schema.recipes import CheckResult, Seen, Setting
+from latris.schema.grids import GridSummary
+from latris.schema.recipes import CheckResult, DataType, Seen, Setting, ShapesSummary
 
 if TYPE_CHECKING:
     from latris.operations import data_remote
@@ -570,6 +572,47 @@ def grid(inp: GridInput, ctx: OpContext) -> GridView:
                                cells=inp.cells, listed=inp.listed, root=ctx.root)
 
 
+# ── Seeing a step that made shapes (docs/engineering/DATA.md → "Seeing each step") ─────────────────────
+
+EXAMPLE_SHAPES_RECIPE = "regions"  # a recipe of the parity fixture whose step makes shapes
+EXAMPLE_SHAPES_STEP = "larger"
+
+
+class ShapesInput(BaseModel):
+    recipe: str = Arg(help="Recipe name or ID.")
+    step: str = Arg(help="Step name or ID.")
+    sample: int = Opt(SAMPLE_ROWS, "--sample", ge=0, le=MOST,
+                      help="How many rows of the attributes to show. A sample: no count or statistic is worked "
+                      "out from it.")
+    listed: int = Opt(LISTED, "--listed", ge=0, le=MOST,
+                      help="How many of the changes (geometries changed, largest attribute changes, features "
+                      "added and removed) to list.")
+    drawn: int = Opt(DRAWN, "--drawn", ge=0, le=MOST_DRAWN,
+                     help="How many features' geometries to give for drawing: the first of the layer, simplified "
+                     "to fit a screen and labelled so. Nothing is counted or measured from them.")
+
+
+@operation("data.shapes", cli="data shapes", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/shapes"), step=STEP,
+           output=ShapesView, examples=[{"recipe": EXAMPLE_SHAPES_RECIPE, "step": EXAMPLE_SHAPES_STEP}])
+def shapes(inp: ShapesInput, ctx: OpContext) -> ShapesView:
+    """Show the shapes a step made in its newest successful run: the layer, its attributes, a drawing, and what changed.
+
+    The layer: how many features, counted by their geometry's type, the coordinate system and the extent, in
+    the layer's own coordinates. The attributes, as `data view` shows a table: each column's statistics and
+    a sample of rows. A drawing: the geometries of the first features, simplified to fit a screen and
+    labelled so (in --json). When the step reads one set of shapes and a key says which feature is which
+    (the step's key, or a column named id that both have), the change: features added and removed, features
+    whose geometry changed, and what changed in their attributes. Without one, what it read and its output
+    are side by side and it is not called a change. Counts, statistics and the change are over every
+    feature; only the rows shown and the drawing are a sample. Nothing is reprojected: a step that changed
+    the coordinate system is said to have. Reads the run's record and the stored shapes; runs no step. Needs
+    latris[geo]."""
+    from latris.operations import shapes_view
+
+    return shapes_view.view_shapes(inp.recipe, inp.step, sample=inp.sample, listed=inp.listed, drawn=inp.drawn,
+                                   root=ctx.root)
+
+
 # ── Building a recipe by command (docs/engineering/DATA.md → "The recipe", "Templates") ─────────────────
 
 TEMPLATES = "/api/data/templates"
@@ -879,7 +922,8 @@ class DraftShown(_Shown):
     are empty until a person tries it. ``succeeded`` is whether its run made an output that every check held
     on; ``error`` says why not; ``checks`` is each check's result and ``observed`` what
     the runner saw it read beyond what it was handed (what was seen, not every read: `data run` says which
-    reads aren't seen)."""
+    reads aren't seen). ``output_type`` is the kind of data its run made, and what it made is said as a
+    run's record says it: ``rows`` for a table, ``grid`` for a grid, ``shapes`` for shapes."""
 
     id: str
     recipe: str
@@ -890,8 +934,11 @@ class DraftShown(_Shown):
     tried: bool
     succeeded: bool
     error: str | None
-    output: str | None  # the fingerprint of its output table
+    output: str | None  # the fingerprint of its output
+    output_type: DataType | None = None
     rows: int | None
+    grid: GridSummary | None = None
+    shapes: ShapesSummary | None = None
     checks: list[CheckResult]
     observed: list[Seen]  # what the runner saw it read beyond what it was handed: evidence, not every read
     combines: list[str] = []  # the steps a combined draft replaces, in order (`data step combine`); else empty
@@ -901,9 +948,9 @@ class DraftShown(_Shown):
 
 class DraftTried(_Shown):
     """What `data step try` did: the draft, its ``view`` (what it made and changed, as `data view` shows a
-    step; None when it made no table) and how it had the steps it reads: ``reused`` (an earlier run's stored
-    output, the fingerprint matching) or ``ran`` (run for this try). Nothing of a try is recorded or
-    committed."""
+    step; None when it made no table: the draft then says what it made) and how it had the steps it reads:
+    ``reused`` (an earlier run's stored output, the fingerprint matching) or ``ran`` (run for this try).
+    Nothing of a try is recorded or committed."""
 
     draft: DraftShown
     view: StepView | None
@@ -926,7 +973,8 @@ def draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
                        succeeded=False, error=None, output=None, rows=None, checks=[], observed=[])
     if run is not None:
         shown = shown.model_copy(update=dict(
-            succeeded=run.succeeded, error=run.error, output=run.output, rows=run.rows, checks=run.checks,
+            succeeded=run.succeeded, error=run.error, output=run.output, output_type=run.output_type,
+            rows=run.rows, grid=run.grid, shapes=run.shapes, checks=run.checks,
             observed=run.observed.seen if run.observed is not None else []))
     combined = draft.combines
     if combined is not None:

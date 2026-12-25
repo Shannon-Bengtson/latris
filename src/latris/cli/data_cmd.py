@@ -22,8 +22,8 @@ from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
 from latris.cli._spec import command
 
-app = typer.Typer(help="Datasets: register a table (CSV/TSV) or a grid (NetCDF, Zarr), list, show or remove one.",
-                  no_args_is_help=True)
+app = typer.Typer(help="Datasets: register a table (CSV/TSV), a grid (NetCDF, Zarr) or shapes (GeoPackage, "
+                  "GeoJSON, GeoParquet, a zipped shapefile), list, show or remove one.", no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
 PLACE = "data"
@@ -33,8 +33,10 @@ console = Console()
 @app.command("add")
 @handle_cli_errors
 def add(
-    file: Path = typer.Argument(..., help="A CSV or TSV file (a table), or a NetCDF file or a Zarr folder (a grid; "
-                                "needs latris[grid]). Its bytes go to the project's data store, outside git."),
+    file: Path = typer.Argument(..., help="A CSV or TSV file (a table); a NetCDF file or a Zarr folder (a grid; "
+                                "needs latris[grid]); or a GeoPackage, GeoJSON or GeoParquet file or a shapefile "
+                                "in a .zip (shapes; needs latris[geo]). Its bytes go to the project's data store, "
+                                "outside git."),
     name: str = typer.Option(None, "--name", help="Name to refer to it by; default: the file name. A name already "
                                                  "registered gets a new version."),
     description: str = typer.Option("", "--description"),
@@ -46,7 +48,11 @@ def add(
 
     A NetCDF file or a Zarr folder is registered as a grid: its variables, dimensions, units, calendar and
     coordinate system are read from the file where it follows the CF conventions, and what it doesn't say
-    is listed. A folder is stored as a tree: each file an object, and a manifest naming them."""
+    is listed. A folder is stored as a tree: each file an object, and a manifest naming them.
+
+    A GeoPackage, GeoJSON or GeoParquet file, or a shapefile with its parts in one .zip, is registered as
+    shapes: its features, their geometry types, its coordinate system, its extent and its attribute columns
+    are read from the file, and what it doesn't say (a coordinate system) is listed. Nothing is reprojected."""
     from latris.operations import datasets as data_ops
 
     ds, sha = data_ops.add_dataset(file, name=name, description=description, location=location,
@@ -61,12 +67,23 @@ def add(
     verb = "new version of" if ds.history else "added"
     console.print(f"[green]{verb}[/green] dataset {escape(ds.name)}: {escape(_holds(ds))} · "
                   f"{ds.fingerprint[:19]}… · commit [cyan]{sha[:10]}[/cyan]")
-    for line in (ds.grid.not_found if ds.grid is not None else []):
+    said = ds.grid or ds.shapes  # what a grid's or shapes' file holds; a table has neither
+    for line in said.not_found if said is not None else []:
         console.print(f"  [yellow]not found[/yellow]: {escape(line)}")
 
 
+def _features(layer: Any) -> str:
+    """Shapes in a few words: how many features, counted by their geometry's type."""
+    types = ", ".join(f"{count} {name}" for name, count in layer.geometry_types.items())
+    return f"shapes: {layer.features} feature{'' if layer.features == 1 else 's'}" + (f" ({types})" if types else "")
+
+
 def _holds(d: Any) -> str:
-    """What a dataset holds, in a few words: a table's rows and columns, or a grid's variables and dimensions."""
+    """What a dataset holds, in a few words: a table's rows and columns, a grid's variables and dimensions, or
+    the features of shapes and their attributes."""
+    if d.shapes is not None:
+        attributes = len(d.shapes.columns)
+        return f"{_features(d.shapes)}, {attributes} attribute{'' if attributes == 1 else 's'}"
     if d.grid is None:
         return f"{d.rows} rows, {len(d.columns)} columns"
     dims = ", ".join(f"{name} {size}" for name, size in d.grid.dimensions.items()) or "no dimensions"
@@ -81,7 +98,7 @@ def _list(items: list[Any]) -> None:
     for col in ("Name", "Kind", "Rows", "Columns", "Fingerprint", "From"):
         t.add_column(col)
     for d in items:
-        t.add_row(escape(d.name), d.kind, str(d.rows or "—"), str(len(d.columns)) if d.grid is None else "—",
+        t.add_row(escape(d.name), d.kind, str(d.rows or "—"), str(len(d.columns)) if d.kind == "table" else "—",
                   d.fingerprint[:19] + "…", escape(d.location))
     console.print(t)
 
@@ -96,13 +113,33 @@ def _show(d: Any) -> None:
         _grid_info(d.grid)
         print_block(console, d.id)
         return
+    if d.shapes is not None:
+        _layer(d.shapes)
+        console.print(f"[dim]the shapes' own fingerprint: {d.shapes.fingerprint}"
+                      + (f" · layer {escape(d.shapes.layer)}" if d.shapes.layer else "") + "[/dim]")
+        for line in d.shapes.not_found:
+            console.print(f"  [yellow]not found[/yellow]: {escape(line)}")
     t = Table(show_header=True, header_style="bold")
-    t.add_column("Column")
+    t.add_column("Attribute" if d.shapes is not None else "Column")
     t.add_column("Type")
-    for c in d.columns:
-        t.add_row(escape(c.name), escape(str(c.dtype)))
+    for name, kind in ([(c.name, c.type) for c in d.shapes.columns] if d.shapes is not None
+                       else [(c.name, str(c.dtype)) for c in d.columns]):
+        t.add_row(escape(name), escape(kind))
     console.print(t)
     print_block(console, d.id)
+
+
+def _layer(layer: Any) -> None:
+    """What a set of shapes holds besides its attributes: its coordinate system and its extent, in its own
+    coordinates."""
+    code = layer.coordinate_system if layer.coordinate_system and len(layer.coordinate_system) < 40 else None
+    said = [f"coordinate system: {layer.coordinate_system_name or 'none named'}" + (f" ({code})" if code else "")]
+    if layer.extent:
+        said.append("extent (west, south, east, north): " + ", ".join(f"{x:g}" for x in layer.extent)
+                    + (", across the antimeridian" if layer.crosses_antimeridian else ""))
+    if layer.missing or layer.empty:
+        said.append(f"{layer.missing} with no geometry, {layer.empty} with an empty one")
+    console.print(escape(" · ".join(said)))
 
 
 def _grid_info(g: Any) -> None:
@@ -282,6 +319,8 @@ def _seen(s: Any) -> str:
 
 def _made(s: Any) -> str:
     """What a step's run made, in a few words, with its fingerprint when it has one."""
+    if s.shapes is not None:
+        return f"{_features(s.shapes)}, {len(s.shapes.columns)} attributes · {s.output[:19]}…"
     if s.grid is None:
         return f"{s.rows} rows, {len(s.columns)} columns · {s.output[:19]}…"
     dims = ", ".join(f"{name} {size}" for name, size in s.grid.dimensions.items()) or "no dimensions"
@@ -460,8 +499,40 @@ def _cell_changes(title: str, cells: list[Any], key: list[str]) -> None:
     console.print(t)
 
 
-def _view(v: Any) -> None:
+def _table_change(change: Any, title: str) -> None:
+    """A table's change, every count over every row: for a table's view, and for the attributes of shapes."""
     from latris.exporters.step_view import number
+
+    console.print(f"[bold]{title}[/bold] [green](every row)[/green]: {change.rows_before} rows before, "
+                  f"{change.rows_after} after · {change.rows_added} added · {change.rows_removed} removed · "
+                  f"{change.cells_changed} of {change.cells_compared} cells changed"
+                  + (" · the rows are in a different order" if change.row_order_changed else ""))
+    _cell_changes("Largest changes", change.largest, change.key)
+    _cell_changes("Other changes (no size: to or from a missing value, text, dates)", change.other_changes,
+                  change.key)
+    t = Table(show_header=True, header_style="bold")
+    for col in ("Column", "", "Cells changed", "Missing", "Min", "Max", "Mean"):
+        t.add_column(col, overflow="fold")
+
+    def pair(before: Any, after: Any, name: str) -> str:
+        was = _short(getattr(before, name, None))
+        now = _short(getattr(after, name, None))
+        return escape(was if was == now else f"{was} → {now}")
+
+    for c in change.columns:
+        what = c.status if c.status != "in_both" else "key" if c.is_key else ""
+        t.add_row(escape(c.name), what, number(c.cells_changed),
+                  *(pair(c.before, c.after, name) for name in ("missing", "minimum", "maximum", "mean")))
+    console.print("[bold]Columns, before → after[/bold] [green](every row)[/green]")
+    console.print(t)
+    for which, keys, count in (("added", change.added_keys, change.rows_added),
+                               ("removed", change.removed_keys, change.rows_removed)):
+        if keys:
+            shown = "; ".join(", ".join(f"{k}={number(val)}" for k, val in key.items()) for key in keys)
+            console.print(f"  rows {which} ({count}; the first {len(keys)}): {escape(shown)}")
+
+
+def _view(v: Any) -> None:
 
     console.print(f"[bold]{escape(v.step)}[/bold] of {escape(v.recipe)} — run [dim]{v.run_id}[/dim], "
                   f"{v.ran_at.isoformat()}")
@@ -469,35 +540,8 @@ def _view(v: Any) -> None:
     if v.failed_since:
         console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
                       f"{escape(v.failed_since)}")
-    change = v.change
-    if change is not None:
-        console.print(f"[bold]What changed[/bold] [green](every row)[/green]: {change.rows_before} rows before, "
-                      f"{change.rows_after} after · {change.rows_added} added · {change.rows_removed} removed · "
-                      f"{change.cells_changed} of {change.cells_compared} cells changed"
-                      + (" · the rows are in a different order" if change.row_order_changed else ""))
-        _cell_changes("Largest changes", change.largest, change.key)
-        _cell_changes("Other changes (no size: to or from a missing value, text, dates)", change.other_changes,
-                      change.key)
-        t = Table(show_header=True, header_style="bold")
-        for col in ("Column", "", "Cells changed", "Missing", "Min", "Max", "Mean"):
-            t.add_column(col, overflow="fold")
-
-        def pair(before: Any, after: Any, name: str) -> str:
-            was = _short(getattr(before, name, None))
-            now = _short(getattr(after, name, None))
-            return escape(was if was == now else f"{was} → {now}")
-
-        for c in change.columns:
-            what = c.status if c.status != "in_both" else "key" if c.is_key else ""
-            t.add_row(escape(c.name), what, number(c.cells_changed),
-                      *(pair(c.before, c.after, name) for name in ("missing", "minimum", "maximum", "mean")))
-        console.print("[bold]Columns, before → after[/bold] [green](every row)[/green]")
-        console.print(t)
-        for title, keys, count in (("added", change.added_keys, change.rows_added),
-                                   ("removed", change.removed_keys, change.rows_removed)):
-            if keys:
-                shown = "; ".join(", ".join(f"{k}={number(val)}" for k, val in key.items()) for key in keys)
-                console.print(f"  rows {title} ({count}; the first {len(keys)}): {escape(shown)}")
+    if v.change is not None:
+        _table_change(v.change, "What changed")
     for i in v.inputs:
         if i.table is None:
             console.print(f"[bold]Input {escape(i.argument)}[/bold]: [yellow]{escape(i.unavailable or '')}[/yellow]")
@@ -580,6 +624,54 @@ def _grid(v: Any) -> None:
 command(app, "data.grid", human=_grid)
 
 
+def _shapes_shown(title: str, shown: Any) -> None:
+    console.print(f"[bold]{escape(title)}[/bold] — {escape(_features(shown.layer))} [green](every feature)[/green] "
+                  f"[dim]{shown.fingerprint[:19]}…[/dim]")
+    _layer(shown.layer)
+    _table_shown("  Attributes", shown.attributes)
+    drawing = shown.drawing
+    label = "simplified" if drawing.simplified else "a sample" if not drawing.complete else "as stored"
+    console.print(f"  drawing [yellow]({label})[/yellow]: {escape(drawing.how)}. The geometries are in --json.")
+
+
+def _shapes(v: Any) -> None:
+    from latris.exporters.step_view import number
+
+    console.print(f"[bold]{escape(v.step)}[/bold] of {escape(v.recipe)} — run [dim]{v.run_id}[/dim], "
+                  f"{v.ran_at.isoformat()}")
+    console.print(escape(v.explanation))
+    if v.failed_since:
+        console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
+                      f"{escape(v.failed_since)}")
+    change = v.change
+    if change is not None:
+        console.print(f"[bold]What changed[/bold] [green](every feature)[/green]: {change.features_before} "
+                      f"features before, {change.features_after} after · {change.features_added} added · "
+                      f"{change.features_removed} removed · {change.features_changed} changed "
+                      f"({change.geometries_changed} in geometry, {change.attributes_changed} in attributes)")
+        if change.geometry_changes:
+            t = Table(show_header=True, header_style="bold")
+            for col in (*change.key, "Geometry before", "Geometry after"):
+                t.add_column(escape(col), overflow="fold")
+            for g in change.geometry_changes:
+                t.add_row(*(escape(number(g.key.get(k))) for k in change.key),
+                          escape(f"{g.type_before or 'none'}, {g.points_before} points"),
+                          escape(f"{g.type_after or 'none'}, {g.points_after} points"))
+            console.print(f"[bold]Geometry changed[/bold] [green](every feature)[/green]: the first "
+                          f"{len(change.geometry_changes)} of {change.geometries_changed}")
+            console.print(t)
+        _table_change(change.attributes, "Attributes: what changed")
+    for i in v.inputs:
+        if i.shapes is None:
+            console.print(f"[bold]Input {escape(i.argument)}[/bold]: [yellow]{escape(i.unavailable or '')}[/yellow]")
+        else:
+            _shapes_shown(f"Input {i.argument} (from {i.kind} {i.source})", i.shapes)
+    _shapes_shown("Output", v.output)
+
+
+command(app, "data.shapes", human=_shapes)
+
+
 def _chart(c: Any) -> None:
     from latris.exporters.step_view import number
     from latris.operations.charts import other_label
@@ -623,10 +715,21 @@ command(app, "data.chart", human=_chart)
 # ---------- draft steps ----------
 
 
+def _draft_made(d: Any) -> str:
+    """What a draft's run made, in a few words: each kind of data says it its own way."""
+    if d.shapes is not None:
+        return f"{_features(d.shapes)}, {len(d.shapes.columns)} attributes"
+    if d.grid is not None:
+        dims = ", ".join(f"{name} {size}" for name, size in d.grid.dimensions.items()) or "no dimensions"
+        return (f"a grid of {', '.join(v.name for v in d.grid.variables)} over {dims}"
+                + ("" if d.grid.computed else " (lazy: not computed)"))
+    return f"{d.rows} rows"
+
+
 def _draft_line(d: Any) -> str:
     what = f"a new version of {escape(d.step.name)}" if d.replaces else f"new step {escape(d.step.name)}"
-    state = ("[yellow]not tried[/yellow]" if not d.tried else f"[green]ran[/green]: {d.rows} rows" if d.succeeded
-             else f"[red]failed[/red]: {escape(d.error or '')}")
+    state = ("[yellow]not tried[/yellow]" if not d.tried else f"[green]ran[/green]: {escape(_draft_made(d))}"
+             if d.succeeded else f"[red]failed[/red]: {escape(d.error or '')}")
     return f"draft [bold]{d.id}[/bold] — {what} in {escape(d.recipe)} · {state} · {escape(d.origin)}"
 
 
@@ -651,9 +754,11 @@ def _tried(t: Any, sha: str | None) -> None:
     if t.view is not None:
         console.print()
         _view(t.view)
-    elif d.run is not None and d.run.grid is not None:
-        console.print(f"  made {escape(_made(d.run))}")
-        _grid_stats("Output", d.run.grid.variables)
+    elif d.grid is not None:  # a grid and shapes have a view of their own, of a step that is in its recipe
+        _grid_stats("Output", d.grid.variables)
+    elif d.shapes is not None:
+        _layer(d.shapes)
+        console.print(_stats_table(d.shapes.columns))
     console.print()
     console.print("Nothing is recorded or committed. Keep it: "
                   f"[bold]latris data step keep {d.id}[/bold] · or discard it: latris data step discard {d.id}")

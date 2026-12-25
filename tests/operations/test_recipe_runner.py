@@ -415,7 +415,7 @@ HELD = {
     "rules": "consistent", "isolated": "consistent",
     # the output: one kind's, whole or not at all, and worked out again here when it was asked for
     "output": "output", "stored_as": "output", "output_type": "output", "rows": "output", "columns": "output",
-    "grid": "output", "lazy": "output",
+    "grid": "output", "lazy": "output", "shapes": "output",
     # the runner's word: only it was there
     "environment": "runner", "observed": "runner", "started_at": "runner", "duration_seconds": "runner",
 }

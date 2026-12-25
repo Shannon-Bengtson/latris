@@ -21,7 +21,7 @@ What "the same" means here:
   one, so nothing a step put there is lost without being said.
 
 A column of anything else (Python objects, mixed values) has no fingerprint here: ``TableTypeError`` names
-the column. Grids and shapes get identities of their own (#370, #371).
+the column. Grids and shapes have identities of their own (``_grid_identity.py``, ``_shapes_identity.py``).
 """
 
 from __future__ import annotations
