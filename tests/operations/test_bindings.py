@@ -27,6 +27,7 @@ from latris.operations.edges import add_edge
 from latris.operations.errors import NotFoundError
 from latris.operations.nodes import add_node, remove_node
 from latris.operations.references import add_reference
+from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema.bindings import BindingRegister
@@ -165,22 +166,85 @@ def test_an_output_never_run_has_no_columns_to_bind(project: Path) -> None:
         _bind(project, data="later/again")
 
 
-def test_binding_a_bound_factor_is_refused_naming_the_binding_to_remove(project: Path) -> None:
+def test_binding_a_bound_factor_changes_its_binding_in_place(project: Path) -> None:
+    """latris#474, the founder's answer: one command moves a factor to another column; the binding keeps its
+    ID and what was recorded about it, and is no longer checked or accepted."""
+    add_reference("lee2019", "Heart health scores", authors=["Lee, A"], year=2019, root=project)
+    first = _bind(project, units="points")
+    other = _bind(project, "Exercise", "survey", "exercise_hours")
+    evidence.add_evidence(first.id, "column", "lee2019", root=project)
+    provenance.add_entry("decision", "Use the survey's score.", rationale="The only one measured.",
+                         target=first.id, root=project)
+    _accept(project, first.id)
+
+    changed, sha = bindings.bind("heart health", "prep/scored", "heart", root=project)
+
+    paths = ProjectPaths(project)
+    assert sha and changed.id == first.id  # the same binding
+    assert (changed.dataset_id, changed.column, changed.units) == (first.dataset_id, "heart", "")
+    assert changed.checked is None  # the check was of the other column
+    assert bindings.load(paths) == [changed, other]  # in its place, and nothing else touched
+    assert not _standing(project, first.id) and maturity.rung(first.id, root=project) == "proposed"
+    (signoff,) = maturity.Ladder(paths).about(first.id)
+    assert signoff.closed is None  # kept as a record, no longer standing
+    block = pv.block(first.id, root=project)
+    assert block.name == "Heart health: column heart of prep/scored"
+    assert {"decision", "evidence"} <= set(block.entries)  # what was said about it is still about it
+    assert len([e for e in provenance.load_entries(paths, Evidence).entries if e.target_id == first.id]) == 1
+    message = git.log_text(project, "%B", limit=1)
+    assert "Binding changed: Heart health: column heart of prep/scored" in message
+    assert f"id: {first.id}" in message and "was: Heart health: column score of prep/scored (points)" in message
+
+    moved, _ = bindings.bind("Heart health", "survey", "heart", root=project)  # to other data, too
+    assert moved.id == first.id and moved.dataset_id.startswith("dataset_")
+
+
+def test_a_changed_binding_can_be_checked_in_the_same_call_and_units_alone_are_a_change(project: Path) -> None:
     first = _bind(project)
     maturity.mark_checked(first.id, root=project)
 
-    with pytest.raises(ValueError, match=rf"Heart health is already bound, to column score of prep/scored: remove "
-                                         rf"that binding first \(`latris data binding remove {first.id}`\)"):
-        _bind(project, column="heart")
+    changed, _ = bindings.bind("Heart health", "prep/scored", "score", units="points", checked=True, root=project)
 
-    assert bindings.load(ProjectPaths(project)) == [bindings.load(ProjectPaths(project))[0]]
-    (kept,) = bindings.load(ProjectPaths(project))
-    assert (kept.id, kept.column) == (first.id, "score") and kept.checked is not None  # nothing was replaced
-    assert maturity.rung(first.id, root=project) == "checked"
+    assert changed.id == first.id and changed.units == "points"
+    assert changed.checked is not None and maturity.rung(first.id, root=project) == "checked"
 
-    bindings.remove_binding(first.id, root=project)
-    again = _bind(project, column="heart")  # removed first: a new binding, with nothing about it
-    assert again.id != first.id and again.column == "heart" and again.checked is None
+
+def test_binding_a_factor_to_what_it_is_bound_to_already_changes_nothing_and_says_so(project: Path) -> None:
+    first = _bind(project, units="points")
+    _accept(project, first.id)
+    head, stored = git.head_sha(project), bindings.load(ProjectPaths(project))
+
+    with pytest.raises(ValueError, match=rf"Heart health: column score of prep/scored \(points\) is the binding "
+                                         rf"already \({first.id}\): nothing to change"):
+        _bind(project, units=" points ")
+
+    assert git.head_sha(project) == head and bindings.load(ProjectPaths(project)) == stored
+    assert [b.id for b in stored] == [first.id]
+    assert _standing(project, first.id)  # still accepted: nothing was rewritten
+
+
+def test_a_change_that_cannot_be_made_leaves_the_binding_as_it_was(project: Path) -> None:
+    first = _bind(project)
+    _accept(project, first.id)
+    stored = bindings.load(ProjectPaths(project))
+
+    with pytest.raises(ValueError, match="has no column 'scores'"):
+        _bind(project, column="scores")
+    with pytest.raises(ValueError, match="no dataset or recipe output named 'prep/nothing'"):
+        _bind(project, data="prep/nothing")
+
+    assert bindings.load(ProjectPaths(project)) == stored and _standing(project, first.id)
+
+
+def test_each_of_a_factors_values_has_its_own_binding_and_changing_one_leaves_the_other(growth: Path) -> None:
+    whole = bindings.bind("Population", "counts", "pop", root=growth)[0]
+    value = bindings.bind("Population", "counts", "pop", attribute="sd:initial_value", root=growth)[0]
+    assert value.id != whole.id  # the factor is bound: its value still gets a binding of its own
+
+    changed = bindings.bind("Population", "named", "Population", attribute="sd:initial_value", root=growth)[0]
+
+    assert changed.id == value.id and (changed.column, changed.attribute) == ("Population", "sd:initial_value")
+    assert bindings.load(ProjectPaths(growth)) == [whole, changed]
 
 
 def test_removing_a_binding_by_its_id_or_its_factor_takes_its_evidence_and_keeps_what_was_argued(
@@ -710,6 +774,19 @@ def test_the_commands_bind_list_and_remove(project: Path) -> None:
 
     refused = runner.invoke(cli, ["data", "bind", "Heart health", "prep/scored", "--column", "nothing"])
     assert refused.exit_code != 0 and "has no column 'nothing'" in " ".join(refused.output.split())
+
+    changed = runner.invoke(cli, ["data", "bind", "Heart health", "prep/scored", "--column", "heart"])
+    assert changed.exit_code == 0, changed.output
+    said = " ".join(changed.output.split())
+    assert f"changed the binding to Heart health: column heart of prep/scored ({made.id})" in said
+    assert "no longer checked" in said and "bound Heart health" not in said
+    assert [b.id for b in bindings.load(ProjectPaths(project))] == [made.id]
+    same = runner.invoke(cli, ["data", "bind", "Heart health", "prep/scored", "--column", "heart"])
+    assert same.exit_code == 2 and "nothing to change" in " ".join(same.output.split())
+    back = runner.invoke(cli, ["--json", "data", "bind", "Heart health", "prep/scored", "--column", "score",
+                               "--units", "points"])
+    assert back.exit_code == 0, back.output
+    assert '"changed": true' in back.output
 
     shown = runner.invoke(cli, ["provenance", made.id])
     assert shown.exit_code == 0 and "Heart health: column score of prep/scored (points)" in shown.output
