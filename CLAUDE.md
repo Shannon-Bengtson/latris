@@ -744,8 +744,13 @@ publishes to PyPI. It starts three ways:
   run, now. Like the morning's run it releases only when `AUTO_RELEASE` is
   `on`; `-f anyway=true` releases whatever `AUTO_RELEASE` says.
 - **By hand with a version** (`gh workflow run publish.yml -f
-  version=X.Y.Z`), for a major or to choose the number. Pushing a `v*` tag
-  cut locally still publishes too.
+  version=X.Y.Z`), for a major or to choose the number.
+
+A pushed `v*` tag starts nothing: a release is always a run of the workflow,
+which makes the tag. Its `publish` job runs in the environment named `pypi`,
+which PyPI's publisher names and whose settings (Settings → Environments)
+say which branches may release: `main` only. The action that uploads is
+pinned to a full commit. `tests/test_publish_workflow.py` holds all three.
 
 Before it bumps or publishes anything, its `siblings` job tries the commit
 against the app and the examples ("The four repos and a release"), and a

@@ -1,6 +1,6 @@
 name: Publish
 
-# Build a release and publish it to PyPI. Three ways in:
+# Build a release and publish it to PyPI. Two ways in:
 #
 # 1. Every morning, when the repository variable AUTO_RELEASE is `on` and
 #    something under src/ or pyproject.toml changed since the last v* tag.
@@ -36,19 +36,22 @@ name: Publish
 #    The run bumps src/latris/__init__.py with scripts/bump-version.sh, pushes
 #    the bump commit and the v<version> tag to main, then builds and publishes.
 #
-# 3. From a tag pushed by hand (cut with scripts/bump-version.sh):
-#
-#      git push origin main v0.3.1
-#
-# (A tag pushed by the Actions run itself doesn't start a second run: GitHub
-# never triggers workflows from GITHUB_TOKEN pushes.)
+# A pushed tag starts nothing: a release is always a run of this workflow, and
+# the run makes the tag. (tests/test_publish_workflow.py holds that, and the
+# two things below.)
 #
 # Publishes via PyPI Trusted Publishing (OIDC) — no stored API token. The
 # publisher on PyPI.org is registered against this file (publish.yml), so the
-# release path has to stay in it:
+# release path has to stay in it, and against the environment the `publish`
+# job runs in:
 #   https://pypi.org/manage/project/latris/settings/publishing/
 #   GitHub publisher: owner Shannon-Bengtson, repo latris,
-#   workflow publish.yml, no environment.
+#   workflow publish.yml, environment pypi.
+# The `pypi` environment (Settings → Environments) says which branches may
+# release: `main` only.
+#
+# The upload action is pinned to a full commit, with its version beside it:
+# to take a newer one, change both.
 #
 # A release whose version was chosen for it is one nobody looked at first, so
 # the `ci` job runs the whole test workflow (ci.yml, the full matrix) on the
@@ -83,9 +86,6 @@ name: Publish
 # the app and the examples.
 
 on:
-  push:
-    tags:
-      - "v*"
   schedule:
     - cron: "40 21 * * *"  # after the 7:30am clock in the founder's time, summer and winter; releases only when AUTO_RELEASE is `on`
   workflow_dispatch:
@@ -121,7 +121,7 @@ jobs:
       chosen: ${{ steps.plan.outputs.chosen }}
     steps:
       - name: Only from main
-        if: github.event_name != 'push' && github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main'
         run: |
           echo "::error::Run Publish from main (this run is on ${GITHUB_REF})."
           exit 1
@@ -141,11 +141,6 @@ jobs:
         run: |
           say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
           out() { echo "$1" >> "$GITHUB_OUTPUT"; }
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            out "go=true"; out "version=${GITHUB_REF_NAME#v}"; out "chosen=false"
-            say "Releasing ${GITHUB_REF_NAME#v}, from the tag pushed by hand."
-            exit 0
-          fi
           if [ -n "$INPUT_VERSION" ]; then
             out "go=true"; out "version=${INPUT_VERSION}"; out "chosen=false"
             say "Releasing ${INPUT_VERSION}, as asked."
@@ -199,10 +194,12 @@ jobs:
           && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
           && (needs.siblings.result == 'success' || needs.siblings.result == 'skipped') }}
     runs-on: ubuntu-latest
+    # The environment PyPI's publisher names, and whose settings say which branches may release.
+    environment: pypi
     outputs:
       version: ${{ steps.version.outputs.version }}
     permissions:
-      # Push the bump commit and tag (dispatch only).
+      # Push the bump commit and tag.
       contents: write
       # Allow the pypa publish action to verify the package provenance.
       id-token: write
@@ -214,7 +211,6 @@ jobs:
 
       # The tests and the sibling check ran on the commit this run began with.
       - name: main has not moved since the checks
-        if: github.event_name != 'push'
         run: |
           git fetch -q origin main
           if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
@@ -229,7 +225,6 @@ jobs:
           python-version: "3.12"
 
       - name: Bump, commit and tag
-        if: github.event_name != 'push'
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
@@ -251,7 +246,7 @@ jobs:
         run: python -m build .
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
           attestations: true
 
