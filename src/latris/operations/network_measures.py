@@ -345,12 +345,6 @@ def analyse(model_type: str, *, weights: dict[tuple[str, str], float | None] | N
     return {"model_type": model_type, **payload, "definitions": {k: DEFINITIONS[k] for k in used}}
 
 
-def project_drivers(target_id: str, *, steps: int | None = None, root: Any = None) -> list[dict[str, Any]]:
-    _, ids, links, label = _map(root)
-    found = drivers(ids, links, target_id, steps=steps)
-    return [{**d, "label": label[d["id"]], "next_label": label[d["next"]]} for d in found]
-
-
 def project_shortest_path(source_id: str, target_id: str, *, root: Any = None) -> dict[str, Any] | None:
     _, ids, links, label = _map(root)
     found = shortest_path(ids, links, source_id, target_id)

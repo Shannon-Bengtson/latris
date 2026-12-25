@@ -237,7 +237,7 @@ def test_what_the_structure_implies_is_listed(heart: Path) -> None:
                    for s in said)
     # Every one listed is implied (d-separation), and none is listed twice.
     paths = ProjectPaths(heart)
-    assert all(kind.implied(paths, r["factor"], r["of"], r["given"]) for r in found)
+    assert all(kind.implied(paths, "dag", r["factor"], r["of"], r["given"]) for r in found)
     assert len({(frozenset((r["factor"], r["of"]))) for r in found}) == len(found)
     assert all(r["test_id"] is None for r in found)
     test = _add(heart, "Exercise", "Grip strength", ["Age"])  # either way round is the same independence

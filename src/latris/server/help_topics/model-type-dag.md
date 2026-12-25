@@ -21,7 +21,7 @@ DAG views require directionality and acyclicity. Feedback loops that are valid i
 
 ## Structural analysis
 
-DAG analysis supports path enumeration, d-separation, Markov blankets, and adjustment-set reasoning:
+DAG analysis supports path enumeration, d-separation, Markov blankets, and adjustment-set reasoning. Each of these runs inside a model type that accepts it and reads that type as its check does, without what you left out of it; the answer says which type it read. In a model with one such type nothing more is needed; with several, name one with `--type`. A Bayesian network accepts all four too; a loop map or a fuzzy cognitive map accepts `paths` but not the other three, which read links as a causal graph.
 
 - **`latris analyse paths <from> <to>`** lists every path between two factors, whichever way its links point, and says of each factor along it whether it is a chain, a fork or a collider there, and whether the path is directed (every link the same way).
 - **`latris analyse d-sep <x> <y> --given <factor>`** (`--given` repeatable, or none) says whether the two are d-separated given those factors: whether every path between them is blocked.

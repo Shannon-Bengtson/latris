@@ -270,6 +270,11 @@ class Formalism:
     # Its links carry a sign and it computes nothing else: a ``direction`` test reads the sign a change
     # carries along its links (``analysis.analyse_propagation``), since there is no output to compute.
     signs_propagate: bool = False
+    # The graph analyses of the map it accepts (names from ``GRAPH_ANALYSES``): each runs only inside a
+    # model type that accepts it, reading that type as its check does, never the whole map
+    # (``operations/analysis.reading_type``). None by default: a type has to say an analysis means
+    # something on its links.
+    graph_analyses: tuple[str, ...] = ()
 
     # ── diagram ──
     mermaid: Callable[[Any, list, list], str] | None = None  # (paths, entities, edges) → full source, or ""
@@ -287,6 +292,11 @@ class Formalism:
     cli: tuple[str, str] | None = None  # (module, command name), e.g. ("latris.cli.ft_cmd", "ft")
     routes: str | None = None  # module with a FastAPI ``router``
 
+
+# The graph analyses of the map (``latris analyse <name>``). None belongs to the map itself: a formalism
+# names the ones it accepts (``Formalism.graph_analyses``), and :func:`accepting` is the one place the
+# commands, their routes and their help read which model types those are.
+GRAPH_ANALYSES = ("loops", "propagate", "drivers", "paths", "d-sep", "blanket", "adjustment-sets")
 
 FORMALISMS: dict[str, Formalism] = {}
 ANALYSES: list[Analysis] = []
@@ -319,6 +329,10 @@ def register(f: Formalism) -> Formalism:
         raise ValueError(f"{f.model_type}: link_attribute and link_store go together")
     if f.link_attribute_step is not None and not is_place(f.link_attribute_step):
         raise ValueError(f"{f.model_type}: {f.link_attribute_step!r} is not a workflow place")
+    unknown = sorted(set(f.graph_analyses) - set(GRAPH_ANALYSES))
+    if unknown:
+        raise ValueError(f"{f.model_type}: no graph analysis {', '.join(unknown)} (they are "
+                         f"{', '.join(GRAPH_ANALYSES)})")
     _check_declared(list(f.results))
     _refuse_clash(list(f.results))
     FORMALISMS[f.model_type] = f
@@ -380,6 +394,14 @@ def quantified(model_type: str | None) -> bool:
 
 def whole_map_types() -> tuple[str, ...]:
     return tuple(f.model_type for f in FORMALISMS.values() if f.whole_map)
+
+
+def accepting(analysis: str) -> tuple[str, ...]:
+    """The model types that accept a graph analysis (one of ``GRAPH_ANALYSES``), in the order they
+    registered."""
+    if analysis not in GRAPH_ANALYSES:
+        raise KeyError(f"no graph analysis {analysis!r}")
+    return tuple(f.model_type for f in FORMALISMS.values() if analysis in f.graph_analyses)
 
 
 def attribute_home(attribute: str) -> str | None:

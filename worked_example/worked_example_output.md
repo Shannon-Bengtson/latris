@@ -1073,6 +1073,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - No network? `latris docs` prints the README's "For AI agents" section from the installed package (`latris docs readme`, `latris docs llms` for this file).
 
 - The README's "For AI agents" section has a complete causal-loop-diagram session: git identity, nodes, links by label, polarity with a rationale (`latris view set cld <edge> polarity + --rationale "..."`), sources and evidence, coherence and loop checks, findings (`latris finding add`), and the client report with a Mermaid diagram (`latris export md --pack client --no-ai`).
+- The graph analyses (`latris analyse loops`, `propagate`, `drivers`, `paths`, `d-sep`, `blanket`, `adjustment-sets`) each run inside a model type that accepts them, never on the map as such: with one such type in the project it is used, with several name one with `--type`, with none the command refuses and says which model types accept it. Each reads that type without what was left out of it and says which type it read (`model_type`).
 - `latris --json <command>` gives machine-readable output for the core commands, analyses (loops, paths, adjustment sets), BN/SD/FCM parameters, inference and simulation.
 - Ask before you build: unless the request already says, ask the person (one message, at most four short questions) for the background and the decision it informs, who will read it, what they expect the answer to be, and whether there is a number the decision turns on. Record it with `context:` in a build spec (`background`, `audience`, `boundary`, `intuition`) or `latris project set background|audience|boundary|predictions "..."`; the report opens with it. If they'd rather you just build, record each unanswered point with `latris question add` or `latris assumption add`. If the decision turns on a number ("stock above 30 kt at year 10"), record it once its factor exists: `latris threshold add "<factor>" above|below <value> [--units U] [--time T] [--description "..."]` (or `thresholds:` in a build spec), then say where the number comes from, naming the threshold by its ID: `latris evidence add <id> value <key>`, `latris assumption add "..." --target <id>` or `latris decision add "..." --rationale "..." --target <id>`. Never invent a threshold the person didn't give.
 - Ask at each phase too: `latris checkpoint show` (printed after `build` and `gate communicate` when you're an agent) gives the next checkpoint — framing, structure, values, surprise, testing, audience — with questions built from the model (named factors, the least-supported link, the values sensitivity ranks highest). Ask them in one message and end your turn; record the person's words with `latris checkpoint record <checkpoint> --answers "..."`. Nothing is refused: to carry on without them, `latris checkpoint skip <checkpoint> --rationale "..."`, or `latris checkpoint pace just-build` if they said to just build. The report's "What the person reviewed" section shows each one answered, skipped or never asked.
@@ -1801,9 +1802,10 @@ built 3 factors, 3 links, 1 sources, 1 citations, 1 assumptions, 0 questions ·
 commit a04929bfde
 ```
 
-### `latris analyse loops`
+### `latris analyse loops --type cld`
 
 ```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                                ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -1814,10 +1816,10 @@ commit a04929bfde
 1 loop(s) found.
 ```
 
-### `latris --json analyse loops`
+### `latris --json analyse loops --type cld`
 
 ```
-{"result": {"loops": [{"classification": "R", "node_ids": ["node_01KE6Q9JG3RZVX73DJFW0ZX18K", "node_01KE6Q9JG4E58Y06CR2GV8NSQJ", "node_01KE6Q9JG55JFRR1FJHKYACVFN"], "edge_ids": ["edge_01KE6Q9JG6J88WW4MJMHJTGDQS", "edge_01KE6Q9JG8ZXRNP0S7DF1CPMHF", "edge_01KE6Q9JG9RVX8TW7EYH9QEGPE"], "labels": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "model_types": ["cld"]}], "count": 1, "complete": true}}
+{"result": {"model_type": "cld", "loops": [{"classification": "R", "node_ids": ["node_01KE6Q9JG3RZVX73DJFW0ZX18K", "node_01KE6Q9JG4E58Y06CR2GV8NSQJ", "node_01KE6Q9JG55JFRR1FJHKYACVFN"], "edge_ids": ["edge_01KE6Q9JG6J88WW4MJMHJTGDQS", "edge_01KE6Q9JG8ZXRNP0S7DF1CPMHF", "edge_01KE6Q9JG9RVX8TW7EYH9QEGPE"], "labels": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "model_types": ["cld"]}], "count": 1, "complete": true}}
 ```
 
 _Attaching a citation says only that it was attached. Reading the source and recording what it says is a separate step; links can be named "From -> To"._
@@ -5758,9 +5760,10 @@ point(s)
 
 _The diagram's own loop list now includes feedback through the stock._
 
-### `latris analyse loops`
+### `latris analyse loops --type cld`
 
 ```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                  ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -7160,9 +7163,19 @@ Projected dag view: 25 entities, 23 edges
 
 CLD loop analysis and DAG structural analysis — qualitative computation on the existing stable views.
 
+_A graph analysis runs inside a model type that accepts it, and reads that type as its check does: without what was left out of it. This project has several such types, so each command names one; with one it needs no `--type`, and with none it is refused._
+
 ### `latris analyse loops`
 
 ```
+error: `latris analyse loops` runs inside one model type, and this project has 2
+that accept it: name one with --type (cld, dag)
+```
+
+### `latris analyse loops --type cld`
+
+```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                  ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -7173,10 +7186,11 @@ CLD loop analysis and DAG structural analysis — qualitative computation on the
 2 loop(s) found.
 ```
 
-### `latris analyse propagate Vehicle Emissions`
+### `latris analyse propagate Vehicle Emissions --type cld`
 
 ```
-Qualitative effects from Vehicle Emissions ↑    
+Model type read: cld
+   Qualitative effects from Vehicle Emissions ↑    
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
 ┃ Variable           ┃ Effect ┃ + paths ┃ − paths ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
@@ -7209,9 +7223,10 @@ test_01KE7511013S01DW6B4HW38N3M
 5 tests: 1 passed, 4 not run. · commit 668aee80ea
 ```
 
-### `latris analyse blanket Air Quality Index`
+### `latris analyse blanket Air Quality Index --type dag`
 
 ```
+Model type read: dag
 Markov blanket of Air Quality Index:
   • Clinic Visits
   • Green Infrastructure
@@ -7219,23 +7234,26 @@ Markov blanket of Air Quality Index:
   • Vehicle Emissions
 ```
 
-### `latris analyse d-sep Vehicle Emissions Respiratory Health`
+### `latris analyse d-sep Vehicle Emissions Respiratory Health --type dag`
 
 ```
+Model type read: dag
 NOT d-separated: Vehicle Emissions ⫫̸ Respiratory Health | {(nothing)}
 There is an active path between these variables given the conditioning set.
 ```
 
-### `latris analyse d-sep Vehicle Emissions Respiratory Health --given Air Quality Index`
+### `latris analyse d-sep Vehicle Emissions Respiratory Health --given Air Quality Index --type dag`
 
 ```
+Model type read: dag
 NOT d-separated: Vehicle Emissions ⫫̸ Respiratory Health | {Air Quality Index}
 There is an active path between these variables given the conditioning set.
 ```
 
-### `latris analyse paths Vehicle Emissions Respiratory Health`
+### `latris analyse paths Vehicle Emissions Respiratory Health --type dag`
 
 ```
+Model type read: dag
 Paths from Vehicle Emissions to Respiratory Health:
 
   1. Vehicle Emissions → Air Quality Index (chain) → Respiratory Health 
@@ -7619,10 +7637,11 @@ recorded · run analysis-run_01KE75KAY3H92QX9XRCQRMWH8Y · commit 257088c699
 
 _Upstream: what drives a factor, nearest first (`analyse propagate` runs downstream), and the shortest chain of links between two factors._
 
-### `latris analyse drivers Respiratory Health --steps 2`
+### `latris analyse drivers Respiratory Health --steps 2 --type cld`
 
 ```
-What drives Respiratory Health within 2 link(s)                
+Model type read: cld
+               What drives Respiratory Health within 2 link(s)                
 ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
 ┃ Factor               ┃ Links away ┃ Through              ┃ Shortest chains ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
@@ -11979,6 +11998,7 @@ outputs: corrected · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 ### `latris analyse adjustment-sets Exercise Heart health`
 
 ```
+Model type read: dag
 Adjustment sets:
 
   1. {Age}

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
+from latris.operations.project import select_model_types
 from latris.operations.view_attributes import set_view_attribute
 from latris.server.app import create_app
 
@@ -29,7 +30,8 @@ def client(project: Path) -> TestClient:
 
 @pytest.fixture
 def triangle(project: Path):
-    """Triangle with polarity: A →(+) B →(+) C →(−) A."""
+    """Triangle with polarity: A →(+) B →(+) C →(−) A, in a loop map (an analysis runs inside a model type)."""
+    select_model_types(["cld"], root=project)
     a, _ = add_node("Emissions", kind="variable", root=project)
     b, _ = add_node("Pollution", kind="variable", root=project)
     c, _ = add_node("Regulation", kind="variable", root=project)
@@ -45,6 +47,7 @@ def triangle(project: Path):
 @pytest.fixture
 def dag(project: Path):
     """DAG: z → x → y, z → y."""
+    select_model_types(["dag"], root=project)
     z, _ = add_node("Confounder", kind="variable", root=project)
     x, _ = add_node("Exposure", kind="variable", root=project)
     y, _ = add_node("Outcome", kind="variable", root=project)
@@ -62,10 +65,12 @@ def test_loops(client: TestClient, triangle):
     assert data["loops"][0]["classification"] == "B"
 
 
-def test_loops_empty(client: TestClient):
+def test_loops_empty(client: TestClient, project: Path):
+    assert client.get("/api/analysis/loops").status_code == 422  # no model type: nothing to read the loops of
+    select_model_types(["cld"], root=project)
     resp = client.get("/api/analysis/loops")
     assert resp.status_code == 200
-    assert resp.json()["count"] == 0
+    assert resp.json()["count"] == 0 and resp.json()["model_type"] == "cld"
 
 
 def test_propagate(client: TestClient, triangle):

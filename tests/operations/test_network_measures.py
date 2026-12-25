@@ -220,9 +220,9 @@ def test_the_commands_and_the_routes(clinic: Path) -> None:
     assert shown.exit_code == 0, shown.output
     assert "Service" in shown.output and "betweenness:" in shown.output and "recorded" not in shown.output
     assert "recorded" in runner.invoke(app, ["analyse", "network"]).output
-    up = runner.invoke(app, ["analyse", "drivers", "Complaints", "--steps", "2"])
+    up = runner.invoke(app, ["analyse", "drivers", "Complaints", "--steps", "2", "--type", "cld"])
     assert up.exit_code == 0 and "Service" in up.output and "Staff" in up.output and "Demand" not in up.output
-    assert "nothing drives Weather" in runner.invoke(app, ["analyse", "drivers", "Weather"]).output
+    assert "nothing drives Weather" in runner.invoke(app, ["analyse", "drivers", "Weather", "--type", "fcm"]).output
     path = runner.invoke(app, ["analyse", "shortest-path", "Demand", "Complaints"])
     assert "Demand → Staff → Service → Complaints" in path.output and "3 link(s)" in path.output
     assert "no chain of directed links" in runner.invoke(app, ["analyse", "shortest-path", "Complaints", "Demand"]).output
@@ -232,7 +232,7 @@ def test_the_commands_and_the_routes(clinic: Path) -> None:
     result = body["result"]
     assert body["commit_sha"] and result["run_id"] and result["result_kind"] == "cld-network"
     assert result["by_factor"][0]["variable"] == "Service" and result["weighted"] is False
-    drivers = client.get("/api/analysis/drivers/Complaints").json()
+    drivers = client.get("/api/analysis/drivers/Complaints", params={"model_type": "cld"}).json()
     assert [(d["label"], d["steps"], d["next_label"]) for d in drivers["drivers"]] == [
         ("Service", 1, "Complaints"), ("Staff", 2, "Service"), ("Demand", 3, "Staff")]
     found = client.get("/api/analysis/shortest-path", params={"from_node": "Staff", "to_node": "Demand"}).json()

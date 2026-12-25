@@ -361,7 +361,8 @@ def _run_sign(test: ModelTest, paths: ProjectPaths) -> Measured:
         change = _sign_change(test)
     except ValueError as exc:
         return _could_not_run(exc)
-    found = {e.entity_id: e for e in analyse_propagation(change.target_id, root=paths.root)}
+    found = {e.entity_id: e
+             for e in analyse_propagation(change.target_id, root=paths.root, model_type=test.model_type)}
     effect = found.get(test.observe.target_id)
     expect = test.criterion.expect
     if effect is None:
