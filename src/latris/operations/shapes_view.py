@@ -19,8 +19,9 @@ feature; whether a geometry changed is told from the geometry as it is stored, n
 rows shown and the drawing are a sample: ``ShapesView.whole_layer`` and ``ShapesView.sampled`` name which
 parts are which. The drawing is for looking at, never for measuring.
 
-**Nothing is reprojected.** The extent and the drawing are in the layer's own coordinates; when a step
-changed the coordinate system the view says so, and that every geometry's coordinates differ follows from it.
+**Nothing is reprojected.** The extent and the drawing are in the layer's own coordinates. When a step
+changed the coordinate system the view says so, and still compares each geometry as it is stored, in its own
+system: a geometry counted as changed has other stored coordinates, which is not to say that it moved.
 
 Nothing here runs a step's code or imports a step's file: a view reads records and stored shapes, so a
 server can give one.
@@ -157,8 +158,10 @@ class ShapesChange(_Shown):
     attribute whose value differs, and ``features_changed`` those with either. ``attributes`` is the change
     in the attribute table, as a table's view gives one: its rows are the features, so its added and removed
     keys are the features added and removed. ``geometry_changes`` are the first ``listed`` features whose
-    geometry changed, in the output's order. When the coordinate system isn't the one it was, every
-    geometry's coordinates differ and nothing here says whether the shapes themselves moved."""
+    geometry changed, in the output's order. When the coordinate system isn't the one it was, geometries are
+    still compared as stored, each in its own system: a reprojection gives other bytes to every geometry that
+    has coordinates (not to a missing or an empty one), a system renamed over the same coordinates gives none,
+    and neither count says whether the shapes themselves moved."""
 
     input: str  # the argument the change is against
     key: list[str]
@@ -321,9 +324,10 @@ def _stored(paths: ProjectPaths, stored_as: str) -> Any:
 
 
 def _input(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], source: str,
-           fingerprint: str) -> tuple[Any | None, str | None]:
-    """The shapes a run read from *source*, as they were then (their fingerprint is *fingerprint*); or why
-    they can't be shown."""
+           fingerprint: str) -> tuple[Any | None, str | None, bool]:
+    """The shapes a run read from *source*, as they were then (their fingerprint is *fingerprint*), or why
+    they can't be shown; and whether what it read there may have been shapes (False only when it is known to
+    be another kind of data, a table or a grid)."""
     from latris.operations import _shapes, data_access
     from latris.operations import datasets as dataset_ops
 
@@ -331,26 +335,26 @@ def _input(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], source: str
         try:
             dataset = dataset_ops.get_dataset(recipe.datasets[source], root=paths.root)
             if dataset.kind != "shapes":
-                return None, f"dataset {source!r} is {KIND_SAID[dataset.kind]}"
+                return None, f"dataset {source!r} is {KIND_SAID[dataset.kind]}", False
             shapes, _ = _shapes.read_file(data_access.dataset_bytes(dataset, paths), dataset.format)
             now = identity.shapes_fingerprint(shapes)
         except (LookupError, OSError, ValueError, TypeError) as exc:
-            return None, f"dataset {source!r} can't be read ({exc})"
+            return None, f"dataset {source!r} can't be read ({exc})", True
         if now != fingerprint:
             return None, (f"dataset {source!r} has changed since this run, so the shapes the step read aren't "
-                          "there to compare; run the recipe again")
-        return shapes, None
+                          "there to compare; run the recipe again"), True
+        return shapes, None, True
     made = [r for r in runs if r.recipe_id == recipe.id and r.step == source and r.succeeded
             and fingerprint in (r.output, r.fingerprint if r.lazy else None)]
     if not made:
-        return None, f"no record of step {source!r} producing what this run read"
+        return None, f"no record of step {source!r} producing what this run read", True
     record = made[-1]
     if record.output_type != "shapes":
-        return None, f"step {source!r} made {KIND_SAID[record.output_type or 'table']}"
+        return None, f"step {source!r} made {KIND_SAID[record.output_type or 'table']}", False
     try:
-        return _stored(paths, record.stored_as or ""), None
+        return _stored(paths, record.stored_as or ""), None, True
     except (LookupError, ValueError, TypeError) as exc:
-        return None, f"the output of step {source!r} that this run read can't be shown: {exc}"
+        return None, f"the output of step {source!r} that this run read can't be shown: {exc}", True
 
 
 # ── The change ─────────────────────────────────────────────────────────────────────────────────────────
@@ -415,10 +419,12 @@ _SAMPLED = ["output.attributes.sample", "output.drawing", "inputs[].shapes.attri
             "inputs[].shapes.drawing"]
 
 
-def _compare(step: Step, reasons: dict[str, str | None], read: dict[str, Any], output: Any,
+def _compare(step: Step, reasons: dict[str, str | None], read: dict[str, Any], unseen: list[str], output: Any,
              listed: int) -> tuple[Comparison, str, list[str], ShapesChange | None]:
     """Which comparison the view makes, why in words, the key features are matched by, and the change when
-    it is one. *reasons* has each argument the run read, with why it can't be shown (None: it is in *read*)."""
+    it is one. *reasons* has each argument the run read, with why it can't be shown (None: it is in *read*);
+    *unseen* names those that can't be shown and may have been shapes. A change is worked out only for a
+    step that read one set of shapes, whether or not the others can be shown."""
     from latris.operations import step_view
 
     attributes = step_view._plain(identity.attributes(output))
@@ -431,8 +437,13 @@ def _compare(step: Step, reasons: dict[str, str | None], read: dict[str, Any], o
         return "output_only", f"No shapes the step read can be shown ({hidden}).", list(step.key), None
     if len(read) > 1:
         return ("side_by_side", f"The step reads {len(read)} sets of shapes, and a change is worked out against "
-                "one: what it read is beside its output, features not matched.", list(step.key), None)
+                "one: what it read is beside its output, features not matched."
+                + (f" Not shown: {hidden}." if hidden else ""), list(step.key), None)
     argument, before = next(iter(read.items()))
+    if unseen:
+        return ("side_by_side", f"Besides {argument}, the step read {', '.join(unseen)}, which can't be shown and "
+                f"may be shapes too ({hidden}). A change is worked out for a step that read one set of shapes, so "
+                f"{argument} is beside the output, features not matched.", list(step.key), None)
     before_attributes = step_view._plain(identity.attributes(before))
     key, why_not = _key(step, attributes, before_attributes)
     if not key:
@@ -447,7 +458,8 @@ def _compare(step: Step, reasons: dict[str, str | None], read: dict[str, Any], o
     by = ", ".join(key) if step.key else f"their {ID!r} column (the step names no key)"
     moved = ("" if change.coordinate_system_before == change.coordinate_system_after else
              f" The coordinate system changed ({change.coordinate_system_before or 'none'} to "
-             f"{change.coordinate_system_after or 'none'}), so every geometry's coordinates differ.")
+             f"{change.coordinate_system_after or 'none'}). Geometries are compared as they are stored, each in "
+             "its own system: one counted as changed has other stored coordinates, which doesn't say it moved.")
     return ("change", f"Features of what the step read ({argument}) and of its output are matched by {by}; "
             f"every count is over every feature.{moved}" + (f" Not shown: {hidden}." if hidden else ""), key, change)
 
@@ -486,15 +498,19 @@ def view_shapes(recipe: str, step: str, *, sample: int = SAMPLE_ROWS, listed: in
     names = {s.name for s in found.steps}
     read: dict[str, Any] = {}
     reasons: dict[str, str | None] = {}
+    unseen: list[str] = []  # can't be shown, and may have been shapes
     for argument, fingerprint in run.inputs.items():
         source = wanted.inputs.get(argument)
         if source is None or (source not in found.datasets and source not in names):
             reasons[argument] = f"the recipe no longer says where {argument!r} comes from"
+            unseen.append(argument)
             continue
-        shapes, reasons[argument] = _input(paths, found, runs, source, fingerprint)
+        shapes, reasons[argument], may_be_shapes = _input(paths, found, runs, source, fingerprint)
         if shapes is not None:
             read[argument] = shapes
-    comparison, explanation, key, change = _compare(wanted, reasons, read, output, listed)
+        elif may_be_shapes:
+            unseen.append(argument)
+    comparison, explanation, key, change = _compare(wanted, reasons, read, unseen, output, listed)
     inputs = [ShapesInput(
         argument=argument, source=wanted.inputs.get(argument, ""),
         kind="dataset" if wanted.inputs.get(argument) in found.datasets else "step", fingerprint=fingerprint,

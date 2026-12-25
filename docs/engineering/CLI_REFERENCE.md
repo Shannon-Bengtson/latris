@@ -1283,12 +1283,15 @@ step"), reading the run's record and the stored shapes and running no step (`GET
   stored geometry differs at all, the test the fingerprint uses) and `attributes_changed`;
   `geometry_changes`, the first of those (`--listed` is how many, 10 unless given), each with its `key` and
   its geometry's type and number of points before and after; `coordinate_system_before` and
-  `coordinate_system_after`, which differ when the step reprojected; and `attributes`, the change in the
+  `coordinate_system_after`, which differ when the step changed the system (geometries are still compared
+  as stored, each in its own system: a reprojection gives every geometry that has coordinates other stored
+  ones, a system named over the same coordinates changes none, and neither count says that anything
+  moved); and `attributes`, the change in the
   attribute table as `data view` gives a table's (rows added and removed with their keys, cells changed,
   the largest changes, each column before and after). Otherwise what the step read is listed beside the
   output and it isn't called a change (`comparison` is `side_by_side` or `output_only`, and `explanation`
-  says why: no key and no `id` column, an `id` that repeats, several sets of shapes, or what it read has
-  changed since the run).
+  says why: no key and no `id` column, an `id` that repeats, several sets of shapes (whether or not each
+  can still be shown), or what it read has changed since the run).
 
 Each `inputs` entry is a set of shapes the step read, shown as the output is, or says why it isn't shown
 (`unavailable`: a table or a grid, which have views of their own). The layer, the statistics and every

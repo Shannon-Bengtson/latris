@@ -796,8 +796,12 @@ newest successful run's record and the shapes that run stored, and runs nothing:
   attributes. A geometry has changed when its stored bytes differ, the same test as the fingerprint's, so a
   point moved by less than the drawing's tolerance still counts; the first of those are listed with their
   geometry's type and number of points before and after (`--listed`). What changed in the attributes is a
-  table's change, with its largest changes. A coordinate system the step changed is said, beside the count it
-  explains.
+  table's change, with its largest changes. A coordinate system the step changed is said; geometries are
+  still compared as stored, each in its own system, so the count is of geometries with other stored
+  coordinates (every one that has any, after a reprojection; none, when a system is named over the same
+  coordinates) and never says that anything moved. A step that read several sets of shapes gets no change,
+  whether or not each of them can still be shown: a change against whichever one is left would be against
+  an arbitrary input.
 - **Without a match** (no key and no `id`, an `id` that repeats, several sets of shapes read, or none), what
   the step read is listed beside its output and it isn't called a change. A key the step declares that
   doesn't name each feature once is refused, as a table's is. A table or a grid the step also read is listed

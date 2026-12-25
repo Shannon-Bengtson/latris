@@ -51,6 +51,11 @@ def in_metres(regions):
     return regions.to_crs("EPSG:3857")
 
 
+def renamed_system(regions):
+    """Another coordinate system named over the same coordinates: nothing is converted."""
+    return regions.set_crs("EPSG:4258", allow_override=True)
+
+
 def labelled(regions, names):
     """The regions with each one's label from a table: a set of shapes and a table read together."""
     return regions.merge(names, on="id")
@@ -107,7 +112,7 @@ def _base(base: Path) -> Path:
         return {"name": name, "run": f"steps/shapes.py:{function}", "inputs": inputs or {"regions": "regions"}, **more}
 
     names = ["edited", "by_id", "same", "backwards", "metres", "labelled", "together", "nameless", "doubled",
-             "areas", "again", "pacific", "wiggly", "odd"]
+             "areas", "again", "pacific", "wiggly", "odd", "renamed", "odd_metres"]
     recipes.create_recipe("who", datasets=reads, outputs=names, root=root, steps=[
         step("edited", "edited", key=["id"]),
         step("by_id", "edited"),  # no key: features are matched by their `id` column
@@ -123,6 +128,8 @@ def _base(base: Path) -> Path:
         step("pacific", "as_they_are", {"regions": "fiji"}),
         step("wiggly", "wiggly"),
         step("odd", "odd"),
+        step("renamed", "renamed_system"),
+        step("odd_metres", "in_metres", {"regions": "odd"}),
     ])
     assert recipes.run("who", root=root)[0].succeeded
     return root
@@ -214,14 +221,32 @@ def test_a_step_that_changes_the_coordinate_system_is_said_to(root: Path) -> Non
     assert change is not None
     assert (change.coordinate_system_before, change.coordinate_system_after) == ("EPSG:4326", "EPSG:3857")
     assert change.geometries_changed == 3 and change.attributes_changed == 0
-    assert ("The coordinate system changed (EPSG:4326 to EPSG:3857), so every geometry's coordinates differ"
-            in view.explanation)
+    assert "The coordinate system changed (EPSG:4326 to EPSG:3857)." in view.explanation
+    assert "compared as they are stored, each in its own system" in view.explanation
+    assert "doesn't say it moved" in view.explanation
     # Each is shown in its own coordinates: nothing is brought into the other's to compare or to draw.
     assert view.output.layer.extent == pytest.approx(list(regions().to_crs("EPSG:3857").total_bounds))
     assert view.inputs[0].shapes is not None and view.inputs[0].shapes.layer.extent == [10.0, 48.0, 14.0, 52.0]
     # The attributes didn't change, and their own fingerprint says so; the shapes' fingerprints differ.
     assert view.inputs[0].shapes.attributes.fingerprint == view.output.attributes.fingerprint
     assert view.inputs[0].shapes.fingerprint != view.output.fingerprint
+
+
+def test_a_changed_coordinate_system_is_not_said_to_change_every_geometry(root: Path) -> None:
+    """Geometries are compared as stored whatever the coordinate system: one named over the same coordinates
+    changes none of them, and a reprojection changes only those that have coordinates."""
+    renamed = shapes_view.view_shapes("who", "renamed", root=root)
+    change = renamed.change
+    assert change is not None
+    assert (change.coordinate_system_before, change.coordinate_system_after) == ("EPSG:4326", "EPSG:4258")
+    assert (change.features_matched, change.geometries_changed, change.features_changed) == (3, 0, 0)
+    assert "The coordinate system changed (EPSG:4326 to EPSG:4258)." in renamed.explanation
+    assert "every geometry" not in renamed.explanation
+    # Reprojected: the feature with no geometry and the one whose geometry is empty are stored as they were.
+    odd = shapes_view.view_shapes("who", "odd_metres", root=root)
+    assert odd.change is not None and odd.change.coordinate_system_after == "EPSG:3857"
+    assert (odd.change.features_matched, odd.change.geometries_changed) == (3, 1)
+    assert [c.key for c in odd.change.geometry_changes] == [{"id": "both"}]
 
 
 def test_shapes_read_with_a_table_are_set_against_the_shapes(root: Path) -> None:
@@ -240,6 +265,24 @@ def test_two_sets_of_shapes_are_side_by_side(root: Path) -> None:
     assert view.comparison == "side_by_side" and view.change is None
     assert "reads 2 sets of shapes" in view.explanation and len(view.inputs) == 2
     assert all(i.shapes is not None for i in view.inputs) and "change" not in view.whole_layer
+
+
+def test_two_sets_of_shapes_one_of_which_cannot_be_shown_are_not_called_a_change(root: Path, tmp_path: Path) -> None:
+    """A change is for a step that read one set of shapes. One that read two, of which one has changed since
+    the run, gets no change against the other alone."""
+    moved = fiji()
+    moved.loc[0, "id"] = "elsewhere"
+    datasets.add_dataset(write(moved, tmp_path, "geojson", "fiji"), name="fiji", root=root)
+    view = shapes_view.view_shapes("who", "together", root=root)
+    assert view.comparison == "side_by_side" and view.change is None and "change" not in view.whole_layer
+    assert "Besides regions, the step read more, which can't be shown and may be shapes too" in view.explanation
+    assert "dataset 'fiji' has changed since this run" in view.explanation
+    shown = {i.argument: i for i in view.inputs}
+    assert shown["regions"].shapes is not None and shown["more"].shapes is None
+    assert "has changed since this run" in (shown["more"].unavailable or "")
+    # An input known to be another kind of data doesn't stand in the way: the change is against the shapes.
+    labelled = shapes_view.view_shapes("who", "labelled", root=root)
+    assert labelled.comparison == "change" and labelled.change is not None and labelled.change.input == "regions"
 
 
 def test_without_a_key_or_an_id_nothing_is_called_a_change(root: Path) -> None:
