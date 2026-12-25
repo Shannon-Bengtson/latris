@@ -219,6 +219,8 @@ A factor has one binding. To bind it to another column or another output, bind i
 
 **Tracing a factor to its data.** `latris data trace "Heart health"` follows the factor back to where its values come from: the output and column it is bound to and who accepted it, each step that leads there (the first line of its docstring, where its code came from and who wrote it, whether a person has reviewed it and how, its checks, its tests, and how its latest run was recorded), and the datasets at the top, with where each came from and its fingerprint. A dataset's own history is claimed: Latris has the word of whoever registered it, not a record. It ends with what needs a look: anything in the chain not accepted, unreviewed, untested, never run, or whose latest run failed a check. A factor with no binding rests on judgement alone, and the trace says so. The report carries the same trace for every factor once anything is bound.
 
+In the app, a bound factor carries a small **data mark** on every canvas that draws factors: hover it to see the output and column it is bound to, and whether that is accepted (the mark is filled once it is, outlined until then). Select the factor and its inspector has a **Data** section with the same trace: who accepted the binding, the step that makes the data and the steps and datasets before it, and what needs a look. **Open in data view** shows the recipe with that step selected; Back returns to the factor. Binding and accepting are done with the commands above.
+
 `latris check integrity` reports a binding whose column the output no longer has (an analysis of that output stops until the factor is bound again), and one whose factor or data has been removed.
 
 ## What a record does and doesn't say
