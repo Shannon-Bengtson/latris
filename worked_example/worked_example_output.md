@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.31.0",
+  "latris_version": "0.32.0",
   "workflow": {
     "stages": [
       {
@@ -1073,6 +1073,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - No network? `latris docs` prints the README's "For AI agents" section from the installed package (`latris docs readme`, `latris docs llms` for this file).
 
 - The README's "For AI agents" section has a complete causal-loop-diagram session: git identity, nodes, links by label, polarity with a rationale (`latris view set cld <edge> polarity + --rationale "..."`), sources and evidence, coherence and loop checks, findings (`latris finding add`), and the client report with a Mermaid diagram (`latris export md --pack client --no-ai`).
+- The graph analyses (`latris analyse loops`, `propagate`, `drivers`, `paths`, `d-sep`, `blanket`, `adjustment-sets`) each run inside a model type that accepts them, never on the map as such: with one such type in the project it is used, with several name one with `--type`, with none the command refuses and says which model types accept it. Each reads that type without what was left out of it and says which type it read (`model_type`).
 - `latris --json <command>` gives machine-readable output for the core commands, analyses (loops, paths, adjustment sets), BN/SD/FCM parameters, inference and simulation.
 - Ask before you build: unless the request already says, ask the person (one message, at most four short questions) for the background and the decision it informs, who will read it, what they expect the answer to be, and whether there is a number the decision turns on. Record it with `context:` in a build spec (`background`, `audience`, `boundary`, `intuition`) or `latris project set background|audience|boundary|predictions "..."`; the report opens with it. If they'd rather you just build, record each unanswered point with `latris question add` or `latris assumption add`. If the decision turns on a number ("stock above 30 kt at year 10"), record it once its factor exists: `latris threshold add "<factor>" above|below <value> [--units U] [--time T] [--description "..."]` (or `thresholds:` in a build spec), then say where the number comes from, naming the threshold by its ID: `latris evidence add <id> value <key>`, `latris assumption add "..." --target <id>` or `latris decision add "..." --rationale "..." --target <id>`. Never invent a threshold the person didn't give.
 - Ask at each phase too: `latris checkpoint show` (printed after `build` and `gate communicate` when you're an agent) gives the next checkpoint — framing, structure, values, surprise, testing, audience — with questions built from the model (named factors, the least-supported link, the values sensitivity ranks highest). Ask them in one message and end your turn; record the person's words with `latris checkpoint record <checkpoint> --answers "..."`. Nothing is refused: to carry on without them, `latris checkpoint skip <checkpoint> --rationale "..."`, or `latris checkpoint pace just-build` if they said to just build. The report's "What the person reviewed" section shows each one answered, skipped or never asked.
@@ -1801,9 +1802,10 @@ built 3 factors, 3 links, 1 sources, 1 citations, 1 assumptions, 0 questions ·
 commit a04929bfde
 ```
 
-### `latris analyse loops`
+### `latris analyse loops --type cld`
 
 ```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                                ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -1814,10 +1816,10 @@ commit a04929bfde
 1 loop(s) found.
 ```
 
-### `latris --json analyse loops`
+### `latris --json analyse loops --type cld`
 
 ```
-{"result": {"loops": [{"classification": "R", "node_ids": ["node_01KE6Q9JG3RZVX73DJFW0ZX18K", "node_01KE6Q9JG4E58Y06CR2GV8NSQJ", "node_01KE6Q9JG55JFRR1FJHKYACVFN"], "edge_ids": ["edge_01KE6Q9JG6J88WW4MJMHJTGDQS", "edge_01KE6Q9JG8ZXRNP0S7DF1CPMHF", "edge_01KE6Q9JG9RVX8TW7EYH9QEGPE"], "labels": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "model_types": ["cld"]}], "count": 1, "complete": true}}
+{"result": {"model_type": "cld", "loops": [{"classification": "R", "node_ids": ["node_01KE6Q9JG3RZVX73DJFW0ZX18K", "node_01KE6Q9JG4E58Y06CR2GV8NSQJ", "node_01KE6Q9JG55JFRR1FJHKYACVFN"], "edge_ids": ["edge_01KE6Q9JG6J88WW4MJMHJTGDQS", "edge_01KE6Q9JG8ZXRNP0S7DF1CPMHF", "edge_01KE6Q9JG9RVX8TW7EYH9QEGPE"], "labels": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "model_types": ["cld"]}], "count": 1, "complete": true}}
 ```
 
 _Attaching a citation says only that it was attached. Reading the source and recording what it says is a separate step; links can be named "From -> To"._
@@ -5758,9 +5760,10 @@ point(s)
 
 _The diagram's own loop list now includes feedback through the stock._
 
-### `latris analyse loops`
+### `latris analyse loops --type cld`
 
 ```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                  ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -7160,9 +7163,19 @@ Projected dag view: 25 entities, 23 edges
 
 CLD loop analysis and DAG structural analysis — qualitative computation on the existing stable views.
 
+_A graph analysis runs inside a model type that accepts it, and reads that type as its check does: without what was left out of it. This project has several such types, so each command names one; with one it needs no `--type`, and with none it is refused._
+
 ### `latris analyse loops`
 
 ```
+error: `latris analyse loops` runs inside one model type, and this project has 2
+that accept it: name one with --type (cld, dag)
+```
+
+### `latris analyse loops --type cld`
+
+```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                  ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -7173,10 +7186,11 @@ CLD loop analysis and DAG structural analysis — qualitative computation on the
 2 loop(s) found.
 ```
 
-### `latris analyse propagate Vehicle Emissions`
+### `latris analyse propagate Vehicle Emissions --type cld`
 
 ```
-Qualitative effects from Vehicle Emissions ↑    
+Model type read: cld
+   Qualitative effects from Vehicle Emissions ↑    
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
 ┃ Variable           ┃ Effect ┃ + paths ┃ − paths ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
@@ -7209,9 +7223,10 @@ test_01KE7511013S01DW6B4HW38N3M
 5 tests: 1 passed, 4 not run. · commit 668aee80ea
 ```
 
-### `latris analyse blanket Air Quality Index`
+### `latris analyse blanket Air Quality Index --type dag`
 
 ```
+Model type read: dag
 Markov blanket of Air Quality Index:
   • Clinic Visits
   • Green Infrastructure
@@ -7219,23 +7234,26 @@ Markov blanket of Air Quality Index:
   • Vehicle Emissions
 ```
 
-### `latris analyse d-sep Vehicle Emissions Respiratory Health`
+### `latris analyse d-sep Vehicle Emissions Respiratory Health --type dag`
 
 ```
+Model type read: dag
 NOT d-separated: Vehicle Emissions ⫫̸ Respiratory Health | {(nothing)}
 There is an active path between these variables given the conditioning set.
 ```
 
-### `latris analyse d-sep Vehicle Emissions Respiratory Health --given Air Quality Index`
+### `latris analyse d-sep Vehicle Emissions Respiratory Health --given Air Quality Index --type dag`
 
 ```
+Model type read: dag
 NOT d-separated: Vehicle Emissions ⫫̸ Respiratory Health | {Air Quality Index}
 There is an active path between these variables given the conditioning set.
 ```
 
-### `latris analyse paths Vehicle Emissions Respiratory Health`
+### `latris analyse paths Vehicle Emissions Respiratory Health --type dag`
 
 ```
+Model type read: dag
 Paths from Vehicle Emissions to Respiratory Health:
 
   1. Vehicle Emissions → Air Quality Index (chain) → Respiratory Health 
@@ -7619,10 +7637,11 @@ recorded · run analysis-run_01KE75KAY3H92QX9XRCQRMWH8Y · commit 257088c699
 
 _Upstream: what drives a factor, nearest first (`analyse propagate` runs downstream), and the shortest chain of links between two factors._
 
-### `latris analyse drivers Respiratory Health --steps 2`
+### `latris analyse drivers Respiratory Health --steps 2 --type cld`
 
 ```
-What drives Respiratory Health within 2 link(s)                
+Model type read: cld
+               What drives Respiratory Health within 2 link(s)                
 ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
 ┃ Factor               ┃ Links away ┃ Through              ┃ Shortest chains ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
@@ -7796,7 +7815,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.31.0. Nothing was recorded.
+latris 0.32.0. Nothing was recorded.
 ```
 
 
@@ -8980,7 +8999,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.31.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.32.0.
 Nothing was recorded.
 ```
 
@@ -9748,7 +9767,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.31.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.32.0. 
 Nothing was recorded.
 ```
 
@@ -10180,7 +10199,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.31.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.32.0. 
 Nothing was recorded.
 ```
 
@@ -11979,6 +11998,7 @@ outputs: corrected · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 ### `latris analyse adjustment-sets Exercise Heart health`
 
 ```
+Model type read: dag
 Adjustment sets:
 
   1. {Age}
@@ -12891,7 +12911,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.31.0. Nothing was recorded.
+0.32.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -14421,7 +14441,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.31.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.32.0. 
 Nothing was recorded.
 ```
 
@@ -14918,7 +14938,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.31.0. Nothing was recorded.
+0.32.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -16729,7 +16749,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.31.0. Nothing was recorded.
+latris 0.32.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -16746,7 +16766,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.31.0. Nothing was recorded.
+latris 0.32.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -16796,7 +16816,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.31.0
+commit d97ec7948d · written with latris 0.32.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -16824,13 +16844,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.31.0. Nothing was recorded.
+signed-off, written with latris 0.32.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.31.0", "written_with": "0.31.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.32.0", "written_with": "0.32.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -16855,7 +16875,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.31.0
+commit 67ffce1e9a · written with latris 0.32.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -16871,7 +16891,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.31.0. Nothing was recorded.
+signed-off, written with latris 0.32.0. Nothing was recorded.
 ```
 
 
