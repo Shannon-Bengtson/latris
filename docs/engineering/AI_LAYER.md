@@ -477,7 +477,9 @@ end-to-end, organised into categories:
 
 **Provenance-assist prompts** (4): `GenerateAssumptions`,
 `SuggestDecisions`, `SuggestExclusions`, `RaiseQuestions` — suggest
-provenance log entries from the current model state.
+provenance log entries from the current model state. `GenerateAssumptions`,
+`SuggestDecisions` and `RaiseQuestions` take a factor, a link or a step of
+a recipe as their `target_id` (below, "A step of a recipe as a target").
 
 **Compose prompts** (4): `ExtractVariablesFromEvidence`,
 `ExtractCausalClaims` — extract candidates from reference abstracts.
@@ -515,7 +517,36 @@ assess whether the model is complete enough to advance).
 formalism/approach as an auditable decision (Formalise phase).
 
 **Provenance-fill prompt** (1): `FillProvenanceField` — draft a single
-provenance-log field for user approval.
+provenance-log field for user approval. Its `target_kind` is `project`,
+`entity`, `edge` or `step` (a step of a recipe, `target_id` its ID).
+
+**A step of a recipe as a target.** A step is a provenance target
+(PROVENANCE.md → "Targets"), so `FillProvenanceField`,
+`GenerateAssumptions`, `SuggestDecisions` and `RaiseQuestions` can be
+pointed at one, by its ID or as `<recipe>/<step>`; what they propose
+carries the step's ID as its `target_id`. The prompt is given what a
+reader of the step knows (`ai/context/steps.py`), read through what shows
+it to a person:
+
+- from `data step show`: its name, the function it runs, where its code
+  came from (a template unmodified, edited from one, or the project's
+  own), who or what wrote it and whether a person has checked it, what
+  each data argument reads, its settings, its key, its checks, and
+  whether the recipe keeps its result;
+- its function's whole docstring, read from the file's text;
+- from the step's view (`data view`), when it has a run that can be
+  shown: the output's row count and its columns with their types, and
+  the counts of what the run changed (rows before and after, matched,
+  added and removed; cells changed, per column; columns added, removed
+  or retyped). A step with no key is not compared: the counts of what it
+  read stand beside its output's. A step with no run to show says so.
+
+No value of the data goes into the prompt (no row, cell or column
+statistic), and neither does the step's code; the prompt says so and
+tells the model to go only by what it was shown. Building the prompt
+reads files, run records and stored tables: no step is imported or run,
+so these prompts have routes like any other. Writing or changing a
+step's code is `ProposeStep` alone.
 
 **Reference prompt** (1): `FindFoundationalReferences` — propose
 foundational citations for the model's subject area.

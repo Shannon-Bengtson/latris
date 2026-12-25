@@ -116,11 +116,13 @@ class SummarizeReferenceInputs(_In):
 
 
 class GenerateAssumptionsInputs(_In):
-    target_id: str = Field(..., description="Element to generate assumptions for.")
+    target_id: str = Field(
+        ..., description="Factor or link to generate assumptions for, or a step of a recipe (its ID)."
+    )
 
 
 class SuggestDecisionsInputs(_In):
-    target_id: str = Field(..., description="Element the decision pertains to.")
+    target_id: str = Field(..., description="Factor or link the decision pertains to, or a step of a recipe (its ID).")
 
 
 class SuggestExclusionsInputs(_In):
@@ -128,7 +130,7 @@ class SuggestExclusionsInputs(_In):
 
 
 class RaiseQuestionsInputs(_In):
-    target_id: str = Field(..., description="Element to raise questions about.")
+    target_id: str = Field(..., description="Factor or link to raise questions about, or a step of a recipe (its ID).")
 
 
 class InterpretSectionInputs(_In):
@@ -195,11 +197,11 @@ class RecommendApproachInputs(_In):
 
 class FillProvenanceFieldInputs(_In):
     target_kind: str = Field(
-        ..., description="One of: 'project', 'entity', 'edge'."
+        ..., description="One of: 'project', 'entity', 'edge', 'step' (a step of a recipe)."
     )
     target_id: str = Field(
         "",
-        description="ID of the entity/edge. Empty string for project-level fields.",
+        description="ID of the entity, edge or step. Empty string for project-level fields.",
     )
     field_path: str = Field(
         ...,
