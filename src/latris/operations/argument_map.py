@@ -233,14 +233,19 @@ def _evidence(paths, ids: list[str]) -> dict[str, str]:
 
 def load(*, root: Path | None = None) -> Map:
     from latris.operations.challenges import list_challenges
+    from latris.operations.membership import without_left_out
 
     paths = require_project(root)
     sub = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in sub.entities}
-    kind = {k: v for k, v in get_elements(root=paths.root).items() if k in labels}
+    # What a person left out of the map is out of it: its claims, and the links to and from them
+    # (operations/membership.py). What is left is checked as it stands.
+    kept = without_left_out(paths, MODEL_TYPE, sub)
+    nodes = {e.id for e in kept.entities}
+    kind = {k: v for k, v in get_elements(root=paths.root).items() if k in nodes}
     entries = {x.target_id: x for x in get_links(root=paths.root).entries}
     links = [Link(e.id, e.from_id, e.to_id, entries.get(e.id) or ArgumentLinkEntry(target_id=e.id))
-             for e in sub.edges
+             for e in kept.edges
              if kind.get(e.from_id) in ("claim", "conclusion") and kind.get(e.to_id) in ("claim", "conclusion")]
     challenged = {c.target_id for c in list_challenges(root=paths.root)
                   if c.state in OPEN_CHALLENGE and c.target_id}

@@ -478,7 +478,9 @@ latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mappi
     # factor keeps its states, tables, role and values, and `mapping add` restores them. A probability table
     # conditioned on a factor left out (`cpt_parent_left_out`), or a system dynamics equation that names one
     # (`reference_left_out`), is reported by `check structure`, and nothing is computed until it is redone or
-    # the factor is put back.
+    # the factor is put back. So is a Markov transition into a state or along a link left out
+    # (`mk_transition_left_out`: remove the transition, or put the state or link back) and a fault-tree gate
+    # with an input event or its link left out (`ft_input_left_out`: put it back).
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
@@ -677,22 +679,28 @@ The routes take the same fields, flat: `POST /api/ranges` (`target`, `distributi
 ## Graph Analysis
 
 ```bash
-latris analyse loops
-latris analyse propagate <variable>
-latris analyse d-sep <x> <y> [--given <z> ...]
-latris analyse blanket <variable>
-latris analyse paths <from-variable> <to-variable>
-latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
-    # these take no model type and read the whole map, whatever was left out of a type (`mapping
-    # leave-out`); `analyse loops` says which types each loop lies in, and a loop with a link left out of
-    # a type doesn't lie in it. `analyse estimate` reads the DAG without what was left out of it
+latris analyse loops [--type T]
+latris analyse propagate <variable> [--type T]
+latris analyse d-sep <x> <y> [--given <z> ...] [--type T]
+latris analyse blanket <variable> [--type T]
+latris analyse paths <from-variable> <to-variable> [--type T]
+latris analyse adjustment-sets <treatment> <outcome> [--type T]   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
+    # these six and `analyse drivers` (below) never read the map as such: each runs inside a model type
+    # that accepts it, and reads that type as its check does, without what was left out of it (`mapping
+    # leave-out`). Which types accept which is declared with the model types, and each command's
+    # --help names them. With no --type, the project's only model type that accepts the analysis is
+    # read; with several, the command refuses and names them; with none (or a --type that doesn't accept
+    # it, or isn't the project's), it refuses and says which model types accept it. Every answer says
+    # which type it read (--json: model_type). A factor that isn't part of that type can't be asked
+    # about. `analyse loops` also says which types each loop lies in, and a loop with a link left out
+    # of a type doesn't lie in it. `analyse estimate` reads the DAG without what was left out of it
 latris analyse network [--type T] [--no-record]
     # a row per factor: in- and out-degree, weighted degree (where the links carry weights), betweenness,
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
     # its community (greedy modularity). The result states each measure as computed: which follow
     # direction, that a sign is never read, how unconnected parts are treated. For a type that is the
     # whole map (cld, dag, fcm); recorded as <type>-network
-latris analyse drivers <variable> [--steps N]          # upstream: every factor with a chain of links to it, nearest first, and what each goes through
+latris analyse drivers <variable> [--steps N] [--type T]   # inside a model type, as the six above; upstream: every factor with a chain of links to it, nearest first, and what each goes through
 latris analyse shortest-path <from-variable> <to-variable>   # the shortest chain of directed links, and how many are that short
 latris analyse influence [--type T] [--power K] [--no-record]
     # which factors drive the map and which follow (structural analysis by a cross-impact matrix, MICMAC):

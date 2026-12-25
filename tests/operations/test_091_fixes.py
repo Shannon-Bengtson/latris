@@ -116,7 +116,9 @@ def test_a_stock_starting_at_zero_still_signs_its_drain_loop_once(tmp_path, git_
 
     root = tmp_path / "tank"
     init_project(root, statement="How full does the tank get?")
-    update_selected_models(["sd"], root=root)
+    # With a loop map beside the simulation: the loops are read inside a model type that accepts
+    # `analyse loops`, and a simulation alone isn't one (latris#491; latris#493 asks whether it should be).
+    update_selected_models(["cld", "sd"], root=root)
     ids = {n: node_ops.add_node(n, kind="variable", root=root)[0].id
            for n in ("Water", "Inflow", "Outflow", "Drain Rate")}
     edge_ops.add_edge(ids["Inflow"], ids["Water"], kind="flow", root=root)
@@ -129,5 +131,5 @@ def test_a_stock_starting_at_zero_still_signs_its_drain_loop_once(tmp_path, git_
     sd.set_constant("Drain Rate", 0.1, "1/month", root=root)
     sd.set_equation("Inflow", "10", "liter/month", root=root)
     sd.set_equation("Outflow", "water * drain_rate", "liter/month", root=root)
-    (loop,) = analysis.analyse_loops(root=root)
+    (loop,) = analysis.analyse_loops(root=root, model_type="cld")
     assert loop.classification == "B"

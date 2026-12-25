@@ -18,10 +18,45 @@ from latris.ai.context._shared import (
     _relevant_assumptions_exclusions,
     _resolve_target,
 )
+from latris.ai.context.steps import StepTarget, find_step
 from latris.repo.layout import ProjectPaths
 
 
+def _about_a_step(paths: ProjectPaths, step: StepTarget, blocks: str, task: str) -> ContextPack:
+    """A proposing prompt pointed at a step of a recipe: the project, the step as a reader knows it
+    (``ai/context/steps.py``), the prompt's own *blocks*, what was proposed about the step before (tagged
+    approved, rejected or pending), and its *task* worded for a step."""
+    past = _past_interactions_for_target(paths, step.step_id)
+    user_message = (
+        "# Project foundation\n"
+        f"{_foundation_summary(_load_foundation(paths))}"
+        + step.block
+        + blocks
+        # What was proposed about this step before, tagged as a person left it, so one they rejected isn't
+        # proposed again (AI_LAYER.md: rejected proposals are memory).
+        + _format_kv_block("Prior AI interactions on this step", past)
+        + ("_The interactions above are for context only: don't propose again what a person rejected, "
+           "and don't repeat what was approved._\n" if past else "")
+        + "\n# Task\n"
+        + task
+        + f" Give `target_id` as the step's ID, {step.step_id}."
+    )
+    return ContextPack(system=SYSTEM_PREAMBLE, user=user_message, target_ids=[step.step_id])
+
+
 def _build_generate_assumptions(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
+    step = find_step(paths, inputs["target_id"])
+    if step is not None:
+        return _about_a_step(
+            paths, step,
+            _format_block("Existing assumptions (avoid duplicates)",
+                          _relevant_assumptions_exclusions(paths)["assumptions"]),
+            "Identify 2–5 key assumptions this step makes about its data: what it takes for granted about "
+            "what it reads (units, coverage, what a missing value means, that its key identifies a row) and "
+            "what its settings assume. Each assumption should be specific, falsifiable, and relevant to the "
+            "modelling question. Include a rationale explaining why the assumption is necessary. Do NOT "
+            "duplicate existing assumptions. Return an AssumptionsProposal.",
+        )
     kind, target_id = _resolve_target(paths, inputs["target_id"])
     substrate = _load_substrate(paths)
     foundation = _load_foundation(paths)
@@ -73,6 +108,18 @@ def _build_generate_assumptions(paths: ProjectPaths, inputs: dict[str, Any]) -> 
 
 
 def _build_suggest_decisions(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
+    step = find_step(paths, inputs["target_id"])
+    if step is not None:
+        asex = _relevant_assumptions_exclusions(paths)
+        return _about_a_step(
+            paths, step,
+            _format_block("Existing assumptions", asex["assumptions"])
+            + _format_block("Existing exclusions", asex["exclusions"]),
+            "Identify 1–4 key decisions embedded in this step: why the data is treated this way and not "
+            "another (what is dropped, filled, combined or rescaled, and the value each setting was given), "
+            "what trade-offs were accepted, and what that means for the modelling question. Each decision "
+            "must have a clear rationale. Return a DecisionsProposal.",
+        )
     kind, target_id = _resolve_target(paths, inputs["target_id"])
     substrate = _load_substrate(paths)
     foundation = _load_foundation(paths)
@@ -163,6 +210,16 @@ def _build_suggest_exclusions(paths: ProjectPaths, inputs: dict[str, Any]) -> Co
 
 
 def _build_raise_questions(paths: ProjectPaths, inputs: dict[str, Any]) -> ContextPack:
+    step = find_step(paths, inputs["target_id"])
+    if step is not None:
+        return _about_a_step(
+            paths, step,
+            "",
+            "Identify 2–5 unresolved questions about this step. Focus on: what its docstring leaves unsaid, "
+            "a setting whose value is unexplained, a change in its newest run that needs explaining, missing "
+            "checks, and where someone who knows the data is needed. Questions should be specific and "
+            "actionable. Return a QuestionsProposal.",
+        )
     kind, target_id = _resolve_target(paths, inputs["target_id"])
     substrate = _load_substrate(paths)
     foundation = _load_foundation(paths)

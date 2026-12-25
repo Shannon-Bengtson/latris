@@ -129,14 +129,44 @@ out of it, is not rewritten: the check reports it (`cpt_parent_left_out`,
 naming the factor) and every computation on the network is refused
 (`bn.network`) until the table is redone or the factor is put back. A system
 dynamics equation that names a factor left out of the simulation is reported
-the same way (`reference_left_out`) and the model doesn't compile. An
+the same way (`reference_left_out`) and the model doesn't compile, and a
+Markov transition from a state still in the model along a link left out,
+or to a state left out, is reported (`mk_transition_left_out`) and nothing
+is computed until it is removed or put back, since its share of the cohort
+would otherwise stay where it was. A fault-tree gate with an input event,
+or the link from one, left out is reported (`ft_input_left_out`) and the
+tree isn't computed until it is put back: the gate was set over the inputs
+it had, and what it should compute without one is not settled. The types
+that keep their own elements
+(a decision tree's nodes, a Markov model's states, an MCDA's options and
+criteria, an ACH matrix, a fault tree's events, an event tree's, a
+bow-tie's, a theory of change's levels, an argument map's claims) read
+those elements without what was left out, and what is left is checked as
+it stands: a chance node whose remaining branches don't sum to one, or a
+sequence that ends in an end state left out, is reported like any other
+gap (`tests/operations/test_left_out_own_elements.py`). An
 analysis that reads the whole map on one type's behalf reads it without what
 was left out of that type (`membership.without_left_out`): a fuzzy cognitive
 map's run and indices, and the effect a DAG identifies (`analyse estimate`
-and its brief). The graph analyses that take no model type (`analyse d-sep`,
-`blanket`, `paths`, `adjustment-sets`, `propagate`) read the whole map;
-`analyse loops` does too, and says which types each loop lies in: not one a
-link of the loop was left out of.
+and its brief).
+
+**A graph analysis is never independent of the model type.** The seven graph
+analyses (`formalisms.GRAPH_ANALYSES`: `analyse loops`, `propagate`,
+`drivers`, `paths`, `d-sep`, `blanket`, `adjustment-sets`) live in shared
+code, but none of them reads the map as such. Each formalism names the ones
+it accepts (`Formalism.graph_analyses`), and that declaration is the one
+place the commands, their routes and their help read
+(`formalisms.accepting`). An analysis runs inside one accepting type
+(`analysis.reading_type`: the one named with `--type`, else the project's
+only one; never a guess, and with no accepting type it doesn't run), on the
+map as that type reads it (`membership.as_read`, which is
+`membership.members`): without what was left out of it, and for a type whose
+factors join it by holding its values (a Bayesian network's states) only
+those factors and the links among them. Every answer states the type read. The callers inside
+Latris name theirs: a direction test and an implied-independence test their
+test's type, a replication's graph measures the replication's.
+`analyse loops` also says which types each loop lies in: not one a link of
+the loop was left out of.
 
 ### Continuity, not portability
 
@@ -314,7 +344,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `structure_problems`, `validators` (name → problem kinds), `advisories`, `whole_label` | the structure check (`checks/structure.py`: `STRUCTURAL_VALIDATORS`, which adds the two shared graph checks, `acyclicity` and `loops_present`; advisories never block) |
 | `sign_conflicts` | the coherence check (`analysis.run_coherence_check`): the links whose polarity what the type computes contradicts (SD: the sign of the target's equation with respect to the source at the baseline, and a flow's direction into its stock; `operations/sd_polarity.py`) |
 | `outcome_role`, `outcome_refusal`, `outcome_ids`, `set_outcome` | `view_roles.set_role`, interpretation, `build --spec` `outcome:` |
-| `claims(paths, section)`, `centrality`, `own_implications`, `sensitivity_fallback` | interpretation claims |
+| `claims(paths, section)`, `reader_claims` (the same, worded for a reader: `live_reader`), `centrality`, `own_implications`, `sensitivity_fallback` | interpretation claims |
 | `results` (`ResultKind`: kind, title, `render`, analysis, `run`, `definition`), `fingerprint_files` | `analysis_results` (report order, staleness; an estimate that writes its values into the model records them as `fitted`, and its fingerprint leaves them out), the report's Results section, `analysis_replay` (build-spec analyses and share links) |
 | `ResultKind.step`, `ChatOp.step` (required) | its place in the workflow (`schema/workflow.py`): an Analyse step for a result kind, a Formalise step for an operation, by the placement rules in [`WORKFLOW_STRUCTURE.md`](WORKFLOW_STRUCTURE.md). Construction fails without a valid one. Read by the values checkpoint, the analysis catalog and the surface manifest |
 | `ResultKind.tool` (`ChatTool`: name, description) | the chat tool latris-app generates for the analysis (options: its `SpecAnalysis` model, documented in `ANALYSIS_OPTIONS`) |
@@ -325,6 +355,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `mermaid` (full diagram) or `mermaid_groups` (columns) | the report's diagram |
 | `cli` (module, command), `routes` (module) | `cli/app.py`, `server/app.py` |
 | `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check; a `whole_map` type also gets the influence-and-dependence result (`operations/influence.py`) and the network measures (`operations/network_measures.py`) |
+| `graph_analyses` (names from `formalisms.GRAPH_ANALYSES`) | the graph analyses the type accepts: `latris analyse loops`, `d-sep` and the rest run only inside a type that names them (`analysis.reading_type`), and their `--type` help lists those types (`formalisms.accepting`) |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
 | `link_store` (`LinkStore`: the attribute set's model, how a value given as text is read, how an entry is made; required with `link_attribute`) | `view set`, `configure`, the structure check's missing-value problems and elicitation read how the value is kept from here (`formalisms.link_store("polarity")`); there is no other register of attribute handlers |

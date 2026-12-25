@@ -166,8 +166,12 @@ def _dag(root: Path) -> None:
 
     ids = {label: nodes.add_node(label, kind="variable", root=root)[0].id
            for label in ("Age", "Exercise", "Heart health")}
+    from latris.operations.mappings import map_to_view
+
     for src, dst in (("Age", "Exercise"), ("Age", "Heart health"), ("Exercise", "Heart health")):
-        edges.add_edge(ids[src], ids[dst], kind="causal", root=root)
+        ids[f"{src}->{dst}"] = edges.add_edge(ids[src], ids[dst], kind="causal", root=root)[0].id
+    for element in ids.values():  # the project's DAG: the d-separation, blanket and adjustment examples read it
+        map_to_view(element, "dag", root=root)
     rng = np.random.default_rng(7)
     age = rng.uniform(20, 80, 200)
     exercise = 10 - 0.1 * age + rng.normal(0, 1, 200)
@@ -584,7 +588,7 @@ def _bn(root: Path) -> None:
     from latris.operations import nodes as node_ops
     from latris.operations.project import update_selected_models
 
-    update_selected_models(["cld", "sd", "bn"], root=root)
+    update_selected_models(["cld", "sd", "bn", "dag"], root=root)
     ids = {label: node_ops.add_node(label, kind="variable", root=root)[0].id for label in ("Rain", "Wet", "Season", "Flood")}
     for child in ("Wet", "Flood"):
         edge_ops.add_edge(ids["Rain"], ids[child], kind="causal", root=root)

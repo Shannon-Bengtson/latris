@@ -25,6 +25,10 @@ In the editor, a selected factor's pane has **Weighted table (many-state parents
 - **Noisy-OR** — `latris bn set-noisy-or <node> -c "Cause=yes:0.6" --leak 0.02 --active yes`: `--active` names the node's state the causes push toward; it's required unless the first state is plainly the event (yes, true, present…).
 - **Scenarios (what-ifs that don't change the model)** — `latris bn set-scenario "Barrier upgraded" --table "Bloom reaches intake[Barrier=upgraded]=0.1,0.9"` saves new probabilities for the matching rows (`"Node=0.1,0.9"` for every row, or a root's only row); `--observe "Hot week=yes"` defines a situation, `--set` an intervention, `--soft`/`--likelihood` uncertain observations, `--extends OTHER` builds on another scenario. The model's own tables are untouched, so testing an upgrade never needs an edit and a revert. Use it with `bn query --scenario NAME` and `latris analyse uncertainty --target <node> --scenario NAME` (the scenario's overridden rows and set factors are held at its values). `bn scenarios`, `bn remove-scenario`.
 
+## Structural analysis
+
+A network's links are a causal graph, so the graph analyses run inside it: **`latris analyse d-sep`**, **`blanket`**, **`adjustment-sets`** and **`paths`**, and **`loops`**, **`propagate`** and **`drivers`**. They read what the network is made of (once any factor has states: the factors with states and the links among them), without what you left out of it, and the answer says which model type was read. With several model types that accept an analysis, name this one with `--type bn`.
+
 ## Base-case analysis
 
 - **`latris bn marginals` / `latris bn query --evidence … --query …`** — exact inference. Each query is recorded (`--no-record` to skip); reports show the latest one per evidence set, posterior against prior, with a chart. `latris results show <run> --reader` words a recorded result for someone who has to decide something: names in words, each probability as a count with its percentage and a word ("81 in 100 cases like this (81%, very likely)"), and the change from before anything was known.
