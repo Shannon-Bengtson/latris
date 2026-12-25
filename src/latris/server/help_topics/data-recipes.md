@@ -51,7 +51,9 @@ latris data recipe output weekly shared
 
 `latris data step set` changes a step's inputs and settings (`--unset` takes a setting out), `data step rename` renames one and everything that reads it, and `data step remove` takes one out, refused while another step reads it. Each change is checked as `data recipe check` checks the recipe, and refused, with nothing written, while anything would be wrong with the recipe (a new recipe may name no outputs yet). Each is committed. Changing a step clears a person's check of it, and a step an AI agent adds or changes is marked AI-proposed, unchecked until a person checks it.
 
-A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
+Most templates work on a table, their one data argument `table`. Two work on grids: `climatology` (a daily climatology by month and day over the baseline years you give; its input is `field`) and `anomaly` (a field minus its climatology on the same calendar day; its inputs are `field` and `climatology`). The Gridded Data topic says what each does with 29 February and what it refuses.
+
+A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code. The two grid templates don't bring tests of their own yet, since a step test can't yet be handed a grid.
 
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
 
