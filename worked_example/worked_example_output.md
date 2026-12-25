@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.31.0",
+  "latris_version": "0.32.0",
   "workflow": {
     "stages": [
       {
@@ -7796,7 +7796,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.31.0. Nothing was recorded.
+latris 0.32.0. Nothing was recorded.
 ```
 
 
@@ -8980,7 +8980,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.31.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.32.0.
 Nothing was recorded.
 ```
 
@@ -9033,24 +9033,15 @@ sensitivity (fault_tree) · interpret-section_01KE76QYV0PCM5K415K9H5PZQ2 ·
 state=generated
 
 Claims
-  1. Basic events by importance (Fussell–Vesely: the share of the top-event 
-probability that needs the event):
-  2.   - Control fault: 0.42 (value not verified)
-  3.   - Pump B mechanical failure: 0.33 (value not verified)
-  4.   - Pump A mechanical failure: 0.33
-  5.   - Supply 1 fails: 0.17 (value not verified)
-  6.   - Supply 2 fails: 0.17 (value not verified)
-  7. The most important values nobody has verified yet: Control fault, Pump B 
-mechanical failure — check these first.
-  8. Control fault is part of the ways that make up 42% of the chance of Loss of
+  1. Control fault is part of the ways that make up 42% of the chance of Loss of
 cooling: its probability hasn't been checked.
-  9. Pump B mechanical failure is part of the ways that make up 33% of the 
+  2. Pump B mechanical failure is part of the ways that make up 33% of the 
 chance of Loss of cooling: its probability hasn't been checked.
-  10. Pump A mechanical failure is part of the ways that make up 33% of the 
+  3. Pump A mechanical failure is part of the ways that make up 33% of the 
 chance of Loss of cooling.
-  11. How many times Loss of cooling happens in 10,000 cases: most likely about 
+  4. How many times Loss of cooling happens in 10,000 cases: most likely about 
 12; 90 in 100 runs fall between 5.8 and 62.
-  12. The spread comes mostly from the chance of "Control fault".
+  5. The spread comes mostly from the chance of "Control fault".
 
 Prose
 (mock interpretation prose) The structural analysis shows three feedback loops, 
@@ -9748,7 +9739,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.31.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.32.0. 
 Nothing was recorded.
 ```
 
@@ -9775,26 +9766,18 @@ implications (bow_tie) · interpret-section_01KE77A8SGYC13MENXBCAHSB1F ·
 state=claims_only
 
 Claims
-  1. Where another independent barrier would help most: Impact damage → Loss of 
-containment, Corrosion → Loss of containment, Overpressure → Loss of 
-containment, Loss of containment → Toxic exposure.
-  2. Barriers on more than one line — one failure defeats every line they guard:
-Gas detection.
-  3. Escalation factors with no control: Relief valve not tested → Pressure 
-relief valve.
-  4. Barriers degraded or not in place: Corrosion inhibitor.
-  5. Barriers nobody owns: Emergency shutdown.
-  6. Another independent barrier would help most on the line from Impact damage 
+  1. Another independent barrier would help most on the line from Impact damage 
 to Loss of containment, the line from Corrosion to Loss of containment, the line
 from Overpressure to Loss of containment and the line from Loss of containment 
 to Toxic exposure.
-  7. Gas detection guards more than one line, so one failure there opens every 
+  2. Gas detection guards more than one line, so one failure there opens every 
 line it is on.
-  8. Nothing controls what weakens a barrier here: Relief valve not tested, 
+  3. Nothing controls what weakens a barrier here: Relief valve not tested, 
 which weakens Pressure relief valve.
-  9. Not fully in place yet: Corrosion inhibitor.
-  10. To meet the target for Fire, a further independent barrier would have to 
+  4. Not fully in place yet: Corrosion inhibitor.
+  5. To meet the target for Fire, a further independent barrier would have to 
 fail no more than about 8 in 100 times it is needed (8%).
+  6. Nobody is named as owning Emergency shutdown.
 
 Prose
 (empty)
@@ -10180,7 +10163,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.31.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.32.0. 
 Nothing was recorded.
 ```
 
@@ -10224,32 +10207,31 @@ state=claims_only
 Claims
   1. BOW_TIE: Modelling question: How well protected are we against a loss of 
 containment?
-  2. BOW_TIE: Lines with no effective barrier: Impact damage → Loss of 
-containment.
-  3. BOW_TIE: Lines resting on a single effective barrier: Corrosion → Loss of 
-containment, Overpressure → Loss of containment, Loss of containment → Toxic 
-exposure.
-  4. BOW_TIE: Estimated frequency of Loss of containment: 0.025 per year (layer 
-of protection; barriers assumed independent).
-  5. BOW_TIE: Consequences per year: Fire 0.000125; Toxic exposure 0.0025.
-  6. BOW_TIE: Fire does not meet its target: 0.000125 against 1e-05 per year. A 
-further independent layer would need a probability of failure on demand of 0.08 
-or less.
-  7. EVENT_TREE: Contained release: 0.0171 per year, mostly through Gas 
+  2. BOW_TIE: Loss of containment is expected 25 times in 1,000 years, with the 
+barriers as they are; its consequences: Fire, about 13 times in 100,000 years 
+and Toxic exposure, about 25 times in 10,000 years.
+  3. BOW_TIE: Nothing effective stands in the way on the line from Impact damage
+to Loss of containment.
+  4. BOW_TIE: A single effective barrier is all that stands in the way on the 
+line from Corrosion to Loss of containment, the line from Overpressure to Loss 
+of containment and the line from Loss of containment to Toxic exposure.
+  5. BOW_TIE: Fire is expected about 13 times in 100,000 years, against a target
+of once in 100,000 years: the target is not met.
+  6. EVENT_TREE: Contained release: 0.0171 per year, mostly through Gas 
 detected=yes, Isolation succeeds=yes (100%).
-  8. EVENT_TREE: Gas cloud dispersed: 0.00221 per year, mostly through Gas 
+  7. EVENT_TREE: Gas cloud dispersed: 0.00221 per year, mostly through Gas 
 detected=no, Ignition=no (63%).
-  9. EVENT_TREE: Jet fire: 0.00069 per year, mostly through Gas detected=no, 
+  8. EVENT_TREE: Jet fire: 0.00069 per year, mostly through Gas detected=no, 
 Ignition=yes (87%).
-  10. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
+  9. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
 release, in about 86 in 100 cases (86%, very likely); Loss of containment itself
 is expected 2 times in 100 years.
-  11. EVENT_TREE: Where Loss of containment ends, the likeliest first:
-  12.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
+  10. EVENT_TREE: Where Loss of containment ends, the likeliest first:
+  11.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
 very likely), which is about 17 times in 1,000 years.
-  13.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment 
+  12.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment 
 (11%, very unlikely), which is about 22 times in 10,000 years.
-  14.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
+  13.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
 no chance), which is about 7 times in 10,000 years.
 
 Prose
@@ -12891,7 +12873,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.31.0. Nothing was recorded.
+0.32.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -14421,7 +14403,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.31.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.32.0. 
 Nothing was recorded.
 ```
 
@@ -14529,11 +14511,9 @@ state=claims_only
 Claims
   1. Finding out Demand before choosing is worth up to 140 $k; research costing 
 more than that isn't worth it.
-  2. Finding out Demand before choosing is worth up to 140 $k; research costing 
-more than that isn't worth it.
-  3. Removing all of this uncertainty before choosing is worth at most about 31 
+  2. Removing all of this uncertainty before choosing is worth at most about 31 
 $k; research costing more isn't worth it.
-  4. Of the uncertain inputs, learning Launched, high demand (payoff) and 
+  3. Of the uncertain inputs, learning Launched, high demand (payoff) and 
 Launched, low demand (payoff) together is worth most: up to about 22 $k. A study
 costing more than what learning an input is worth isn't worth doing.
 
@@ -14918,7 +14898,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.31.0. Nothing was recorded.
+0.32.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -15238,10 +15218,10 @@ sensitivity (markov) · interpret-section_01KE7AR4CHBJY87085G05P5DKW ·
 state=claims_only
 
 Claims
-  1. New drug is worth choosing over Standard care only if a unit of QALY is 
-worth more than £3,938 — its ICER is the threshold.
-  2. Transition probabilities not verified: Healthy → Dead, Healthy → Sick, Sick
-→ Dead.
+  1. New drug is worth choosing over Standard care only if each extra QALY is 
+worth more than about £3,900.
+  2. The chances of moving between these states haven't been checked: Healthy → 
+Dead, Healthy → Sick and Sick → Dead.
   3. Over 1,000 runs of the uncertain inputs, at £20,000 per QALY, New drug is 
 the most cost-effective in about 88 in 100 runs (88%, very likely).
   4. The inputs that move net monetary benefit of New drug over Standard care 
@@ -16729,7 +16709,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.31.0. Nothing was recorded.
+latris 0.32.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -16746,7 +16726,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.31.0. Nothing was recorded.
+latris 0.32.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -16796,7 +16776,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.31.0
+commit d97ec7948d · written with latris 0.32.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -16824,13 +16804,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.31.0. Nothing was recorded.
+signed-off, written with latris 0.32.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.31.0", "written_with": "0.31.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.32.0", "written_with": "0.32.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -16855,7 +16835,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.31.0
+commit 67ffce1e9a · written with latris 0.32.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -16871,7 +16851,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.31.0. Nothing was recorded.
+signed-off, written with latris 0.32.0. Nothing was recorded.
 ```
 
 
@@ -16968,8 +16948,8 @@ interpret-section_01  structural_summary (dag)  state=claims_only  claims=2
 prose=0c
 interpret-section_01  key_findings (cld)  state=claims_only  claims=4  prose=0c
 interpret-section_01  key_findings (dag)  state=claims_only  claims=2  prose=0c
-interpret-section_01  sensitivity (cld)  state=claims_only  claims=5  prose=0c
-interpret-section_01  sensitivity (dag)  state=claims_only  claims=5  prose=0c
+interpret-section_01  sensitivity (cld)  state=claims_only  claims=2  prose=0c
+interpret-section_01  sensitivity (dag)  state=claims_only  claims=2  prose=0c
 interpret-section_01  assumptions_limitations (cld)  state=claims_only  claims=8
 prose=0c
 interpret-section_01  assumptions_limitations (dag)  state=claims_only  claims=8
