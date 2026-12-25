@@ -14,6 +14,7 @@ from typing import Any
 from latris.operations import bn_uncertainty
 from latris.operations import ranges as rg
 from latris.operations.formalisms import (
+    GRAPH_ANALYSES,
     ChatOp,
     ChatTool,
     Formalism,
@@ -1123,6 +1124,7 @@ def _range_slot(paths, node: str, options) -> Any:  # noqa: ANN001
 
 register(Formalism(
     model_type="bn",
+    graph_analyses=GRAPH_ANALYSES,  # a network's links are a causal graph, and directed links like any other
     predictor="latris.operations.predictors.bn",
     data_tester="latris.operations.bn_data_test",
     outcome_role=None,

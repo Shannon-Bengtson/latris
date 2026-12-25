@@ -430,7 +430,7 @@ latris provenance "Workload -> Burnout"         # everything recorded about one 
 latris view role cld "Volunteer departures" outcome   # the outcome isn't suggested as an intervention point
 
 latris check coherence                           # wording vs. polarity contradictions
-latris analyse loops                             # reinforcing / balancing loops
+latris analyse loops                             # reinforcing / balancing loops (in the model's loop map; --type where several types have loops)
 latris analyse influence                         # which factors drive the map, which follow (influence and dependence)
 latris analyse network                           # degree, betweenness, closeness, reach and community of each factor
 latris analyse drivers "Burnout"                 # what drives a factor, upstream

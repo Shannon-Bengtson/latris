@@ -50,26 +50,30 @@ class Found:
     dropped: int  # rows left out for a missing value
 
 
-def implied(paths: ProjectPaths, x: str, y: str, given: list[str]) -> bool:
-    """Whether the model's structure implies ``x`` and ``y`` independent given ``given`` (d-separation)."""
+def _links(paths: ProjectPaths, model_type: str) -> list[Any]:
+    """The causal links of ``model_type`` as its check reads it (``membership.as_checked``): an implied
+    independence is the model type's, never the whole map's."""
     from latris.operations import graph_analysis as ga
-    from latris.repo.yaml_io import load_model
-    from latris.schema import Substrate
+    from latris.operations.membership import as_checked
 
-    edges = ga.causal_edges(load_model(Substrate, paths.conceptual_yaml).edges)
-    return ga.d_separation(edges, {x}, {y}, set(given))
+    return ga.causal_edges(as_checked(paths, model_type).edges)
 
 
-def implied_basis(paths: ProjectPaths) -> list[tuple[str, str, list[str]]]:
+def implied(paths: ProjectPaths, model_type: str, x: str, y: str, given: list[str]) -> bool:
+    """Whether ``model_type``'s structure implies ``x`` and ``y`` independent given ``given`` (d-separation)."""
+    from latris.operations import graph_analysis as ga
+
+    return ga.d_separation(_links(paths, model_type), {x}, {y}, set(given))
+
+
+def implied_basis(paths: ProjectPaths, model_type: str) -> list[tuple[str, str, list[str]]]:
     """The independences that, together, say everything the structure implies (the local Markov property):
     each factor is independent of every factor before it that isn't one of its direct causes, given its
     direct causes. Each is ``(factor, the other, given)``. Factors with no link are left out: an unlinked
     factor may only be unfinished. Raises ValueError when the links form a loop."""
     from latris.operations import graph_analysis as ga
-    from latris.repo.yaml_io import load_model
-    from latris.schema import Substrate
 
-    edges = ga.causal_edges(load_model(Substrate, paths.conceptual_yaml).edges)
+    edges = _links(paths, model_type)
     if not edges:
         return []
     order = ga.topological_sort(edges)
@@ -176,7 +180,7 @@ def _prepare(test: ModelTest, paths: ProjectPaths) -> Any:
         raise ValueError("an independence is between two different factors, given others: each factor is "
                          "named once")
     names = target_names(paths)
-    if not implied(paths, x, y, given):
+    if not implied(paths, test.model_type, x, y, given):
         holding = f"given {', '.join(names.get(i, i) for i in given)}" if given else "with nothing held fixed"
         raise ValueError(f"the model doesn't imply that {names.get(x, x)} and {names.get(y, y)} are independent "
                          f"{holding}: a path between them is open (`latris analyse d-sep` checks one)")
