@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _grid_identity, recipe_edit, recipes, step_identity, step_view
+from latris.operations import _actor, recipe_edit, recipes, step_identity, step_view
 from latris.operations._table_identity import table_fingerprint
 from latris.operations.errors import NotFoundError
 from latris.repo.layout import ProjectPaths
@@ -323,9 +323,9 @@ def _try(
         tables: dict[str, tuple[Any, str | None]] = {}
         for argument, source in step.inputs.items():
             try:
-                handed = running.table(source)[0]
-                tables[argument] = ((None, f"{source!r} is a grid, which a table's view doesn't show")
-                                    if _grid_identity.is_grid(handed) else (handed, None))
+                kind = running.kind_of(source)
+                tables[argument] = ((running.table(source)[0], None) if kind.name == "table"
+                                    else (None, f"{source!r} is {kind.said}, which a table's view doesn't show"))
             except Exception as exc:  # noqa: BLE001 - an input that couldn't be read: the run says why
                 tables[argument] = (None, f"{source!r} can't be read ({type(exc).__name__}: {exc})")
         view = step_view.view_of_run(after, step, result, output, tables, sample=sample, listed=listed)

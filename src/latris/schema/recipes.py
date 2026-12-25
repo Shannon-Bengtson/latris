@@ -29,6 +29,7 @@ from latris.schema.common import Check, HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
 from latris.schema.grids import GridSummary
 from latris.schema.ids import validate_id
+from latris.schema.shapes import ShapesLayer
 
 # A name a recipe gives something: the recipe itself (its file is named for it), a step, a dataset's local
 # name. Safe as a file name on every platform, and never a path.
@@ -41,7 +42,7 @@ Setting = TypeAliasType(  # type: ignore[misc]
     "Setting", "bool | int | float | str | None | list[Setting] | dict[str, Setting]",
 )
 
-DataType = Literal["table", "grid"]  # what a step produced; shapes come with #371
+DataType = Literal["table", "grid", "shapes"]  # what a step produced
 
 # The checks Latris has by name (``operations/step_checks.py`` says what each holds a table to).
 BUILT_IN_CHECKS = ("no-new-missing", "rows-unchanged", "key-unique", "columns-present", "in-range")
@@ -245,6 +246,13 @@ class ColumnSummary(_Base):
     std: float | None = None
 
 
+class ShapesSummary(ShapesLayer):
+    """The shapes a step returned: what the layer holds (``ShapesLayer``) and each attribute column's
+    statistics over every feature (``columns``; the geometry isn't one of them)."""
+
+    columns: list[ColumnSummary] = Field(default_factory=list)
+
+
 class CheckResult(_Base):
     """What one check found on one run's output: the check as the step listed it (``check`` is its built-in
     name or its function as written, ``params`` its settings), whether it held, and each problem in words
@@ -317,6 +325,11 @@ class StepRun(_Base):
     statistics, and a step that reads it records, as that input's fingerprint, the ``fingerprint`` of the run
     that made it.
 
+    A run whose function returned shapes (a ``geopandas.GeoDataFrame``) has ``output_type`` ``shapes`` and
+    describes them in ``shapes``: the layer and each attribute column's statistics. Its ``output`` is the
+    shapes' fingerprint (``operations/_shapes_identity.py``) and ``stored_as`` their object in the store, as
+    GeoParquet.
+
     ``checks`` holds the result of each check the step lists. When one failed the output is a failed one:
     ``succeeded`` is False and ``error`` names the checks, though the output is still described (so it can
     be looked at), and nothing reads it.
@@ -349,6 +362,7 @@ class StepRun(_Base):
     columns: list[ColumnSummary] = Field(default_factory=list)
     grid: GridSummary | None = None
     lazy: bool = False
+    shapes: ShapesSummary | None = None
     checks: list[CheckResult] = Field(default_factory=list)
     observed: Observation | None = None
     isolated: bool = False

@@ -18,6 +18,7 @@ from latris.schema._base import SchemaModel
 from latris.schema.common import AIActor, HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
 from latris.schema.grids import GridInfo
+from latris.schema.shapes import ShapesInfo
 
 
 class _Base(SchemaModel):
@@ -40,9 +41,12 @@ class ColumnSpec(_Base):
     description: str | None = None
 
 
-DatasetKind = Literal["table", "grid"]  # what the bytes hold; shapes come later (#371)
-# How the bytes are read: into a table (CSV, TSV), or into a grid (a NetCDF file, a Zarr folder).
-DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr"]
+DatasetKind = Literal["table", "grid", "shapes"]  # what the bytes hold
+# How the bytes are read: into a table (CSV, TSV), into a grid (a NetCDF file, a Zarr folder), or into shapes
+# (a GeoPackage, GeoJSON, GeoParquet, or a shapefile as a .zip of its parts).
+DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr", "gpkg", "geojson", "geoparquet", "shapefile"]
+# Each kind as a sentence names it: "dataset X holds a grid", "step Y made shapes".
+KIND_SAID: dict[str, str] = {"table": "a table", "grid": "a grid", "shapes": "shapes"}
 
 
 class DatasetBytes(_Base):
@@ -88,6 +92,7 @@ class Dataset(Provenanced):
     rows: int | None = None
     columns: list[ColumnSpec] = Field(default_factory=list)
     grid: GridInfo | None = None
+    shapes: ShapesInfo | None = None
     files: int | None = None
     license: str | None = None
     author: HumanActor | AIActor | None = None

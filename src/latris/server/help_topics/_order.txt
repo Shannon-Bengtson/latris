@@ -10,6 +10,7 @@ formalise-overview
 gather-data
 data-recipes
 data-grids
+data-shapes
 gather-references
 build-compose
 build-canvas

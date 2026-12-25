@@ -521,7 +521,7 @@ or leaves out one it can.
 | A dataset's bytes, a step's output | *(content-addressed objects, outside git)* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s and, once a person has reviewed it, its `Review` under `checked`: `author`, `at`, `how` (`code` or `behaviour`), `definition` (the fingerprint of what was reviewed) and `run_id` (the run it was made with); one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
-| Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read) | `data/runs.jsonl` |
+| Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read; what the step made is described by its kind's own fields: a table's `rows` and `columns`, a grid's `grid`, shapes' `shapes`) | `data/runs.jsonl` |
 | Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`, `input_fingerprints`) | `analysis/runs.jsonl` |
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |
@@ -919,12 +919,16 @@ Two top-level concerns have their own files. **Both are built.**
   store, outside git (`repo/store.py`). It names them by `fingerprint`
   and keeps the earlier ones in `history`; registering changed bytes
   under the same name is a new version, and clears a person's check.
-  Its `kind` is `table` (a CSV or TSV file) or `grid` (a NetCDF file or
-  a Zarr folder): a grid has no rows or columns, and `grid`
+  Its `kind` is `table` (a CSV or TSV file), `grid` (a NetCDF file or
+  a Zarr folder) or `shapes` (a GeoPackage, GeoJSON, GeoParquet or a
+  zipped shapefile): a grid has no rows or columns, and `grid`
   (`schema/grids.py::GridInfo`) says what its file holds and what it
   doesn't say; a folder's `fingerprint` names its tree in the store and
-  `files` counts its files. These are optional additions, so the schema
-  version is unchanged (see "Schema version").
+  `files` counts its files. Shapes' `rows` are their features and their
+  `columns` their attributes, and `shapes` (`schema/shapes.py::ShapesInfo`)
+  says the rest: geometry types, coordinate system, extent, the shapes'
+  own fingerprint, and what the file doesn't say. These are optional
+  additions, so the schema version is unchanged (see "Schema version").
   Nothing changes a dataset in place: data is prepared by a recipe's
   steps (`schema/recipes.py`). Every reader, an analysis or a test, goes
   through one loader (`operations/data_access.py`), which also reads a

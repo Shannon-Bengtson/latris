@@ -222,3 +222,31 @@ def test_column_stats(client: TestClient, uploaded_dataset: dict) -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert isinstance(data, dict)
+
+
+# ── Shapes (#371) ─────────────────────────────────────────────────────
+
+
+def test_uploaded_shapes_are_registered_as_shapes_and_are_not_a_table(client: TestClient) -> None:
+    pytest.importorskip("geopandas")
+    pytest.importorskip("pyogrio")
+    geojson = (b'{"type": "FeatureCollection", "features": ['
+               b'{"type": "Feature", "properties": {"id": "a", "people": 3}, '
+               b'"geometry": {"type": "Point", "coordinates": [151.2, -33.9]}}, '
+               b'{"type": "Feature", "properties": {"id": "b", "people": 5}, '
+               b'"geometry": {"type": "Point", "coordinates": [144.9, -37.8]}}]}')
+    resp = client.post("/api/datasets/upload", files={"file": ("sites.geojson", geojson, "application/geo+json")})
+    assert resp.status_code == 201, resp.text
+    dataset = resp.json()["result"]
+    assert (dataset["name"], dataset["kind"], dataset["format"], dataset["rows"]) == ("sites", "shapes", "geojson", 2)
+    assert [c["name"] for c in dataset["columns"]] == ["id", "people"]
+    info = dataset["shapes"]
+    assert info["geometry_types"] == {"Point": 2} and info["coordinate_system"] == "EPSG:4326"
+    assert info["extent"] == [144.9, -37.8, 151.2, -33.9] and info["fingerprint"].startswith("sha256:")
+    # A page of rows and a column's statistics read a table: shapes are refused in words, as a grid is.
+    page = client.get(f"/api/datasets/{dataset['id']}/preview")
+    assert page.status_code == 422 and "is shapes" in page.json()["detail"]
+    # What is nearly shapes is refused saying what to give, and nothing is registered.
+    part = client.post("/api/datasets/upload", files={"file": ("sites.shp", b"\x00\x00\x27\x0a", "application/octet-stream")})
+    assert part.status_code == 422 and "put them in one .zip" in part.json()["detail"]
+    assert [d["name"] for d in client.get("/api/datasets").json()] == ["sites"]

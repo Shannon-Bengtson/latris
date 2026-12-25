@@ -191,7 +191,7 @@ A check that compares the output with a lazy input, such as `rows-unchanged` or 
 
 Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
 
-A step that made a grid has a view of its own: `latris data grid <recipe> <step>` (see the Gridded Data topic).
+A step that made a grid has a view of its own: `latris data grid <recipe> <step>` (see the Gridded Data topic). So does one that made shapes: `latris data shapes <recipe> <step>` (see the Shapes topic).
 
 ## Fingerprints
 

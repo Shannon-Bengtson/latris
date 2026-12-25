@@ -75,5 +75,5 @@ def test_what_is_not_one_is_refused() -> None:
     with pytest.raises(ValidationError):
         GridInfo(fingerprint="not-a-fingerprint", rules="latris-grid/1")
     with pytest.raises(ValidationError):
-        Dataset(id=new_id("dataset"), name="s", description="", kind="shapes", source_type="file",  # type: ignore[arg-type]
+        Dataset(id=new_id("dataset"), name="s", description="", kind="cloud", source_type="file",  # type: ignore[arg-type]
                 location="s", fingerprint=fingerprint_of(b"s"), size=1)

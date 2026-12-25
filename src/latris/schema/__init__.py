@@ -117,7 +117,7 @@ from latris.schema.provenance import (
     Signoff,
     SignoffLog,
 )
-from latris.schema.recipes import ColumnSummary, Recipe, Step, StepRun
+from latris.schema.recipes import ColumnSummary, Recipe, ShapesSummary, Step, StepRun
 from latris.schema.references import (
     Reference,
     ReferenceLibrary,
@@ -145,6 +145,7 @@ from latris.schema.sd import (
     SDTableSet,
     TablePoint,
 )
+from latris.schema.shapes import ShapesInfo, ShapesLayer
 from latris.schema.substrate import (
     Edge,
     EdgeKind,
@@ -163,6 +164,9 @@ __all__ = [
     "DataRemote",
     "ColumnSummary",
     "Recipe",
+    "ShapesInfo",
+    "ShapesLayer",
+    "ShapesSummary",
     "Step",
     "StepRun",
     "Fingerprint",

@@ -1,4 +1,5 @@
-"""Datasets: registering one (a table, or a grid), its column metadata, and reading a page or a column's statistics.
+"""Datasets: registering one (a table, a grid or shapes), its column metadata, and reading a page or a
+column's statistics.
 
 A dataset's registration is committed (``data/datasets.yaml``); its bytes go to the data store, outside git
 (``repo/store.py``; docs/engineering/DATA.md → "No data in git"). Nothing here changes a dataset's bytes:
@@ -102,7 +103,10 @@ def add_dataset(
     A CSV or TSV file is a table. A NetCDF file or a Zarr folder is a grid (``kind`` ``grid``; needs
     ``latris[grid]``): its registration says what it holds (``Dataset.grid``: variables, dimensions, units,
     calendar and coordinate system, read from the file where it follows the CF conventions, and what the file
-    doesn't say). A folder is stored as a tree: each file an object, and a manifest naming them.
+    doesn't say). A folder is stored as a tree: each file an object, and a manifest naming them. A GeoPackage,
+    a GeoJSON or GeoParquet file, or a shapefile in a .zip is shapes (``kind`` ``shapes``; needs
+    ``latris[geo]``): ``Dataset.shapes`` says what the layer holds (features, geometry types, coordinate
+    system, extent), and its attributes are the dataset's columns.
 
     The registration records the bytes' fingerprint and size, when they were retrieved, where they came from
     (``location``, as the caller gives it; by default the file's path in the project, or its name when it is
@@ -181,12 +185,18 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
     """Read what is at *file_path* as the kind of data it is, store its bytes, and give what a registration
     says of it: the bytes' fingerprint, size and format, the fields that describe it (``facts``), and a few
     words for the commit (``what``). What can't be read is refused before anything is stored."""
-    from latris.operations import _grids
+    from latris.operations import _grids, _shapes
 
+    nothing: dict[str, Any] = {"rows": None, "columns": [], "grid": None, "shapes": None, "files": None,
+                               "schema_info": None}
     grid_format = _grids.format_of(file_path)
     if file_path.is_dir() and grid_format is None:
         raise ValueError(f"{file_path.name} is a folder that isn't a Zarr folder (it has no zarr.json or .zgroup): "
-                         "a dataset is a CSV or TSV file, a NetCDF file or a Zarr folder")
+                         "a dataset is a CSV or TSV file, a NetCDF file or a Zarr folder, or a file of shapes "
+                         "(a GeoPackage, GeoJSON, GeoParquet, or a shapefile in a .zip)")
+    shapes_format = None if grid_format is not None else _shapes.format_of(file_path)
+    if shapes_format is not None:
+        return _read_shapes(root, file_path, shapes_format, nothing)
     if grid_format is None:
         from latris.operations._tables import format_of, infer_column_specs, read_table
 
@@ -196,7 +206,7 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
         fingerprint = store.put_file(root, file_path)
         return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": fmt,
                 "what": f"{len(df)} rows, {len(columns)} columns",
-                "facts": {"kind": "table", "rows": len(df), "columns": columns, "grid": None, "files": None,
+                "facts": {**nothing, "kind": "table", "rows": len(df), "columns": columns,
                           "schema_info": {"columns": [c.name for c in columns]}}}
 
     from latris.operations import _grid_identity
@@ -224,8 +234,29 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
     return {"fingerprint": fingerprint, "size": size, "format": grid_format,
             "what": f"a grid: {len(info.variables)} variable{'' if len(info.variables) == 1 else 's'} over "
                     f"{', '.join(f'{d} ({n})' for d, n in info.dimensions.items()) or 'no dimensions'}",
-            "facts": {"kind": "grid", "rows": None, "columns": [], "grid": info, "files": files,
-                      "schema_info": None}}
+            "facts": {**nothing, "kind": "grid", "grid": info, "files": files}}
+
+
+def _read_shapes(root: Path, file_path: Path, fmt: str, nothing: dict[str, Any]) -> dict[str, Any]:
+    """``_read_for_registration`` for a file of shapes (needs ``latris[geo]``): its features are the dataset's
+    rows, their attributes its columns, and ``Dataset.shapes`` says what the layer holds."""
+    from latris.operations import _shapes, _shapes_identity
+    from latris.operations._tables import infer_column_specs
+
+    _shapes.require_shapes_libraries()
+    try:
+        shapes, layer = _shapes.read_file(file_path, fmt)
+        info = _shapes.describe(shapes, _shapes_identity.shapes_fingerprint(shapes), layer)
+    except (ValueError, _shapes_identity.ShapesTypeError) as exc:
+        raise ValueError(f"{file_path.name}: {exc}") from None
+    columns = infer_column_specs(_shapes_identity.attributes(shapes))
+    fingerprint = store.put_file(root, file_path)
+    kinds = ", ".join(f"{count} {name}" for name, count in info.geometry_types.items()) or "no geometries"
+    return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": fmt,
+            "what": f"shapes: {info.features} feature{'' if info.features == 1 else 's'} ({kinds}), "
+                    f"{len(columns)} attribute{'' if len(columns) == 1 else 's'}",
+            "facts": {**nothing, "kind": "shapes", "rows": info.features, "columns": columns, "shapes": info,
+                      "schema_info": {"columns": [c.name for c in columns]}}}
 
 
 def remove_dataset(
