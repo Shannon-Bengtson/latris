@@ -6,6 +6,7 @@ CRUD for interpretation sections (editable AI prose with version history).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -212,7 +213,7 @@ def extract_claims(
     paths = require_project(root)
     if model_type == MODEL_WIDE:
         return _model_wide_claims(section_type, paths)
-    extractors = {
+    extractors: dict[str, Callable[..., list[str]]] = {
         "structural_summary": _extract_structural_summary,
         "key_findings": _extract_key_findings,
         "sensitivity": _extract_sensitivity,
@@ -832,13 +833,44 @@ def _extract_structural_summary(model_type: str, paths) -> list[str]:
     return claims
 
 
+def _key_centrality(model_type: str, paths, substrate, causal, for_reader: bool) -> list[str]:
+    """Key findings' claims from graph centrality: where the most causal paths meet, and the best-linked factor."""
+    from latris.operations.graph_analysis import compute_centrality
+
+    claims: list[str] = []
+    centrality = compute_centrality(substrate.entities, causal)
+    # Top 3 by betweenness, outcomes excluded — same ranking as
+    # Sensitivity and Implications, so the sections don't disagree.
+    entity_labels = {e.id: e.label for e in substrate.entities}
+    top = _leverage_candidates(centrality, causal, _outcome_ids(paths, model_type))[:3]
+    if top and for_reader:
+        claims.append(f"{_reader_names([entity_labels.get(c.entity_id, c.entity_id[:8]) for c in top])} "
+                      f"{'is' if len(top) == 1 else 'are'} where the most chains of cause and effect in the "
+                      "model meet (leaving out what it explains).")
+    elif top:
+        top_names = [
+            f"{entity_labels.get(c.entity_id, c.entity_id[:8])} (betweenness: {c.betweenness:.2f})" for c in top
+        ]
+        claims.append(f"Factors the most causal paths run through (outcomes excluded): {', '.join(top_names)}.")
+
+    # Highest degree
+    by_degree = sorted(centrality, key=lambda c: c.degree_total, reverse=True)
+    if by_degree and for_reader:
+        top_deg = by_degree[0]
+        claims.append(f"{entity_labels.get(top_deg.entity_id, '')} is linked to more factors than any other "
+                      f"({reader.whole(top_deg.degree_total)}).")
+    elif by_degree:
+        top_deg = by_degree[0]
+        claims.append(
+            f"Highest connectivity: {entity_labels.get(top_deg.entity_id, '')} "
+            f"({top_deg.degree_total} connections)."
+        )
+    return claims
+
+
 def _extract_key_findings(model_type: str, paths, *, for_reader: bool = False) -> list[str]:
     """Top findings + key structural properties."""
-    from latris.operations.graph_analysis import (
-        causal_edges,
-        compute_centrality,
-        find_loops,
-    )
+    from latris.operations.graph_analysis import causal_edges, find_loops
 
     substrate = _scoped_substrate(paths, model_type)
     claims: list[str] = []
@@ -847,33 +879,7 @@ def _extract_key_findings(model_type: str, paths, *, for_reader: bool = False) -
     # non-causal kinds inflate degrees and create phantom loops.
     causal = causal_edges(substrate.edges)
     if substrate.entities and causal and _centrality_applies(model_type):
-        centrality = compute_centrality(substrate.entities, causal)
-        # Top 3 by betweenness, outcomes excluded — same ranking as
-        # Sensitivity and Implications, so the sections don't disagree.
-        entity_labels = {e.id: e.label for e in substrate.entities}
-        top = _leverage_candidates(centrality, causal, _outcome_ids(paths, model_type))[:3]
-        if top and for_reader:
-            claims.append(f"{_reader_names([entity_labels.get(c.entity_id, c.entity_id[:8]) for c in top])} "
-                          f"{'is' if len(top) == 1 else 'are'} where the most chains of cause and effect in the "
-                          "model meet (leaving out what it explains).")
-        elif top:
-            top_names = [
-                f"{entity_labels.get(c.entity_id, c.entity_id[:8])} (betweenness: {c.betweenness:.2f})" for c in top
-            ]
-            claims.append(f"Factors the most causal paths run through (outcomes excluded): {', '.join(top_names)}.")
-
-        # Highest degree
-        by_degree = sorted(centrality, key=lambda c: c.degree_total, reverse=True)
-        if by_degree and for_reader:
-            top_deg = by_degree[0]
-            claims.append(f"{entity_labels.get(top_deg.entity_id, '')} is linked to more factors than any other "
-                          f"({reader.whole(top_deg.degree_total)}).")
-        elif by_degree:
-            top_deg = by_degree[0]
-            claims.append(
-                f"Highest connectivity: {entity_labels.get(top_deg.entity_id, '')} "
-                f"({top_deg.degree_total} connections)."
-            )
+        claims += _key_centrality(model_type, paths, substrate, causal, for_reader)
 
     # Loop participation
     if _declares(model_type, "loop_claims") and causal:
