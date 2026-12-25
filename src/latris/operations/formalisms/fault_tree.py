@@ -12,6 +12,7 @@ from latris.operations.formalisms import (
     ResultKind,
     _risk_mc,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -78,6 +79,13 @@ def _claims(paths, section: str) -> list[str]:
         if unsourced:
             claims.append(f"Probabilities with no stated source: {', '.join(unsourced[:5])}.")
     return claims
+
+
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import fault_tree
+
+    return fault_tree.analyse(root=root)
 
 
 # ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
@@ -261,8 +269,10 @@ def _apply(spec_ft, verified_by: str, root: Path) -> int:
 
 def _outcome_ids(paths) -> set[str]:
     from latris.operations import fault_tree
+    from latris.operations.membership import left_out
 
-    return {eid for eid, t in fault_tree.get_events(root=paths.root).items() if t == "top_event"}
+    out = left_out(paths, "fault_tree")  # a top event left out of the tree isn't its outcome
+    return {eid for eid, t in fault_tree.get_events(root=paths.root).items() if t == "top_event" and eid not in out}
 
 
 def _set_outcome(target: str, root: Path) -> Any:
@@ -392,11 +402,13 @@ register(Formalism(
     structure_problems=_problems,
     validators={
         "ft_events_classified": ("ft_no_top", "ft_many_tops"),
-        "ft_gates_complete": ("ft_no_gate", "ft_no_inputs", "ft_vote_k", "ft_leaf_has_inputs"),
+        "ft_gates_complete": ("ft_no_gate", "ft_no_inputs", "ft_vote_k", "ft_leaf_has_inputs",
+                              "ft_input_left_out"),
         "ft_tree_connected": ("ft_cycle", "ft_not_in_tree"),
     },
     whole_label="(tree)",
     claims=_claims,
+    reader_claims=live_reader(_analysed, _reader_claims),
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Give every basic event a probability to rank the events by importance.",

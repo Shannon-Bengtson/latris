@@ -190,11 +190,20 @@ def test_build_spec_share_link_report(built, tmp_path, git_identity):
     assert "Briggs" in md
     src = mermaid(ProjectPaths(root), model_type="markov")
     assert '[["Dead"]]' in src and '|"0.05"|' in src
-    sens = extract_claims("sensitivity", "markov", root=root)
+    from latris.operations import formalisms
+
+    # The type's own claims, as the modeller reads them; the reader's sections word them (#464).
+    paths = ProjectPaths(root)
+    sens = formalisms.claims("markov", paths, "sensitivity")
     assert any("ICER is the threshold" in c for c in sens) or any("Never" in c for c in
-                                                                  extract_claims("implications", "markov", root=root))
+                                                                  formalisms.claims("markov", paths, "implications"))
+    sens = extract_claims("sensitivity", "markov", root=root)
+    assert not any("ICER" in c for c in sens)
+    assert any("only if each extra" in c for c in sens) or any("never the best value" in c for c in
+                                                               extract_claims("implications", "markov", root=root))
+    assert any("choose" in c for c in formalisms.claims("markov", paths, "answer"))
     answer = extract_claims("answer_to_question", "markov", root=root)
-    assert any("choose" in c for c in answer)
+    assert any("Screening is the better choice" in c for c in answer)
 
 
 def test_routes_and_cli(built):

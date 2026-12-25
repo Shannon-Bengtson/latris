@@ -14,6 +14,7 @@ from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
 from latris.operations import view_attributes as va
 from latris.operations.init import init_project
+from latris.operations.project import select_model_types
 
 runner = CliRunner()
 
@@ -29,6 +30,7 @@ def loop(tmp_path: Path, git_identity, monkeypatch) -> Path:
     """Workload -> Burnout -> Departures -> Workload, all '+'."""
     root = tmp_path / "p"
     init_project(root, statement="Why do people leave?")
+    select_model_types(["dag"], root=root)  # the one type here that accepts all four analyses below
     ids = [node_ops.add_node(n, kind="variable", root=root)[0].id for n in ("Workload", "Burnout", "Departures")]
     for a, b in zip(ids, ids[1:] + ids[:1], strict=True):
         edge, _ = edge_ops.add_edge(a, b, kind="causal", root=root)
@@ -50,6 +52,7 @@ def test_graph_analyses(loop: Path) -> None:
 def test_dag_identification(tmp_path: Path, git_identity, monkeypatch) -> None:
     root = tmp_path / "dag"
     init_project(root, statement="Does training cut turnover?")
+    select_model_types(["dag"], root=root)
     n = {x: node_ops.add_node(x, kind="variable", root=root)[0].id for x in ("Size", "Training", "Turnover")}
     for a, b in (("Size", "Training"), ("Size", "Turnover"), ("Training", "Turnover")):
         edge_ops.add_edge(n[a], n[b], kind="causal", root=root)

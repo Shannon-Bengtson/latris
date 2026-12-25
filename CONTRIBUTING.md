@@ -46,8 +46,9 @@ Requires Python 3.11+ and git 2.40+ with a configured `user.name` /
 ## Versioning
 
 Never edit `src/latris/__init__.py` by hand — use
-`bash scripts/bump-version.sh <version>` (bumps, commits, and tags;
-pushing a `v*` tag triggers the PyPI publish workflow).
+`bash scripts/bump-version.sh <version>` (bumps, commits, and tags).
+A release is a run of the Publish workflow, which runs that script
+itself; a tag pushed by hand publishes nothing.
 
 ## License
 

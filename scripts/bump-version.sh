@@ -10,9 +10,9 @@ set -euo pipefail
 # Updates:
 #   - src/latris/__init__.py  (__version__ — read by hatchling)
 #
-# Then commits the bump and creates a git tag (v0.3.1). The v* tag is what
-# triggers .github/workflows/publish.yml to publish to PyPI — so remember
-# to push the tag.
+# Then commits the bump and creates a git tag (v0.3.1). The Publish workflow
+# (.github/workflows/publish.yml) runs this and pushes both; a tag pushed by
+# hand publishes nothing.
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -78,7 +78,7 @@ if [[ "$CREATE_TAG" == true ]]; then
     echo ""
     echo "Done. Push with:"
     echo "  git push && git push --tags"
-    echo "(pushing the tag triggers the PyPI publish workflow)"
+    echo "(this publishes nothing: a release is a run of the Publish workflow)"
 else
     echo ""
     echo "Done (no tag created). Push with:"

@@ -350,11 +350,17 @@ def _trace_escalation(bt: BowTie, of: dict[str, list[str]]) -> None:
 
 
 def load_bow_tie(*, root: Path | None = None) -> BowTie:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    el = {k: v for k, v in get_elements(root=paths.root).items() if k in labels}
-    out, outside, problems = _bow_tie_links(substrate, el)
+    # What a person left out of the bow-tie is out of it: its elements, and the links to and from them
+    # (operations/membership.py). What is left is checked as it stands.
+    kept = without_left_out(paths, MODEL_TYPE, substrate)
+    nodes = {e.id for e in kept.entities}
+    el = {k: v for k, v in get_elements(root=paths.root).items() if k in nodes}
+    out, outside, problems = _bow_tie_links(kept, el)
     barriers = {b.target_id: b for b in get_barriers(root=paths.root).entries if b.target_id in el}
     freqs = {f.target_id: f for f in get_frequencies(root=paths.root).entries if f.target_id in el}
     of: dict[str, list[str]] = defaultdict(list)

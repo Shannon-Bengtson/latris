@@ -61,6 +61,10 @@ FIELD_GUIDANCE: dict[tuple[str, str], str] = {
         "1-2 sentences: how the source affects the target — mechanism, sign, "
         "and any conditions."
     ),
+    ("step", "rationale"): (
+        "1-2 sentences: why this step is in the recipe and why it treats the data the way it does, in "
+        "terms of the modelling question. Go by its docstring, its settings and what its newest run changed."
+    ),
     ("citation", "attribute"): (
         "Which part of the cited work supports this claim — page/section/"
         "figure where applicable, or 'overall thesis' if work-level."

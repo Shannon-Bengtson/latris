@@ -1073,6 +1073,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - No network? `latris docs` prints the README's "For AI agents" section from the installed package (`latris docs readme`, `latris docs llms` for this file).
 
 - The README's "For AI agents" section has a complete causal-loop-diagram session: git identity, nodes, links by label, polarity with a rationale (`latris view set cld <edge> polarity + --rationale "..."`), sources and evidence, coherence and loop checks, findings (`latris finding add`), and the client report with a Mermaid diagram (`latris export md --pack client --no-ai`).
+- The graph analyses (`latris analyse loops`, `propagate`, `drivers`, `paths`, `d-sep`, `blanket`, `adjustment-sets`) each run inside a model type that accepts them, never on the map as such: with one such type in the project it is used, with several name one with `--type`, with none the command refuses and says which model types accept it. Each reads that type without what was left out of it and says which type it read (`model_type`).
 - `latris --json <command>` gives machine-readable output for the core commands, analyses (loops, paths, adjustment sets), BN/SD/FCM parameters, inference and simulation.
 - Ask before you build: unless the request already says, ask the person (one message, at most four short questions) for the background and the decision it informs, who will read it, what they expect the answer to be, and whether there is a number the decision turns on. Record it with `context:` in a build spec (`background`, `audience`, `boundary`, `intuition`) or `latris project set background|audience|boundary|predictions "..."`; the report opens with it. If they'd rather you just build, record each unanswered point with `latris question add` or `latris assumption add`. If the decision turns on a number ("stock above 30 kt at year 10"), record it once its factor exists: `latris threshold add "<factor>" above|below <value> [--units U] [--time T] [--description "..."]` (or `thresholds:` in a build spec), then say where the number comes from, naming the threshold by its ID: `latris evidence add <id> value <key>`, `latris assumption add "..." --target <id>` or `latris decision add "..." --rationale "..." --target <id>`. Never invent a threshold the person didn't give.
 - Ask at each phase too: `latris checkpoint show` (printed after `build` and `gate communicate` when you're an agent) gives the next checkpoint — framing, structure, values, surprise, testing, audience — with questions built from the model (named factors, the least-supported link, the values sensitivity ranks highest). Ask them in one message and end your turn; record the person's words with `latris checkpoint record <checkpoint> --answers "..."`. Nothing is refused: to carry on without them, `latris checkpoint skip <checkpoint> --rationale "..."`, or `latris checkpoint pace just-build` if they said to just build. The report's "What the person reviewed" section shows each one answered, skipped or never asked.
@@ -1801,9 +1802,10 @@ built 3 factors, 3 links, 1 sources, 1 citations, 1 assumptions, 0 questions ·
 commit a04929bfde
 ```
 
-### `latris analyse loops`
+### `latris analyse loops --type cld`
 
 ```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                                ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -1814,10 +1816,10 @@ commit a04929bfde
 1 loop(s) found.
 ```
 
-### `latris --json analyse loops`
+### `latris --json analyse loops --type cld`
 
 ```
-{"result": {"loops": [{"classification": "R", "node_ids": ["node_01KE6Q9JG3RZVX73DJFW0ZX18K", "node_01KE6Q9JG4E58Y06CR2GV8NSQJ", "node_01KE6Q9JG55JFRR1FJHKYACVFN"], "edge_ids": ["edge_01KE6Q9JG6J88WW4MJMHJTGDQS", "edge_01KE6Q9JG8ZXRNP0S7DF1CPMHF", "edge_01KE6Q9JG9RVX8TW7EYH9QEGPE"], "labels": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "model_types": ["cld"]}], "count": 1, "complete": true}}
+{"result": {"model_type": "cld", "loops": [{"classification": "R", "node_ids": ["node_01KE6Q9JG3RZVX73DJFW0ZX18K", "node_01KE6Q9JG4E58Y06CR2GV8NSQJ", "node_01KE6Q9JG55JFRR1FJHKYACVFN"], "edge_ids": ["edge_01KE6Q9JG6J88WW4MJMHJTGDQS", "edge_01KE6Q9JG8ZXRNP0S7DF1CPMHF", "edge_01KE6Q9JG9RVX8TW7EYH9QEGPE"], "labels": ["Workload per volunteer", "Volunteer burnout", "Volunteer departures"], "model_types": ["cld"]}], "count": 1, "complete": true}}
 ```
 
 _Attaching a citation says only that it was attached. Reading the source and recording what it says is a separate step; links can be named "From -> To"._
@@ -5758,9 +5760,10 @@ point(s)
 
 _The diagram's own loop list now includes feedback through the stock._
 
-### `latris analyse loops`
+### `latris analyse loops --type cld`
 
 ```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                  ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -7160,9 +7163,19 @@ Projected dag view: 25 entities, 23 edges
 
 CLD loop analysis and DAG structural analysis — qualitative computation on the existing stable views.
 
+_A graph analysis runs inside a model type that accepts it, and reads that type as its check does: without what was left out of it. This project has several such types, so each command names one; with one it needs no `--type`, and with none it is refused._
+
 ### `latris analyse loops`
 
 ```
+error: `latris analyse loops` runs inside one model type, and this project has 2
+that accept it: name one with --type (cld, dag)
+```
+
+### `latris analyse loops --type cld`
+
+```
+Model type read: cld
 ┏━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ # ┃ Type ┃ Length ┃ Variables                                  ┃
 ┡━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
@@ -7173,10 +7186,11 @@ CLD loop analysis and DAG structural analysis — qualitative computation on the
 2 loop(s) found.
 ```
 
-### `latris analyse propagate Vehicle Emissions`
+### `latris analyse propagate Vehicle Emissions --type cld`
 
 ```
-Qualitative effects from Vehicle Emissions ↑    
+Model type read: cld
+   Qualitative effects from Vehicle Emissions ↑    
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
 ┃ Variable           ┃ Effect ┃ + paths ┃ − paths ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
@@ -7209,9 +7223,10 @@ test_01KE7511013S01DW6B4HW38N3M
 5 tests: 1 passed, 4 not run. · commit 668aee80ea
 ```
 
-### `latris analyse blanket Air Quality Index`
+### `latris analyse blanket Air Quality Index --type dag`
 
 ```
+Model type read: dag
 Markov blanket of Air Quality Index:
   • Clinic Visits
   • Green Infrastructure
@@ -7219,23 +7234,26 @@ Markov blanket of Air Quality Index:
   • Vehicle Emissions
 ```
 
-### `latris analyse d-sep Vehicle Emissions Respiratory Health`
+### `latris analyse d-sep Vehicle Emissions Respiratory Health --type dag`
 
 ```
+Model type read: dag
 NOT d-separated: Vehicle Emissions ⫫̸ Respiratory Health | {(nothing)}
 There is an active path between these variables given the conditioning set.
 ```
 
-### `latris analyse d-sep Vehicle Emissions Respiratory Health --given Air Quality Index`
+### `latris analyse d-sep Vehicle Emissions Respiratory Health --given Air Quality Index --type dag`
 
 ```
+Model type read: dag
 NOT d-separated: Vehicle Emissions ⫫̸ Respiratory Health | {Air Quality Index}
 There is an active path between these variables given the conditioning set.
 ```
 
-### `latris analyse paths Vehicle Emissions Respiratory Health`
+### `latris analyse paths Vehicle Emissions Respiratory Health --type dag`
 
 ```
+Model type read: dag
 Paths from Vehicle Emissions to Respiratory Health:
 
   1. Vehicle Emissions → Air Quality Index (chain) → Respiratory Health 
@@ -7619,10 +7637,11 @@ recorded · run analysis-run_01KE75KAY3H92QX9XRCQRMWH8Y · commit 257088c699
 
 _Upstream: what drives a factor, nearest first (`analyse propagate` runs downstream), and the shortest chain of links between two factors._
 
-### `latris analyse drivers Respiratory Health --steps 2`
+### `latris analyse drivers Respiratory Health --steps 2 --type cld`
 
 ```
-What drives Respiratory Health within 2 link(s)                
+Model type read: cld
+               What drives Respiratory Health within 2 link(s)                
 ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
 ┃ Factor               ┃ Links away ┃ Through              ┃ Shortest chains ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
@@ -9033,24 +9052,15 @@ sensitivity (fault_tree) · interpret-section_01KE76QYV0PCM5K415K9H5PZQ2 ·
 state=generated
 
 Claims
-  1. Basic events by importance (Fussell–Vesely: the share of the top-event 
-probability that needs the event):
-  2.   - Control fault: 0.42 (value not verified)
-  3.   - Pump B mechanical failure: 0.33 (value not verified)
-  4.   - Pump A mechanical failure: 0.33
-  5.   - Supply 1 fails: 0.17 (value not verified)
-  6.   - Supply 2 fails: 0.17 (value not verified)
-  7. The most important values nobody has verified yet: Control fault, Pump B 
-mechanical failure — check these first.
-  8. Control fault is part of the ways that make up 42% of the chance of Loss of
+  1. Control fault is part of the ways that make up 42% of the chance of Loss of
 cooling: its probability hasn't been checked.
-  9. Pump B mechanical failure is part of the ways that make up 33% of the 
+  2. Pump B mechanical failure is part of the ways that make up 33% of the 
 chance of Loss of cooling: its probability hasn't been checked.
-  10. Pump A mechanical failure is part of the ways that make up 33% of the 
+  3. Pump A mechanical failure is part of the ways that make up 33% of the 
 chance of Loss of cooling.
-  11. How many times Loss of cooling happens in 10,000 cases: most likely about 
+  4. How many times Loss of cooling happens in 10,000 cases: most likely about 
 12; 90 in 100 runs fall between 5.8 and 62.
-  12. The spread comes mostly from the chance of "Control fault".
+  5. The spread comes mostly from the chance of "Control fault".
 
 Prose
 (mock interpretation prose) The structural analysis shows three feedback loops, 
@@ -9775,26 +9785,18 @@ implications (bow_tie) · interpret-section_01KE77A8SGYC13MENXBCAHSB1F ·
 state=claims_only
 
 Claims
-  1. Where another independent barrier would help most: Impact damage → Loss of 
-containment, Corrosion → Loss of containment, Overpressure → Loss of 
-containment, Loss of containment → Toxic exposure.
-  2. Barriers on more than one line — one failure defeats every line they guard:
-Gas detection.
-  3. Escalation factors with no control: Relief valve not tested → Pressure 
-relief valve.
-  4. Barriers degraded or not in place: Corrosion inhibitor.
-  5. Barriers nobody owns: Emergency shutdown.
-  6. Another independent barrier would help most on the line from Impact damage 
+  1. Another independent barrier would help most on the line from Impact damage 
 to Loss of containment, the line from Corrosion to Loss of containment, the line
 from Overpressure to Loss of containment and the line from Loss of containment 
 to Toxic exposure.
-  7. Gas detection guards more than one line, so one failure there opens every 
+  2. Gas detection guards more than one line, so one failure there opens every 
 line it is on.
-  8. Nothing controls what weakens a barrier here: Relief valve not tested, 
+  3. Nothing controls what weakens a barrier here: Relief valve not tested, 
 which weakens Pressure relief valve.
-  9. Not fully in place yet: Corrosion inhibitor.
-  10. To meet the target for Fire, a further independent barrier would have to 
+  4. Not fully in place yet: Corrosion inhibitor.
+  5. To meet the target for Fire, a further independent barrier would have to 
 fail no more than about 8 in 100 times it is needed (8%).
+  6. Nobody is named as owning Emergency shutdown.
 
 Prose
 (empty)
@@ -10224,32 +10226,25 @@ state=claims_only
 Claims
   1. BOW_TIE: Modelling question: How well protected are we against a loss of 
 containment?
-  2. BOW_TIE: Lines with no effective barrier: Impact damage → Loss of 
-containment.
-  3. BOW_TIE: Lines resting on a single effective barrier: Corrosion → Loss of 
-containment, Overpressure → Loss of containment, Loss of containment → Toxic 
-exposure.
-  4. BOW_TIE: Estimated frequency of Loss of containment: 0.025 per year (layer 
-of protection; barriers assumed independent).
-  5. BOW_TIE: Consequences per year: Fire 0.000125; Toxic exposure 0.0025.
-  6. BOW_TIE: Fire does not meet its target: 0.000125 against 1e-05 per year. A 
-further independent layer would need a probability of failure on demand of 0.08 
-or less.
-  7. EVENT_TREE: Contained release: 0.0171 per year, mostly through Gas 
-detected=yes, Isolation succeeds=yes (100%).
-  8. EVENT_TREE: Gas cloud dispersed: 0.00221 per year, mostly through Gas 
-detected=no, Ignition=no (63%).
-  9. EVENT_TREE: Jet fire: 0.00069 per year, mostly through Gas detected=no, 
-Ignition=yes (87%).
-  10. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
+  2. BOW_TIE: Loss of containment is expected 25 times in 1,000 years, with the 
+barriers as they are; its consequences: Fire, about 13 times in 100,000 years 
+and Toxic exposure, about 25 times in 10,000 years.
+  3. BOW_TIE: Nothing effective stands in the way on the line from Impact damage
+to Loss of containment.
+  4. BOW_TIE: A single effective barrier is all that stands in the way on the 
+line from Corrosion to Loss of containment, the line from Overpressure to Loss 
+of containment and the line from Loss of containment to Toxic exposure.
+  5. BOW_TIE: Fire is expected about 13 times in 100,000 years, against a target
+of once in 100,000 years: the target is not met.
+  6. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
 release, in about 86 in 100 cases (86%, very likely); Loss of containment itself
 is expected 2 times in 100 years.
-  11. EVENT_TREE: Where Loss of containment ends, the likeliest first:
-  12.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
+  7. EVENT_TREE: Where Loss of containment ends, the likeliest first:
+  8.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
 very likely), which is about 17 times in 1,000 years.
-  13.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment 
-(11%, very unlikely), which is about 22 times in 10,000 years.
-  14.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
+  9.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment (11%,
+very unlikely), which is about 22 times in 10,000 years.
+  10.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
 no chance), which is about 7 times in 10,000 years.
 
 Prose
@@ -11979,6 +11974,7 @@ outputs: corrected · recipe_01KE78EWNTAW0TMGSC1ZD532W2
 ### `latris analyse adjustment-sets Exercise Heart health`
 
 ```
+Model type read: dag
 Adjustment sets:
 
   1. {Age}
@@ -12938,11 +12934,9 @@ implications (mcda) · interpret-section_01KE7916JXEKZGCFHFDGQY96XH ·
 state=claims_only
 
 Claims
-  1. The choice holds unless the weight on Build cost moves from 50% to 61%.
-  2. Dominated options can be set aside whatever the weights: Old Depot.
-  3. The choice holds unless the weight on Build cost moves from about 50% to 
+  1. The choice holds unless the weight on Build cost moves from about 50% to 
 about 61% of the total.
-  4. Whatever the weights, Old Depot can be set aside: another option is at 
+  2. Whatever the weights, Old Depot can be set aside: another option is at 
 least as good on every criterion and better on one.
 
 Prose
@@ -13921,12 +13915,7 @@ implications (ach) · interpret-section_01KE79KGGT37DRHFFW795W258A ·
 state=claims_only
 
 Claims
-  1. Look next for evidence that would be inconsistent with Software bug but not
-Hardware failure, or the reverse.
-  2. Check the sources behind these linchpins first: No unusual network traffic.
-  3. These items don't discriminate and can be set aside: A restart restored 
-service, Disk errors in the logs.
-  4. Look next for evidence that would count against Software bug but not 
+  1. Look next for evidence that would count against Software bug but not 
 Hardware failure, or the reverse: that is what would tell them apart.
 
 Prose
@@ -14550,11 +14539,9 @@ state=claims_only
 Claims
   1. Finding out Demand before choosing is worth up to 140 $k; research costing 
 more than that isn't worth it.
-  2. Finding out Demand before choosing is worth up to 140 $k; research costing 
-more than that isn't worth it.
-  3. Removing all of this uncertainty before choosing is worth at most about 31 
+  2. Removing all of this uncertainty before choosing is worth at most about 31 
 $k; research costing more isn't worth it.
-  4. Of the uncertain inputs, learning Launched, high demand (payoff) and 
+  3. Of the uncertain inputs, learning Launched, high demand (payoff) and 
 Launched, low demand (payoff) together is worth most: up to about 22 $k. A study
 costing more than what learning an input is worth isn't worth doing.
 
@@ -15259,10 +15246,10 @@ sensitivity (markov) · interpret-section_01KE7AR4CHBJY87085G05P5DKW ·
 state=claims_only
 
 Claims
-  1. New drug is worth choosing over Standard care only if a unit of QALY is 
-worth more than £3,938 — its ICER is the threshold.
-  2. Transition probabilities not verified: Healthy → Dead, Healthy → Sick, Sick
-→ Dead.
+  1. New drug is worth choosing over Standard care only if each extra QALY is 
+worth more than about £3,900.
+  2. The chances of moving between these states haven't been checked: Healthy → 
+Dead, Healthy → Sick and Sick → Dead.
   3. Over 1,000 runs of the uncertain inputs, at £20,000 per QALY, New drug is 
 the most cost-effective in about 88 in 100 runs (88%, very likely).
   4. The inputs that move net monetary benefit of New drug over Standard care 
@@ -16989,8 +16976,8 @@ interpret-section_01  structural_summary (dag)  state=claims_only  claims=2
 prose=0c
 interpret-section_01  key_findings (cld)  state=claims_only  claims=4  prose=0c
 interpret-section_01  key_findings (dag)  state=claims_only  claims=2  prose=0c
-interpret-section_01  sensitivity (cld)  state=claims_only  claims=5  prose=0c
-interpret-section_01  sensitivity (dag)  state=claims_only  claims=5  prose=0c
+interpret-section_01  sensitivity (cld)  state=claims_only  claims=2  prose=0c
+interpret-section_01  sensitivity (dag)  state=claims_only  claims=2  prose=0c
 interpret-section_01  assumptions_limitations (cld)  state=claims_only  claims=8
 prose=0c
 interpret-section_01  assumptions_limitations (dag)  state=claims_only  claims=8

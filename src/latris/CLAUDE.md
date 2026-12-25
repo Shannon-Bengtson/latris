@@ -286,7 +286,9 @@ declared, not branched on: a pack's `PackConfig.results_form` (the report's
 Results section; `exporters/report/scale.py` defines the project's scale in
 the appendix of a report that uses its words) and an interpretation section's
 `InterpretSectionSpec.reader_form` (its claims, and its prompt's
-`READER_FORM_NOTE`). Design:
+`READER_FORM_NOTE`). Such a section's claims from the model itself are worded too: its extractor
+takes `for_reader`, and a type's own are `Formalism.reader_claims` (usually `formalisms.live_reader`:
+its analysis run live, worded by its result kind's `reader_claims`). Design:
 `docs/engineering/REPORT-SURFACE.md` → "The reader's form".
 
 ## The report's structure

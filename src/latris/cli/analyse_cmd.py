@@ -34,7 +34,13 @@ def _recorded(sha: str | None, run_id: str | None = None) -> None:
         console.print(f"\nrecorded{run} · commit [cyan]{sha[:10]}[/cyan]")
 
 
+def _read(r: Any) -> None:
+    """A graph analysis runs inside one model type: say which it read."""
+    console.print(f"[dim]Model type read: {escape(r.model_type)}[/dim]")
+
+
 def _loops(r: Any) -> None:
+    _read(r)
     if not r.loops:
         console.print("[dim](no feedback loops found)[/dim]")
         return
@@ -53,6 +59,7 @@ def _loops(r: Any) -> None:
 
 
 def _propagate(r: Any) -> None:
+    _read(r)
     if not r.effects:
         console.print("[dim](no reachable nodes with known polarity)[/dim]")
         return
@@ -69,6 +76,7 @@ def _propagate(r: Any) -> None:
 
 
 def _d_sep(r: Any) -> None:
+    _read(r)
     given = ", ".join(r.given) or "(nothing)"
     if r.d_separated:
         console.print(f"[green]d-separated[/green]: {escape(r.x)} ⊥ {escape(r.y)} | {{{escape(given)}}}\n"
@@ -79,6 +87,7 @@ def _d_sep(r: Any) -> None:
 
 
 def _blanket(r: Any) -> None:
+    _read(r)
     if not r.blanket:
         console.print(f"[dim]Markov blanket of {escape(r.label)} is empty (isolated node).[/dim]")
         return
@@ -92,6 +101,7 @@ _ROLE = {"endpoint": "[bold]{}[/bold]", "collider": "[red]{}[/red] (collider)", 
 
 
 def _paths(r: Any) -> None:
+    _read(r)
     if not r.paths:
         console.print("[dim]No paths found between them.[/dim]")
         return
@@ -104,6 +114,7 @@ def _paths(r: Any) -> None:
 
 
 def _adjustment_sets(r: Any) -> None:
+    _read(r)
     limit = (f"[dim]The search stopped after sets of {r.searched_to} factors (its limit is {r.max_size} factors or "
              f"{r.max_checks:,} checks); a larger minimal set may exist.[/dim]")
     if not r.labels:
@@ -248,6 +259,7 @@ def _network(r: Any, sha: str | None) -> None:
 
 
 def _drivers(r: Any) -> None:
+    _read(r)
     within = f" within {r.steps} link(s)" if r.steps else ""
     if not r.drivers:
         console.print(f"[dim](nothing drives {escape(r.target)}{within}: no factor has a chain of links to it)[/dim]")

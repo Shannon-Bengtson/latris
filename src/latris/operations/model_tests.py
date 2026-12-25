@@ -747,7 +747,7 @@ def implied_independences(model_type: str | None = None, *, root: Path | None = 
         if t.independence is not None and t.retired is None and t.model_type == model_type:
             tested[(frozenset((t.observe.target_id, t.independence.of)), frozenset(t.independence.given))] = t.id
     out = []
-    for x, y, given in independence.implied_basis(paths):
+    for x, y, given in independence.implied_basis(paths, model_type):
         words = f"{names.get(x, x)} is independent of {names.get(y, y)}"
         if given:
             words += f" given {', '.join(names.get(i, i) for i in given)}"

@@ -214,6 +214,17 @@ def _reader_value(p: dict[str, Any], arm: dict[str, Any], output: str, low: floa
     return f"{_about(v, text)}{text}"
 
 
+def _reader_model_claims(paths, section: str) -> list[str]:
+    """Its claims for a section someone deciding reads: the answer is the outputs at the model's own values,
+    worded as the evaluation's reader's form words them; the rest say no number a reader needs rounding."""
+    from latris.operations import equation_model as eq
+
+    if section == "answer":
+        p = eq.evaluate(root=paths.root)
+        return [] if p["problems"] else [_reader_evaluation(p)]
+    return _claims(paths, section)
+
+
 def _reader_evaluation(p: dict[str, Any]) -> str:
     from latris.operations.formalisms._risk_mc import and_words
 
@@ -663,6 +674,7 @@ register(Formalism(
         "units": Verification(kinds=("eq_units",), passed="Every formula is dimensionally consistent."),
     },
     claims=_claims,
+    reader_claims=_reader_model_claims,
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Give the inputs and parameters uncertainty ranges and run the Monte Carlo to see how "

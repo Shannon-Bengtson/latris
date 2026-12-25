@@ -11,6 +11,7 @@ from latris.operations.formalisms import (
     Formalism,
     ResultKind,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -70,6 +71,13 @@ def _reader_summary(p: dict[str, Any]) -> str:
     if rest:
         line += f" Then, in order: {_reader_names(rest)}."
     return line
+
+
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import ach
+
+    return ach.analyse(root=root)
 
 
 def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
@@ -265,6 +273,7 @@ register(Formalism(
     },
     whole_label="(matrix)",
     claims=_claims,
+    reader_claims=live_reader(_analysed, _reader_claims),
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Rate every item against every hypothesis to find the linchpins.",
