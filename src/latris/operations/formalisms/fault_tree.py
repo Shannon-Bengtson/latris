@@ -261,8 +261,10 @@ def _apply(spec_ft, verified_by: str, root: Path) -> int:
 
 def _outcome_ids(paths) -> set[str]:
     from latris.operations import fault_tree
+    from latris.operations.membership import left_out
 
-    return {eid for eid, t in fault_tree.get_events(root=paths.root).items() if t == "top_event"}
+    out = left_out(paths, "fault_tree")  # a top event left out of the tree isn't its outcome
+    return {eid for eid, t in fault_tree.get_events(root=paths.root).items() if t == "top_event" and eid not in out}
 
 
 def _set_outcome(target: str, root: Path) -> Any:
@@ -392,7 +394,8 @@ register(Formalism(
     structure_problems=_problems,
     validators={
         "ft_events_classified": ("ft_no_top", "ft_many_tops"),
-        "ft_gates_complete": ("ft_no_gate", "ft_no_inputs", "ft_vote_k", "ft_leaf_has_inputs"),
+        "ft_gates_complete": ("ft_no_gate", "ft_no_inputs", "ft_vote_k", "ft_leaf_has_inputs",
+                              "ft_input_left_out"),
         "ft_tree_connected": ("ft_cycle", "ft_not_in_tree"),
     },
     whole_label="(tree)",

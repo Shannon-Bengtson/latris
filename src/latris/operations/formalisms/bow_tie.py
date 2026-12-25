@@ -406,8 +406,10 @@ def _apply(spec_bt, verified_by: str, root: Path) -> int:
 
 def _outcome_ids(paths) -> set[str]:
     from latris.operations import bow_tie
+    from latris.operations.membership import left_out
 
-    return {eid for eid, t in bow_tie.get_elements(root=paths.root).items() if t == "top_event"}
+    out = left_out(paths, "bow_tie")  # a top event left out of the bow-tie isn't its outcome
+    return {eid for eid, t in bow_tie.get_elements(root=paths.root).items() if t == "top_event" and eid not in out}
 
 
 def _set_outcome(target: str, root: Path) -> Any:

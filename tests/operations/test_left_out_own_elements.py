@@ -28,6 +28,8 @@ from latris.operations.init import init_project
 from latris.operations.nodes import add_node
 from latris.operations.project import select_model_types
 from latris.repo.layout import ProjectPaths
+from latris.repo.yaml_io import load_model
+from latris.schema import Substrate
 
 
 def _project(base: Path, name: str, model_type: str, factors, links=(), *, kind: str = "variable",
@@ -284,28 +286,35 @@ def _cut_sets(root: Path) -> list[list[str]]:
     return [c["events"] for c in ft.analyse(root=root)["cut_sets"]]
 
 
-def test_a_fault_tree_without_a_basic_event_left_out(built_once, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The vote is over the inputs the gate has: two of the two supplies left."""
+@pytest.mark.parametrize(("what", "kinds_while_out"), [
+    ("Supply 3 fails", {"ft_input_left_out"}),
+    ("Supply 3 fails -> Power lost", {"ft_input_left_out", "ft_not_in_tree"}),  # the supply leads nowhere
+    ("Power lost", {"ft_input_left_out", "ft_not_in_tree"}),  # and the supplies under it lead nowhere
+])
+def test_a_gate_with_an_input_left_out_is_reported_and_nothing_is_computed(
+    built_once, monkeypatch: pytest.MonkeyPatch, what: str, kinds_while_out: set[str],
+) -> None:
+    """A gate was set over its inputs (two of three supplies): without one, what it computes is open, so it is
+    reported and the tree isn't computed until the input is put back."""
     root = built_once(_build_ft)
     monkeypatch.chdir(root)
 
     def while_out(cut_sets: list[list[str]], kinds: set[str]) -> None:
-        assert not kinds
-        assert cut_sets == [["Pump A fails", "Pump B fails"], ["Supply 1 fails", "Supply 2 fails"]]
-
-    _left_out_round_trip(root, "fault_tree", "Supply 3 fails", _cut_sets, while_out)
-
-
-def test_a_fault_tree_without_an_intermediate_event_left_out(built_once, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The events under it no longer lead to the top event: reported, and nothing is computed."""
-    root = built_once(_build_ft)
-    monkeypatch.chdir(root)
-
-    def while_out(cut_sets: list[list[str]], kinds: set[str]) -> None:
-        assert kinds == {"ft_not_in_tree"}
+        assert kinds == kinds_while_out
         assert cut_sets == []
 
-    _left_out_round_trip(root, "fault_tree", "Power lost", _cut_sets, while_out)
+    _left_out_round_trip(root, "fault_tree", what, _cut_sets, while_out)
+
+
+def test_a_fault_tree_runs_without_a_branch_left_out_whole(built_once, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leaving out an intermediate event and every event under it leaves a tree whose gates have all their
+    inputs, except the top's: reported there, and only there."""
+    root = built_once(_build_ft)
+    monkeypatch.chdir(root)
+    for label in ("Power lost", "Supply 1 fails", "Supply 2 fails", "Supply 3 fails"):
+        mappings.leave_out(label, "fault_tree", root=root)
+    assert [(p.label, p.kind) for p in structure("fault_tree", root=root).problems] == [
+        ("Loss of cooling", "ft_input_left_out")]
 
 
 # ── event tree ───────────────────────────────────────────────────────
@@ -468,6 +477,33 @@ def test_an_argument_map_without_an_objection_or_its_link_left_out(
     _left_out_round_trip(root, "argument_map", what, _claims, while_out)
 
 
+# ── the outcome a type names ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("build", "model_type", "outcome"), [
+    (_build_ft, "fault_tree", "Loss of cooling"), (_build_bt, "bow_tie", "Loss of containment"),
+    (_build_et, "event_tree", "Fire"), (_build_am, "argument_map", "Fund the drug"),
+    (_build_toc, "theory_of_change", "Income"),
+], ids=lambda x: x if isinstance(x, str) and "_" in x else None)
+def test_an_outcome_left_out_is_not_named_as_the_types_outcome(
+    built_once, monkeypatch: pytest.MonkeyPatch, build, model_type: str, outcome: str,
+) -> None:
+    from latris.operations import formalisms
+
+    root = built_once(build)
+    monkeypatch.chdir(root)
+    paths, plugin = ProjectPaths(root), formalisms.get(model_type)
+    assert plugin is not None
+    target = next(e.id for e in load_model(Substrate, paths.conceptual_yaml).entities if e.label == outcome)
+    before = plugin.outcome_ids(paths)
+    assert target in before
+
+    mappings.leave_out(outcome, model_type, root=root)
+    assert plugin.outcome_ids(paths) == before - {target}
+    mappings.map_to_view(outcome, model_type, root=root)
+    assert plugin.outcome_ids(paths) == before
+
+
 # ── nothing left out ─────────────────────────────────────────────────
 
 
@@ -485,10 +521,6 @@ def test_leaving_something_out_of_another_type_changes_nothing_here(
     monkeypatch.chdir(root)
     before, kinds = engine(root), _kinds(root, model_type)
     select_model_types([model_type, "cld"], root=root)
-    first = ProjectPaths(root)
-    from latris.repo.yaml_io import load_model
-    from latris.schema import Substrate
-
-    entity = load_model(Substrate, first.conceptual_yaml).entities[0]
+    entity = load_model(Substrate, ProjectPaths(root).conceptual_yaml).entities[0]
     mappings.leave_out(entity.id, "cld", root=root)
     assert engine(root) == before and _kinds(root, model_type) == kinds

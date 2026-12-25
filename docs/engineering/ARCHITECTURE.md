@@ -133,7 +133,11 @@ the same way (`reference_left_out`) and the model doesn't compile, and a
 Markov transition from a state still in the model along a link left out,
 or to a state left out, is reported (`mk_transition_left_out`) and nothing
 is computed until it is removed or put back, since its share of the cohort
-would otherwise stay where it was. The types that keep their own elements
+would otherwise stay where it was. A fault-tree gate with an input event,
+or the link from one, left out is reported (`ft_input_left_out`) and the
+tree isn't computed until it is put back: the gate was set over the inputs
+it had, and what it should compute without one is not settled. The types
+that keep their own elements
 (a decision tree's nodes, a Markov model's states, an MCDA's options and
 criteria, an ACH matrix, a fault tree's events, an event tree's, a
 bow-tie's, a theory of change's levels, an argument map's claims) read
