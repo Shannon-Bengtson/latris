@@ -240,10 +240,15 @@ def test_build_spec_share_link_report(built, tmp_path, git_identity):
     assert "Decision tree: best choice and the value of information" in md and "Raiffa" in md
     src = mermaid(ProjectPaths(root), model_type="decision_tree")
     assert src.startswith("flowchart LR") and "linkStyle" in src and '|"High 0.3"|' in src
+    from latris.operations import formalisms
+
+    # The type's own claims, as the modeller reads them; the reader's sections word them (#464).
+    assert any("Best first choice: Launch" in c for c in formalisms.claims("decision_tree", ProjectPaths(root),
+                                                                           "answer"))
     impl = extract_claims("implications", "decision_tree", root=root)
     assert any("Finding out Market demand before choosing is worth up to" in c for c in impl)
     answer = extract_claims("answer_to_question", "decision_tree", root=root)
-    assert any("Best first choice: Launch" in c for c in answer)
+    assert any("The best first choice is Launch" in c for c in answer)
 
 
 def test_routes_and_cli(built):

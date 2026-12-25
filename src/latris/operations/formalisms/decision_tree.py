@@ -13,6 +13,7 @@ from latris.operations.formalisms import (
     ResultKind,
     _psa,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -106,6 +107,13 @@ def _claims(paths, section: str) -> list[str]:
     return claims
 
 
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import decision_tree as dt
+
+    return dt.analyse(root=root)
+
+
 # ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
 
 
@@ -193,6 +201,22 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["assumptions_limitations"].append(
             "Some uncertainties weren't priced, so what finding them out is worth isn't known.")
 
+
+_live_reader = live_reader(_analysed, _reader_claims)
+
+
+def _reader_model_claims(paths, section: str) -> list[str]:
+    """Its claims for a section someone deciding reads: the analysis's reader's form, and for sensitivity also
+    the values the best choice rests on that nobody has checked."""
+    from latris.operations.formalisms._psa import reader_list
+
+    claims = _live_reader(paths, section)
+    if section == "sensitivity":
+        p = _analysed(paths.root)
+        if not p["problems"] and p.get("best") and p["unverified_on_path"]:
+            claims.append(f"The best choice rests on values nobody has checked: "
+                          f"{reader_list(p['unverified_on_path'])}.")
+    return claims
 
 def _reader_psa_summary(p: dict[str, Any]) -> str:
     from latris.operations import reader
@@ -475,6 +499,7 @@ register(Formalism(
     },
     whole_label="(tree)",
     claims=_claims,
+    reader_claims=_reader_model_claims,
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Complete the probabilities and payoffs to see what would change the choice.",

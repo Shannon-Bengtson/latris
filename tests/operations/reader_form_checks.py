@@ -12,6 +12,9 @@ A reader's summary or claim is held to four rules:
   with), as a percentage, a count out of a denominator, a ratio of two of its probabilities, the share one
   positive value is of another as a percentage, the difference of two of its values, or one of the reader's
   form's fixed numbers (its denominators, a 95% or 90% interval's "95 in 100" or "90 in 100").
+
+A claim an interpretation section works out from the model itself, not from a recorded result (#464), has no
+payload to derive its numbers from: it is held to the first two (:func:`check_words`).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from latris.operations.result_claims import reader_for
 # Words a reader's claim never uses: the statistic stays in the technical form.
 STATS_TERMS = ("rank correlation", "betweenness", "percentile", "sobol", "elasticity", "spearman",
                "first-order index", "total-order index", "eigenvector", "centrality", "standard error",
-               "p-value", "confidence interval")
+               "p-value", "confidence interval", "fussell")
 
 _NUMBER = re.compile(r"(?<![\w.])-?\d[\d,]*(?:\.\d+)?")
 _COUNT = re.compile(r"(\d[\d,]*) in (\d[\d,]*)(?:[^(]*?\((?:less than |more than )?(\d[\d.]*)%)?")
@@ -57,7 +60,7 @@ def _names(value: Any) -> set[str]:
     return set()
 
 
-def _without_names(text: str, payload: dict[str, Any]) -> str:
+def _without_names(text: str, payload: Any) -> str:
     for name in sorted(_names(payload), key=len, reverse=True):
         if len(name) > 1 and any(c.isdigit() for c in name):
             text = text.replace(name, " ")
@@ -99,16 +102,24 @@ def figures(shown: str) -> int:
     return len(digits.rstrip("0")) if "." not in shown else len(digits)
 
 
-def check_text(text: str, payload: dict[str, Any], kind: str = "") -> None:
+def check_words(text: str, names: Any, kind: str = "") -> str:
+    """The first two rules, which need no payload: no statistics term or notation, and no number with more
+    digits than a reader is given. ``names`` holds the texts whose digits aren't numbers (factor names); gives
+    the text without them."""
     lowered = text.lower()
     assert "P(" not in text and "|" not in text, f"{kind}: notation in {text!r}"
     for term in STATS_TERMS:
         assert term not in lowered, f"{kind}: the statistics term {term!r} in {text!r}"
-    plain = _without_names(text, payload)
+    plain = _without_names(text, names)
     for count, denominator, _ in _COUNT.findall(plain):
         assert int(denominator.replace(",", "")) in reader.DENOMINATORS, f"{kind}: {count} in {denominator}"
     for shown in _NUMBER.findall(_COUNT.sub(" ", plain)):
         assert figures(shown) <= 3, f"{kind}: {shown} has more digits than a reader is given, in {text!r}"
+    return plain
+
+
+def check_text(text: str, payload: dict[str, Any], kind: str = "") -> None:
+    plain = check_words(text, payload, kind)
     for shown in _NUMBER.findall(plain):
         assert derivable(shown, payload), f"{kind}: {shown} doesn't come from the result, in {text!r}"
 

@@ -288,12 +288,20 @@ def test_report_diagram_claims(built):
     src = mermaid(ProjectPaths(root), model_type="event_tree")
     assert src.startswith("flowchart LR") and 'q1{"Gas detected?"}' in src
     assert "q1 -->|no| q2" in src and "q2 -->|yes| e2" in src and "s0 --> q1" in src
+    from latris.operations import formalisms
+
+    # The type's own claims, as the modeller reads them.
+    paths = ProjectPaths(root)
+    assert any(c.startswith("Fire:") and "per year" in c for c in formalisms.claims("event_tree", paths, "answer"))
+    assert any("To make Fire rarer" in c for c in formalisms.claims("event_tree", paths, "implications"))
+    # The interpretation's sections someone deciding reads say the same in a reader's words (#464).
     answer = extract_claims("answer_to_question", "event_tree", root=root)
-    assert any(c.startswith("Fire:") and "per year" in c for c in answer)
+    assert any(c.startswith("  - Fire:") and "times in 10,000 years" in c for c in answer)
+    assert not any("per year" in c for c in answer)
     sens = extract_claims("sensitivity", "event_tree", root=root)
     assert any("Ignition" in c for c in sens) and not any("betweenness" in c for c in sens)
     impl = extract_claims("implications", "event_tree", root=root)
-    assert any("To make Fire rarer" in c for c in impl)
+    assert any(c.startswith("Fire comes mostly by the path where") for c in impl)
 
 
 _CLAIM_SECTIONS = ("structure", "answer", "sensitivity", "implications", "gaps", "other")

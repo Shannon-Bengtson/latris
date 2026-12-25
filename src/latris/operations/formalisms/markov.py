@@ -14,6 +14,7 @@ from latris.operations.formalisms import (
     Verification,
     _psa,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -403,6 +404,13 @@ def _psa_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
                                       "affected by the decision (the EVPI at the willingness to pay).")
 
 
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import markov
+
+    return markov.analyse(root=root)
+
+
 # ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
 
 
@@ -504,6 +512,42 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         out["open_questions"].append(f"No {ou} weight is given for {reader_list(p['missing_utility'])}.")
 
 
+_live_reader = live_reader(_analysed, _reader_claims)
+
+
+def _reader_model_claims(paths, section: str) -> list[str]:
+    """Its claims for a section someone deciding reads: the analysis's reader's form; for sensitivity the price
+    at which each choice turns, which that form says only as what an extra unit costs; and for implications
+    what to choose, which it doesn't say."""
+    from latris.operations.formalisms._psa import reader_list
+
+    if section not in ("sensitivity", "implications"):
+        return _live_reader(paths, section)
+    p = _analysed(paths.root)
+    if p["problems"]:
+        return []
+    s = p["settings"]
+    cu, ou = s["cost_units"], s["outcome_units"] or "outcome units"
+    inc = p.get("incremental", [])
+    if section == "implications":
+        out = []
+        ruled_out = [r["strategy"] for r in inc if r["status"] != "frontier"]
+        if ruled_out:
+            out.append(f"{reader_list(ruled_out)} {'is' if len(ruled_out) == 1 else 'are'} never the best value, "
+                       f"whatever each {ou} is worth.")
+        if p.get("choice"):
+            out.append(f"If each {ou} is worth {_reader_given_money(s['wtp'], cu)}, choose {p['choice']}.")
+        elif inc and s["wtp"] is None:
+            out.append(f"Which strategy to choose depends on what each {ou} is worth to whoever decides; once that "
+                       "is set, the model names it.")
+        return out
+    claims = [f"{r['strategy']} is worth choosing over {r['versus']} only if each extra {ou} is worth more than "
+              f"{_reader_money(r['icer'], cu)}." for r in p.get("incremental", []) if r["icer"] is not None]
+    if p["unverified_transitions"]:
+        claims.append(f"The chances of moving between these states haven't been checked: "
+                      f"{reader_list(p['unverified_transitions'])}.")
+    return claims
+
 def _reader_psa_summary(p: dict[str, Any]) -> str:
     from latris.operations import reader
 
@@ -565,6 +609,7 @@ register(Formalism(
             passed="The starting cohort sums to one, and no state's transition probabilities exceed one."),
     },
     claims=_claims,
+    reader_claims=_reader_model_claims,
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Complete the model to see the thresholds at which the choice changes.",

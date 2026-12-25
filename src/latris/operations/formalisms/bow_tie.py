@@ -12,6 +12,7 @@ from latris.operations.formalisms import (
     ResultKind,
     _risk_mc,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -161,6 +162,13 @@ def _reliance_claims(p: dict[str, Any]) -> list[str]:
     return claims
 
 
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import bow_tie
+
+    return bow_tie.analyse(root=root)
+
+
 # ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
 
 
@@ -205,6 +213,27 @@ def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
         "The barriers are taken to fail independently of one another: a cause they share would make every figure "
         "here higher.")
 
+
+_live_reader = live_reader(_analysed, _reader_claims)
+
+
+def _reader_model_claims(paths, section: str) -> list[str]:
+    """Its claims for a section someone deciding reads: the analysis's reader's form, and the two things only
+    the model's own claims say: that every line has two barriers, and which barriers nobody owns."""
+    from latris.operations import bow_tie
+
+    claims = _live_reader(paths, section)
+    if section not in ("answer", "implications"):
+        return claims
+    p = _analysed(paths.root)
+    if p["problems"]:
+        return claims
+    f = bow_tie.flags(p)
+    if section == "answer" and not f["unprotected"] and not f["single_barrier"]:
+        claims.append("Every line has at least two effective barriers.")
+    if section == "implications" and f["no_owner"]:
+        claims.append(f"Nobody is named as owning {_risk_mc.and_words(f['no_owner'])}.")
+    return claims
 
 def _reader_flags(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     """The thin lines, shared barriers, uncontrolled escalation and barriers not in place, in words."""
@@ -553,6 +582,7 @@ register(Formalism(
     },
     whole_label="(bow-tie)",
     claims=_claims,
+    reader_claims=_reader_model_claims,
     centrality=False,
     own_implications=True,
     sensitivity_fallback=("Give every threat a frequency and every barrier a failure probability to rank the "

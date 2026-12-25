@@ -187,8 +187,14 @@ def test_build_spec_share_link_report(built, tmp_path, git_identity):
     assert "Competing hypotheses" in md and "Linchpins" in md and "Analysis of competing hypotheses" in md
     src = mermaid(ProjectPaths(root), model_type="ach")
     assert "-.->|II|" in src
-    impl = extract_claims("implications", "ach", root=root)
+    from latris.operations import formalisms
+
+    # The type's own claims, as the modeller reads them; the reader's form asks the same as an open question.
+    impl = formalisms.claims("ach", ProjectPaths(root), "implications")
     assert any("Check the sources behind these linchpins first: Badge log shows entry" in c for c in impl)
+    # The interpretation's sections someone deciding reads say it in a reader's words (#464).
+    impl = extract_claims("implications", "ach", root=root)
+    assert any("Look next for evidence that would count against Insider but not Outsider" in c for c in impl)
     sens = extract_claims("sensitivity", "ach", root=root)
     assert any("turns on Badge log shows entry" in c for c in sens)
 
