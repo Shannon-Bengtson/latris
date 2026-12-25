@@ -157,10 +157,15 @@ class Matrix:
 
 
 def load(*, root: Path | None = None) -> Matrix:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    el = {k: v for k, v in get_elements(root=paths.root).items() if k in labels}
+    # What a person left out of the matrix is out of it (operations/membership.py); what is left
+    # is checked as it stands.
+    kept = {e.id for e in without_left_out(paths, MODEL_TYPE, substrate).entities}
+    el = {k: v for k, v in get_elements(root=paths.root).items() if k in kept}
     hyps = sorted((k for k, v in el.items() if v == "hypothesis"), key=lambda k: labels[k])
     items = sorted((k for k, v in el.items() if v == "evidence_item"), key=lambda k: labels[k])
     ratings = {(r.target_id, r.hypothesis): r for r in get_ratings(root=paths.root).entries

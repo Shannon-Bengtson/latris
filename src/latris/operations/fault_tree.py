@@ -237,11 +237,17 @@ def _not_in_tree(events: dict[str, str], inputs: dict[str, list[str]], top: str)
 
 
 def load_tree(*, root: Path | None = None) -> Tree:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    events = {k: v for k, v in get_events(root=paths.root).items() if k in labels}
-    inputs, outside = _tree_inputs(substrate, events)
+    # What a person left out of the tree is out of it: its events, and the links to and from them
+    # (operations/membership.py). What is left of the tree is checked as it stands.
+    kept = without_left_out(paths, MODEL_TYPE, substrate)
+    nodes = {e.id for e in kept.entities}
+    events = {k: v for k, v in get_events(root=paths.root).items() if k in nodes}
+    inputs, outside = _tree_inputs(kept, events)
     gates = {g.target_id: g for g in get_gates(root=paths.root).entries if g.target_id in events}
     probs = {p.target_id: p for p in get_probabilities(root=paths.root).entries if p.target_id in events}
 

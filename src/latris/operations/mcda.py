@@ -155,10 +155,15 @@ class Model:
 
 
 def load(*, root: Path | None = None) -> Model:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    el = {k: v for k, v in get_elements(root=paths.root).items() if k in labels}
+    # What a person left out of the choice is out of it (operations/membership.py); what is left
+    # is checked as it stands.
+    kept = {e.id for e in without_left_out(paths, MODEL_TYPE, substrate).entities}
+    el = {k: v for k, v in get_elements(root=paths.root).items() if k in kept}
     options = sorted((k for k, v in el.items() if v == "option"), key=lambda k: labels[k])
     criteria = sorted((k for k, v in el.items() if v == "criterion"), key=lambda k: labels[k])
     settings = {c.target_id: c for c in get_criteria(root=paths.root).entries if c.target_id in criteria}

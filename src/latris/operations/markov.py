@@ -501,16 +501,23 @@ def _last(entry: Any) -> int:
 
 
 def load(*, root: Path | None = None) -> Model:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     sub = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in sub.entities}
-    el = {k: v for k, v in get_elements(root=paths.root).items() if k in labels}
+    # What a person left out of the model is out of it: a state or strategy, and every transition on a link
+    # left out or with an end left out (operations/membership.py). What is left is checked as it stands.
+    kept = without_left_out(paths, MODEL_TYPE, sub)
+    nodes = {e.id for e in kept.entities}
+    el = {k: v for k, v in get_elements(root=paths.root).items() if k in nodes}
     states = sorted((k for k, v in el.items() if v == "state"), key=lambda k: labels[k])
     strategies = sorted((k for k, v in el.items() if v == "strategy"), key=lambda k: labels[k])
     edge_ends = {e.id: (e.from_id, e.to_id) for e in sub.edges}
     m = Model(labels=labels, states=states, strategies=strategies, edges={},
               transitions={}, rewards={}, start={}, settings=get_settings(root=paths.root))
-    _load_transitions(m, paths, edge_ends, el)
+    out = (frozenset(labels) - nodes) | (frozenset(edge_ends) - {e.id for e in kept.edges})
+    _load_transitions(m, paths, edge_ends, el, out)
     for rw in get_rewards(root=paths.root).entries:
         if rw.target_id in states and (rw.strategy is None or rw.strategy in strategies):
             if rw.timed:
@@ -533,10 +540,28 @@ def load(*, root: Path | None = None) -> Model:
     return m
 
 
-def _load_transitions(m: Model, paths, edge_ends: dict[str, tuple[str, str]], el: dict[str, str]) -> None:  # noqa: ANN001
-    """Fixed, timed and hazard transitions, each on an edge between two different states."""
+def _load_transitions(m: Model, paths, edge_ends: dict[str, tuple[str, str]], el: dict[str, str],  # noqa: ANN001
+                      left_out: frozenset[str] = frozenset()) -> None:
+    """Fixed, timed and hazard transitions, each on an edge between two different states.
+
+    Those ``left_out`` of the model are not in it: one on a link left out or with an end left out, or under a
+    strategy left out. One from a state still in the model is reported (``mk_transition_left_out``) and nothing
+    is computed until it is removed or put back: the cohort it moved would otherwise stay where it is, quietly.
+    One from a state left out goes with that state."""
+    reported: set[str] = set()
+
     def ok(entry: Any) -> bool:
+        if entry.strategy in left_out:
+            return False
         ends = edge_ends.get(entry.target_id)
+        if entry.target_id in left_out:
+            if ends and el.get(ends[0]) == "state" and entry.target_id not in reported:
+                reported.add(entry.target_id)
+                m.problems.append(Problem(entry.target_id, "mk_transition_left_out", (
+                    f"A transition from {m.labels.get(ends[0], ends[0])} along a link left out of the Markov model, "
+                    "or to a state left out of it: remove it (`latris markov remove-transition`, or "
+                    "`remove-hazard`) or put it back.")))
+            return False
         if not ends or el.get(ends[0]) != "state" or el.get(ends[1]) != "state" or ends[0] == ends[1]:
             m.problems.append(Problem(entry.target_id, "mk_bad_transition",
                                         "A transition must join two different states."))

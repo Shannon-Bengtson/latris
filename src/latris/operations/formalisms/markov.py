@@ -557,7 +557,7 @@ register(Formalism(
     validators={
         "mk_states": ("mk_too_few_states", "mk_no_start", "mk_start_sum"),
         "mk_transitions": ("mk_no_transitions", "mk_bad_transition", "mk_prob_sum", "mk_overlap",
-                           "mk_state_time_limit"),
+                           "mk_state_time_limit", "mk_transition_left_out"),
     },
     verification={
         "conservation": Verification(

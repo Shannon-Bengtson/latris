@@ -129,7 +129,18 @@ out of it, is not rewritten: the check reports it (`cpt_parent_left_out`,
 naming the factor) and every computation on the network is refused
 (`bn.network`) until the table is redone or the factor is put back. A system
 dynamics equation that names a factor left out of the simulation is reported
-the same way (`reference_left_out`) and the model doesn't compile. An
+the same way (`reference_left_out`) and the model doesn't compile, and a
+Markov transition from a state still in the model along a link left out,
+or to a state left out, is reported (`mk_transition_left_out`) and nothing
+is computed until it is removed or put back, since its share of the cohort
+would otherwise stay where it was. The types that keep their own elements
+(a decision tree's nodes, a Markov model's states, an MCDA's options and
+criteria, an ACH matrix, a fault tree's events, an event tree's, a
+bow-tie's, a theory of change's levels, an argument map's claims) read
+those elements without what was left out, and what is left is checked as
+it stands: a chance node whose remaining branches don't sum to one, or a
+sequence that ends in an end state left out, is reported like any other
+gap (`tests/operations/test_left_out_own_elements.py`). An
 analysis that reads the whole map on one type's behalf reads it without what
 was left out of that type (`membership.without_left_out`): a fuzzy cognitive
 map's run and indices, and the effect a DAG identifies (`analyse estimate`
