@@ -38,6 +38,10 @@ A citation starts unchecked: someone has said the source bears on the claim, and
 
 A citation also records who added it, and whether an AI agent wrote it for them. It belongs to the claim it is on: remove the factor or link and its citations go with it, while the assumptions, questions and challenges about it are kept as history.
 
+## In the app
+
+A citation is a record in the provenance panel like any other (see *Provenance Records*), under **Evidence**. **+ Citation** asks which claim it is for, then whether it rests on **A source** or **A dataset**: a source from the project's references (or a new one, added there and then), or a dataset with the columns, what was measured and what it came to. On a citation's row, **Check…** records what you found when you read the source, and **Ask AI** holds the AI's two offers (see *VerifyClaimAgainstSource*). A citation has no **Close…**: one that is wrong is removed.
+
 ## Flags on sources
 
 Finding a quote word for word in its source is the only automatic check of what a source says. Before the model is shared, the gate into Communicate (`latris gate communicate`) also flags three things that check misses. Each points you at something to look at; none refuses anything, and whether a source really backs its link stays a person's reading.
