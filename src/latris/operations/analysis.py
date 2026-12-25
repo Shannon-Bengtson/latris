@@ -42,9 +42,10 @@ def _polarity_map(paths: ProjectPaths) -> dict[str, str]:
 # ── Graph analysis ──────────────────────────────────────────────────────
 #
 # A graph analysis is never run on the map itself. Each one is accepted by some model types
-# (``Formalism.graph_analyses``), and runs inside one of them, on the map as that type's check reads it
-# (``membership.as_checked``): without what a person left out of the type, and, for a type that is part
-# of a shared map, only its own factors and links. :func:`reading_type` says which type that is.
+# (``Formalism.graph_analyses``), and runs inside one of them, on what that type is made of
+# (``membership.as_read``, which is ``membership.members``): without what a person left out of the type,
+# and, for a type whose factors join it by holding its values, only those factors and the links among them.
+# :func:`reading_type` says which type that is.
 
 
 def command_of(analysis: str) -> str:
@@ -90,14 +91,14 @@ def reading_type(analysis: str, model_type: str | None = None, *, root: Path | N
 
 def _read(analysis: str, model_type: str | None, root: Path | None, *factor_ids: str) -> tuple[
         str, ProjectPaths, Substrate]:
-    """(the type read, the project, the map as that type's check reads it), refusing a factor the analysis
+    """(the type read, the project, the map as that type reads it), refusing a factor the analysis
     is asked about that isn't part of the type."""
-    from latris.operations.membership import as_checked, left_out
+    from latris.operations.membership import as_read, left_out
 
     read = reading_type(analysis, model_type, root=root)
     paths = require_project(root)
     whole = load_model(Substrate, paths.conceptual_yaml)
-    substrate = as_checked(paths, read, whole)
+    substrate = as_read(paths, read, whole)
     kept = {e.id for e in substrate.entities}
     gone = list(dict.fromkeys(f for f in factor_ids if f not in kept))
     if gone:

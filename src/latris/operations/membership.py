@@ -34,7 +34,7 @@ equation that still depends on one is a problem the type's own check reports
 (``operations/bn.py``, ``operations/sd.py``), and nothing is computed from it.
 
 A graph analysis of the map (``latris analyse loops``, ``d-sep`` and the rest) reads no map of its own: it
-runs inside a model type that accepts it and reads :func:`as_checked`, the map as that type's check does.
+runs inside a model type that accepts it and reads :func:`as_read`, what that type is made of.
 
 :func:`members` is what a model type *computes on*. :func:`check_scope` is what
 its readiness checks look at: the same set when the model shares its map with a
@@ -192,13 +192,18 @@ def check_scope(paths: ProjectPaths, model_type: str) -> Members | None:
     return members(paths, model_type)
 
 
-def as_checked(paths: ProjectPaths, model_type: str, substrate=None):  # noqa: ANN001, ANN201
-    """The map (``substrate``, or the project's) as ``model_type``'s check reads it (:func:`check_scope`):
-    only the factors and links the type is made of, without what a person left out of it. What a graph
-    analysis of the map reads, since it only ever runs inside a model type (``operations/analysis.py``).
-    The same object when the type is the whole map with nothing left out."""
+def as_read(paths: ProjectPaths, model_type: str, substrate=None):  # noqa: ANN001, ANN201
+    """The map (``substrate``, or the project's) as ``model_type`` reads it (:func:`members`): only the
+    factors and links the type is made of, without what a person left out of it. What a graph analysis
+    of the map reads, since it only ever runs inside a model type (``operations/analysis.py``). The same
+    object when the type is the whole map with nothing left out.
+
+    It is :func:`members`, as latris#491 names, not :func:`check_scope`: the two differ only for a
+    quantified type that is a project's only type and has values on some of its factors, where the
+    readiness check also looks at the factors still to be filled in and this reads the ones that have
+    joined."""
     substrate = substrate if substrate is not None else _substrate(paths)
-    scope = check_scope(paths, model_type)
+    scope = members(paths, model_type)
     if scope is None:
         return substrate
     return substrate.model_copy(update={

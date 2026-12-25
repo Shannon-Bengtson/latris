@@ -210,7 +210,7 @@ def test_asking_about_a_factor_left_out_of_the_type_is_refused(loop: tuple[Path,
         assert name in formalisms.GRAPH_ANALYSES
 
 
-def test_a_network_sharing_its_map_is_read_as_its_check_reads_it(loop: tuple[Path, Ids]) -> None:
+def test_a_network_sharing_its_map_is_read_as_what_has_joined_it(loop: tuple[Path, Ids]) -> None:
     """In a map a loop map shares, the network is the factors with states: an analysis inside it reads
     those and the links among them, and the loop map's reading is the whole map."""
     root, ids = loop
@@ -222,6 +222,71 @@ def test_a_network_sharing_its_map_is_read_as_its_check_reads_it(loop: tuple[Pat
     assert _loops(ids, root, "cld") == 1 and _loops(ids, root, "bn") == 0
     with pytest.raises(ValueError, match="C: .* reads bn, and this factor is not part of it"):
         analysis.analyse_blanket(ids["C"], root, model_type="bn")
+
+
+def test_a_network_alone_is_read_as_what_has_joined_it(loop: tuple[Path, Ids]) -> None:
+    """latris#491 names ``membership.members``. A network that is the project's only type is the whole map
+    until a factor has states, and from then on the factors with states and the links among them. (Its
+    readiness check also looks at the factors still without states, as gaps to fill: that is
+    ``check_scope``, which an analysis does not read.)"""
+    root, ids = loop
+    select_model_types(["bn"], root=root)
+    assert _drivers(ids, root, "bn") == ["B", "C"]  # nothing has states yet: the whole map
+    for name in "ABD":
+        bn.set_state_space(name, ["low", "high"], root=root)
+    assert _drivers(ids, root, None) == []  # C has no states: C → A isn't the network's
+    assert _blanket(ids, root, None) == ["B", "D"] and _loops(ids, root, None) == 0
+    with pytest.raises(ValueError, match="C: .* reads bn, and this factor is not part of it"):
+        analysis.analyse_paths(ids["B"], ids["C"], root)
+    bn.set_state_space("C", ["low", "high"], root=root)
+    assert _drivers(ids, root, None) == ["B", "C"] and _loops(ids, root, None) == 1
+
+
+def test_feedback_through_a_stock_is_read_only_inside_a_type_that_holds_the_stock(loop: tuple[Path, Ids]) -> None:
+    """A simulation's stock-and-flow structure carries feedback (``operations/feedback.py``): a stock
+    drives its drain, and the drain lowers the stock. Those links are read from the links of the type the
+    loops are read inside, so a type the stock or the flow isn't part of never lists that loop."""
+    from latris.operations import sd
+
+    root, ids = loop
+    select_model_types(["cld", "sd", "bn"], root=root)
+    for name in ("Water", "Outflow"):
+        ids[name] = add_node(name, kind="variable", root=root)[0].id
+    ids["Water->Outflow"] = add_edge(ids["Water"], ids["Outflow"], kind="flow", root=root)[0].id
+    sd.set_role("Water", "stock", root=root)
+    sd.set_role("Outflow", "flow", root=root)
+    for name in "ABCD":
+        bn.set_state_space(name, ["low", "high"], root=root)
+
+    def stock_loops(model_type: str) -> list[list[str]]:
+        found = analysis.analyse_loops(root, model_type=model_type)
+        return [_names(ids, lp.node_ids) for lp in found if ids["Water"] in lp.node_ids]
+
+    assert stock_loops("cld") == [["Outflow", "Water"]]  # the loop map is the whole map: it has the drain loop
+    assert len(analysis.analyse_loops(root, model_type="cld")) == 2
+    network = analysis.analyse_loops(root, model_type="bn")  # the network is A to D: no stock, no drain loop
+    assert [_names(ids, lp.node_ids) for lp in network] == [["A", "B", "C"]]
+
+    mappings.leave_out(ids["Outflow"], "cld", root=root)  # left out of the loop map, the flow takes its loop with it
+    assert stock_loops("cld") == []
+    mappings.map_to_view(ids["Outflow"], "cld", root=root)
+    mappings.leave_out(ids["Water->Outflow"], "cld", root=root)  # and so does the link the drain is read from
+    assert stock_loops("cld") == []
+    mappings.map_to_view(ids["Water->Outflow"], "cld", root=root)
+    assert stock_loops("cld") == [["Outflow", "Water"]]
+
+
+def test_the_implied_independences_are_listed_with_no_type_named(loop: tuple[Path, Ids]) -> None:
+    """The listing resolves its type first (``active_model_type``), so the type the structure is read
+    inside is never ``None``."""
+    from latris.operations import model_tests
+
+    root, ids = loop
+    select_model_types(["dag"], root=root)
+    mappings.leave_out(ids["C->A"], "dag", root=root)  # the DAG is now A → B → C, A → D
+    said = {r["statement"] for r in model_tests.implied_independences(root=root)}
+    assert "C is independent of A given B" in said
+    assert said == {r["statement"] for r in model_tests.implied_independences("dag", root=root)}
 
 
 # ── The commands and routes ───────────────────────────────────────────────────────────────────────────

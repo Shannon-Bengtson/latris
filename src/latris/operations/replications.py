@@ -439,10 +439,10 @@ class _Reader:
         """Factor labels by id, and the causal links (the subgraph DAG analysis works on), as the
         replication's model type reads them."""
         from latris.operations.graph_analysis import causal_edges
-        from latris.operations.membership import as_checked
+        from latris.operations.membership import as_read
         from latris.repo.project import require_project
 
-        substrate = as_checked(require_project(self.root), self.model_type)
+        substrate = as_read(require_project(self.root), self.model_type)
         return {e.id: e.label for e in substrate.entities}, causal_edges(substrate.edges)
 
     def _ids(self, labels: dict[str, str], *names: str) -> list[str]:

@@ -27,7 +27,7 @@ In the editor, a selected factor's pane has **Weighted table (many-state parents
 
 ## Structural analysis
 
-A network's links are a causal graph, so the graph analyses run inside it: **`latris analyse d-sep`**, **`blanket`**, **`adjustment-sets`** and **`paths`**, and **`loops`**, **`propagate`** and **`drivers`**. They read the network as its check does (in a model that shares its map with a loop map, the factors with states and the links among them), without what you left out of it, and the answer says so. With several model types that accept an analysis, name this one with `--type bn`.
+A network's links are a causal graph, so the graph analyses run inside it: **`latris analyse d-sep`**, **`blanket`**, **`adjustment-sets`** and **`paths`**, and **`loops`**, **`propagate`** and **`drivers`**. They read what the network is made of (once any factor has states: the factors with states and the links among them), without what you left out of it, and the answer says which model type was read. With several model types that accept an analysis, name this one with `--type bn`.
 
 ## Base-case analysis
 

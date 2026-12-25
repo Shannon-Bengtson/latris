@@ -51,12 +51,12 @@ class Found:
 
 
 def _links(paths: ProjectPaths, model_type: str) -> list[Any]:
-    """The causal links of ``model_type`` as its check reads it (``membership.as_checked``): an implied
+    """The causal links of ``model_type`` as its check reads it (``membership.as_read``): an implied
     independence is the model type's, never the whole map's."""
     from latris.operations import graph_analysis as ga
-    from latris.operations.membership import as_checked
+    from latris.operations.membership import as_read
 
-    return ga.causal_edges(as_checked(paths, model_type).edges)
+    return ga.causal_edges(as_read(paths, model_type).edges)
 
 
 def implied(paths: ProjectPaths, model_type: str, x: str, y: str, given: list[str]) -> bool:

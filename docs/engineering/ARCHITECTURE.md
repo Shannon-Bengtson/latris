@@ -144,9 +144,10 @@ place the commands, their routes and their help read
 (`formalisms.accepting`). An analysis runs inside one accepting type
 (`analysis.reading_type`: the one named with `--type`, else the project's
 only one; never a guess, and with no accepting type it doesn't run), on the
-map as that type's check reads it (`membership.as_checked`): without what was
-left out of it, and for a type that is part of a shared map only its own
-factors and links. Every answer states the type read. The callers inside
+map as that type reads it (`membership.as_read`, which is
+`membership.members`): without what was left out of it, and for a type whose
+factors join it by holding its values (a Bayesian network's states) only
+those factors and the links among them. Every answer states the type read. The callers inside
 Latris name theirs: a direction test and an implied-independence test their
 test's type, a replication's graph measures the replication's.
 `analyse loops` also says which types each loop lies in: not one a link of
