@@ -95,8 +95,10 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    last fortnight saying someone is on it.
 3. One piece per run. It may carry **as many related issues as you judge belong together**
    (the same area, the same files, one fix for several reports, a feature and its follow-ups),
-   from what `candidates` offers, provided you can build and test them all in this run: a piece
-   that can't be finished tonight is too big, so leave the rest for another night. Before you
+   from what `candidates` offers, provided you can build and test them all in this run and the
+   piece stays within the size one task may have (CLAUDE.md → "How big a task is, and how tasks
+   are kept apart": about six existing source files, about a thousand changed lines): a bigger
+   piece is sent back far more often, so leave the rest for another run. Before you
    settle on one, compare its `## Where to look` with the files the open pieces change
    (`gh api repos/Shannon-Bengtson/latris/compare/main...agent/issue-<m> --jq '.files[].filename'`).
    When it would edit the same code as a piece that isn't merged, don't build beside that piece:
@@ -143,7 +145,8 @@ building on it:
   place of `agent-ready`, say on it exactly what is needed, and stop.
 
 If the work is much larger than the issue says, say so on the issue with a proposed split, and
-take the first part. Stopping with a clear question is a good outcome, not a failure.
+take the first part. Split it by behaviour, each part whole and no two parts naming the same
+file (CLAUDE.md → "How big a task is, and how tasks are kept apart"). Stopping with a clear question is a good outcome, not a failure.
 
 ## Do the work
 
