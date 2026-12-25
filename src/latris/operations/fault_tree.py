@@ -236,16 +236,39 @@ def _not_in_tree(events: dict[str, str], inputs: dict[str, list[str]], top: str)
     return [Problem(eid, "ft_not_in_tree", "Doesn't lead to the top event.") for eid in events if eid not in reach]
 
 
+def _inputs_left_out(stored: dict[str, list[str]], inputs: dict[str, list[str]], events: dict[str, str],
+                     labels: dict[str, str]) -> list[Problem]:
+    """A gated event still in the tree with an input event left out of it, or the link from one: its gate was set
+    over inputs it no longer has, so it is reported and nothing is computed from it (what it should compute
+    without them is open: ARCHITECTURE.md → "Mapping registry")."""
+    problems: list[Problem] = []
+    for eid in events:
+        gone = [labels.get(x, x) for x in stored.get(eid, []) if x not in inputs.get(eid, [])]
+        if events[eid] in GATED and gone:
+            names = ", ".join(gone)
+            problems.append(Problem(eid, "ft_input_left_out", (
+                f"Its gate combines {names}, left out of the fault tree, so it no longer says how what is left "
+                f"combines: put {'it' if len(gone) == 1 else 'them'} back, or take the link out of the map.")))
+    return problems
+
+
 def load_tree(*, root: Path | None = None) -> Tree:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    events = {k: v for k, v in get_events(root=paths.root).items() if k in labels}
-    inputs, outside = _tree_inputs(substrate, events)
+    # What a person left out of the tree is out of it: its events, and the links to and from them
+    # (operations/membership.py). What is left of the tree is checked as it stands.
+    kept = without_left_out(paths, MODEL_TYPE, substrate)
+    nodes = {e.id for e in kept.entities}
+    every = {k: v for k, v in get_events(root=paths.root).items() if k in labels}
+    events = {k: v for k, v in every.items() if k in nodes}
+    inputs, outside = _tree_inputs(kept, events)
     gates = {g.target_id: g for g in get_gates(root=paths.root).entries if g.target_id in events}
     probs = {p.target_id: p for p in get_probabilities(root=paths.root).entries if p.target_id in events}
 
-    problems: list[Problem] = []
+    problems: list[Problem] = _inputs_left_out(_tree_inputs(substrate, every)[0], inputs, events, labels)
     tops = [eid for eid, t in events.items() if t == "top_event"]
     if not tops:
         problems.append(Problem(None, "ft_no_top", "No top event: say which undesired event the tree explains."))

@@ -354,8 +354,10 @@ def _definition(payload: dict[str, Any]):
 
 def _outcome_ids(paths) -> set[str]:
     from latris.operations import argument_map as am
+    from latris.operations.membership import left_out
 
-    return {k for k, v in am.get_elements(root=paths.root).items() if v == "conclusion"}
+    out = left_out(paths, "argument_map")  # a conclusion left out of the map isn't its outcome
+    return {k for k, v in am.get_elements(root=paths.root).items() if v == "conclusion" and k not in out}
 
 
 def _set_outcome(target: str, root: Path):

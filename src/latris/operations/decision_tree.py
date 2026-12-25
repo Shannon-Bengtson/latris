@@ -287,13 +287,19 @@ def _node_problems(t: Tree) -> list[Problem]:
 
 
 def load_tree(*, root: Path | None = None) -> Tree:
+    from latris.operations.membership import without_left_out
+
     paths = require_project(root)
     sub = _substrate(paths)
     labels = {e.id: e.label for e in sub.entities}
-    kind = {k: v for k, v in get_elements(root=paths.root).items() if k in labels}
+    # What a person left out of the tree is out of it: its nodes, and the branches to and from them
+    # (operations/membership.py). What is left of the tree is then checked as it stands.
+    kept = without_left_out(paths, MODEL_TYPE, sub)
+    nodes = {e.id for e in kept.entities}
+    kind = {k: v for k, v in get_elements(root=paths.root).items() if k in nodes}
     children: dict[str, list[tuple[str, str]]] = defaultdict(list)
     parents: dict[str, int] = defaultdict(int)
-    for e in sub.edges:
+    for e in kept.edges:
         if e.from_id in kind and e.to_id in kind:
             children[e.from_id].append((e.id, e.to_id))
             parents[e.to_id] += 1
@@ -302,7 +308,8 @@ def load_tree(*, root: Path | None = None) -> Tree:
     unc = {c.target_id: c.uncertainty for c in get_chances(root=paths.root).entries
            if kind.get(c.target_id) == "chance"}
     t = Tree(labels=labels, kind=kind, children=dict(children),
-             branches={b.target_id: b for b in get_branches(root=paths.root).entries},
+             branches={b.target_id: b for b in get_branches(root=paths.root).entries
+                       if b.target_id in {e.id for e in kept.edges}},
              payoffs={x.target_id: x for x in get_payoffs(root=paths.root).entries if x.target_id in kind},
              uncertainty={n: unc.get(n, labels[n]) for n, k in kind.items() if k == "chance"},
              settings=get_settings(root=paths.root), root=None)

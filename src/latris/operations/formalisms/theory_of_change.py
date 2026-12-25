@@ -203,8 +203,10 @@ def _groups(paths) -> tuple[list[str], dict[str, str], dict[str, str]]:
 
 def _outcome_ids(paths) -> set[str]:
     from latris.operations import toc
+    from latris.operations.membership import left_out
 
-    return {eid for eid, lvl in toc.get_levels(root=paths.root).items() if lvl == "impact"}
+    out = left_out(paths, "theory_of_change")  # an impact left out of the theory of change isn't its outcome
+    return {eid for eid, lvl in toc.get_levels(root=paths.root).items() if lvl == "impact" and eid not in out}
 
 
 def _set_outcome(target: str, root: Path) -> Any:

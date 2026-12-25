@@ -327,8 +327,10 @@ def _apply(spec_et, verified_by: str, root: Path) -> int:
 
 def _outcome_ids(paths) -> set[str]:
     from latris.operations import event_tree
+    from latris.operations.membership import left_out
 
-    return {eid for eid, t in event_tree.get_elements(root=paths.root).items() if t == "end_state"}
+    out = left_out(paths, "event_tree")  # an end state left out of the tree isn't one of its outcomes
+    return {eid for eid, t in event_tree.get_elements(root=paths.root).items() if t == "end_state" and eid not in out}
 
 
 def _problems(root: Path) -> list:
