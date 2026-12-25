@@ -27,6 +27,8 @@ from typing import TypeVar
 
 import pytest
 
+from tests import quiet_run
+
 # CLI output is the same plain text on every machine. On GitHub Actions (``GITHUB_ACTIONS``) Typer forces
 # Rich to colour its output, which splits an error such as "--weight must be" with escape codes, so a test
 # passing locally fails in CI. Typer reads this when it is imported, so it is set before any test imports
@@ -76,6 +78,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="include tests marked @pytest.mark.slow",
     )
+    parser.addoption(
+        "--part",
+        default="",
+        metavar="I/N",
+        help="run part I of N of the tests (CI runs Windows as several parts at once); every test is in one part",
+    )
 
 
 _ENCODING_RESTART = "_LATRIS_ENCODING_RESTART"
@@ -111,7 +119,15 @@ def pytest_configure(config: pytest.Config) -> None:
     without it is started again here, with it, before any test runs: the same command, the same
     arguments, and its exit code is this run's. A run inside another program can't be started again and
     stops with what to do instead. TESTING.md -> "Every machine".
+
+    Where ``LATRIS_TEST_QUIET_LIMIT`` is set (CI), the run also watches itself for going quiet
+    (``tests/quiet_run.py``).
     """
+    try:
+        quiet_run.part(config.getoption("--part"))
+    except ValueError as err:
+        raise pytest.UsageError(str(err)) from None
+    quiet_run.start()
     if sys.flags.warn_default_encoding or hasattr(config, "workerinput"):
         return
     if os.environ.get(_ENCODING_RESTART) or not started_from_the_command_line(sys.argv[0]):
@@ -131,8 +147,22 @@ def pytest_configure(config: pytest.Config) -> None:
     os._exit(subprocess.call(args, env=env))  # Windows: exec starts a new process and returns at once
 
 
+def pytest_runtest_logstart(nodeid: str, location: tuple[str, int | None, str]) -> None:
+    quiet_run.heard()
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    quiet_run.heard()
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Group tests marked ``xdist_group``, and skip tests marked @pytest.mark.slow unless --slow is given."""
+    """Keep the tests of the part asked for (``--part``), group tests marked ``xdist_group``, and skip
+    tests marked @pytest.mark.slow unless --slow is given."""
+    part = quiet_run.part(config.getoption("--part"))
+    if part:
+        kept = [item for item in items if quiet_run.in_part(item.nodeid, *part)]
+        config.hook.pytest_deselected(items=[item for item in items if item not in kept])
+        items[:] = kept
     _xdist_groups(config, items)
     if config.getoption("--slow"):
         return

@@ -266,8 +266,24 @@ the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The Dev Dri
 folders, all kept, came to more than that (8.3 GB on Linux on 2026-12-24, when a release stopped on it,
 #481): so a passing test's `tmp_path` is removed as the test ends and a failing one's is kept to look at
 (`tmp_path_retention_policy = "failed"` in `pyproject.toml`; the same run then peaked at 440 MB). A fixture's folder made with
-`tmp_path_factory` (a `built_once` project) stays for the run. The job stops after 90 minutes whatever the
-machine, so a hung run does not hold a release for six hours.
+`tmp_path_factory` (a `built_once` project) stays for the run.
+
+Windows is still the slowest machine by far, and it slowed faster than the suite grew: 30 minutes for
+6,597 tests on 2026-12-10, 54 for 9,720 on 2026-12-24 (Linux: 8 and 11). So CI runs Windows as three
+jobs at once, each a third of the tests: `python -m pytest --part 2/3` keeps the tests whose ID falls in
+that part (`tests/quiet_run.py`; every test is in exactly one part, on every machine, and
+`tests/test_quiet_run.py` holds that). A part builds its own `built_once` projects, so three parts cost a
+little more machine time than one run and finish in well under half the wait. Each test job ends its log
+with its slowest tests (`--durations=25`, a second and over), which is where to look when a machine slows.
+
+**A run that goes quiet stops itself and says where it was.** On 2026-12-24 a Windows run printed a
+result for every test, then nothing for 37 minutes, until the job's 90-minute limit stopped it; its log
+could not say where it was stuck. CI now sets `LATRIS_TEST_QUIET_LIMIT` (seconds; `ci.yml` sets ten
+minutes): once that long passes with no test reported, pytest writes every thread's stack to the log
+(`Timeout (0:10:00)!`, then the stacks) and exits with code 1, and each xdist worker has written its own
+stacks a little before, so the log holds the stuck one's (`tests/quiet_run.py`). A run stopped this way
+has failed, whatever its tests did: read the stacks, fix what hangs. Without the variable nothing
+watches, so a breakpoint in your own run can wait. The 90 minutes remain for what the watch can't see.
 
 ## Running
 
@@ -430,13 +446,13 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest, five machines, when it is started by hand and before every release
+  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
   scheduled: the release is the one run of every machine. A pull request runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
   `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A full-matrix run
   starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
-  half an hour (Windows is the slowest) and isn't cancelled by a merge to `main` while it runs (a push
+  half an hour (macOS is now the slowest job) and isn't cancelled by a merge to `main` while it runs (a push
   only replaces the run of an older push to the same branch or pull request). The agents' pieces are
   combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
   whose one pull request is the run that tests them on GitHub.

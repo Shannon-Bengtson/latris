@@ -763,7 +763,8 @@ commit, it tells the app's repository, which opens its own issue: what failed
 there is not written in this public one. A failure after the checks (the
 upload, the follow-up requests) opens the issue with `priority` and without
 `agent-ready`, since finishing it takes an account. The full test matrix
-(Linux on each supported Python, macOS and Windows on the newest) runs only
+(Linux on each supported Python, macOS and Windows on the newest, Windows as
+three jobs that each run a third of the tests) runs only
 in a release and when CI is started by hand (`gh workflow run ci.yml --ref
 <branch>`, with `-f os=windows` or another to try one system alone); a pull
 request runs one machine, and a merged pull request's commit on `main` runs
