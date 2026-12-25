@@ -10217,21 +10217,15 @@ line from Corrosion to Loss of containment, the line from Overpressure to Loss
 of containment and the line from Loss of containment to Toxic exposure.
   5. BOW_TIE: Fire is expected about 13 times in 100,000 years, against a target
 of once in 100,000 years: the target is not met.
-  6. EVENT_TREE: Contained release: 0.0171 per year, mostly through Gas 
-detected=yes, Isolation succeeds=yes (100%).
-  7. EVENT_TREE: Gas cloud dispersed: 0.00221 per year, mostly through Gas 
-detected=no, Ignition=no (63%).
-  8. EVENT_TREE: Jet fire: 0.00069 per year, mostly through Gas detected=no, 
-Ignition=yes (87%).
-  9. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
+  6. EVENT_TREE: After Loss of containment, the likeliest end is Contained 
 release, in about 86 in 100 cases (86%, very likely); Loss of containment itself
 is expected 2 times in 100 years.
-  10. EVENT_TREE: Where Loss of containment ends, the likeliest first:
-  11.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
+  7. EVENT_TREE: Where Loss of containment ends, the likeliest first:
+  8.   - Contained release: about 86 in 100 cases of Loss of containment (86%, 
 very likely), which is about 17 times in 1,000 years.
-  12.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment 
-(11%, very unlikely), which is about 22 times in 10,000 years.
-  13.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
+  9.   - Gas cloud dispersed: about 11 in 100 cases of Loss of containment (11%,
+very unlikely), which is about 22 times in 10,000 years.
+  10.   - Jet fire: about 34 in 1,000 cases of Loss of containment (3.4%, almost
 no chance), which is about 7 times in 10,000 years.
 
 Prose
@@ -12899,11 +12893,9 @@ implications (mcda) · interpret-section_01KE7916JXEKZGCFHFDGQY96XH ·
 state=claims_only
 
 Claims
-  1. The choice holds unless the weight on Build cost moves from 50% to 61%.
-  2. Dominated options can be set aside whatever the weights: Old Depot.
-  3. The choice holds unless the weight on Build cost moves from about 50% to 
+  1. The choice holds unless the weight on Build cost moves from about 50% to 
 about 61% of the total.
-  4. Whatever the weights, Old Depot can be set aside: another option is at 
+  2. Whatever the weights, Old Depot can be set aside: another option is at 
 least as good on every criterion and better on one.
 
 Prose
@@ -13882,12 +13874,7 @@ implications (ach) · interpret-section_01KE79KGGT37DRHFFW795W258A ·
 state=claims_only
 
 Claims
-  1. Look next for evidence that would be inconsistent with Software bug but not
-Hardware failure, or the reverse.
-  2. Check the sources behind these linchpins first: No unusual network traffic.
-  3. These items don't discriminate and can be set aside: A restart restored 
-service, Disk errors in the logs.
-  4. Look next for evidence that would count against Software bug but not 
+  1. Look next for evidence that would count against Software bug but not 
 Hardware failure, or the reverse: that is what would tell them apart.
 
 Prose
