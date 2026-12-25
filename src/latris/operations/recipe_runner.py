@@ -11,9 +11,11 @@ library's side of that, and sets nothing about how the isolation is done:
   run under ``.graph-tooling/runs/`` (on this machine only, never committed).
 - ``follow`` asks the runner where the run stands, ``cancel`` asks it to stop, and ``settle`` takes a
   finished run's results. **Nothing a runner returns is stored unchecked** (``accept``): every record must
-  be of a step the run needed, wired and set as the request says, with inputs that are the request's data
-  or an earlier record's output; each output's bytes must match their fingerprint and read as the table its
-  record describes; and only the tables asked for are stored.
+  read as the one a run of Latris's own would have written for the request (of a step the run needed, wired
+  and set as the request says, with inputs that are the request's data or an earlier record's output, the
+  request's code, its own fingerprint, and one whole output or none); every output asked for must have
+  come back, its bytes matching their fingerprint and reading as what its record describes; and only the
+  outputs asked for are stored.
 - ``run_request`` carries a request out in an empty folder with Latris's own runner. It is what a host's
   sandbox calls: a request and the bytes of its inputs are all it is given.
 
@@ -53,7 +55,7 @@ from latris.schema.hosted_runs import (
     SubmittedRun,
     valid_run_id,
 )
-from latris.schema.recipes import DraftStep, Recipe, Step, StepRun, valid_name
+from latris.schema.recipes import CodeIdentity, DraftStep, Environment, Recipe, Step, StepRun, valid_name
 
 if TYPE_CHECKING:
 
@@ -473,46 +475,78 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
 def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: ReadObject) -> list[StepRun]:
     """The records of *results* as they may be stored, having stored the outputs the request asked for.
 
-    Refused (``ResultsRefused``, and nothing stored) unless: each record is of a step the request's run
-    needed, once, under the step's and the recipe's own ids and names, with the step's settings; each of
-    its inputs is the request's dataset (by the fingerprint its kind gives what a step is handed of it) or
-    the output of an earlier record; only the last record failed, and every step a record's step reads has
-    an earlier record that succeeded; every record says the run was isolated exactly when the results do;
-    the code a record names is the request's, and a record that made an output names all the code its step
-    runs and describes, whole, an output of its kind; and every output asked for is there: each of its
-    objects (a table's one, a grid's manifest and every file it lists) matching its fingerprint, and the
-    whole holding what its record says, as its kind checks it (``Kind.accept``: a table of those rows and
-    columns, with the step's key among them, and the record's fingerprint; a grid of the record's
-    fingerprint).
+    Refused (``ResultsRefused``, and nothing stored) unless every record reads as the one a run of
+    Latris's own would have written for the request (``recipes._run_step``), and every output the request
+    asked for came back with it:
 
-    An output the request didn't ask for is never read, and its record is stored without it (``stored_as``
-    is None: the store doesn't hold it). The person who asked and the commit are the request's, whatever
-    the records say."""
+    - each record is of a step the request's run needed, once, under the step's and the recipe's own ids
+      and names, with the step's settings; only the last failed, and every step a record's step reads has
+      an earlier record that succeeded; all say the run was isolated exactly when the results do;
+    - each names the code its step runs, all of it and nothing else, as the request has it; each of its
+      inputs is the request's dataset (by the fingerprint its kind gives what a step is handed of it) or
+      the output of an earlier record; and its fingerprint is the one its step, inputs, code and
+      environment give under this Latris's rules (``step_identity.fingerprint``);
+    - a record that succeeded has no error and describes, whole, one output of one kind
+      (``data_kinds.described``), with the step's checks, each of them passed; one that failed says why
+      and describes either no output at all (the step raised) or a whole one that a check then failed on;
+    - an output left uncomputed (a lazy grid) is one the run was not to compute: not an output of the
+      recipe, not marked ``keep``, not held to checks, and not asked for;
+    - every step the request asked for that made an output has it in the results, under the fingerprint
+      its record stores it as: each of its objects (a table's one, a grid's manifest and every file it
+      lists) matching its fingerprint, and the whole holding what its record says, as its kind checks it
+      (``Kind.accept``: the record's fingerprint, the step's key, and a description that is the one worked
+      out here from what came back).
+
+    So a run can't be recorded as having made an output that didn't come back. An output the request
+    didn't ask for is never read, and its record is stored without it (``stored_as`` is None: the store
+    doesn't hold it). Of an output that was read, the description stored is the one worked out here. Who
+    asked, the commit, which code was uncommitted and each record's id are given here, whatever the
+    records say. What stays the runner's word: the environment it ran in, what each step was seen to read,
+    when and how long, a failed step's error, each check's finding, whether the run was isolated, and the
+    description of an output nobody asked for. ``tests/operations/test_recipe_runner.py::HELD`` says which
+    of these each field of a record is: a new field is placed there, and held here."""
     recipe = request.to_run
     needed = {step.name: step for step in recipes.needed(recipe, request.outputs)}
-    records = results.steps
-    if not records:
+    if not results.steps:
         raise ResultsRefused("they hold no step's record")
     _held_together(paths, request, recipe, needed, results)
-
-    asked = set(request.outputs)
     with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
         received = Path(scratch)
-        held: list[str] = []
-        for record in records:
-            if record.step not in asked or record.output is None:
-                continue
-            offered = results.outputs.get(record.step)
-            if offered is None or offered != record.stored_as:
-                raise ResultsRefused(f"step {record.step!r}: the results don't hold its output as its record "
-                                     "names it")
-            held += _checked_output(received, needed[record.step], record, read)
-        for fingerprint in dict.fromkeys(held):  # only once every one of them holds
-            store.put_file(paths.root, store.path(received, fingerprint))
-    return [record.model_copy(update={
-        "author": request.author, "recipe_commit": request.recipe_commit,
-        "stored_as": record.stored_as if record.step in asked and record.output is not None else None,
-    }) for record in records]
+        found = _outputs_asked_for(request, needed, results, received, read)
+        for fingerprint in dict.fromkeys(f for _, objects in found.values() for f in objects):
+            store.put_file(paths.root, store.path(received, fingerprint))  # only once every one of them holds
+    stored: list[StepRun] = []
+    for record in results.steps:
+        described, _ = found.get(record.step, ({"stored_as": None}, []))
+        # The record's id is given here, as a run here gives one: a runner can't name a record that exists.
+        stored.append(_as_requested(request, record, results.isolated).model_copy(
+            update={"id": new_id("data-run"), "author": request.author, **described}))
+    return stored
+
+
+def _outputs_asked_for(
+    request: RunRequest, needed: Mapping[str, Step], results: RunResults, received: Path, read: ReadObject,
+) -> dict[str, tuple[dict[str, Any], list[str]]]:
+    """Each output the request asked for, read from *read* into the store under *received* and checked: by
+    step, what its record is stored saying of it (where it is stored, and its description as worked out
+    here) and the objects that hold it.
+
+    Refused unless every record of a step the request asked for either failed before it made anything, or
+    has its output in the results under the fingerprint it stores it as. A record that says it succeeded
+    and stores nothing (a grid handed on uncomputed, say) is refused here whatever else let it by: the run
+    was asked for that output."""
+    asked = set(request.outputs)
+    found: dict[str, tuple[dict[str, Any], list[str]]] = {}
+    for record in results.steps:
+        if record.step not in asked or (record.output is None and not record.succeeded):
+            continue
+        offered = results.outputs.get(record.step)
+        if record.stored_as is None or offered != record.stored_as:
+            raise ResultsRefused(f"step {record.step!r}: the results don't hold its output as its record "
+                                 "names it")
+        described, objects = _checked_output(received, needed[record.step], record, read)
+        found[record.step] = ({"stored_as": record.stored_as, **described}, objects)
+    return found
 
 
 def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, needed: Mapping[str, Step],
@@ -523,8 +557,10 @@ def _held_together(paths: ProjectPaths, request: RunRequest, recipe: Recipe, nee
     datasets: dict[str, str] = {}
     made: dict[str, StepRun] = {}
     code = _code_of_steps(request, needed.values())
+    # The run as the runner was to carry it out (``run_request``): which lazy outputs it computes.
     project = recipes._Running(paths=paths, recipe=recipe, commit="", author=request.author,
-                               environment=step_identity.environment(), record=False)
+                               environment=step_identity.environment(), record=False,
+                               compute=set(request.outputs))
     with project.opened:
         _hold_each(request, recipe, needed, results, project, datasets, made, code)
     if all(record.succeeded for record in records) and set(made) != set(needed):
@@ -542,16 +578,17 @@ def _hold_each(request: RunRequest, recipe: Recipe, needed: Mapping[str, Step], 
             raise ResultsRefused(f"a record is of step {record.step!r}, which the run didn't need")
         if record.step in made:
             raise ResultsRefused(f"step {record.step!r} has two records")
-        _held_to_request(request, recipe, step, record, results.isolated, code[step.name])
         if not record.succeeded and position != len(records) - 1:
             raise ResultsRefused(f"step {record.step!r} failed, and records follow it: a run stops at a failed step")
+        code_ran, environment = _held_to_request(request, recipe, step, record, results.isolated, code[step.name])
         # Whatever it was handed, a step runs only once each step it reads has run and made its table.
         before = [source for source in step.inputs.values() if source not in recipe.datasets]
         unrun = [source for source in before if source not in made or not made[source].succeeded]
         if unrun:
             raise ResultsRefused(f"step {record.step!r} reads {recipes._listed(unrun)}, and no record before it "
                                  "says that ran and made its table")
-        if record.inputs or record.succeeded:
+        # A step that failed because an input couldn't be read names none of them, and has no fingerprint.
+        if record.succeeded or record.inputs or not step.inputs:
             if set(record.inputs) != set(step.inputs):
                 raise ResultsRefused(f"step {record.step!r}: its record's inputs aren't the step's "
                                      f"({recipes._listed(step.inputs)})")
@@ -560,14 +597,19 @@ def _hold_each(request: RunRequest, recipe: Recipe, needed: Mapping[str, Step], 
                     if source not in datasets:  # as its kind fingerprints what a step is handed of it
                         datasets[source] = recipes._fingerprint_of(project, source)
                     expected: str | None = datasets[source]
-                elif source in made and made[source].succeeded:
+                else:
                     earlier = made[source]  # a lazy output: the fingerprint of the run that made it
                     expected = earlier.fingerprint if earlier.lazy else earlier.output
-                else:
-                    expected = None
                 if record.inputs[argument] != expected:
                     raise ResultsRefused(f"step {record.step!r}: what it was handed as {argument!r} isn't "
                                          f"{source!r} as this run has it")
+            if record.fingerprint != step_identity.fingerprint(step, record.inputs, code_ran, environment):
+                raise ResultsRefused(f"step {record.step!r}: its record's fingerprint isn't the one its data, "
+                                     "settings, code and environment give")
+        elif record.fingerprint is not None:
+            raise ResultsRefused(f"step {record.step!r}: its record gives a fingerprint and not what the step "
+                                 "was handed")
+        _reads_as_a_run(step, record, project.computes(step))
         made[record.step] = record
 
 
@@ -598,8 +640,9 @@ def _code_fingerprint(text: str) -> str:
 
 def _held_to_request(
     request: RunRequest, recipe: Recipe, step: Step, record: StepRun, isolated: bool, code: Mapping[str, str],
-) -> None:
-    """Hold *record* to its *step* and the request; *code* is the step's code files, as the request has them."""
+) -> tuple[CodeIdentity, Environment]:
+    """Hold *record* to its *step* and the request; *code* is the step's code files, as the request has them.
+    Gives the code and the environment the record says it ran, which every record names."""
     if (record.step_id, record.recipe_id, record.recipe) != (step.id, recipe.id, recipe.name):
         raise ResultsRefused(f"step {record.step!r}: its record names another step or recipe by id")
     if record.params != step.params:
@@ -607,34 +650,84 @@ def _held_to_request(
     if record.isolated != isolated:
         raise ResultsRefused(f"step {record.step!r}: its record says the run was "
                              f"{'isolated' if record.isolated else 'not isolated'}, and the runner says otherwise")
-    if record.code is not None:
-        for name, fingerprint in record.code.files.items():
-            text = request.code.get(name)
-            if text is None or _code_fingerprint(text) != fingerprint:
-                raise ResultsRefused(f"step {record.step!r}: data/{name}, which its record says it ran, isn't "
-                                     "the code that was handed over")
-    if record.succeeded:  # a record that says it made an output says, whole, what code made it
-        if record.code is None:
-            raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't say what code ran")
-        missing = sorted(set(code) - set(record.code.files))
-        if missing:
-            raise ResultsRefused(f"step {record.step!r}: its record doesn't name data/{missing[0]}, which the step "
-                                 "runs, among the code it ran")
-    if record.succeeded:
-        try:
-            kind = data_kinds.of_record(record)
-        except ValueError as exc:
-            raise ResultsRefused(f"step {record.step!r}: {exc}") from None
-        if not kind.describes(record):
-            raise ResultsRefused(f"step {record.step!r}: its record says it succeeded and doesn't describe a "
-                                 f"{kind.name}")
-    elif record.output is None and record.stored_as is not None:
-        raise ResultsRefused(f"step {record.step!r}: its record names a stored object and no output")
+    # Every record says what code its step runs, whole and nothing more: a run works that out before the
+    # step is called, so a failed step's record names it too.
+    if record.code is None:
+        raise ResultsRefused(f"step {record.step!r}: its record doesn't say what code ran")
+    for name, fingerprint in record.code.files.items():
+        text = request.code.get(name)
+        if text is None or _code_fingerprint(text) != fingerprint:
+            raise ResultsRefused(f"step {record.step!r}: data/{name}, which its record says it ran, isn't "
+                                 "the code that was handed over")
+    missing = sorted(set(code) - set(record.code.files))
+    if missing:
+        raise ResultsRefused(f"step {record.step!r}: its record doesn't name data/{missing[0]}, which the step "
+                             "runs, among the code it ran")
+    more = sorted(set(record.code.files) - set(code))
+    if more:
+        raise ResultsRefused(f"step {record.step!r}: its record names data/{more[0]} among the code it ran, "
+                             "which the step doesn't run")
+    if record.environment is None:
+        raise ResultsRefused(f"step {record.step!r}: its record doesn't say what environment it ran in")
+    if record.rules != step_identity.RULES:
+        raise ResultsRefused(f"step {record.step!r}: its record was made under the runner's rules "
+                             f"{record.rules!r}, and this Latris's are {step_identity.RULES}: the runner has to "
+                             "run the same Latris")
+    return record.code, record.environment
 
 
-def _checked_output(received: Path, step: Step, record: StepRun, read: ReadObject) -> list[str]:
-    """The objects of *record*'s output, received into the store under *received* from *read*, each held to
-    its fingerprint, and the whole held to what the record says by its kind (``Kind.accept``)."""
+def _reads_as_a_run(step: Step, record: StepRun, computed: bool) -> None:
+    """Hold what *record* says came of running *step* to what a run of Latris's own says
+    (``recipes._run_step``); *computed* is whether the run computes a lazy output of the step
+    (``Running.computes``).
+
+    A step either raised before it made anything (its record says why, and nothing else), made an output
+    that every check it lists held on (its record describes the output, and each check as passed), or made
+    one that a check failed on (the output described all the same, and the failure). A record that is none
+    of the three is refused: half an output, an error beside a success, a check left out."""
+    def refused(why: str) -> ResultsRefused:
+        return ResultsRefused(f"step {record.step!r}: its record {why}")
+
+    said = "says it succeeded and" if record.succeeded else "says it failed and"
+    try:
+        kind = data_kinds.described(record)
+    except ValueError as exc:
+        raise refused(f"{said} {exc}") from None
+    if record.succeeded and (kind is None or record.error is not None):
+        raise refused(f"{said} {'describes no output' if kind is None else 'gives an error'}")
+    if not record.succeeded and not record.error:
+        raise refused(f"{said} doesn't say why")
+    if record.lazy and not record.succeeded:
+        raise refused(f"{said} leaves its output uncomputed")
+    if record.lazy and computed:
+        raise refused("leaves its output uncomputed, and the run was to compute and store it (it is an output, "
+                      "marked keep, held to checks, or asked for)")
+    if any(result.passed != (not result.problems) for result in record.checks):
+        raise refused("gives a check that passed with problems, or failed with none")
+    held = [(result.check, result.params) for result in record.checks]
+    failed = [result.check for result in record.checks if not result.passed]
+    if kind is None:
+        if held:
+            raise refused("gives checks' results for an output it doesn't describe")
+        return
+    # The checks ran on the output it made: each one the step lists, in order. (A failed record may give
+    # none of them: the checks themselves couldn't be run.)
+    listed = [(check.name, check.params) for check in step.checks]
+    if held != listed and (record.succeeded or held):
+        raise refused("doesn't give the result of each check the step lists, in order")
+    if record.succeeded and failed:
+        raise refused(f"{said} that a check failed ({failed[0]})")
+    if not record.succeeded and not failed and (held or not step.checks):
+        raise refused(f"{said} describes an output no check failed on: a step that fails makes none, or one "
+                      "its checks then fail")
+
+
+def _checked_output(
+    received: Path, step: Step, record: StepRun, read: ReadObject,
+) -> tuple[dict[str, Any], list[str]]:
+    """*record*'s output, received into the store under *received* from *read*: each of its objects held to
+    its fingerprint, and the whole held to what the record says by its kind (``Kind.accept``). Gives the
+    output's description as the kind worked it out from what came back, and its objects."""
     assert record.stored_as is not None
     kind = data_kinds.of_record(record)
     _receive(received, step, record.stored_as, read)
@@ -645,10 +738,10 @@ def _checked_output(received: Path, step: Step, record: StepRun, read: ReadObjec
     for fingerprint in objects[1:]:
         _receive(received, step, fingerprint, read)
     try:
-        kind.accept(received, step, record)
+        described = kind.accept(received, step, record)
     except ValueError as exc:
         raise ResultsRefused(f"step {record.step!r}: {exc}") from None
-    return objects
+    return described, objects
 
 
 def _receive(received: Path, step: Step, fingerprint: str, read: ReadObject) -> None:
@@ -734,12 +827,14 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
 
 
 def _as_requested(request: RunRequest, record: StepRun, isolated: bool) -> StepRun:
-    """*record* saying what only the request knows: the commit, and which of its code was uncommitted."""
+    """*record* saying what only the request knows: the commit, and which of its code was uncommitted. The
+    runner says so of the records it gives, and the server says it again of the records it takes: of a
+    record's code, only which files ran and their fingerprints are ever the record's own."""
     code = record.code
     if code is not None:
-        code = code.model_copy(update={
-            "commit": request.recipe_commit,
-            "uncommitted": not request.recipe_commit or any(name in request.uncommitted for name in code.files)})
+        code = CodeIdentity(
+            files=code.files, commit=request.recipe_commit,
+            uncommitted=not request.recipe_commit or any(name in request.uncommitted for name in code.files))
     return record.model_copy(update={"recipe_commit": request.recipe_commit, "code": code, "isolated": isolated})
 
 

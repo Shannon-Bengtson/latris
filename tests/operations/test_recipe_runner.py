@@ -13,6 +13,7 @@ from latris.operations.errors import NotFoundError
 from latris.repo import git, store
 from latris.repo.layout import ProjectPaths
 from latris.schema.hosted_runs import RunRequest, RunResults
+from latris.schema.recipes import CheckResult
 from tests.testing.fake_runner import FakeRunner
 
 pytest.importorskip("pandas")
@@ -280,10 +281,255 @@ def test_an_output_that_is_not_the_table_its_record_names_is_refused(root: Path,
         "code": r.steps[1].code.model_copy(update={"files": {
             k: v for k, v in r.steps[1].code.files.items() if k != "steps/helper.py"}})})]}),
      "doesn't name data/steps/helper.py, which the step runs"),
+    (lambda r: _first(r, step_id="step_01ARZ3NDEKTSV4RRFFQ69G5FAV"), "names another step or recipe by id"),
+    (lambda r: _first(r, recipe_id="recipe_01ARZ3NDEKTSV4RRFFQ69G5FAV"), "names another step or recipe by id"),
+    (lambda r: _first(r, recipe="monthly"), "names another step or recipe by id"),
+    (lambda r: _last(r, inputs={"other": r.steps[1].inputs["table"]}), "its record's inputs aren't the step's"),
+    (lambda r: _last(r, inputs={**r.steps[1].inputs, "more": r.steps[1].inputs["table"]}),
+     "its record's inputs aren't the step's"),
+    # A failed record says what code ran too: a run works that out before the step is called.
+    (lambda r: _last(r, succeeded=False, error="x", code=None, **NOTHING_MADE), "doesn't say what code ran"),
+    # A record that succeeded has no error, and one that failed says why.
+    (lambda r: _last(r, error="it didn't, really"), "says it succeeded and gives an error"),
+    (lambda r: _last(r, succeeded=False, **NOTHING_MADE), "says it failed and doesn't say why"),
+    (lambda r: _last(r, succeeded=False, error="", **NOTHING_MADE), "says it failed and doesn't say why"),
+    # A record that succeeded describes an output, whole, of one kind: whether or not it was asked for.
+    (lambda r: _first(r, **NOTHING_MADE), "says it succeeded and describes no output"),
+    (lambda r: _last(r, **NOTHING_MADE), "says it succeeded and describes no output"),
+    (lambda r: _last(r, stored_as=None), "says it succeeded and doesn't describe a table"),
+    (lambda r: _last(r, output=None), "says it succeeded and doesn't describe a table"),
+    (lambda r: _first(r, rows=None), "says it succeeded and doesn't describe a table"),
+    (lambda r: _last(r, output_type=None), "says it succeeded and describes an output of no kind"),
+    (lambda r: _first(r, lazy=True), "describes a table with what only another kind's record has (lazy)"),
+    (lambda r: _first(r, output_type="grid"), "describes a grid with what only another kind's record has (columns, rows)"),
+    # A step that failed made no output, or one its checks then failed on: these steps list no check.
+    (lambda r: _last(r, succeeded=False, error="x"), "describes an output no check failed on"),
+    (lambda r: _last(r, succeeded=False, error="x", output=None), "says it failed and doesn't describe a table"),
+    (lambda r: _last(r, checks=[CheckResult(check="key-unique", passed=True)]),
+     "doesn't give the result of each check the step lists"),
+    (lambda r: _last(r, succeeded=False, error="x", checks=[CheckResult(check="key-unique", passed=True)],
+                     **NOTHING_MADE), "gives checks' results for an output it doesn't describe"),
+    # The table that came back is held to the whole of what its record says of it: each column's statistics too.
+    (lambda r: _last(r, columns=[c.model_copy(update={"mean": c.mean + 1.0}) if c.name == "hours" else c
+                                 for c in r.steps[1].columns]), "rows and columns aren't those its record gives"),
+    (lambda r: _last(r, columns=[c.model_copy(update={"distinct": c.distinct + 1}) if c.name == "team" else c
+                                 for c in r.steps[1].columns]), "rows and columns aren't those its record gives"),
+    (lambda r: _last(r, columns=[c.model_copy(update={"maximum": "zz"}) if c.name == "team" else c
+                                 for c in r.steps[1].columns]), "rows and columns aren't those its record gives"),
+    (lambda r: _last(r, columns=list(reversed(r.steps[1].columns))), "rows and columns aren't those its record gives"),
+    # A record's fingerprint is the one its step, data, code and environment give: reuse goes by it.
+    (lambda r: _first(r, fingerprint="sha256:" + "2" * 64), "fingerprint isn't the one its data, settings, code"),
+    (lambda r: _last(r, fingerprint=None), "fingerprint isn't the one its data, settings, code"),
+    (lambda r: _last(r, environment=r.steps[1].environment.model_copy(update={"python": "2.7.18"})),
+     "fingerprint isn't the one its data, settings, code"),
+    (lambda r: _last(r, environment=None), "doesn't say what environment it ran in"),
+    (lambda r: _first(r, rules=1), "made under the runner's rules 1"),
+    (lambda r: _first(r, rules=None), "made under the runner's rules None"),
+    # A step that failed because an input couldn't be read names no input, and has no fingerprint.
+    (lambda r: r.model_copy(update={"outputs": {}, "steps": [r.steps[0].model_copy(update={
+        "succeeded": False, "error": "x", "inputs": {}, **NOTHING_MADE})]}),
+     "gives a fingerprint and not what the step was handed"),
+    # An output asked for whose record stores it and the results don't hold it, or hold another.
+    (lambda r: r.model_copy(update={"outputs": {"capped": r.steps[0].stored_as}}), "don't hold its output"),
 ])
 def test_results_that_do_not_hold_to_the_request_are_refused_whole(root: Path, runner: FakeRunner, change, match) -> None:
     runner.change = change
     _refused(runner, root, match)
+
+
+# What a step's record holds when the step raised before it made anything.
+NOTHING_MADE = {"output": None, "stored_as": None, "output_type": None, "rows": None, "columns": []}
+
+
+def _first(results: RunResults, **changes) -> RunResults:
+    first, *rest = results.steps
+    return results.model_copy(update={"steps": [first.model_copy(update=changes), *rest]})
+
+
+def _last(results: RunResults, **changes) -> RunResults:
+    """*results* with its last record changed; with the output it offered gone when the record now makes none."""
+    *rest, last = results.steps
+    changed = last.model_copy(update=changes)
+    outputs = results.outputs if changed.output is not None else {}
+    return results.model_copy(update={"steps": [*rest, changed], "outputs": outputs})
+
+
+def test_a_step_that_could_not_read_its_input_is_a_finished_run_that_stopped_there(root: Path, runner: FakeRunner) -> None:
+    # As a run here records it: no input named, no fingerprint, and why.
+    runner.change = lambda r: r.model_copy(update={"outputs": {}, "steps": [r.steps[0].model_copy(update={
+        "succeeded": False, "error": "ValueError: the file can't be read", "inputs": {}, "fingerprint": None,
+        **NOTHING_MADE})]})
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished" and [r.succeeded for r in done.steps] == [False]
+    assert done.steps[0].fingerprint is None and done.steps[0].inputs == {} and tables_stored(root) == 0
+
+
+def test_a_record_that_names_code_its_step_does_not_run_is_refused(root: Path, runner: FakeRunner) -> None:
+    # A file of the request, with its right fingerprint, that another step runs and this one doesn't.
+    (ProjectPaths(root).data_steps_dir / "more.py").write_text("def same(table):\n    return table\n", encoding="utf-8")
+    git.run_git(["add", "data/steps"], cwd=root)
+    git.run_git(["commit", "-m", "another step's file"], cwd=root)
+    recipe_edit.add_step("weekly", "again", run="steps/more.py:same", inputs={"table": "capped"}, root=root)
+    recipe_edit.set_output("weekly", "again", root=root)
+    recipe_edit.set_output("weekly", "capped", remove=True, root=root)
+
+    def borrow(results: RunResults) -> RunResults:
+        long, capped, again = results.steps
+        files = {**long.code.files, "steps/more.py": again.code.files["steps/more.py"]}
+        return results.model_copy(update={"steps": [
+            long.model_copy(update={"code": long.code.model_copy(update={"files": files})}), capped, again]})
+
+    runner.change = borrow
+    _refused(runner, root, "names data/steps/more.py among the code it ran, which the step doesn't run")
+
+
+def test_what_is_stored_of_an_output_is_what_was_worked_out_from_what_came_back(root: Path, runner: FakeRunner) -> None:
+    # A mean added up in another order on another machine differs in its last digits: the record is taken,
+    # and what is stored is the description worked out here.
+    def nudge(results: RunResults) -> RunResults:
+        columns = [c.model_copy(update={"mean": c.mean * (1 + 1e-13), "std": c.std * (1 - 1e-13)})
+                   if c.name == "hours" else c for c in results.steps[1].columns]
+        return _last(results, columns=columns)
+
+    runner.change = nudge
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    honest = runner.made[run.run_id].steps[1]
+    sent = runner.results(run.run_id).steps[1]
+    assert sent.columns != honest.columns and done.steps[1].columns == honest.columns
+    assert done.steps[1].rows == honest.rows == 2
+
+
+# How ``accept`` treats each field of a record a runner sends back. Every field is here: one added to
+# ``StepRun`` fails the test below until it is placed, and held in ``accept`` as it is placed.
+HELD = {
+    # given by the server, whatever the record says
+    "id": "server", "recipe_commit": "server", "author": "server",
+    # held to the request: the step, its settings, its data, its code
+    "step_id": "request", "step": "request", "recipe_id": "request", "recipe": "request", "params": "request",
+    "inputs": "request", "code": "request",
+    # held to the rest of the record and to this Latris's rules
+    "succeeded": "consistent", "error": "consistent", "checks": "consistent", "fingerprint": "consistent",
+    "rules": "consistent", "isolated": "consistent",
+    # the output: one kind's, whole or not at all, and worked out again here when it was asked for
+    "output": "output", "stored_as": "output", "output_type": "output", "rows": "output", "columns": "output",
+    "grid": "output", "lazy": "output",
+    # the runner's word: only it was there
+    "environment": "runner", "observed": "runner", "started_at": "runner", "duration_seconds": "runner",
+}
+
+
+def test_every_field_of_a_record_is_held_or_known_to_be_the_runners_word(root: Path, runner: FakeRunner) -> None:
+    from latris.operations import data_kinds
+    from latris.schema import StepRun
+    from latris.schema.common import HumanActor
+
+    assert set(HELD) == set(StepRun.model_fields)
+    # A field only one kind of output fills is that kind's own, so no other kind's record may fill it.
+    own = {name for kind in data_kinds.KINDS.values() for name in kind.own}
+    assert own == {name for name, how in HELD.items() if how == "output"} - {"output", "stored_as", "output_type"}
+    # What the server gives is its own, whatever came back.
+    sent: dict[str, list] = {}
+
+    def claim(results: RunResults) -> RunResults:
+        steps = [r.model_copy(update={"recipe_commit": "f" * 40, "author": HumanActor(name="Someone Else")})
+                 for r in results.steps]
+        sent["ids"] = [r.id for r in steps]
+        return results.model_copy(update={"steps": steps})
+
+    runner.change = claim
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    assert not set(sent["ids"]) & {r.id for r in done.steps} and len({r.id for r in done.steps}) == 2
+    assert all(r.id.startswith("data-run_") for r in done.steps)
+
+
+def test_a_record_cannot_take_the_id_of_one_that_exists(root: Path, runner: FakeRunner) -> None:
+    here, _ = recipes.run("weekly", root=root)
+    taken = here.runs[0].id
+    runner.change = lambda r: r.model_copy(update={"steps": [s.model_copy(update={"id": taken}) for s in r.steps]})
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    ids = [r.id for r in recipes.list_runs(root=root)]
+    assert len(ids) == 4 and len(set(ids)) == 4
+
+
+# ── Checks, through a runner ───────────────────────────────────────────────────────────────────────────
+
+
+def _checked(root: Path, most: int) -> None:
+    """``capped`` held to two checks: its key is unique, and no hours are above *most*."""
+    checks = [{"check": "key-unique"}, {"check": "in-range", "params": {"column": "hours", "maximum": most}}]
+    _rewrite(root, lambda step: recipes.Step.model_validate({**step.model_dump(mode="json"), "checks": checks})
+             if step.name == "capped" else step)
+    git.run_git(["commit", "-am", "checks"], cwd=root)
+
+
+def test_a_step_whose_checks_hold_is_recorded_with_each_of_them(root: Path, runner: FakeRunner) -> None:
+    _checked(root, most=60)
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    assert [(c.check, c.passed) for c in done.steps[1].checks] == [("key-unique", True), ("in-range", True)]
+    here, _ = recipes.run("weekly", fresh=True, root=root)
+    assert done.steps[1].checks == here.runs[1].checks
+
+
+def test_a_step_whose_check_fails_is_recorded_as_a_run_here_records_it(root: Path, runner: FakeRunner) -> None:
+    _checked(root, most=50)
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    capped = done.steps[1]
+    # It failed, and says which check; the table it made is described and kept, to be looked at.
+    assert not capped.succeeded and capped.error == "1 check failed on the output: in-range"
+    assert [c.passed for c in capped.checks] == [True, False] and capped.checks[1].problems
+    assert capped.output is not None and capped.stored_as is not None and store.has(root, capped.stored_as)
+    assert done.outputs == {} and "stopped at capped" in git.run_git(["log", "-1", "--format=%s"], cwd=root).stdout
+
+
+@pytest.mark.parametrize(("most", "change", "match"), [
+    # A record that succeeded gives each check the step lists, in order, each of them passed.
+    (60, lambda r: _last(r, checks=[]), "doesn't give the result of each check the step lists"),
+    (60, lambda r: _last(r, checks=r.steps[1].checks[:1]), "doesn't give the result of each check the step lists"),
+    (60, lambda r: _last(r, checks=list(reversed(r.steps[1].checks))), "doesn't give the result of each check"),
+    (60, lambda r: _last(r, checks=[r.steps[1].checks[0], r.steps[1].checks[1].model_copy(
+        update={"params": {"column": "hours", "maximum": 10_000}})]), "doesn't give the result of each check"),
+    (60, lambda r: _last(r, checks=[r.steps[1].checks[0], r.steps[1].checks[1].model_copy(
+        update={"passed": False, "problems": ["an hour is too long"]})]),
+     "says it succeeded and that a check failed (in-range)"),
+    (60, lambda r: _last(r, checks=[r.steps[1].checks[0], r.steps[1].checks[1].model_copy(
+        update={"problems": ["an hour is too long"]})]), "gives a check that passed with problems, or failed with none"),
+    (60, lambda r: _last(r, checks=[r.steps[1].checks[0], r.steps[1].checks[1].model_copy(
+        update={"passed": False})]), "gives a check that passed with problems, or failed with none"),
+    # One that failed with its output described gives a check that failed on it.
+    (60, lambda r: _last(r, succeeded=False, error="1 check failed on the output: in-range"),
+     "describes an output no check failed on"),
+    # A check that failed isn't hidden by saying the step succeeded.
+    (50, lambda r: _last(r, succeeded=True, error=None), "says it succeeded and that a check failed (in-range)"),
+    (50, lambda r: _last(r, succeeded=True, error=None, checks=[c.model_copy(update={"passed": True, "problems": []})
+                                                                  for c in r.steps[1].checks], stored_as=None),
+     "says it succeeded and doesn't describe a table"),
+    (50, lambda r: _last(r, checks=r.steps[1].checks[1:]), "doesn't give the result of each check the step lists"),
+])
+def test_a_record_whose_checks_are_not_the_steps_is_refused(root: Path, runner: FakeRunner, most, change, match) -> None:
+    _checked(root, most=most)
+    runner.change = change
+    _refused(runner, root, match)
+
+
+def test_a_failed_record_whose_checks_could_not_be_run_gives_none_of_them(root: Path, runner: FakeRunner) -> None:
+    # A run here records this when a check can't be run at all: the output described, an error, no result.
+    _checked(root, most=60)
+    runner.change = lambda r: _last(r, succeeded=False, error="OSError: the table couldn't be opened", checks=[])
+    run = recipe_runner.start_run(runner, "weekly", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished" and not done.steps[1].succeeded and done.steps[1].checks == []
+    assert done.steps[1].stored_as is not None and store.has(root, done.steps[1].stored_as)
 
 
 def test_an_undeclared_output_is_dropped(root: Path, runner: FakeRunner) -> None:
@@ -304,11 +550,18 @@ def test_who_asked_and_the_commit_are_the_requests_whatever_the_records_say(root
     from latris.schema.common import HumanActor
 
     runner.change = lambda r: r.model_copy(update={"steps": [
-        s.model_copy(update={"author": HumanActor(name="Someone Else"), "recipe_commit": "f" * 40}) for s in r.steps]})
+        s.model_copy(update={"author": HumanActor(name="Someone Else"), "recipe_commit": "f" * 40,
+                             "code": s.code.model_copy(update={"commit": "f" * 40, "uncommitted": True,
+                                                               "note": "trust me"})}) for s in r.steps]})
     run = recipe_runner.start_run(runner, "weekly", root=root)
     done = _finished(runner, root, run.run_id)
     assert all(r.author == run.request.author and r.author.name != "Someone Else" for r in done.steps)
     assert {r.recipe_commit for r in done.steps} == {run.request.recipe_commit}
+    # And of the code: the commit, whether it was uncommitted, and the note beside it.
+    here, _ = recipes.run("weekly", fresh=True, root=root)
+    assert [r.code.model_copy(update={"commit": run.request.recipe_commit}) for r in here.runs] == [
+        r.code for r in done.steps]
+    assert {r.code.commit for r in done.steps} == {run.request.recipe_commit}
 
 
 def test_a_runner_that_fails_is_a_runner_error(root: Path, runner: FakeRunner) -> None:

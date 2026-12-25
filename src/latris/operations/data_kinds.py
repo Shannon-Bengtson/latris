@@ -28,16 +28,20 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel
 
 from latris.operations import _grid_identity, data_access, step_checks
 from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.schema.datasets import Dataset
+from latris.schema.grids import GridVariableSummary
 from latris.schema.recipes import ColumnSummary, Environment, Recipe, Step, StepCheck, StepRun
 
 if TYPE_CHECKING:
@@ -153,6 +157,7 @@ class Kind:
 
     name: str
     not_stored = ""  # what a run's commit says of an output of this kind that was made and not stored
+    own: tuple[str, ...] = ()  # the fields of a step's record that only an output of this kind fills
 
     # ── Inputs ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -224,13 +229,17 @@ class Kind:
         return [fingerprint]
 
     def describes(self, record: StepRun) -> bool:
-        """Whether a record that says it succeeded describes, whole, an output of this kind."""
+        """Whether a record that says it made an output of this kind describes one, whole: every field such
+        an output has, set as this kind's own runs set them together. ``described`` asks it, having seen that
+        the record fills no other kind's fields (``own``)."""
         raise NotImplementedError
 
-    def accept(self, root: Path, step: Step, record: StepRun) -> None:
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
         """Hold what the store under *root* holds as *record*'s ``stored_as`` (every one of its ``objects``,
         each already checked against its fingerprint) to what *record* says it is; ``ValueError`` saying
-        why not. A runner's output is taken only once this passes."""
+        why not. A runner's output is taken only once this passes. Returns the record's fields that describe
+        the output, as worked out here from what came back: those are what is stored (``agrees`` says how far
+        the record's own may differ from them)."""
         raise NotImplementedError
 
 
@@ -357,6 +366,7 @@ class TableKind(Kind):
     itself is."""
 
     name = "table"
+    own = ("rows", "columns")
 
     def _state(self, running: Running) -> _Tables:
         return running.state.setdefault(self.name, _Tables())  # type: ignore[no-any-return]
@@ -427,23 +437,26 @@ class TableKind(Kind):
     def describes(self, record: StepRun) -> bool:
         return record.output is not None and record.stored_as is not None and record.rows is not None
 
-    def accept(self, root: Path, step: Step, record: StepRun) -> None:
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
         import pandas as pd
 
         assert record.stored_as is not None
         try:
             table = as_table(pd.read_parquet(store.path(root, record.stored_as), engine="pyarrow"))
             fingerprint = table_fingerprint(table)
-            columns = [(name, column_type(table[name])) for name in table.columns]
+            found: dict[str, Any] = {"rows": len(table), "columns": summarise(table)}
         except Exception as exc:  # noqa: BLE001 - bytes that aren't a table Latris can read
             raise ValueError(f"its output isn't a table ({type(exc).__name__}: {exc})") from None
         if fingerprint != record.output:
             raise ValueError(f"its output isn't the table its record names ({record.output})")
-        if len(table) != record.rows or columns != [(c.name, c.type) for c in record.columns]:
+        # The record's description (its rows, and each column's name, type and statistics) is held to the
+        # table that came back: a runner can't store a right table with a wrong account of it.
+        if not agrees({name: getattr(record, name) for name in found}, found):
             raise ValueError("its output's rows and columns aren't those its record gives")
         lacking = [name for name in step.key if name not in table.columns]
         if lacking:
             raise ValueError(f"its output lacks the step's key ({', '.join(lacking)})")
+        return found
 
 
 # ── Grids ───────────────────────────────────────────────────────────────────────────────────────────
@@ -473,6 +486,7 @@ class GridKind(Kind):
 
     name = "grid"
     not_stored = "a lazy grid, not computed"
+    own = ("grid", "lazy")
 
     def _state(self, running: Running) -> _Grids:
         return running.state.setdefault(self.name, _Grids())  # type: ignore[no-any-return]
@@ -609,11 +623,18 @@ class GridKind(Kind):
         return [fingerprint, *dict.fromkeys(f.fingerprint for f in files)]
 
     def describes(self, record: StepRun) -> bool:
-        if record.lazy:  # handed on uncomputed: nothing of it is stored, or taken back
-            return record.fingerprint is not None and record.stored_as is None
-        return record.output is not None and record.stored_as is not None and record.grid is not None
+        if record.grid is None:
+            return False
+        if record.lazy:
+            # Handed on uncomputed: it names the run that made it, nothing of it is stored or taken back,
+            # and nobody worked out its statistics.
+            structure = [GridVariableSummary(name=v.name, dimensions=v.dimensions, type=v.type, units=v.units)
+                         for v in record.grid.variables]
+            return (record.fingerprint is not None and record.output is None and record.stored_as is None
+                    and not record.grid.computed and record.grid.variables == structure)
+        return record.output is not None and record.stored_as is not None and record.grid.computed
 
-    def accept(self, root: Path, step: Step, record: StepRun) -> None:
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
         from latris.operations import _grids
 
         assert record.stored_as is not None
@@ -627,8 +648,9 @@ class GridKind(Kind):
             raise ValueError(f"its output isn't the grid its record names ({record.output})")
         # The record's description (dimensions, coordinates, variables and their statistics) is held to the grid
         # that came back, as a table's rows and columns are: a runner can't store a right grid with a wrong one.
-        if described != record.grid:
+        if not agrees(record.grid, described):
             raise ValueError("its output's dimensions, coordinates and variables aren't those its record gives")
+        return {"grid": described}
 
 
 # ── The kinds there are ─────────────────────────────────────────────────────────────────────────────
@@ -665,3 +687,65 @@ def of_returned(returned: Any) -> Kind:
         if kind is not TABLE and kind.made(returned):
             return kind
     return TABLE
+
+
+# ── What a record says it made ──────────────────────────────────────────────────────────────────────
+
+# A mean or a spread is worked out by adding every value, and another machine may add them in another
+# order: how far one may lie from the one worked out here, as a share of the size of the values.
+ROUNDING = 1e-9
+_ADDED_UP = ("mean", "std")
+
+
+def _filled(record: StepRun, name: str) -> bool:
+    return bool(getattr(record, name) != StepRun.model_fields[name].get_default(call_default_factory=True))
+
+
+def described(record: StepRun) -> Kind | None:
+    """The kind of output *record* describes: whole, and with nothing of another kind's (``Kind.own``). None
+    for a record that describes no output at all (a step that raised before it made one). ``ValueError``,
+    saying what the record does, for one that is neither: part of an output, an output of no kind, or of
+    two.
+
+    This is what a record a host's runner sends back is held to (``operations/recipe_runner.accept``), so
+    that a record that is stored reads as one of Latris's own runs would have written it."""
+    filled = {kind.name: [name for name in kind.own if _filled(record, name)] for kind in KINDS.values()}
+    if record.output_type is None:
+        if record.output is None and record.stored_as is None and not any(filled.values()):
+            return None
+        raise ValueError("describes an output of no kind")
+    kind = of(record.output_type)
+    other = sorted(name for owner, names in filled.items() if owner != kind.name for name in names)
+    if other:
+        raise ValueError(f"describes a {kind.name} with what only another kind's record has ({', '.join(other)})")
+    if not kind.describes(record):
+        raise ValueError(f"doesn't describe a {kind.name}")
+    return kind
+
+
+def agrees(said: Any, found: Any) -> bool:
+    """Whether the description a runner gave of an output (*said*) is the one worked out here from what came
+    back (*found*): the same throughout, except that a mean or a spread may differ by rounding (``ROUNDING``,
+    against the largest of the values it summarises)."""
+    if isinstance(found, BaseModel):
+        if type(said) is not type(found):
+            return False
+        ends = [abs(end) for end in (getattr(found, "minimum", None), getattr(found, "maximum", None))
+                if isinstance(end, int | float)]
+        for name in type(found).model_fields:
+            mine, theirs = getattr(found, name), getattr(said, name)
+            if name in _ADDED_UP and isinstance(mine, float) and isinstance(theirs, int | float):
+                size = max([abs(mine), *ends])
+                if not math.isclose(theirs, mine, rel_tol=0.0, abs_tol=ROUNDING * size):
+                    return False
+            elif not agrees(theirs, mine):
+                return False
+        return True
+    if isinstance(found, dict):  # in any order: a grid's dimensions are the same read back from a store
+        return (isinstance(said, dict) and set(said) == set(found)
+                and all(agrees(said[key], value) for key, value in found.items()))
+    if isinstance(found, list):
+        return (isinstance(said, list) and len(said) == len(found)
+                and all(agrees(theirs, mine) for theirs, mine in zip(said, found, strict=True)))
+    return bool(said == found)
+

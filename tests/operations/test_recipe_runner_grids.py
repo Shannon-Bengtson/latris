@@ -45,6 +45,17 @@ def _base(base: Path) -> Path:
             {"name": "zonal", "run": "steps/grid.py:zonal", "inputs": {"field": "warm"}},
             {"name": "hotter", "run": "steps/grid.py:warmer", "inputs": {"field": "warm"}, "params": {"by": 1.0}},
         ])
+    # both: `warm` is an output of the recipe too, so a run of `zonal` alone computes it and isn't asked for it.
+    recipes.create_recipe("both", datasets={"tas": "tas-zarr"}, outputs=["warm", "zonal"], root=root, steps=[
+        {"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}, "params": {"by": 2.0}},
+        {"name": "zonal", "run": "steps/grid.py:zonal", "inputs": {"field": "warm"}},
+    ])
+    # held: `warm` is held to a check, so it is computed for it though nothing asks for it.
+    recipes.create_recipe("held", datasets={"tas": "tas-zarr"}, outputs=["zonal"], root=root, steps=[
+        {"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}, "params": {"by": 2.0},
+         "checks": [{"run": "steps/grid.py:positive"}]},
+        {"name": "zonal", "run": "steps/grid.py:zonal", "inputs": {"field": "warm"}},
+    ])
     return root
 
 
@@ -190,3 +201,180 @@ def test_a_lazy_record_that_names_a_stored_object_is_refused(root: Path, runner:
     done = _finished(runner, root, run.run_id)
     assert done.state == "failed" and done.error is not None
     assert "doesn't describe a grid" in done.error
+
+
+
+# ── An output the run was to compute can't be left uncomputed ──────────────────────────────────────────
+
+
+def _uncomputed(record: StepRun, lazy: StepRun) -> StepRun:
+    """*record* as its step would be recorded had its grid been handed on uncomputed, as *lazy* was: no
+    output, nothing stored, the grid's structure without its statistics."""
+    assert record.grid is not None and lazy.grid is not None and lazy.lazy
+    structure = lazy.grid.model_copy(update={"variables": [
+        v.model_copy(update={"cells": None, "missing": None, "minimum": None, "maximum": None, "mean": None,
+                             "std": None, "area_weighted": False}) for v in record.grid.variables]})
+    return record.model_copy(update={"lazy": True, "output": None, "stored_as": None, "grid": structure})
+
+
+def _refused_whole(runner: FakeRunner, root: Path, recipe: str, match: str, **options) -> None:
+    """The run is failed saying *match*, and nothing of it is kept: no record, no commit, no object."""
+    paths = ProjectPaths(root)
+    run = recipe_runner.start_run(runner, recipe, root=root, **options)
+    head, objects = git.head_sha(root), store.status(root).objects
+    recorded = len(list(iter_jsonl(StepRun, paths.data_runs_jsonl))) if paths.data_runs_jsonl.exists() else 0
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "failed" and done.settled and done.steps == [] and done.outputs == {}
+    assert done.error is not None and done.error.startswith("the runner's results were refused:")
+    assert match in done.error, done.error
+    assert git.head_sha(root) == head and store.status(root).objects == objects
+    assert git.run_git(["status", "--porcelain", "--untracked-files=all"], cwd=root).stdout == ""
+    after = len(list(iter_jsonl(StepRun, paths.data_runs_jsonl))) if paths.data_runs_jsonl.exists() else 0
+    assert after == recorded
+
+
+@pytest.mark.parametrize("offered", [False, True])
+def test_a_grid_output_asked_for_and_left_uncomputed_is_refused_whole(root: Path, runner: FakeRunner, offered) -> None:
+    # The record says the step succeeded and handed its grid on uncomputed: nothing came back for an output
+    # the run was asked for. Whether or not the results still offer an object for it.
+    def change(results):
+        warm, zonal, hotter = results.steps
+        outputs = results.outputs if offered else {k: v for k, v in results.outputs.items() if k != "hotter"}
+        return results.model_copy(update={"steps": [warm, zonal, _uncomputed(hotter, warm)], "outputs": outputs})
+
+    runner.change = change
+    _refused_whole(runner, root, "zarr", "step 'hotter': its record leaves its output uncomputed, and the run was "
+                                         "to compute and store it")
+
+
+def test_a_grid_the_recipe_keeps_or_checks_cannot_be_left_uncomputed_either(root: Path, runner: FakeRunner) -> None:
+    def lazy_warm(results):
+        warm, *rest = results.steps
+        assert not warm.lazy and warm.grid is not None  # the runner computed it: the recipe says to
+        lazy = warm.model_copy(update={"lazy": True, "grid": warm.grid.model_copy(update={"computed": False})})
+        # The steps after it then name the run that made it, as they do of a lazy grid.
+        after = [r.model_copy(update={"inputs": {"field": warm.fingerprint}}) for r in rest]
+        return results.model_copy(update={"steps": [_uncomputed(warm, lazy), *after]})
+
+    runner.change = lazy_warm
+    # An output of the recipe that this run wasn't asked for (it asked for `zonal` alone).
+    _refused_whole(runner, root, "both", "step 'warm': its record leaves its output uncomputed", output="zonal")
+    # A step held to a check: it is computed for the check.
+    _refused_whole(runner, root, "held", "step 'warm': its record leaves its output uncomputed")
+
+
+def test_an_output_of_the_recipe_that_was_not_asked_for_is_recorded_and_not_stored(root: Path, runner: FakeRunner) -> None:
+    run = recipe_runner.start_run(runner, "both", output="zonal", root=root)
+    assert run.request.outputs == ["zonal"]
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    warm, zonal = done.steps
+    # The runner computed `warm` (the recipe says to); nobody asked for it, so it was never read.
+    assert (warm.lazy, warm.stored_as) == (False, None) and warm.output is not None
+    assert zonal.stored_as is not None and store.has(root, zonal.stored_as) and zonal.inputs == {"field": warm.output}
+    assert runner.asked_for == [zonal.stored_as]
+
+
+def test_the_outputs_asked_for_are_taken_or_the_results_refused_whatever_let_the_record_by(
+    root: Path, runner: FakeRunner, tmp_path: Path,
+) -> None:
+    # The last lock, on its own: a record of a step the request asked for that succeeded and stores nothing.
+    run = recipe_runner.start_run(runner, "zarr", root=root)
+    runner.start(run.run_id)
+    runner.finish(run.run_id)
+    results = runner.made[run.run_id]
+    warm, zonal, hotter = results.steps
+    needed = {step.name: step for step in recipes.needed(run.request.to_run, run.request.outputs)}
+    read = lambda fingerprint: runner.output(run.run_id, fingerprint)  # noqa: E731
+    # Whether the results still offer an object for it or not.
+    for position, outputs in enumerate((results.outputs, {"zonal": results.outputs["zonal"]})):
+        changed = results.model_copy(update={"steps": [warm, zonal, _uncomputed(hotter, warm)], "outputs": outputs})
+        (tmp_path / f"a{position}").mkdir()
+        with pytest.raises(recipe_runner.ResultsRefused, match="'hotter': the results don't hold its output"):
+            recipe_runner._outputs_asked_for(run.request, needed, changed, tmp_path / f"a{position}", read)
+    # As the runner gave them, both are taken: by step, where each is stored and what holds it.
+    (tmp_path / "b").mkdir()
+    found = recipe_runner._outputs_asked_for(run.request, needed, results, tmp_path / "b", read)
+    assert set(found) == {"zonal", "hotter"} and found["hotter"][0]["stored_as"] == hotter.stored_as
+    assert found["hotter"][0]["grid"] == hotter.grid and len(found["hotter"][1]) > 1
+
+
+@pytest.mark.parametrize(("change", "match"), [
+    # A grid handed on uncomputed names the run that made it and nothing stored, and has no statistics.
+    (lambda warm: warm.model_copy(update={"output": "sha256:" + "3" * 64}), "doesn't describe a grid"),
+    (lambda warm: warm.model_copy(update={"grid": None}), "doesn't describe a grid"),
+    (lambda warm: warm.model_copy(update={"grid": warm.grid.model_copy(update={"computed": True})}),
+     "doesn't describe a grid"),
+    (lambda warm: warm.model_copy(update={"grid": warm.grid.model_copy(update={"variables": [
+        v.model_copy(update={"mean": 1.0}) for v in warm.grid.variables]})}), "doesn't describe a grid"),
+    (lambda warm: warm.model_copy(update={"rows": 3}),
+     "describes a grid with what only another kind's record has (rows)"),
+    (lambda warm: warm.model_copy(update={"output_type": "table"}),
+     "describes a table with what only another kind's record has (grid, lazy)"),
+    (lambda warm: warm.model_copy(update={"output_type": None}), "describes an output of no kind"),
+    # Its fingerprint is what the steps after it record: it is the one its own step, data and code give.
+    (lambda warm: warm.model_copy(update={"fingerprint": "sha256:" + "4" * 64}),
+     "fingerprint isn't the one its data, settings, code and environment give"),
+    (lambda warm: warm.model_copy(update={"fingerprint": None}),
+     "fingerprint isn't the one its data, settings, code and environment give"),
+])
+def test_a_lazy_record_that_is_not_one_a_run_here_writes_is_refused(root: Path, runner: FakeRunner, change, match) -> None:
+    def changed(results):
+        warm, *rest = results.steps
+        return results.model_copy(update={"steps": [change(warm), *rest]})
+
+    runner.change = changed
+    _refused_whole(runner, root, "zarr", match)
+
+
+def test_a_failed_record_cannot_leave_a_grid_uncomputed(root: Path, runner: FakeRunner) -> None:
+    def change(results):
+        warm, *_ = results.steps
+        return results.model_copy(update={"outputs": {}, "steps": [
+            warm.model_copy(update={"succeeded": False, "error": "x"})]})
+
+    runner.change = change
+    _refused_whole(runner, root, "zarr", "says it failed and leaves its output uncomputed")
+
+
+def test_a_grid_record_that_is_not_computed_and_not_lazy_is_refused(root: Path, runner: FakeRunner) -> None:
+    def change(results):
+        *rest, hotter = results.steps
+        return results.model_copy(update={"steps": [*rest, hotter.model_copy(update={
+            "grid": hotter.grid.model_copy(update={"computed": False})})]})
+
+    runner.change = change
+    _refused_whole(runner, root, "zarr", "step 'hotter': its record says it succeeded and doesn't describe a grid")
+
+
+def test_a_grid_is_stored_as_described_here_whatever_rounding_the_runner_made(root: Path, runner: FakeRunner) -> None:
+    # A mean added up in another order differs in its last digits, and dimensions can be listed in any order.
+    def nudge(results):
+        *rest, hotter = results.steps
+        grid = hotter.grid
+        variables = [v.model_copy(update={"mean": v.mean * (1 + 1e-13), "std": v.std * (1 - 1e-13)})
+                     for v in grid.variables]
+        return results.model_copy(update={"steps": [*rest, hotter.model_copy(update={"grid": grid.model_copy(update={
+            "variables": variables, "dimensions": dict(reversed(grid.dimensions.items()))})})]})
+
+    runner.change = nudge
+    run = recipe_runner.start_run(runner, "zarr", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    honest, sent = runner.made[run.run_id].steps[-1], runner.results(run.run_id).steps[-1]
+    assert sent.grid != honest.grid and done.steps[-1].grid == honest.grid
+
+
+def test_a_grid_step_whose_check_fails_keeps_its_grid_as_a_run_here_does(root: Path, runner: FakeRunner) -> None:
+    # `positive` holds on the field as it is; one made colder fails it.
+    recipes.create_recipe("cold", datasets={"tas": "tas-zarr"}, outputs=["cold"], root=root, steps=[
+        {"name": "cold", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}, "params": {"by": -400.0},
+         "checks": [{"run": "steps/grid.py:positive"}]}])
+    run = recipe_runner.start_run(runner, "cold", root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    [cold] = done.steps
+    assert not cold.succeeded and [c.passed for c in cold.checks] == [False] and not cold.lazy
+    assert cold.stored_as is not None
+    store.verify_tree(root, cold.stored_as)
+

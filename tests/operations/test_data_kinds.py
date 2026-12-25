@@ -191,3 +191,88 @@ def test_every_kind_a_record_or_a_dataset_can_name_is_registered() -> None:
     from latris.schema.recipes import DataType
 
     assert set(get_args(DataType)) == set(data_kinds.KINDS) == set(get_args(DatasetKind))
+
+
+# ── What a record says it made (a host's runner's records are held to it) ───────────────────────────
+
+
+def _record(**fields: Any) -> StepRun:
+    from latris.schema import new_id
+    from latris.schema.common import HumanActor
+
+    return StepRun(id=new_id("data-run"), step_id=new_id("step"), step="s", recipe_id=new_id("recipe"), recipe="r",
+                   recipe_commit="", succeeded=True, author=HumanActor(name="A"), duration_seconds=0.0, **fields)
+
+
+def test_a_record_describes_one_output_of_one_kind_or_none() -> None:
+    from latris.schema.grids import GridSummary, GridVariableSummary
+
+    made, held = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+    table = {"output_type": "table", "output": made, "stored_as": held, "rows": 2}
+    assert data_kinds.described(_record()) is None  # a step that raised before it made anything
+    assert data_kinds.described(_record(**table)) is data_kinds.TABLE
+    variable = GridVariableSummary(name="tas", dimensions=["time"], type="float32", units="K")
+    computed = GridSummary(dimensions={"time": 2}, variables=[variable.model_copy(update={"cells": 2, "mean": 1.0})])
+    grid = {"output_type": "grid", "output": made, "stored_as": held, "grid": computed}
+    assert data_kinds.described(_record(**grid)).name == "grid"
+    lazy = {"output_type": "grid", "lazy": True, "fingerprint": made,
+            "grid": GridSummary(dimensions={"time": 2}, variables=[variable], computed=False)}
+    assert data_kinds.described(_record(**lazy)).name == "grid"
+    for fields, why in (
+        ({"output": made}, "describes an output of no kind"),
+        ({"stored_as": held}, "describes an output of no kind"),
+        ({"rows": 2}, "describes an output of no kind"),
+        ({"lazy": True}, "describes an output of no kind"),
+        ({**table, "rows": None}, "doesn't describe a table"),
+        ({**table, "stored_as": None}, "doesn't describe a table"),
+        ({**table, "grid": computed}, "what only another kind's record has (grid)"),
+        ({**grid, "rows": 2}, "what only another kind's record has (rows)"),
+        ({**grid, "grid": None}, "doesn't describe a grid"),
+        ({**grid, "stored_as": None}, "doesn't describe a grid"),
+        ({**lazy, "stored_as": held}, "doesn't describe a grid"),
+        ({**lazy, "output": made}, "doesn't describe a grid"),
+        ({**lazy, "fingerprint": None}, "doesn't describe a grid"),
+        ({**lazy, "grid": computed}, "doesn't describe a grid"),  # statistics nobody worked out
+    ):
+        with pytest.raises(ValueError, match=why.replace("(", r"\(").replace(")", r"\)")):
+            data_kinds.described(_record(**fields))
+
+
+def test_a_description_agrees_when_only_a_sum_was_rounded_another_way() -> None:
+    from latris.schema.grids import GridSummary, GridVariableSummary
+    from latris.schema.recipes import ColumnSummary
+
+    found = ColumnSummary(name="hours", type="float64", missing=0, distinct=3, minimum=-2000.0, maximum=1000.0,
+                          mean=100.0, std=3.0)
+    assert data_kinds.agrees(found, found)
+    near = data_kinds.ROUNDING * 2000.0  # the rounding allowed, against the largest value summarised
+    assert data_kinds.agrees(found.model_copy(update={"mean": 100.0 + near * 0.9, "std": 3.0 - near * 0.9}), found)
+    assert not data_kinds.agrees(found.model_copy(update={"mean": 100.0 + near * 1.1}), found)
+    assert not data_kinds.agrees(found.model_copy(update={"std": 3.0 - near * 1.1}), found)
+    # Nothing else may differ at all: a smallest or largest value is one of the values, not a sum.
+    for other in ({"minimum": -2000.0 + near / 2}, {"maximum": 1000.0 - near / 2}, {"missing": 1}, {"distinct": 2},
+                  {"type": "int64"}, {"name": "Hours"}, {"mean": None}, {"std": None}):
+        assert not data_kinds.agrees(found.model_copy(update=other), found), other
+    assert not data_kinds.agrees(found.model_copy(update={"mean": 100.0}), found.model_copy(update={"mean": None}))
+    # Text and dates have no sum: they are the same or they aren't.
+    text = ColumnSummary(name="team", type="string", missing=0, distinct=2, minimum="blue", maximum="red")
+    assert data_kinds.agrees(text, text) and not data_kinds.agrees(text.model_copy(update={"maximum": "rod"}), text)
+    # All zeros: nothing to round.
+    zero = found.model_copy(update={"minimum": 0.0, "maximum": 0.0, "mean": 0.0, "std": 0.0})
+    assert data_kinds.agrees(zero, zero) and not data_kinds.agrees(zero.model_copy(update={"mean": 1e-300}), zero)
+    # A list is the same things in the same order; a mapping the same things in any order.
+    assert data_kinds.agrees({"rows": 2, "columns": [found, text]}, {"columns": [found, text], "rows": 2})
+    assert not data_kinds.agrees({"rows": 2, "columns": [text, found]}, {"rows": 2, "columns": [found, text]})
+    assert not data_kinds.agrees({"rows": 2, "columns": [found]}, {"rows": 2, "columns": [found, text]})
+    assert not data_kinds.agrees({"rows": 2}, {"rows": 2, "columns": []})
+    assert not data_kinds.agrees({"rows": 3, "columns": []}, {"rows": 2, "columns": []})
+    assert not data_kinds.agrees([found], {"rows": 2}) and not data_kinds.agrees({"rows": 2}, [found])
+    # One kind's description is never another's, and nothing at all isn't a description.
+    variable = GridVariableSummary(name="hours", type="float64", minimum=-2000.0, maximum=1000.0, mean=100.0, std=3.0)
+    grid = GridSummary(dimensions={"time": 2, "lat": 3}, coordinates=["lat", "time"], variables=[variable])
+    assert not data_kinds.agrees(found, variable) and not data_kinds.agrees(None, grid)
+    assert data_kinds.agrees(grid.model_copy(update={"dimensions": {"lat": 3, "time": 2}, "variables": [
+        variable.model_copy(update={"mean": 100.0 + near / 2})]}), grid)
+    assert not data_kinds.agrees(grid.model_copy(update={"dimensions": {"lat": 3, "time": 3}}), grid)
+    assert not data_kinds.agrees(grid.model_copy(update={"coordinates": ["time", "lat"]}), grid)
+    assert not data_kinds.agrees(grid.model_copy(update={"computed": False}), grid)
