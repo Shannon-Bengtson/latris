@@ -525,6 +525,30 @@ def test_a_step_reads_another_steps_shapes_and_can_return_a_table(root: Path) ->
     assert again.succeeded and sorted(again.reused) == ["areas", "centres", "larger"] and len(_runs(root)) == 3
 
 
+def test_changed_bytes_of_stored_shapes_are_never_used(root: Path) -> None:
+    """As for a table (``test_recipes.py``): a stored object that no longer matches its fingerprint isn't
+    reused, isn't handed to the next step, and isn't shown."""
+    import os
+    import stat
+
+    from latris.operations import shapes_view
+
+    _recipe(root, [{"name": "larger", "run": "steps/shapes.py:larger", "inputs": {"regions": "regions"}},
+                   {"name": "areas", "run": "steps/shapes.py:areas", "inputs": {"regions": "larger"}}], ["areas"])
+    first, _ = recipes.run("who", root=root)
+    assert first.succeeded and first.runs[0].stored_as is not None
+    obj = store.path(root, first.runs[0].stored_as)
+    os.chmod(obj, stat.S_IRUSR | stat.S_IWUSR)
+    obj.write_bytes(b"not the shapes")
+    with pytest.raises(ValueError, match="can't be shown.*Run the recipe again"):
+        shapes_view.view_shapes("who", "larger", root=root)
+    # The step runs again and puts the same bytes; the store keeps what is there, and reading it back finds
+    # it changed: the step fails, saying which object, and the step after it is handed nothing.
+    second, _ = recipes.run("who", root=root)
+    assert [(r.step, r.succeeded) for r in second.runs] == [("larger", False)]
+    assert "failed verification" in (second.runs[0].error or "") and first.runs[0].stored_as in (second.runs[0].error or "")
+
+
 @pytest.mark.parametrize(("function", "why"), [
     ("only_geometries", "it returned a GeoSeries"),
     ("two_geometries", "a second geometry column ('middle')"),
