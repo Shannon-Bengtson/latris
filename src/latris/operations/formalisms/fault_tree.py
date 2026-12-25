@@ -12,6 +12,7 @@ from latris.operations.formalisms import (
     ResultKind,
     _risk_mc,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -78,6 +79,13 @@ def _claims(paths, section: str) -> list[str]:
         if unsourced:
             claims.append(f"Probabilities with no stated source: {', '.join(unsourced[:5])}.")
     return claims
+
+
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import fault_tree
+
+    return fault_tree.analyse(root=root)
 
 
 # ── the reader's form (docs/engineering/REPORT-SURFACE.md → "The reader's form") ──
@@ -397,6 +405,7 @@ register(Formalism(
     },
     whole_label="(tree)",
     claims=_claims,
+    reader_claims=live_reader(_analysed, _reader_claims),
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Give every basic event a probability to rank the events by importance.",

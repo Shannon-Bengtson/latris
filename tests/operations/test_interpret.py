@@ -546,10 +546,15 @@ def test_outcome_is_not_an_intervention_point(tmp_path: Path, git_identity):
     assert "Departures" in names(extract_claims("implications", "cld", root=root))
     set_role("Departures", "cld", "outcome", root=root)
     assert "Departures" not in names(extract_claims("implications", "cld", root=root))
-    # The summary agrees with Implications and Sensitivity.
-    summary = " ".join(extract_claims("key_findings", "cld", root=root))
+    # The summary agrees with Implications and Sensitivity, for the modeller and for a reader (#464).
+    from latris.operations.interpret import _extract_key_findings
+    from latris.repo.layout import ProjectPaths
+
+    summary = " ".join(_extract_key_findings("cld", ProjectPaths(root)))
     assert "most causal paths run through (outcomes excluded)" in summary
     assert "Departures (betweenness" not in summary
+    first = extract_claims("key_findings", "cld", root=root)[0]
+    assert "where the most chains of cause and effect in the model meet" in first and "Departures" not in first
 
 
 def test_links_true_by_definition_need_no_source(tmp_path: Path, git_identity):

@@ -11,6 +11,7 @@ from latris.operations.formalisms import (
     Formalism,
     ResultKind,
     default_origin,
+    live_reader,
     register,
     spec_checked,
     spec_checks,
@@ -258,6 +259,13 @@ def _reversal(near: dict[str, Any]) -> str:
             f"{near['option']} would then come first.")
 
 
+def _analysed(root: Path) -> dict[str, Any]:
+    """The payload a recorded run of the analysis would hold, worked out now."""
+    from latris.operations import mcda
+
+    return mcda.analyse(root=root)
+
+
 def _reader_claims(p: dict[str, Any], out: dict[str, list[str]]) -> None:
     from latris.operations import mcda, reader
 
@@ -365,6 +373,7 @@ register(Formalism(
         "mcda_scores_complete": ("mcda_missing_score",),
     },
     claims=_claims,
+    reader_claims=live_reader(_analysed, _reader_claims),
     centrality=False,
     own_implications=True,
     sensitivity_fallback="Complete the weights and scores to see how firm the choice is.",

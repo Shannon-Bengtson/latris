@@ -284,13 +284,25 @@ def test_report_and_diagram(built):
 
 
 def test_claims(built):
+    from latris.operations import formalisms
     from latris.operations.interpret import extract_claims
+    from latris.repo.layout import ProjectPaths
 
     root, _ = built
-    answer = extract_claims("answer_to_question", "fault_tree", root=root)
+    # The type's own claims, as the modeller reads them.
+    paths = ProjectPaths(root)
+    answer = formalisms.claims("fault_tree", paths, "answer")
     assert any("Single points of failure" in c and "Control fault" in c for c in answer)
-    sens = extract_claims("sensitivity", "fault_tree", root=root)
+    sens = formalisms.claims("fault_tree", paths, "sensitivity")
     assert sens[0].startswith("Basic events by importance") and not any("betweenness" in c for c in sens)
+    impl = formalisms.claims("fault_tree", paths, "implications")
+    assert any("Control fault" in c for c in impl) and not any("intervention points" in c for c in impl)
+    # The interpretation's sections someone deciding reads say the same in a reader's words (#464).
+    answer = extract_claims("answer_to_question", "fault_tree", root=root)
+    assert any("Any one of these alone brings about" in c and "Control fault" in c for c in answer)
+    sens = extract_claims("sensitivity", "fault_tree", root=root)
+    assert sens and not any("Fussell" in c or "betweenness" in c for c in sens)
+    assert any(c.startswith("Control fault is part of the ways that make up") for c in sens)
     impl = extract_claims("implications", "fault_tree", root=root)
     assert any("Control fault" in c for c in impl) and not any("intervention points" in c for c in impl)
     gaps = extract_claims("evidence_gaps", "fault_tree", root=root)
