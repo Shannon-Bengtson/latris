@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from latris.operations import contract, mappings, predict
 from latris.operations import equation_model as eq
-from latris.operations import mappings
 from latris.operations.checks.structure import structure
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
@@ -142,6 +142,29 @@ def test_the_recorded_measures_are_of_the_type_without_what_was_left_out(chain: 
         assert {r["label"] for r in payload["by_factor"]} == set("ABCD"), kind
 
 
+def test_a_link_left_out_gives_no_weight_to_another_link_between_the_same_two_factors(
+    chain: tuple[Path, dict[str, str]],
+) -> None:
+    """Two links A → B of different kinds, each with its own weight in the fuzzy cognitive map: with one
+    left out, the weighted degrees are the other's, whichever of the two it is."""
+    from latris.operations import view_attributes as va
+
+    root, ids = chain
+    select_model_types(["fcm"], root=root)
+    second = add_edge(ids["A"], ids["B"], kind="temporal", root=root)[0].id
+    va.set_view_attribute(ids["A->B"], "fcm", "weight", "0.2", root=root)
+    va.set_view_attribute(second, "fcm", "weight", "0.9", root=root)
+
+    for gone, kept, weight in ((second, ids["A->B"], 0.2), (ids["A->B"], second, 0.9)):
+        mappings.leave_out(gone, "fcm", root=root)
+        found = _network(root, "fcm")
+        rows = _rows(found)
+        assert found["links"] == 5 and found["weighted"]
+        assert (rows["A"]["weighted_out"], rows["B"]["weighted_in"]) == (weight, weight), kept
+        assert "A -> B" not in found["unweighted"]
+        mappings.map_to_view(gone, "fcm", root=root)
+
+
 # ── The independences a DAG implies ────────────────────────────────────────────────────────────────────
 
 
@@ -196,6 +219,7 @@ def _build_channel(base: Path) -> Path:
     eq.set_value("Tide", 0.3, "m", role="input", root=root)
     eq.set_formula("Area", "depth * width", "m**2", role="computed", root=root)
     eq.set_formula("Discharge", "area * speed", "m**3/s", role="output", root=root)
+    contract.init("equation_model", root=root)  # so `predict` can be asked
     return root
 
 
@@ -224,13 +248,21 @@ def _evaluated(root: Path) -> dict[str, float]:
     return dict(arm["values"])
 
 
+def _predicted(root: Path) -> float:
+    """Discharge at a depth of 2 m, through `latris predict`'s operation."""
+    answer = predict.predict({"depth": 2}, model_type="equation_model", root=root)
+    return answer["outputs"]["discharge"]["value"]
+
+
 def _nothing_is_computed(root: Path, why: str) -> None:
-    """Every analysis of the equation model stops at the problem: no values, no sweep, no draws."""
+    """Every analysis of the equation model stops at the problem: no values, no sweep, no draws, no
+    prediction."""
     payload = eq.evaluate(root=root)
     assert "arms" not in payload and "quantities" not in payload
     assert any(why in p["message"] for p in payload["problems"])
     for run in (lambda: eq.sweep(input="Depth", low=1, high=2, root=root),
-                lambda: eq.monte_carlo(runs=10, root=root)):
+                lambda: eq.monte_carlo(runs=10, root=root),
+                lambda: predict.predict({"depth": 2}, model_type="equation_model", root=root)):
         with pytest.raises(ValueError, match=why):
             run()
 
@@ -280,6 +312,7 @@ def test_a_formula_that_names_a_quantity_left_out_is_reported_and_nothing_is_com
     assert "eq_reference_left_out" in {p.kind for p in structure("equation_model", root=root).problems}
     mappings.map_to_view("Speed", "equation_model", root=root)  # put back, with the value it held
     assert structure("equation_model", root=root).ready and _values(root) == before
+    assert _predicted(root) == pytest.approx(2 * 8.0 * 0.5)
 
 
 def test_a_formula_that_reads_along_a_link_left_out_is_reported_and_nothing_is_computed(
@@ -300,6 +333,7 @@ def test_a_formula_that_reads_along_a_link_left_out_is_reported_and_nothing_is_c
 
     mappings.map_to_view(ids["Speed->Discharge"], "equation_model", root=root)
     assert structure("equation_model", root=root).ready and _values(root) == before
+    assert _predicted(root) == pytest.approx(2 * 8.0 * 0.5)
 
 
 def test_a_scenario_that_changes_a_quantity_left_out_says_so(channel: tuple[Path, dict[str, str]]) -> None:
