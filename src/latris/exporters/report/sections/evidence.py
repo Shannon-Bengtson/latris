@@ -192,12 +192,13 @@ def section_datasets(rep: ReportContext) -> None:
         recorded_about(rep, list(rep.datasets), "dataset", "What is recorded about each dataset")
         _recipe_steps(rep)
         _bindings(rep)
+        _trace(rep)
 
 
 def _bindings(rep: ReportContext) -> None:
     """Which data measures which factor: each binding with how it stands (an accepted one is signed off),
     then what is recorded about each. Left out when nothing is bound. The trace from a factor through its
-    output's steps to their datasets is not drawn here."""
+    output's steps to their datasets follows it (``_trace``)."""
     from latris.operations import bindings as binding_ops
     from latris.operations import provenance_view as pv
 
@@ -209,6 +210,60 @@ def _bindings(rep: ReportContext) -> None:
         rep.out.append(f"| {md_escape(block.name)} | {md_escape(pv.block_standing(block, for_reader=rep.reader))} |")
     rep.out.append("")
     recorded_about(rep, bound, "binding", "What is recorded about each binding")
+
+
+def _trace(rep: ReportContext) -> None:
+    """Each factor traced back to its data (``operations/data_trace.py``, as `latris data trace` gives it): the
+    output and column it is bound to and who accepted it, each step that leads there with its summary, code,
+    review, checks, tests and latest run, the datasets at the top, and what needs a look; then the factors
+    that rest on judgement alone. Left out when nothing is bound."""
+    from latris.operations import data_trace
+
+    found = data_trace.traces(rep.paths)
+    if not found:
+        return
+    rep.out += ["### From each factor to its data", ""]
+    for t in (t for t in found if t.rests_on == "data"):
+        rep.out.append(f"- **{md_escape(t.factor)}** rests on data.")
+        for b in t.bindings:
+            accepted = f"accepted by {', '.join(b.accepted_by)}" if b.accepted else "not accepted"
+            rep.out.append(f"  - {md_escape(b.statement)}: {md_escape(accepted)}.")
+            rep.out += [f"    - {md_escape(_step_line(s))}" for s in b.steps]
+            rep.out += [f"    - {md_escape(_dataset_line(d))}" for d in b.datasets]
+        if t.concerns:
+            rep.out.append("  - Needs a look: " + "; ".join(md_escape(c) for c in t.concerns) + ".")
+    judged = [t.factor for t in found if t.rests_on == "judgement"]
+    if judged:
+        rep.out.append(f"- {', '.join(f'**{md_escape(f)}**' for f in judged)} "
+                       f"{'rests' if len(judged) == 1 else 'rest'} on judgement alone: no data is bound to "
+                       f"{'it' if len(judged) == 1 else 'them'}.")
+    rep.out.append("")
+
+
+def _step_line(s) -> str:
+    """One step of a trace, in one line."""
+    from latris.operations.data_trace import RECORDED_WORDS
+
+    said = [f"step {s.recipe}/{s.name}" + (f" ({s.summary})" if s.summary else ""), s.code_words, s.origin_words,
+            s.review or "unreviewed"]
+    if s.checks:
+        said.append("checks: " + ", ".join(
+            f"{c.check} {'held' if c.passed else 'failed' if c.passed is False else 'not run'}" for c in s.checks))
+    said.append("tests: " + (", ".join(f"{t.statement} ({t.words})" for t in s.tests) if s.tests else "none"))
+    run = s.latest_run
+    said.append("never run" if run is None else
+                f"latest run {'succeeded' if run.succeeded else 'failed'}, {RECORDED_WORDS[run.recorded]}")
+    return " · ".join(w for w in said if w)
+
+
+def _dataset_line(d) -> str:
+    """A dataset at the top of a trace, in one line."""
+    from latris.operations.data_trace import CLAIMED_WORDS
+
+    if d.name is None:
+        return f"dataset {d.id}, no longer registered"
+    return " · ".join(w for w in (f"dataset {d.name}, from {d.location}", f"`{d.fingerprint}`", d.origin_words,
+                                  "checked" if d.checked else "unchecked", CLAIMED_WORDS) if w)
 
 
 def _recipe_steps(rep: ReportContext) -> None:

@@ -63,12 +63,6 @@ def is_meta_question(question: str) -> bool:
 READER_PACKS = frozenset({"client", "publication"})
 
 
-# Interpretation sections a reader pack opens with.
-# Where a reader pack's interpretation splits: the answer above, the rest
-# (after the diagram) below. Never reaches the output.
-INTERPRETATION_REST = "<!-- interpretation continues -->"
-
-
 # Findings before what to do about them (a board reads what was found, then the implications).
 ANSWER_FIRST = ("answer_to_question", "key_findings", "implications", "confidence_assessment", "open_questions")
 
@@ -187,8 +181,10 @@ class ReportContext:
     target_names: dict[str, str]
     # A pack for people outside the modelling work: no internal IDs, bylines or tracking notes.
     reader: bool = False
-    # The pack groups its sections into parts (``PackConfig.parts``).
+    # The report is laid out under the major sections (``structure.py``): a pack's, or a caller's sections.
     parted: bool = False
+    # Which of the interpretation's sections to write; ``None`` for all of them.
+    interpretation_only: frozenset[str] | None = None
     # The pack keeps the modeller's material for its last part (``PackConfig.modeller_detail_last``).
     detail_last: bool = False
     # How the Results section words each result (``PackConfig.results_form``).

@@ -19,6 +19,16 @@ _spec.loader.exec_module(issue_gate)
 sys.path.remove(str(_scripts))  # the script put its own folder on the path to find release_report
 
 OWNER = "Shannon-Bengtson"
+
+
+@pytest.fixture(autouse=True)
+def _no_github(monkeypatch):
+    """Hermetic: a call to GitHub a test doesn't fake fails, as GitHub refusing it would."""
+    def refuse(*argv, **_kwargs):
+        raise issue_gate.subprocess.CalledProcessError(1, ["gh", *argv], stderr="no network in tests")
+    monkeypatch.setattr(issue_gate.nightly_batch, "_gh", refuse)
+
+
 TASK = """Short summary.
 
 ## What and why

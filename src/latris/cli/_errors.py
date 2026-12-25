@@ -19,6 +19,7 @@ from latris.operations.errors import ResolveError
 from latris.operations.sync import SyncError
 from latris.repo.git import GitError, IdentityError
 from latris.repo.project import NotAProjectError
+from latris.repo.store import StoreError
 
 console = Console()
 
@@ -90,6 +91,9 @@ def handle_cli_errors(fn: F) -> F:
             raise _fail("keyring error", exc, 1) from None
         except FileNotFoundError as exc:
             raise _fail("error", exc, 1) from None
+        except StoreError as exc:
+            # The data store or its remote: an object that isn't there, or a remote that can't be used.
+            raise _fail("data store error", exc, 1) from None
         except LLMCallError as exc:
             # Message has already been scrubbed of API keys in the adapter.
             # `from None` suppresses the chained traceback so the original

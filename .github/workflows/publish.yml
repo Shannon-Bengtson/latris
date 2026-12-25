@@ -64,11 +64,13 @@ name: Publish
 # reason), or the break is meant and the sibling's side lands with its pin,
 # release anyway with `-f skip_siblings=true`.
 #
-# After PyPI serves the new version, the `follow-ups` job asks each sibling
-# repo (latris-site, latris-examples, latris-app) to open its follow-up pull
-# request: a `repository_dispatch` event `latris-released` carrying
-# {version, notes}. Each sibling's `latris-release.yml` makes its change and
-# opens the PR; nothing merges by itself. Sending the event needs the
+# Once pip can install the new version from PyPI (scripts/wait_for_pypi.py),
+# the `follow-ups` job asks each sibling repo (latris-site, latris-examples,
+# latris-app) to open its follow-up pull request: a `repository_dispatch`
+# event `latris-released` carrying {version, notes}. Each sibling's
+# `latris-release.yml` makes its change and opens the PR, which merges itself
+# only when it is just what that workflow made and its checks pass (CLAUDE.md
+# → "The four repos and a release"). Sending the event needs the
 # SIBLING_DISPATCH_TOKEN secret: a fine-grained token with Contents
 # read/write on the three sibling repos. A dispatch that fails turns this job
 # red and is listed in the run summary. PyPI publishing has finished by then,
@@ -270,19 +272,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Wait until PyPI serves the version
+      - name: Set up Python (pip asks the index below)
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # PyPI's JSON page can show a release minutes before the index pip reads
+      # does, and a sibling asked then fails with "No matching distribution
+      # found". So this waits until pip itself finds the version.
+      - name: Wait until pip can install the version
         run: |
-          for _ in $(seq 1 60); do
-            if curl -sf "https://pypi.org/pypi/latris/${VERSION}/json" > /dev/null; then
-              echo "PyPI serves latris ${VERSION}."
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::PyPI didn't serve latris ${VERSION} within 15 minutes."
+          if python scripts/wait_for_pypi.py "${VERSION}"; then
+            exit 0
+          fi
+          echo "::error::pip couldn't install latris ${VERSION} from PyPI within 20 minutes."
           {
             echo "### Follow-up PRs: not requested"
-            echo "PyPI didn't serve latris ${VERSION} within 15 minutes, so no sibling repo was asked for its follow-up PR. Rerun this job once it does."
+            echo "pip couldn't install latris ${VERSION} from PyPI within 20 minutes, so no sibling repo was asked for its follow-up PR. Rerun this job once it can."
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 

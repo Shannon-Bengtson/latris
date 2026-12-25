@@ -147,8 +147,9 @@ def test_reader_packs_open_the_interpretation_with_the_answer(project: Path) -> 
     paths = ProjectPaths(project)
     client = md_exporter.render(paths, pack="client", ai=False)
     assert client.index("Prose for answer_to_question.") < client.index("Prose for structural_summary.")
+    # Every pack is laid out under the same major sections (#480), so the review pack leads with it too.
     review = md_exporter.render(paths, pack="review", ai=False)
-    assert review.index("Prose for structural_summary.") < review.index("Prose for answer_to_question.")
+    assert review.index("Prose for answer_to_question.") < review.index("Prose for structural_summary.")
 
 
 def test_reference_names_ending_in_an_initial_get_one_full_stop(project: Path) -> None:
@@ -332,9 +333,10 @@ def test_client_pack_groups_sections_into_parts_with_the_technical_record_last(p
     assert "### Edges" in appendix and "### Assumptions" not in appendix
     # The title stays the only # heading, and fenced blocks are left alone.
     assert _headings(out, 1) == ["Why do volunteers leave?"]
-    # Packs for the modelling team keep their flat sections.
+    # Packs for the modelling team are laid out under the same major sections (#480).
     review = md_exporter.render(ProjectPaths(project), pack="review", ai=False)
-    assert "Summary" not in _headings(review, 2) and "Edges" in _headings(review, 2)
+    assert _headings(review, 2) == ["Summary", "The model", "How confident we are", "Technical appendix"]
+    assert "Edges" in _headings(review, 3)
 
 
 def test_reader_packs_merge_interpretation_across_model_types_and_skip_unwritten_sections(project: Path) -> None:
@@ -408,11 +410,11 @@ def test_each_things_provenance_is_shown_beside_it_in_the_words_the_cli_uses(pro
     question, _ = entries.add_entry("question", "Does it differ by site?", target="Workload -> Burnout", root=project)
 
     out = md_exporter.render(ProjectPaths(project), pack="audit", ai=False)
-    factors = out.split("### What is recorded about each factor")[1].split("\n## ")[0]
+    factors = out.split("### What is recorded about each factor")[1].split("\n### ")[0]
     assert "**Workload** (written by a person)" in factors
     assert "- Assumptions: Hours are reported honestly: Audited." in factors
     assert "Burnout" not in factors  # nothing has been said about it: it isn't listed, and nothing says so
-    links = out.split("### What is recorded about each link")[1].split("\n## ")[0]
+    links = out.split("### What is recorded about each link")[1].split("\n### ")[0]
     assert "**Workload → Burnout** (written by a person)" in links
     assert "- Evidence: (polarity) Smith & Lee 2021 (not checked against the source)" in links
     assert "- Questions: Does it differ by site?" in links

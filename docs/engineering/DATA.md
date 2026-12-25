@@ -79,6 +79,39 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   (the step run records, each naming its output's object, and the datasets' registrations, each naming its bytes and the earlier ones in its history);
   it reads the commit, never the working files, so an uncommitted edit sends no data anywhere. This is the pattern DVC and Git LFS use: a pointer in git,
   the bytes in an object store.
+- **Fetched when read, and kept under a size.** `pull` fetches everything a commit needs, which a
+  machine with little disk can't hold. So a run asks for the objects each step reads just before the
+  step runs (`operations/data_remote.ensure`): the bytes of a registered dataset when the run first reads
+  it, and the output of an earlier step. Which objects those are is each kind of data's to say ("A kind
+  of data", below): one object for a table or a NetCDF file; for a grid's folder its manifest and then
+  every file the manifest names, so the whole folder is here before it is opened. One the local store
+  lacks comes from the remote, checked
+  against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
+  no remote set, or when the remote lacks it too, the read fails as before, naming the object (a
+  dataset by its name, its fingerprint and where it came from). The remote is opened as `push` and
+  `pull` open it, so a shared project's is reached with the member's short-lived credential; with nobody
+  signed in, that is a remote that can't be used, and the step fails saying to sign in. Reuse
+  means what it did: a step whose fingerprint matches an earlier run is reused when its output is in
+  the store with its bytes unchanged, and an output that isn't here is fetched for that; when the
+  remote can't give it whole and unchanged, the step runs again. The run's answer lists what it
+  fetched. The size is the
+  machine's setting, the environment variable `LATRIS_STORE_LIMIT` (bytes, or a number with a unit such
+  as `20GB`), never the project's: a commit can't say how much disk a machine has. Past it, before each
+  step and when the run ends, the objects used longest ago are removed (`store.trim`; an object's
+  modification time is when it was last used), never one the step about to run reads, never one the run
+  still reads from (a grid is opened lazily and stays open while the run lasts, and a lazy grid made from
+  it reads its files steps later; the copy a lazily read table is scanned from), and never one the
+  remote doesn't hold, whichever commit refers to it: before an object is removed here, what the remote
+  holds under its name is read and hashed, since the right length proves nothing, and the object goes
+  only when that is it. So an object that was never pushed is never removed, nor one whose copy on the
+  remote is a part or has changed; nothing is removed when no remote is set or it can't be reached; and
+  the store stays over its limit rather than lose bytes; `data store status` shows the
+  limit and the use. With no limit set nothing is ever removed. Only a run fetches or removes: a view
+  (`data view`) has a route, and nothing reached through the API makes the server reach a remote
+  ([#403](https://github.com/Shannon-Bengtson/latris/issues/403)), so a view of a table that isn't here
+  says so and names `data pull`. A folder remote says each of its own failures (a full disk, a locked
+  file, a folder that can't be made or read) as the remote's, naming it, as the URL remote does, and
+  the command line prints a store error in words.
 - **A version is a fingerprint.** A dataset that changes gets a new fingerprint, and its registration
   keeps the history. A derived output's version is the fingerprint of the step run that made it. A
   name ("as submitted") can be given to any of them.
@@ -399,7 +432,13 @@ function is to be held to the same rule when it is built
   after is a read. Opening a file that was there to read and change it is a read.
 
 Opening a folder reads no data and isn't stopped. Looking a name up on the network is stopped like a
-connection: it asks the network, and the step gets the answer. A file opened to read by a relative name
+connection: it asks the network, and the step gets the answer. Python pairing two sockets of its own is
+no connection and is neither stopped nor noted: where the system has no socket pair (Windows),
+`socket.socketpair` connects a socket to a listener it has just opened on the loopback address, as
+asyncio's event loop does to wake itself (Zarr reads and writes a grid through one); on Linux and macOS
+the same call raises no event at all. It is told by the code that connected (that function of Python's
+`socket` module) and the address (the loopback one): any other connection, to the loopback address
+included, is stopped. A file opened to read by a relative name
 is stopped, whatever is at that name where the step runs: it may name a file in a folder the step
 opened (`os.open(name, dir_fd=…)`), and the event doesn't say which folder. The message names it by
 its file name alone. Not stopped: writing by a relative name, opening a folder (`O_DIRECTORY`), and
@@ -474,6 +513,8 @@ runner asks it everything that differs:
 | how a dataset or an earlier step's output is opened and handed over | pandas, a copy of the step's own; a scan over its stored object when asked for as a pyarrow dataset | xarray, lazily |
 | its fingerprint | the table's | the grid's; for a lazy one, that of the run that made it |
 | which files the step may read because of it | its stored object | the files of its tree, through lazy steps too |
+| which stored objects it needs here before it is opened, scanned or verified (fetched from the remote when they aren't) | its object | a NetCDF file's object; a folder's manifest and every file it names |
+| which stored objects it still reads from while the run lasts (never removed to make room) | the copy a dataset asked for lazily is scanned from | every object of each grid the run has opened |
 | what a built-in check compares with | its rows and missing values | nothing |
 | whether a step returned one | whatever no other kind recognises | an xarray dataset |
 | how the output is fingerprinted, stored and described in the record | Parquet, read back | Zarr, read back; left uncomputed when lazy and for nothing, otherwise computed under the runner's watch on what the step reads |
@@ -486,11 +527,13 @@ So a new kind is one `Kind`, registered, with its name added to the two closed l
 step asks for an input is the annotation on its parameter, which the runner reads and the kind
 interprets.
 
-Two pieces still to come ask more of a kind, each as a method on `Kind` and not as a branch in the runner.
-Fetching on demand ([#379](https://github.com/Shannon-Bengtson/latris/issues/379)) asks which stored objects
-an input or a reusable output needs, before the kind opens, scans or verifies them. Handing a run to a host
-([#397](https://github.com/Shannon-Bengtson/latris/issues/397)) asks which files carry an input there, and
-for the check of an output that comes back.
+The kind never reaches the remote itself: it names the objects (`Kind.dataset_stored`,
+`Kind.output_stored`, `Kind.in_use`), and the runner has them fetched and kept ("No data in git" → "Fetched
+when read, and kept under a size"; `tests/operations/test_data_remote_kinds.py`).
+
+One piece still to come asks more of a kind, as a method on `Kind` and not as a branch in the runner.
+Handing a run to a host ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)) asks which files
+carry an input there, and for the check of an output that comes back.
 
 ### The record
 
@@ -733,17 +776,23 @@ factor has one binding (one for each of its values, where `--attribute` names on
 factor is refused ([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). The readers, effect
 estimation, SD calibration, BN learning and the tests against data, ask `_bindings.bound` for the data they
 were given: a factor bound to a column of that data is read from it when no column is named, a named column
-wins, and each says in its answer and its record which bindings it read. A bound column is read as it is;
-whether units that differ and convert should be converted is
-[#473](https://github.com/Shannon-Bengtson/latris/issues/473).
+wins, and each says in its answer and its record which bindings it read. A bound column is read as it is:
+units that differ and convert are not converted (decided in
+[#473](https://github.com/Shannon-Bengtson/latris/issues/473), 2026-12-24: not for now).
 
 A binding is a target, and acceptance is a sign-off about it. What the sign-off covers is
 `_bindings.upstream`: the step that makes the output and every step upstream of it, each by its definition
 (what a review covers, `step_review.definition`) and by what it reads, the datasets they start from by
 their fingerprints, and whether the step is still an output. So it lapses on a change to any of them,
 however made, as "Trust" says. `check integrity` reports a binding to a column the output no longer has.
-The report lists each binding with how it stands; the trace itself is
-[#369](https://github.com/Shannon-Bengtson/latris/issues/369).
+The report lists each binding with how it stands, and then the trace
+([#369](https://github.com/Shannon-Bengtson/latris/issues/369); `operations/data_trace.py`): for each factor,
+whether it rests on data or on judgement alone, and for each binding, whether it is accepted and by whom, each
+step back from the output (its docstring's first line, where its code came from and who wrote it, its review
+and how it was made, its checks, its tests, and how its latest run was recorded: isolated, observed or
+unobserved) and the datasets at the top (where each came from, its fingerprint, and that its lineage is
+claimed), with what in the chain is unaccepted, unreviewed, untested, never run or failed named.
+`latris data trace <factor>` gives the same as JSON.
 
 ## Templates
 

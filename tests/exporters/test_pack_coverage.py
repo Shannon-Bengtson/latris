@@ -20,6 +20,8 @@ from markdown_it import MarkdownIt
 
 from latris.exporters import markdown, report
 from latris.exporters.packs import ALL_SECTIONS, PACKS, PART_CHUNKS
+from latris.exporters.report import structure
+from latris.exporters.report.context import READER_PACKS
 from latris.repo.layout import ProjectPaths
 from latris.testing import FULL_REPORT_FINDINGS, build_full_report
 
@@ -92,12 +94,12 @@ def test_a_pack_names_only_sections_that_exist_and_places_each_one(name: str) ->
     assert pack.name == name
     assert len(pack.sections) == len(set(pack.sections))
     assert not set(pack.sections) - set(ALL_SECTIONS), "a section the exporter doesn't write is silently left out"
-    if not pack.parts:
-        return
-    placed = [chunk for _, chunks in pack.parts for chunk in chunks]
-    assert len(placed) == len(set(placed)), "a section placed in two parts is written twice"
-    assert not set(placed) - set(pack.sections) - set(PART_CHUNKS), "a part names a section the pack doesn't show"
-    assert not set(pack.sections) - set(placed), "a section no part names is left at the end, outside every part"
+    placed = [chunk for _, chunks in structure.parts(pack) for chunk in chunks]
+    assert len(placed) == len(set(placed)), "a section placed in two major sections is written twice"
+    assert set(placed) == set(ALL_SECTIONS) | set(PART_CHUNKS), "the pack's own order lost or invented a chunk"
+    assert [h for h, _ in structure.parts(pack)] == [h for h, _ in structure.parts()], "a pack moves no major section"
+    for (_, own), (_, base) in zip(structure.parts(pack), structure.parts(), strict=True):
+        assert set(own) == set(base), "a pack orders a major section's chunks; it never moves one to another"
 
 
 # ── the report shows what the pack declares ────────────────────────────
@@ -127,13 +129,13 @@ def test_a_reader_pack_shows_the_findings_a_person_stands_behind(paths: ProjectP
             continue
         text = markdown.render(paths, pack=name, ai=False)
         for statement, _, rung in FULL_REPORT_FINDINGS:
-            reader_only_proposed = bool(pack.parts) and rung == "proposed"
+            reader_only_proposed = name in READER_PACKS and rung == "proposed"
             assert (statement in text) != reader_only_proposed, f"{name}: {statement!r} ({rung})"
 
 
 def test_a_reader_pack_names_things_and_never_shows_an_id(paths: ProjectPaths) -> None:
-    for name, pack in PACKS.items():
-        if not pack.parts:
+    for name in PACKS:
+        if name not in READER_PACKS:
             continue
         text = markdown.render(paths, pack=name, ai=False)
         assert "edge_" not in text and "entity_" not in text and "finding_" not in text, name

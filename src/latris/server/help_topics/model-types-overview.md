@@ -24,7 +24,7 @@ place: frame.model_type
 
 ## Which factors are in which model type
 
-A model can be several types at once. Every factor and link is in every chosen type unless you leave it out: select a factor or link on the Build canvas and untick a type under **In these model types** (with a reason, if it helps the reader). It stays out — opening the type doesn't put it back — and a factor's links leave with it. Tick it again to put it back. Each type's report covers what's in it. From the command line: `latris mapping leave-out <factor> <type> --rationale "..."` and `latris mapping add <factor> <type>`.
+A model can be several types at once. Every factor and link is in every chosen type unless you leave it out: select a factor or link on the Build canvas and untick a type under **In these model types** (with a reason, if it helps the reader). It stays out — opening the type doesn't put it back — and a factor's links leave with it. Tick it again to put it back, with everything it held there. Each type's report covers what's in it, and so do its readiness check and what it computes: a link left out of a Bayesian network or a DAG to break a loop is no longer a cycle there, while the loop map keeps it. Leaving something out never changes a number quietly. If another factor's probability table is conditioned on a factor you leave out of the network, the check says the table no longer fits its parents, naming the factor, and the network isn't calculated until you redo the table or put the factor back; a system dynamics equation that names a factor left out of the simulation is reported the same way. From the command line: `latris mapping leave-out <factor> <type> --rationale "..."` and `latris mapping add <factor> <type>`.
 
 ## Planned model types
 

@@ -34,10 +34,11 @@ def find_cycle(edges: Sequence[_HasDirection]) -> tuple[bool, str | None]:
         color[node] = BLACK
         return False
 
-    all_nodes: set[str] = set()
+    # In the links' order, never a set's: which factor a cycle is reported at is then the same on every run.
+    all_nodes: dict[str, None] = {}
     for e in edges:
-        all_nodes.add(e.from_id)
-        all_nodes.add(e.to_id)
+        all_nodes[e.from_id] = None
+        all_nodes[e.to_id] = None
 
     for node in all_nodes:
         if color[node] == WHITE and dfs(node):

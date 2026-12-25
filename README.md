@@ -456,6 +456,10 @@ Choosing a report — pick the pack for whoever will read it
 | `workshop` | a stakeholder session | structure, the results in plain words, assumptions, open questions, session notes |
 | `audit` | an auditor / the modelling team | everything, including decisions, sign-offs and data |
 
+Every pack is laid out under the same major sections, in the same order
+(a major section with nothing in it has no heading). `latris export
+sections` lists them with each section's place and the packs that hold it.
+
 The board-ready part is the interpretation: fill its sections (above)
 before exporting a `client` report, or the report is just the evidence
 base. Word, review-pack and scrollytelling-story versions, and a hosted

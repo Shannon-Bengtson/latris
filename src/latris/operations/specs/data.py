@@ -68,13 +68,15 @@ STORE = "/api/data/store"
 
 
 class StoreStatus(BaseModel):
-    """The project's local store: how many objects it holds and their total size, which objects the
-    current commit refers to (``needed``, their fingerprints), and which of those aren't here (``missing``;
-    `data pull` fetches them)."""
+    """The project's local store: how many objects it holds and their total size, the size it is kept
+    under on this machine (``limit_bytes``; ``None`` when no limit is set), which objects the current commit
+    refers to (``needed``, their fingerprints), and which of those aren't here (``missing``; `data pull`
+    fetches them all, and `data run` the ones its steps read or reuse; a view fetches nothing)."""
 
     location: str  # the store's folder, from the project's root
     objects: int
     total_bytes: int
+    limit_bytes: int | None  # LATRIS_STORE_LIMIT on this machine; never part of the project
     needed: list[str]
     missing: list[str]
 
@@ -99,8 +101,9 @@ class StoreVerification(BaseModel):
 @operation("data.store.status", cli="data store status", route=("GET", STORE), step=STEP, output=StoreStatus,
            examples=[{}])
 def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
-    """How many objects the data store holds and their total size; which objects the current commit
-    refers to, and which of those are missing here."""
+    """How many objects the data store holds and their total size, against the limit set on this machine
+    (``LATRIS_STORE_LIMIT``) when there is one; which objects the current commit refers to, and which of
+    those are missing here."""
     from latris.operations import data_remote
     from latris.repo import store
     from latris.repo.project import require_project
@@ -108,7 +111,7 @@ def store_status(inp: NoInput, ctx: OpContext) -> StoreStatus:
     paths = require_project(ctx.root)
     st = store.status(paths.root)
     return StoreStatus(location=store.location(), objects=st.objects, total_bytes=st.total_bytes,
-                       needed=data_remote.needed_objects(paths.root),
+                       limit_bytes=data_remote.store_limit(), needed=data_remote.needed_objects(paths.root),
                        missing=data_remote.missing_objects(paths.root))
 
 
@@ -325,13 +328,17 @@ class RecipeRun(_Shown):
     check, and its record says why. Each record has the result of each check its step lists (``checks``),
     what the runner saw the step read beyond what it was handed (``observed``), and the step's identity
     (``fingerprint``, over its ``inputs``, ``params``, ``code`` and ``environment``). ``reused`` names the
-    steps whose stored output was reused, the fingerprint matching: their record is the earlier run's."""
+    steps whose stored output was reused, the fingerprint matching: their record is the earlier run's.
+    ``fetched`` is the fingerprints of the stored objects (a dataset's bytes, a step's table, each file of a
+    grid's folder) that weren't on this machine and were fetched from the project's remote, because a step
+    read them or was reused."""
 
     recipe: str
     succeeded: bool
     steps: list[StepRun]
     outputs: dict[str, str]
     reused: list[str]
+    fetched: list[str]
 
 
 @operation("data.recipe.list", cli="data recipe list", route=("GET", RECIPES), step=STEP, output=list[RecipeLine],
@@ -437,7 +444,8 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
 
     outcome, sha = recipes.run(inp.recipe, output=inp.output, fresh=inp.fresh, root=ctx.root)
     return Done(RecipeRun(recipe=outcome.recipe.name, succeeded=outcome.succeeded, steps=outcome.runs,
-                          outputs=outcome.outputs, reused=outcome.reused), sha)
+                          outputs=outcome.outputs, reused=outcome.reused,
+                          fetched=outcome.fetched), sha)
 
 
 # ── Seeing a step (docs/engineering/DATA.md → "Seeing each step") ──────────────────────────────────────
@@ -1113,5 +1121,6 @@ def step_combine(inp: StepCombineInput, ctx: OpContext) -> Done[DraftTried]:
                            ran=tried.ran), None)
 
 
-# Bindings of data to factors (`data bind`, `data binding …`) are declared in their own module.
-from latris.operations.specs import _data_bindings  # noqa: E402, F401
+# Bindings of data to factors (`data bind`, `data binding …`) and the trace from a factor to its data (`data
+# trace`) are declared in their own modules.
+from latris.operations.specs import _data_bindings, _data_trace  # noqa: E402, F401

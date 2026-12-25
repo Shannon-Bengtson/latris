@@ -600,7 +600,7 @@ _VALIDATORS = {
     "sd_flow_connects_stock": ("flow_not_connected", "flow_edge_invalid", "flow_ambiguous", "stock_causal_input"),
     "sd_no_algebraic_loops": ("algebraic_loop",),
     "sd_equations_complete": (
-        "missing_equation", "equation_invalid", "unknown_reference", "self_reference",
+        "missing_equation", "equation_invalid", "unknown_reference", "reference_left_out", "self_reference",
         "name_collision", "missing_information_link", "unused_information_link",
     ),
     "sd_values_complete": ("missing_initial_value", "missing_constant_value"),

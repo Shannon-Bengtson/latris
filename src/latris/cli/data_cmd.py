@@ -159,6 +159,10 @@ def _size(n: int) -> str:
 def _store_status(s: Any) -> None:
     console.print(f"[bold]{escape(s.location)}[/bold]: {s.objects} object{'' if s.objects == 1 else 's'}, "
                   f"{_size(s.total_bytes)}")
+    if s.limit_bytes is not None:
+        over = " [yellow](over: what is left was never pushed, or is in use)[/yellow]" \
+            if s.total_bytes > s.limit_bytes else ""
+        console.print(f"kept under {_size(s.limit_bytes)} on this machine (LATRIS_STORE_LIMIT){over}")
     if not s.needed:
         console.print("[dim]the current commit refers to no stored objects[/dim]")
         return
@@ -306,6 +310,9 @@ def _ran(r: Any, sha: str | None) -> None:
                           + escape("; ".join(_seen(x) for x in s.observed.seen))
                           + (f"; and {s.observed.more} more" if s.observed.more else ""))
             console.print(f"     [dim]{escape(s.observed.note)}[/dim]")
+    if r.fetched:
+        console.print(f"[cyan]fetched[/cyan] {len(r.fetched)} object{'' if len(r.fetched) == 1 else 's'} from the "
+                      "remote")
     if r.succeeded:
         console.print(f"[green]done[/green] {escape(r.recipe)}: {escape(', '.join(r.outputs))} stored"
                       + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
@@ -720,3 +727,8 @@ command(step_app, "data.step.combine", human=_combined)
 from latris.cli import _data_bindings  # noqa: E402
 
 _data_bindings.register(app)
+
+# ---------- the trace from a factor to its data (`data trace`): in its own module ----------
+from latris.cli import _data_trace  # noqa: E402
+
+_data_trace.register(app)

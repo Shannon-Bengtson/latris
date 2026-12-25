@@ -37,6 +37,7 @@ from typing import Any, Literal
 from latris.operations import graph_analysis as ga
 from latris.operations._graph_checks import find_cycle
 from latris.operations._resolve import resolve_entity
+from latris.operations.membership import without_left_out
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
 from latris.schema import Substrate
@@ -57,6 +58,25 @@ ASSUMPTIONS = (
     "Rows with a missing value are left out (complete-case analysis), which is unbiased only if they are "
     "missing for reasons unrelated to the outcome.",
 )
+
+
+def dag_edges(paths: Any, substrate: Substrate) -> list:
+    """The causal links of the DAG as its check reads it: without what a person left out of it
+    (``operations/membership.py``)."""
+    return ga.causal_edges(without_left_out(paths, "dag", substrate).edges)
+
+
+def require_in_dag(paths: Any, substrate: Substrate, *factor_ids: str) -> None:
+    """Refuse an effect of or on a factor a person left out of the DAG: with its links gone it would be
+    estimated on a graph that says nothing about it."""
+    kept = {e.id for e in without_left_out(paths, "dag", substrate).entities}
+    labels = {e.id: e.label for e in substrate.entities}
+    gone = [labels.get(f, f) for f in factor_ids if f not in kept]
+    if gone:
+        one = len(gone) == 1
+        raise EstimationError(f"{' and '.join(gone)} {'is' if one else 'are'} left out of the DAG, so no effect of "
+                              f"or on {'it' if one else 'them'} is identified there: put {'it' if one else 'them'} "
+                              "back (`latris mapping add`), or estimate another effect")
 
 
 class EstimationError(ValueError):
@@ -316,10 +336,11 @@ def estimate(
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    edges = ga.causal_edges(substrate.edges)
+    edges = dag_edges(paths, substrate)
     _require_acyclic(edges, labels)
     x = resolve_entity(treatment, substrate.entities).id
     y = resolve_entity(outcome, substrate.entities).id
+    require_in_dag(paths, substrate, x, y)
     if x == y:
         raise EstimationError("the treatment and the outcome are the same factor")
 
