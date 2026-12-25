@@ -307,9 +307,64 @@ uses the Task form, which asks for the same headings. After editing a
 task's text, run `issue_gate.py missing` on it.
 
 It fits one night and one piece of the nightly batch; bigger work is split
-into several. A correction goes into the body, not only into a comment. The
+into several ("How big a task is, and how tasks are kept apart", below). A
+correction goes into the body, not only into a comment. The
 issues a workflow opens (`ci-red`, `flaky`, `release-failed`) keep their
 own shape.
+
+### How big a task is, and how tasks are kept apart
+
+Every task costs the same wait whatever its size: a builder's run, a
+review, a batch, the founder's merge. Each task it waits on adds a stage in
+front of it, and two tasks in one file cost a held task or a piece sent
+back. Building is the short part. So tasks are written to be built at the
+same time, and whoever writes a set of tasks (a shaping session, an agent
+proposing a split) holds it to these before asking for approval (the
+founder, 2026-12-25):
+
+- **One change a person could notice, whole.** A task is one behaviour with
+  everything that makes it done: the operation, its command and route, the
+  tests, the worked example, the docs. `main` is right with it merged
+  alone. Never split by layer (the schema, then the operation, then the
+  command): that is a chain with nothing in it to build side by side. A
+  title that needs "and" is two tasks.
+- **Small enough to review in one reading.** As a guide: about six existing
+  source files changed (new files don't count), three checks under `## Done
+  when`, and under about a thousand changed lines, generated files aside.
+  Bigger work is split by behaviour, each part whole as above. Pieces past
+  this size were sent back about half the time, small ones rarely.
+- **Not smaller than the wait it costs.** A change of a few lines in a file
+  that another task of the same set names goes into that task. A small fix
+  in files no other task names stays a task of its own: nothing is cheaper
+  to build, review and merge.
+- **No two tasks that could start together name the same file.** Compare
+  each task's `## Where to look` with the rest of the set and with the open
+  `agent-ready` tasks (Markdown and the other `nightly_batch.SHARED` files
+  aside; test files count). For a file two tasks name, the first of these
+  that fits:
+  1. one task, when together they are still within the size above;
+  2. a seam first: when three or more tasks would add to one file (the
+     module every command of an area is declared in, one long function),
+     the first task splits it so that each later one adds a file of its
+     own, and the later ones wait on that task alone;
+  3. `## Waits on`, said outright: the second is then built on the first's
+     reviewed piece, a stage ahead of the merge.
+
+  Never leave it to the file hold ("The nightly batch"), which is the
+  backstop: a held task waits for the other's merge, a waiting one doesn't.
+- **Wide, not deep.** `## Waits on` names only a task whose code this one
+  calls or whose stored format it reads: never an order of preference
+  (that is `priority`), and never tasks that are merely in the same area.
+  A series is a foundation and the leaves that wait on it alone, so all of
+  it can be built before the founder merges anything; nothing is built
+  more than `nightly_batch.LAYERS` from what is merged, so a deeper chain
+  waits a merge at every further stage. A latris-app task's piece carries
+  the next only once merged: keep those flat.
+- **`## Where to look` is the whole list.** It names every existing file
+  the task will change, since that list is what keeps builders apart. A
+  builder that takes related issues into one piece keeps the piece within
+  the size above, and one that finds a task much larger than it says
+  proposes the split on the issue and builds the first part.
 
 ### Who may do what
 
@@ -352,7 +407,8 @@ own shape.
 
 Each evening the scheduled builders take `agent-ready` issues, each claiming
 its issue by pushing branch `agent/issue-<n>` first, together with as many
-related issues as one night's piece can carry (each marked with
+related issues as one piece can carry within the size a task may have
+("How big a task is, and how tasks are kept apart"; each marked with
 `nightly_batch.py claim`), and build each as a piece on that branch, handed
 over on the issue (the `take-agent-ready-issue` skill). Later the same
 evening one agent merges the finished pieces into one pull request per repo
