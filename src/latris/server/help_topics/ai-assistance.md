@@ -24,6 +24,7 @@ The backend uses a provider-agnostic AI layer. API keys are managed outside the 
 - Suggest citations for a claim.
 - Identify evidence gaps.
 - Draft interpretation prose from accepted findings.
+- Propose assumptions, decisions and open questions about a factor, a link or a step of a data recipe.
 
 ## Human responsibility
 
