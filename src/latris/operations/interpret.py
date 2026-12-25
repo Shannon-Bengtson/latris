@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from latris.operations import formalisms
+from latris.operations import formalisms, reader
 from latris.operations.commit import auto_commit
 from latris.operations.interpret_registry import (
     INTERPRET_SECTION_REGISTRY,
@@ -227,13 +227,26 @@ def extract_claims(
     extractor = extractors.get(section_type)
     if extractor is None:
         return []
-    claims = extractor(model_type, paths)
+    # A section someone deciding reads (``InterpretSectionSpec.reader_form``) takes each result's reader's form,
+    # and the claims worked out from the model itself are worded the same way.
+    spec = INTERPRET_SECTION_REGISTRY.get(section_type)
+    for_reader = bool(spec and spec.reader_form)
+    claims = extractor(model_type, paths, for_reader=True) if for_reader else extractor(model_type, paths)
     # What recorded runs show (simulations, scenarios, uncertainty, loops, queries).
-    # A section someone deciding reads takes each result's reader's form (``InterpretSectionSpec.reader_form``).
     from latris.operations.result_claims import claims_by_section
 
-    spec = INTERPRET_SECTION_REGISTRY.get(section_type)
-    extra = claims_by_section(model_type, paths, for_reader=bool(spec and spec.reader_form)).get(section_type, [])
+    extra = claims_by_section(model_type, paths, for_reader=for_reader).get(section_type, [])
+    if for_reader:
+        # The model's own claim and its recorded result's reader's claim are the same sentence where they say
+        # the same thing (``formalisms.live_reader``), as are two results' that say the same: say it once. An
+        # item ("  - …") belongs to the claim before it, so it is kept wherever it falls.
+        said = set(claims)
+        kept: list[str] = []
+        for c in extra:
+            if c.startswith("  - ") or c not in said:
+                kept.append(c)
+                said.add(c)
+        extra = kept
     if section_type in ("assumptions_limitations", "open_questions"):
         # A failed test nobody has accepted limits what the results can be used for, and it is open.
         from latris.operations import test_state
@@ -689,6 +702,37 @@ def hedge_mode_active(model_type: str, paths) -> bool:
     return ratio < HEDGE_COVERAGE_THRESHOLD and accepted_findings_count(model_type, paths) == 0
 
 
+
+# ── the model's own claims, for a reader (``InterpretSectionSpec.reader_form``) ──
+
+
+def _reader_names(names: list[str]) -> str:
+    """"A", "A and B", "A, B and C"."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _reader_confidence(noun: str, total: int, linked: int, supported: int, accepted: int, findings: int,
+                       contested: list[str]) -> list[str]:
+    """How far the model is backed, said as counts: a reader is given no percentage worked out here."""
+    one = noun[:-1] if noun.endswith("s") else noun
+    if not total:
+        claims = [f"The model has no {noun} to back with a source yet."]
+    else:
+        claims = [f"{reader.whole(linked)} of the {reader.whole(total)} {noun if total != 1 else one} "
+                  f"{'has' if linked == 1 else 'have'} a source, and {reader.whole(supported)} a source someone "
+                  "has read and found supports it."]
+    claims.append(f"A person has checked {reader.whole(accepted)} of the {reader.whole(findings)} "
+                  f"finding{'s' if findings != 1 else ''}." if findings else "No findings are recorded yet.")
+    if total and supported * 2 < total:
+        claims.append("Most of the model isn't backed by a source someone has read, so treat what it says as "
+                      "preliminary.")
+    if findings and accepted * 2 < findings:
+        claims.append("Most findings are still drafts: have them reviewed before reporting them.")
+    if contested:
+        claims.append(f"Sources disagree on {reader.whole(len(contested))} {noun if len(contested) != 1 else one}:")
+        claims.extend(f"  - {c}" for c in contested[:5])
+    return claims
+
 def _centrality_applies(model_type: str) -> bool:
     """Graph-centrality claims mean nothing where links are logic or barrier lines (fault trees, bow-ties, …)."""
     plugin = formalisms.get(model_type)
@@ -788,7 +832,7 @@ def _extract_structural_summary(model_type: str, paths) -> list[str]:
     return claims
 
 
-def _extract_key_findings(model_type: str, paths) -> list[str]:
+def _extract_key_findings(model_type: str, paths, *, for_reader: bool = False) -> list[str]:
     """Top findings + key structural properties."""
     from latris.operations.graph_analysis import (
         causal_edges,
@@ -808,7 +852,11 @@ def _extract_key_findings(model_type: str, paths) -> list[str]:
         # Sensitivity and Implications, so the sections don't disagree.
         entity_labels = {e.id: e.label for e in substrate.entities}
         top = _leverage_candidates(centrality, causal, _outcome_ids(paths, model_type))[:3]
-        if top:
+        if top and for_reader:
+            claims.append(f"{_reader_names([entity_labels.get(c.entity_id, c.entity_id[:8]) for c in top])} "
+                          f"{'is' if len(top) == 1 else 'are'} where the most chains of cause and effect in the "
+                          "model meet (leaving out what it explains).")
+        elif top:
             top_names = [
                 f"{entity_labels.get(c.entity_id, c.entity_id[:8])} (betweenness: {c.betweenness:.2f})" for c in top
             ]
@@ -816,7 +864,11 @@ def _extract_key_findings(model_type: str, paths) -> list[str]:
 
         # Highest degree
         by_degree = sorted(centrality, key=lambda c: c.degree_total, reverse=True)
-        if by_degree:
+        if by_degree and for_reader:
+            top_deg = by_degree[0]
+            claims.append(f"{entity_labels.get(top_deg.entity_id, '')} is linked to more factors than any other "
+                          f"({reader.whole(top_deg.degree_total)}).")
+        elif by_degree:
             top_deg = by_degree[0]
             claims.append(
                 f"Highest connectivity: {entity_labels.get(top_deg.entity_id, '')} "
@@ -866,7 +918,7 @@ def _extract_key_findings(model_type: str, paths) -> list[str]:
     return claims
 
 
-def _extract_sensitivity(model_type: str, paths) -> list[str]:
+def _extract_sensitivity(model_type: str, paths, *, for_reader: bool = False) -> list[str]:
     """Structural sensitivity — centrality, leverage points, loop participation."""
     from latris.operations.graph_analysis import (
         causal_edges,
@@ -880,7 +932,7 @@ def _extract_sensitivity(model_type: str, paths) -> list[str]:
     plugin = formalisms.get(model_type)
     if plugin and plugin.sensitivity_fallback is not None:
         # The formalism's own measures (importance, RAW, …), not graph centrality.
-        claims = formalisms.claims(model_type, paths, "sensitivity")
+        claims = formalisms.claims(model_type, paths, "sensitivity", for_reader=for_reader)
         claims.extend(f.statement for f in _load_findings(paths, model_type) if f.category == "sensitivity")
         return claims or [plugin.sensitivity_fallback]
 
@@ -898,7 +950,14 @@ def _extract_sensitivity(model_type: str, paths) -> list[str]:
         has_loops = has_loop(_feedback(substrate, paths)) or _declares(model_type, "feedback_via_stocks")
 
         top = _leverage_candidates(centrality, causal, _outcome_ids(paths, model_type))[:3]
-        if top:
+        if top and for_reader:
+            names = _reader_names([entity_labels.get(c.entity_id, c.entity_id[:8]) for c in top])
+            claims.append(f"The most chains of cause and effect in the model run through {names}. That is the shape "
+                          "of the model, not a measured effect: "
+                          + ("it says where a change could spread furthest, not how far it would."
+                             if has_loops else "with no feedback in it, it mostly marks the steps between causes "
+                             "and what they lead to."))
+        elif top:
             if has_loops:
                 claims.append(
                     "Factors the most causal paths run through (betweenness centrality; "
@@ -917,7 +976,12 @@ def _extract_sensitivity(model_type: str, paths) -> list[str]:
         if degrees:
             avg_degree = sum(degrees) / len(degrees)
             max_degree = max(degrees)
-            if max_degree > avg_degree * 2:
+            if max_degree > avg_degree * 2 and for_reader:
+                hub = max(centrality, key=lambda c: c.degree_total)
+                claims.append(f"{entity_labels.get(hub.entity_id, '')} is linked to {reader.whole(hub.degree_total)} "
+                              f"factors, against {reader.rounded(avg_degree)} for a factor on average: much of the "
+                              "model passes through it.")
+            elif max_degree > avg_degree * 2:
                 hub = max(centrality, key=lambda c: c.degree_total)
                 claims.append(
                     f"Structural bottleneck: {entity_labels.get(hub.entity_id, '')} "
@@ -1050,7 +1114,7 @@ def _extract_evidence_coverage(model_type: str, paths) -> list[str]:
     return claims
 
 
-def _extract_answer(model_type: str, paths) -> list[str]:
+def _extract_answer(model_type: str, paths, *, for_reader: bool = False) -> list[str]:
     """Claims grounding the answer: modelling question + structural insights + findings."""
     from latris.operations.graph_analysis import (
         causal_edges,
@@ -1100,7 +1164,7 @@ def _extract_answer(model_type: str, paths) -> list[str]:
             names = [entity_labels.get(c.entity_id, "") for c in top_3]
             claims.append(f"Key factors in the system: {', '.join(names)}.")
 
-    claims.extend(formalisms.claims(model_type, paths, "answer"))
+    claims.extend(formalisms.claims(model_type, paths, "answer", for_reader=for_reader))
 
     # Recorded inference findings
     findings = _load_findings(paths, model_type)
@@ -1111,7 +1175,7 @@ def _extract_answer(model_type: str, paths) -> list[str]:
     return claims
 
 
-def _extract_implications(model_type: str, paths) -> list[str]:
+def _extract_implications(model_type: str, paths, *, for_reader: bool = False) -> list[str]:
     """Claims about intervention points — leverage nodes + recommendation findings."""
     from latris.operations.graph_analysis import causal_edges, compute_centrality
 
@@ -1125,7 +1189,7 @@ def _extract_implications(model_type: str, paths) -> list[str]:
     # In a theory of change the intervention is its activities; what matters is which steps to test.
     plugin = formalisms.get(model_type)
     if plugin and plugin.own_implications:
-        claims.extend(formalisms.claims(model_type, paths, "implications"))
+        claims.extend(formalisms.claims(model_type, paths, "implications", for_reader=for_reader))
     # High-betweenness nodes are intervention leverage points
     elif substrate.entities and causal:
         centrality = compute_centrality(substrate.entities, causal)
@@ -1133,6 +1197,8 @@ def _extract_implications(model_type: str, paths) -> list[str]:
         top = _leverage_candidates(centrality, causal, _outcome_ids(paths, model_type))[:3]
         if top:
             claims.append(
+                "Places to consider acting on: factors many chains of cause and effect run through (leaving out "
+                "what the model explains):" if for_reader else
                 "Candidate intervention points — factors many causal paths run through "
                 "(betweenness; outcomes excluded):"
             )
@@ -1146,11 +1212,12 @@ def _extract_implications(model_type: str, paths) -> list[str]:
         claims.extend([f.statement for f in recs[:5]])
 
     if not claims:
-        claims = ["Model structure identified — interpret centrality and loops to identify intervention points."]
+        claims = ["Nothing in the model's structure points to a place to act yet." if for_reader else
+                  "Model structure identified — interpret centrality and loops to identify intervention points."]
     return claims
 
 
-def _extract_confidence(model_type: str, paths) -> list[str]:
+def _extract_confidence(model_type: str, paths, *, for_reader: bool = False) -> list[str]:
     """Compute confidence indicators from evidence density and finding maturity."""
     from latris.schema import EvidenceLog
 
@@ -1175,6 +1242,9 @@ def _extract_confidence(model_type: str, paths) -> list[str]:
     total_findings = len(findings)
     maturity_pct = int(100 * accepted / max(total_findings, 1)) if total_findings else 0
 
+    if for_reader:
+        return _reader_confidence(noun, total_elements, linked_elements, supported_elements, accepted,
+                                  total_findings, _contested(substrate, evidence))
     claims = [
         f"Evidence coverage: {linked_pct}% of {noun} have a source "
         f"({supported_pct}% verified as supporting; "

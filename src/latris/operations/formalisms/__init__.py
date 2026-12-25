@@ -42,6 +42,24 @@ if TYPE_CHECKING:
 
 Claims = Callable[[Any, str], list[str]]  # (paths, section) → claims; sections below
 CLAIM_SECTIONS = ("structure", "answer", "gaps", "implications", "sensitivity")
+# The interpretation section each of those sections' claims go in, where the two names differ.
+_INTERPRET_SECTION = {"answer": "answer_to_question", "gaps": "evidence_gaps", "structure": "structural_summary"}
+
+
+def live_reader(analyse: Callable[[Path], dict[str, Any]],
+                reader_claims: Callable[[dict[str, Any], dict[str, list[str]]], None]) -> Claims:
+    """A type's ``Formalism.reader_claims`` from its analysis run live: ``analyse(root)`` gives the payload a
+    recorded run of it would hold, and the result kind's own ``reader_claims`` words it. So a section someone
+    deciding reads says what the model shows in the same words its recorded result does, and a claim both
+    give is said once (``interpret.extract_claims``)."""
+    from collections import defaultdict
+
+    def claims(paths: Any, section: str) -> list[str]:
+        out: dict[str, list[str]] = defaultdict(list)
+        reader_claims(analyse(paths.root), out)
+        return list(out.get(_INTERPRET_SECTION.get(section, section), []))
+
+    return claims
 
 
 @dataclass(frozen=True)
@@ -200,6 +218,9 @@ class Formalism:
 
     # ── interpretation ──
     claims: Claims | None = None
+    # (paths, section) → its claims for a section someone deciding reads (``InterpretSectionSpec.reader_form``),
+    # every number worded through ``operations/reader.py``; unset: ``claims`` are already in a reader's words.
+    reader_claims: Claims | None = None
     centrality: bool = True  # do generic graph-centrality claims mean anything here?
     own_implications: bool = False  # implications come from ``claims`` instead of centrality
     sensitivity_fallback: str | None = None  # set: sensitivity comes only from ``claims`` (else this text)
@@ -430,9 +451,12 @@ def for_analysis(analysis: str) -> ResultKind | None:
     return next((r for r in result_kinds() if r.analysis == analysis), None)
 
 
-def claims(model_type: str, paths: Any, section: str) -> list[str]:
-    """This formalism's claims for one interpretation section ([] for types not registered here)."""
+def claims(model_type: str, paths: Any, section: str, *, for_reader: bool = False) -> list[str]:
+    """This formalism's claims for one interpretation section ([] for types not registered here); with
+    ``for_reader``, the ones worded for someone deciding, where the type has them (``Formalism.reader_claims``)."""
     f = get(model_type)
+    if f and for_reader and f.reader_claims:
+        return f.reader_claims(paths, section)
     return f.claims(paths, section) if f and f.claims else []
 
 
