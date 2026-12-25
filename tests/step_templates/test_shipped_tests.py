@@ -16,7 +16,10 @@ from latris.operations.datasets import add_dataset
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 
-TEMPLATES = recipe_edit.template_names()
+# A step test can't yet be handed a grid, so the grid templates ship no tests of their own until the
+# founder decides the form (latris#507). This list only shrinks.
+WAITING = {"anomaly": "latris#507", "climatology": "latris#507"}
+TEMPLATES = [name for name in recipe_edit.template_names() if name not in WAITING]
 
 
 @pytest.fixture
@@ -37,6 +40,7 @@ def _settings(template: str) -> dict:
 def test_every_template_ships_at_least_one_test_and_no_test_is_of_a_template_that_is_gone() -> None:
     assert [name for name in TEMPLATES if not step_tests.template_tests(name)] == []
     assert sorted(step_tests._shipped()) == TEMPLATES
+    assert set(WAITING) <= set(recipe_edit.template_names())  # a template no longer shipped leaves the list
     for name in TEMPLATES:
         for test in step_tests.template_tests(name):
             assert test["kind"] in step_tests.KINDS, (name, test["statement"])

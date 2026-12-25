@@ -939,7 +939,13 @@ the earlier text must read as another version, not as edited by the project.
 
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
-over regions, a lag by place and time.
+over regions, a lag by place and time. The first two are built (`climatology`, `anomaly`): they take and
+return grids, match days by month and day, never by day of the year, say what they do with 29 February
+(a setting of each), and refuse a calendar other than the standard one, since Latris doesn't convert one
+("Grids"). The anomaly is held to the limiting case above in Latris's own tests; the tests they bring
+into a project wait on how a step test is handed a grid
+([#507](https://github.com/Shannon-Bengtson/latris/issues/507)). The lag is `lag`; the area-weighted mean
+needs shapes ([#372](https://github.com/Shannon-Bengtson/latris/issues/372)).
 
 Today's operations that don't depend on row order are templates in `src/latris/step_templates/` too
 (renaming, casting, filtering, sorting, filling with one value, rescaling, encoding, reshaping and the

@@ -220,16 +220,18 @@ def test_a_template_refuses(name, table, settings, phrase):
 
 
 def test_every_table_template_has_a_refusal():
-    """The order-dependent templates (``order`` and ``every``) have their own tests; the rest have refusals here."""
+    """The order-dependent templates (``order`` and ``every``) and the grid templates have their own tests;
+    the rest have refusals here."""
     import inspect
 
+    from ._inputs import is_grid_template
     from .test_convention import NAMES
 
-    def takes_order(name: str) -> bool:
+    def elsewhere(name: str) -> bool:
         function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
-        return {"order", "every"} <= set(inspect.signature(function).parameters)
+        return {"order", "every"} <= set(inspect.signature(function).parameters) or is_grid_template(function)
 
-    assert sorted({c[0] for c in CASES}) == [n for n in NAMES if not takes_order(n)]
+    assert sorted({c[0] for c in CASES}) == [n for n in NAMES if not elsewhere(n)]
 
 
 # A template stands alone, so the few helpers several of them need are copied into each. Every copy is

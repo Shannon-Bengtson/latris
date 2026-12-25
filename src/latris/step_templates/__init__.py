@@ -66,11 +66,23 @@ rest in their order with their index; ``sort_rows`` puts them in a new order, ea
 is a step someone writes. ``tests/step_templates/test_convention.py`` checks every template against
 the convention.
 
+The grid templates (``climatology``, ``anomaly``) follow the same convention for a grid: their data
+arguments are grids (an xarray Dataset, as the runner hands one over: ``field``, and the anomaly's
+``climatology``) and they return one. They import no library at all: they work through the methods of the
+grid they are handed, so the file runs with whatever reads the grid, and listing the templates needs no
+grid library. A setting that names variables of the grid is ``variables``, a list; a template refuses a
+table, and a time coordinate that isn't dates in the standard calendar. Their helpers are written out the
+same in each file, between the ``# --- shared`` markers; ``tests/step_templates/test_grid_templates.py``
+checks they stay the same. Days are matched by month and day, never by day of the year (docs/engineering/
+DATA.md → "A recorded step that was wrong").
+
 Each template ships with tests of its own, in ``_tests.yaml`` beside these files: a small table, the
 settings to run it with, what to read from the output and the known answer, written as a step test is
 (docs/engineering/MODEL_TESTING.md → "Tests of a step"). Using a template writes them into the project
 as tests of the step it was added for. A new template adds its list there;
-``tests/step_templates/test_shipped_tests.py`` holds every template to having one, and each to passing.
+``tests/step_templates/test_shipped_tests.py`` holds every template to having one, and each to passing, but
+the grid templates: a step test can't yet be handed a grid (latris#507), and that test names them as
+waiting.
 
 Settings use the library's words: the column a template writes is ``into``, always with
 ``overwrite`` (writing over another existing column is refused unless it is ``True``; a true/false

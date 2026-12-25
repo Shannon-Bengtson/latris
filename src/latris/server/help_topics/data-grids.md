@@ -62,6 +62,15 @@ Two grids are compared at two levels. They are identical when their fingerprints
 
 The statistics, the counts and the list of largest changes are over the whole grid. Only the slice and the series are cut down for the screen, and they are labelled as such.
 
+## Templates for grids
+
+Two of the starter steps Latris ships work on grids (`latris data template show climatology`):
+
+- `climatology`: the mean of each variable on each calendar day over the baseline years you give (`--set first_year=1991 --set last_year=2020`), at every cell. Days are matched by month and day, so 1 March is 1 March in a leap year and in any other. `leap_day` says what is done with 29 February: its own day (the default), counted as 28 February, or left out.
+- `anomaly`: each value minus its climatology on the same calendar day, with the field and the climatology as its two inputs (`--input field=tas --input climatology=normal`). `leap_day` says whether a 29 February is matched to the climatology's 29 February, its 28 February, or left missing.
+
+Both refuse a calendar other than the standard one rather than convert it, and the anomaly refuses a field and a climatology whose cells differ, or a day the climatology doesn't have, rather than leave values missing. Unlike the other templates, they don't yet bring tests of their own into your project: a step test can't yet be handed a grid.
+
 ## What isn't here yet
 
 Regridding and reprojection are steps you write. Polygons and other shapes aren't a kind of data yet. A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.

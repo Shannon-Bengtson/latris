@@ -524,6 +524,9 @@ not a person's model.
   Latris is hosted: with gridded data
   ([#370](https://github.com/Shannon-Bengtson/latris/issues/370)) and a
   host's runner ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
+  How a test says what grid it is given and what it reads is waiting on a
+  decision ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)),
+  and so are the tests the grid templates bring into a project.
 
 ## Sources
 
