@@ -133,7 +133,11 @@ the same way (`reference_left_out`) and the model doesn't compile, and a
 Markov transition from a state still in the model along a link left out,
 or to a state left out, is reported (`mk_transition_left_out`) and nothing
 is computed until it is removed or put back, since its share of the cohort
-would otherwise stay where it was. A fault-tree gate with an input event,
+would otherwise stay where it was. An equation model's formula that names
+a quantity left out of it, or reads one along a link left out, is reported
+(`eq_reference_left_out`) and nothing is computed until the formula is
+changed or the quantity or link is put back; a quantity no formula needs is
+simply not computed. A fault-tree gate with an input event,
 or the link from one, left out is reported (`ft_input_left_out`) and the
 tree isn't computed until it is put back: the gate was set over the inputs
 it had, and what it should compute without one is not settled. The types
@@ -147,8 +151,12 @@ sequence that ends in an end state left out, is reported like any other
 gap (`tests/operations/test_left_out_own_elements.py`). An
 analysis that reads the whole map on one type's behalf reads it without what
 was left out of that type (`membership.without_left_out`): a fuzzy cognitive
-map's run and indices, and the effect a DAG identifies (`analyse estimate`
-and its brief).
+map's run and indices, the effect a DAG identifies (`analyse estimate`
+and its brief), and a whole-map type's network measures and influence
+classes (`analyse network`, `analyse influence`:
+`tests/operations/test_left_out_analyses.py`). The independences a DAG
+implies, which its tests against data hold it to, are read as the graph
+analyses read it (`membership.as_read`).
 
 **A graph analysis is never independent of the model type.** The seven graph
 analyses (`formalisms.GRAPH_ANALYSES`: `analyse loops`, `propagate`,

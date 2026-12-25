@@ -382,6 +382,11 @@ class Model:
     order: list[str]  # the computed quantities, each after everything it reads
     outputs: list[str]
     problems: list[CheckProblem] = field(default_factory=list)
+    # What a person left out of the equation model (``operations/membership.py``): a quantity's formula
+    # name → its id, and the (from, to) of each link between two quantities still in it. Neither is in
+    # the model; they are kept so a formula that still needs one is told so.
+    left_out: dict[str, str] = field(default_factory=dict)
+    links_left_out: set[tuple[str, str]] = field(default_factory=set)
 
     def quantity_units(self, i: str) -> str:
         return self.values[i].units if i in self.values else self.formulas[i].units
@@ -427,14 +432,24 @@ def _formula_reads(m: Model, i: str, p: ParsedEquation, by_name: dict[str, list[
         ref = resolve.get(name)
         if ref is None or ref == i:
             ok = False
-            if name not in by_name:
+            if name not in by_name and name in m.left_out:
+                gone = labels[m.left_out[name]]
+                add(CheckProblem(i, "eq_reference_left_out", f"The formula refers to '{name}', and {gone} is "
+                                    f"left out of the equation model: put {gone} back "
+                                    f"(`latris mapping add`), or change the formula so it doesn't need it."))
+            elif name not in by_name:
                 add(CheckProblem(i, "eq_unknown_reference", f"The formula refers to '{name}', which is not "
                                     f"in the equation model. Known: {', '.join(sorted(resolve)) or '(none)'}."))
             elif ref == i:
                 add(CheckProblem(i, "eq_unknown_reference", "The formula refers to itself."))
             continue
         deps.append(ref)
-        if (ref, i) not in linked:
+        if (ref, i) in m.links_left_out and (ref, i) not in linked:
+            ok = False
+            add(CheckProblem(i, "eq_reference_left_out", f"The formula uses {labels[ref]}, and the link "
+                                f"{labels[ref]} → {labels[i]} is left out of the equation model: put the link "
+                                "back (`latris mapping add`), or change the formula so it doesn't need it."))
+        elif (ref, i) not in linked:
             add(CheckProblem(i, "eq_missing_link", f"The formula uses {labels[ref]} but the map has no link "
                                 f"{labels[ref]} → {labels[i]}; set the formula again to add it."))
     return deps if ok else None
@@ -467,11 +482,14 @@ def _unused_links(m: Model, causal: list[Any], add: _Add) -> None:
                                 f"not computed, so the link from {labels[e.from_id]} means nothing here."))
 
 
-def _unclassified(m: Model, substrate: Substrate, add: _Add) -> None:
-    """Factors linked to the model that have no role in it."""
+def _unclassified(m: Model, substrate: Substrate, out: frozenset[str], add: _Add) -> None:
+    """Factors linked to the model that have no role in it. Not one a person left out of the model
+    (``out``), nor one reached only by a link left out: those are out of it on purpose."""
     labels, roles = m.labels, m.roles
     strays: dict[str, set[str]] = {}
     for e in substrate.edges:
+        if out & {e.id, e.from_id, e.to_id}:
+            continue
         if e.kind in LINK_KINDS and (e.from_id in roles) != (e.to_id in roles):
             inside, outside = (e.from_id, e.to_id) if e.from_id in roles else (e.to_id, e.from_id)
             if outside in labels:
@@ -485,25 +503,32 @@ def _unclassified(m: Model, substrate: Substrate, add: _Add) -> None:
 
 def load(*, root: Path | None = None, check_units: bool = True) -> Model:
     """Load the model and list what is wrong with it; a model with no problems can be computed."""
-    from latris.operations.membership import shares_map
+    from latris.operations.membership import left_out, shares_map
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
     labels = {e.id: e.label for e in substrate.entities}
-    roles = {k: v for k, v in get_roles(root=paths.root).items() if k in labels}
+    # What a person left out of the equation model is not in it, whatever role, value or formula it holds
+    # (all kept for when it is put back): it is not computed, and a formula that still names it is reported.
+    out = left_out(paths, MODEL_TYPE)
+    held = {k: v for k, v in get_roles(root=paths.root).items() if k in labels}
+    roles = {k: v for k, v in held.items() if k not in out}
     values = {e.target_id: e for e in get_values(root=paths.root).entries if roles.get(e.target_id) in VALUE_ROLES}
     formulas = {e.target_id: e for e in get_formulas(root=paths.root).entries
                 if roles.get(e.target_id) in FORMULA_ROLES}
     slugs = {i: slugify(labels[i]) for i in roles}
     m = Model(labels=labels, roles=roles, slugs=slugs, values=values, formulas=formulas, parsed={}, reads={},
-              order=[], outputs=_by_label((i for i, r in roles.items() if r == "output"), labels))
+              order=[], outputs=_by_label((i for i, r in roles.items() if r == "output"), labels),
+              left_out={slugify(labels[i]): i for i in held if i in out})
     add = m.problems.append
     if not m.outputs:
         add(CheckProblem(None, "eq_no_output", "No output: say which quantity the model is for "
                                                   "(`latris eq formula <factor> \"<formula>\" <units> --output`)."))
     by_name = _name_problems(m, add)
     _definition_problems(m, add)
-    reads = [e for e in substrate.edges if e.kind in LINK_KINDS and e.from_id in roles and e.to_id in roles]
+    between = [e for e in substrate.edges if e.kind in LINK_KINDS and e.from_id in roles and e.to_id in roles]
+    reads = [e for e in between if e.id not in out]
+    m.links_left_out = {(e.from_id, e.to_id) for e in between if e.id in out}
     _parse_formulas(m, by_name, {(e.from_id, e.to_id) for e in reads}, add)
     _unused_links(m, reads, add)
     m.order = _order(m)
@@ -513,7 +538,7 @@ def load(*, root: Path | None = None, check_units: bool = True) -> Model:
         add(CheckProblem(i, "eq_circular", "Its formula depends on itself through other formulas; simultaneous "
                                               "equations aren't solved here."))
     if not shares_map(paths, MODEL_TYPE):  # on a shared map, a link to a loop-map factor is the loop map's
-        _unclassified(m, substrate, add)
+        _unclassified(m, substrate, out, add)
     _check_scenarios_and_ranges(paths, m)
     # The units are checked as soon as every formula can be evaluated: a model with no output yet, or a
     # link out of step with a formula, still computes.
@@ -549,8 +574,10 @@ def _check_scenarios_and_ranges(paths, m: Model) -> None:
             name = m.labels.get(o.target_id, o.target_id)
             entry = m.values.get(o.target_id)
             if entry is None:
+                why = ("is left out of the equation model" if o.target_id in m.left_out.values()
+                       else "has no value in the model any more")
                 add(CheckProblem(o.target_id if o.target_id in m.labels else None, "eq_scenario_invalid",
-                                    f"Scenario '{s.name}' changes {name}, which has no value in the model any more; "
+                                    f"Scenario '{s.name}' changes {name}, which {why}; "
                                     f"save the scenario again without it, or remove it "
                                     f"(`latris eq scenario \"{s.name}\" --remove`)."))
                 continue
