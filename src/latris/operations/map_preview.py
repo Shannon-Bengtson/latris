@@ -31,8 +31,11 @@ import json
 import math
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
+from pydantic import Field
+
+from latris.operations.shapes_view import Coordinates
 from latris.schema._base import SchemaModel
 
 if TYPE_CHECKING:
@@ -125,13 +128,27 @@ class GridLayer(_Shown):
     coarsened_by: list[int]
 
 
+class GeoJSONGeometry(_Shown):
+    """One geometry as GeoJSON writes it: its ``type`` and ``coordinates`` (longitude, latitude)."""
+
+    type: Literal["Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"]
+    coordinates: Coordinates
+
+
+class GeoJSONCollection(_Shown):
+    """A geometry collection as GeoJSON writes it: its member ``geometries`` (one inside it flattened into them)."""
+
+    type: Literal["GeometryCollection"] = "GeometryCollection"
+    geometries: list[GeoJSONGeometry]
+
+
 class MapFeature(_Shown):
     """One feature as GeoJSON writes it (RFC 7946): ``id`` is its place in the layer, counted from 0;
     ``geometry`` is simplified (None when it has none); ``properties`` are its attributes."""
 
     type: Literal["Feature"] = "Feature"
     id: int
-    geometry: dict[str, Any] | None
+    geometry: Annotated[GeoJSONGeometry | GeoJSONCollection, Field(discriminator="type")] | None
     properties: dict[str, Cell]
 
 
@@ -479,7 +496,7 @@ def grid_series(
     if data.dtype.kind not in "iufb":
         raise ValueError(f"variable {name!r} holds {data.dtype}, not numbers")
     lat, lon, time = found["latitude"], found["longitude"], found.get("time")
-    if time not in data.dims:
+    if time is None or time not in data.dims:
         raise ValueError(f"variable {name!r} has no time dimension, so it has no series over time")
     if not -90.0 <= latitude <= 90.0:
         raise ValueError(f"latitude is {latitude}: give one from -90 to 90")
@@ -555,6 +572,67 @@ def _value_column(shapes: Any, value: str | None) -> tuple[list[float | None] | 
             float(finite.max()) if finite.size else None)
 
 
+def _bounds(geometries: Any) -> MapBounds | None:
+    """The box round every geometry that has coordinates, or None when none has."""
+    import numpy as np
+    import shapely
+
+    present = [g for g in geometries if g is not None and not shapely.is_empty(g)]
+    if not present:
+        return None
+    west, south, east, north = shapely.total_bounds(np.asarray(present, dtype=object)).tolist()
+    return MapBounds(west=west, south=south, east=east, north=north)
+
+
+def _geometry(text: str | None) -> GeoJSONGeometry | GeoJSONCollection | None:
+    """A geometry as GeoJSON writes it, a collection's members (those of a collection inside it among them)
+    flattened into one list."""
+    if text is None:
+        return None
+    geometry = json.loads(text)
+    if geometry["type"] != "GeometryCollection":
+        return GeoJSONGeometry(type=geometry["type"], coordinates=geometry["coordinates"])
+
+    def members(collection: dict[str, Any]) -> list[GeoJSONGeometry]:
+        out: list[GeoJSONGeometry] = []
+        for part in collection.get("geometries", []):
+            out.extend(members(part) if part["type"] == "GeometryCollection"
+                       else [GeoJSONGeometry(type=part["type"], coordinates=part["coordinates"])])
+        return out
+
+    return GeoJSONCollection(geometries=members(geometry))
+
+
+def _features(stored: Any, properties: list[dict[str, Cell]], tolerance: float | None,
+              count: int) -> tuple[list[MapFeature], int]:
+    """The first *count* features, simplified to within *tolerance* (None: as stored), and their points."""
+    import shapely
+
+    if count == 0:
+        return [], 0
+    simpler = stored[:count] if tolerance is None else shapely.simplify(stored[:count], tolerance,
+                                                                       preserve_topology=True)
+    made = [MapFeature(id=row, geometry=_geometry(text), properties=properties[row])
+            for row, text in enumerate(shapely.to_geojson(simpler).tolist())]
+    return made, int(shapely.get_num_coordinates(simpler).sum())
+
+
+def _fitted(stored: Any, properties: list[dict[str, Cell]], tolerance: float | None,
+            wanted: int) -> tuple[list[MapFeature], int, float | None, int, bool]:
+    """The features under the byte cap: simplified further (the tolerance four times larger, up to six times),
+    then the last ones left out. The features, their points, the tolerance, how many, and whether the cap
+    made it coarser than asked."""
+    count, further = wanted, 0
+    made, points = _features(stored, properties, tolerance, count)
+    while count and _size([f.model_dump(mode="json") for f in made]) > MOST_BYTES:
+        if tolerance is not None and further < 6:
+            tolerance, further = tolerance * 4, further + 1
+        else:
+            count = count // 2
+        made, points = _features(stored, properties, tolerance, count)
+    return made, points, tolerance, count, bool(further) or count < wanted
+
+
 def shapes_preview(
     shapes: Any, *, value: str | None = None, features: int = FEATURES, difference: bool | None = None,
     name: str | None = None,
@@ -583,65 +661,37 @@ def shapes_preview(
     total = len(shapes)
     wanted = min(features, MOST_FEATURES, total)
     stored, moved = _shifted(np.asarray(shapes.geometry.values[:wanted]))
-    attributes = step_view._plain(identity.attributes(shapes).head(wanted))
-    properties = step_view._rows(attributes)
-    present = [g for g in stored if g is not None and not shapely.is_empty(g)]
-    if present:
-        west, south, east, north = shapely.total_bounds(np.asarray(present, dtype=object)).tolist()
-        longer = max(east - west, north - south)
-    else:
-        west = south = east = north = None
-        longer = 0.0
-    tolerance = longer / FINENESS if longer > 0 else None
-
-    def built(tol: float | None, count: int) -> tuple[list[MapFeature], int]:
-        simpler = stored[:count] if tol is None else shapely.simplify(stored[:count], tol, preserve_topology=True)
-        out = []
-        for row, text in enumerate(shapely.to_geojson(simpler).tolist() if count else []):
-            out.append(MapFeature(id=row, geometry=None if text is None else json.loads(text),
-                                  properties=properties[row]))
-        return out, int(shapely.get_num_coordinates(simpler).sum()) if count else 0
-
-    count = wanted
-    made, points = built(tolerance, count)
-    further = 0
-    while _size([f.model_dump(mode="json") for f in made]) > MOST_BYTES:
-        if tolerance is not None and further < 6:
-            tolerance, further = tolerance * 4, further + 1
-        else:
-            count = max(1, count // 2) if count > 1 else 0
-            if count == 0:
-                break
-        made, points = built(tolerance, count)
-    said = [f"a preview of {called}, not for measuring"]
-    said.append(f"every feature ({total})" if count == total
-                else f"the first {count} of {total} features, in the layer's order")
-    if tolerance is not None and points < int(shapely.get_num_coordinates(stored[:count]).sum()):
-        said.append(f"simplified: {points} points, each outline within {tolerance:.6g} degrees of where it is "
-                    "stored")
-    else:
-        tolerance = None
-        said.append("outlines as they are stored")
+    properties = step_view._rows(step_view._plain(identity.attributes(shapes).head(wanted)))
+    bounds = _bounds(stored)
+    longer = 0.0 if bounds is None else max(bounds.east - bounds.west, bounds.north - bounds.south)
+    made, points, tolerance, count, capped = _fitted(stored, properties, longer / FINENESS if longer > 0 else None,
+                                                     wanted)
+    points_stored = int(shapely.get_num_coordinates(stored[:count]).sum()) if count else 0
+    if points >= points_stored:
+        tolerance = None  # nothing was left out
+    said = [f"a preview of {called}, not for measuring",
+            f"every feature ({total})" if count == total
+            else f"the first {count} of {total} features, in the layer's order",
+            "outlines as they are stored" if tolerance is None
+            else f"simplified: {points} points, each outline within {tolerance:.6g} degrees of where it is stored"]
     if features > MOST_FEATURES and total > MOST_FEATURES:
         said.append(f"{features} features were asked for and the cap is {MOST_FEATURES}")
-    if further or count < wanted:
+    if capped:
         said.append(f"simplified further to keep it under {MOST_BYTES} bytes"
                     + (", leaving the last features out" if count < wanted else ""))
     if moved:
         said.append(f"{moved} {'feature' if moved == 1 else 'features'} lying east of 180° given from −180 to 180")
-    shown_values = values[:count] if values is not None else None
-    if shown_values is not None:
+    if value is not None:
         said.append(f"the range of {value} is over every feature")
-    is_difference = (_says_difference(value, {}) if difference is None else difference) if value else False
+    is_difference = bool(value) and (_says_difference(value or "", {}) if difference is None else difference)
     return MapPreview(
-        layer="shapes", name=called, how="; ".join(said), cap=cap,
-        bounds=None if west is None else MapBounds(west=west, south=south, east=east, north=north),
+        layer="shapes", name=called, how="; ".join(said), cap=cap, bounds=bounds,
         range=None if low is None or high is None else [low, high],
         scale=scale_for(low, high, is_difference) if value else None,
         shapes=ShapesLayerPreview(
             coordinate_system=system or "", shown=count, of=total, complete=count == total, tolerance=tolerance,
-            points=points, points_stored=int(shapely.get_num_coordinates(stored[:count]).sum()), value=value,
-            values=shown_values, geojson=MapFeatures(features=made),
+            points=points, points_stored=points_stored, value=value,
+            values=values[:count] if values is not None else None, geojson=MapFeatures(features=made),
         ),
     )
 

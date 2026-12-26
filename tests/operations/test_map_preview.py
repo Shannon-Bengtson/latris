@@ -233,7 +233,8 @@ def test_shapes_east_of_180_come_out_from_minus_180_to_180() -> None:
     layer = gpd.GeoDataFrame({"v": [1.0]}, geometry=[Point(200.0, 10.0)], crs="EPSG:4326")
     preview = map_preview.shapes_preview(layer)
     assert preview.shapes is not None
-    assert preview.shapes.geojson.features[0].geometry == {"type": "Point", "coordinates": [-160.0, 10.0]}
+    geometry = preview.shapes.geojson.features[0].geometry
+    assert geometry is not None and geometry.model_dump(mode="json") == {"type": "Point", "coordinates": [-160.0, 10.0]}
 
 
 def test_shapes_over_the_cap_are_simplified_further_never_refused() -> None:
@@ -247,3 +248,14 @@ def test_shapes_over_the_cap_are_simplified_further_never_refused() -> None:
     assert len(json.dumps(features, separators=(",", ":"))) <= map_preview.MOST_BYTES  # as served
     assert shapes.shown <= map_preview.MOST_FEATURES and shapes.points < shapes.points_stored
     assert "the cap is 5000" in preview.how and "simplified" in preview.how
+
+
+def test_a_collection_and_a_feature_without_geometry_are_still_geojson() -> None:
+    from shapely.geometry import GeometryCollection, LineString
+
+    nested = GeometryCollection([Point(1.0, 2.0), GeometryCollection([LineString([(0.0, 0.0), (1.0, 1.0)])])])
+    layer = gpd.GeoDataFrame({"v": [1.0, 2.0]}, geometry=[nested, None], crs="EPSG:4326")
+    features = map_preview.shapes_preview(layer).shapes.geojson.model_dump(mode="json")["features"]  # type: ignore[union-attr]
+    assert features[0]["geometry"] == {"type": "GeometryCollection", "geometries": [
+        {"type": "Point", "coordinates": [1.0, 2.0]}, {"type": "LineString", "coordinates": [[0.0, 0.0], [1.0, 1.0]]}]}
+    assert features[1]["geometry"] is None and features[1]["properties"] == {"v": 2.0}
