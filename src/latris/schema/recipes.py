@@ -425,7 +425,9 @@ class DraftStep(_Base):
     with it when it is kept. ``written`` holds the fingerprint of each file a proposal wrote for it, so that
     file goes with it only while nobody has edited it. A draft is kept in ``.graph-tooling/drafts/``, on this
     machine only, and never committed. ``combines`` is set on a draft that replaces several consecutive steps
-    of the recipe with one (``Combination``)."""
+    of the recipe with one (``Combination``). ``code`` is the step's code as it was sent with the try, by a
+    client of a server whose host runs steps: each file's path from ``data/`` and its text. The project's file
+    is written from it only when the draft is kept, and ``basis`` covers it."""
 
     id: str
     recipe_id: str
@@ -437,6 +439,7 @@ class DraftStep(_Base):
     written: dict[str, Fingerprint] = Field(default_factory=dict)
     run: StepRun | None = None
     combines: Combination | None = None
+    code: dict[str, str] = Field(default_factory=dict)
     tried_at: datetime = Field(default_factory=now_utc)
 
     @field_validator("id")
