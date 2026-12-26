@@ -175,6 +175,45 @@ numbers with their `units` and `calendar`, the same on every machine, and `not_f
 needs those dates decodes them itself and hands numbers back: a grid holding Python objects has no
 fingerprint and is refused.
 
+### Shapes
+
+A GeoPackage (`.gpkg`), a GeoJSON file (`.geojson`), a GeoParquet file (`.geoparquet`, or a `.parquet` file
+that carries GeoParquet's metadata) or a shapefile given as one `.zip` of its parts is registered as a dataset
+of kind `shapes` (`latris data add`; the `geo` extra: `geopandas`, `pyogrio`, `shapely`). Its registration
+says what the file holds (`schema/shapes.py::ShapesInfo`; `operations/_shapes.describe`): how many features,
+counted by their geometry's type; how many have no geometry and how many an empty one; the geometry column's
+name; the coordinate system, as an authority's code where it is exactly one (`EPSG:4326`) and otherwise as
+its definition, with its name; the extent, in the layer's own coordinates and in the order STAC writes a
+bounding box; and each attribute column's name and type (`columns`), typed as a table's fingerprint types
+a column, which is how a step is handed it. All of it is under `shapes`, as a grid's is under `grid`: the
+dataset's own `rows` and `columns` are a table's and stay empty, so nothing that reads a table's columns (a
+binding of a column to a factor, the data an analysis is offered, factors suggested from columns) takes an
+attribute of shapes for one, to be refused where the data is loaded (decided in [#500](https://github.com/Shannon-Bengtson/latris/issues/500)). What the
+file doesn't say is listed in `not_found`, in words, and never guessed: a
+shapefile with no `.prj` names no coordinate system. The registration also records the shapes' own
+fingerprint ("The identity of data").
+
+One reader reads them (`operations/_shapes.read`), since the fingerprint is of what a step is handed: the
+layer as its file gives it, each coordinate as written, the attributes with the types the reader gives them,
+the features in the file's order. A file holds one layer of shapes: one with several is refused, naming
+them, and a part of a shapefile on its own (`.shp`), a `.zip` without one and a Parquet file that isn't
+GeoParquet are each refused saying what to give.
+
+**Latris reprojects nothing.** Shapes are registered, handed to a step, stored, described and drawn in the
+coordinate system they came in; a layer that names none is handed on with none. A step that needs another
+system reprojects in its own code (`to_crs`), where the choice is seen, reviewed and recorded, and the view
+then says the coordinate system changed. A template that combines shapes with a grid, or two sets of shapes,
+refuses when their coordinate systems differ, naming both ("Templates").
+
+**The extent across the antimeridian.** For a layer in longitude and latitude whose features lie on both
+sides of the antimeridian, the extent is taken across it (its west greater than its east, as STAC writes
+such a box; `crosses_antimeridian`) when the features fit within half the globe that way and don't as
+written: islands either side of 180° get a box a few degrees wide, not one round the world. Longitudes are
+compared as written and never wrapped. A feature more than half the globe wide (an outline drawn across the
+antimeridian and not cut there, as RFC 7946 asks) can't be told from one that really is that wide, so it is
+read as written and `not_found` says so. That the extent is taken across the antimeridian, and not written
+smallest to largest, was decided in [#501](https://github.com/Shannon-Bengtson/latris/issues/501).
+
 ## Steps
 
 A step is a plain Python function in the project, committed with it. It takes data and settings and
@@ -355,6 +394,29 @@ their sizes (relative 1e-9 and absolute 0 unless stated otherwise; the answer st
 values are the same, and a missing value and a number are not. The answer counts the cells that differ at
 all and those beyond the tolerance, and lists the largest differences with where each is.
 
+**Shapes' fingerprint** is defined once (`operations/_shapes_identity.py`), over, in this order: the
+coordinate system (the code or definition above; nothing for a layer that names none); the geometry column's
+name; each feature's geometry, in feature order, as WKB (ISO, little-endian, every coordinate at full width,
+no SRID), a feature with no geometry marked apart from one whose geometry is empty; and the attribute table,
+every other column by the rules of a table's fingerprint. The file the shapes came from, its format, its
+layer's name and where the geometry column sits among the others aren't part of it. Feature order is, and so
+is the order of a geometry's points: the same polygon started from another corner has another fingerprint.
+The coordinate system goes in by its authority's code where it is exactly one, which reads the same on every
+machine, and by its definition (WKT) where it has none: a custom or local projection. The definition is
+written by the installed projection library (PROJ), and another version of it can write the same system
+differently, so a layer in a custom system can have another fingerprint on another machine, and the steps
+that read it run again there: a run too many, never a wrong reuse. Refusing such layers was the alternative
+(decided in [#499](https://github.com/Shannon-Bengtson/latris/issues/499)).
+A format can still change what is read, and then the fingerprint with it: a column's type is part of a
+table's fingerprint, and GeoJSON gives a whole-number column at the width its values need (`int32`) where a
+GeoPackage or GeoParquet gives the `int64` that was written; a shapefile shortens column names and holds
+dates without a time. So one layer saved as a GeoPackage and as GeoParquet has one fingerprint, and saved as
+GeoJSON it can have another, which a test pins (`tests/operations/test_shapes.py`).
+Nothing is reprojected, rounded or repaired on the way, so two layers that draw the same and differ in a
+coordinate's last digit, or in their coordinate system, have two fingerprints. Shapes a step made are stored
+as GeoParquet (geometries as WKB), one object, read back and fingerprinted again before the record is
+written.
+
 A lazy grid (dask) isn't computed until asked for. In a full run, a step whose output is never
 computed for its own sake has no fingerprint or statistics, and its record says so; `keep` on the step
 forces it. As built: a grid still lazy when its step returns it is computed, as it is written to the store,
@@ -504,22 +566,26 @@ grid lazily as xarray. Lazy table outputs aren't built.
 
 ### A kind of data
 
-A step is handed tables and grids and returns one or the other, and more kinds follow (shapes). The runner
+A step is handed tables, grids and shapes and returns one of them. The runner
 itself doesn't tell them apart. Each kind has one place, a `Kind` in `operations/data_kinds.py`, and the
 runner asks it everything that differs:
 
-| The runner asks | A table | A grid |
-|---|---|---|
-| how a dataset or an earlier step's output is opened and handed over | pandas, a copy of the step's own; a scan over its stored object when asked for as a pyarrow dataset | xarray, lazily |
-| its fingerprint | the table's | the grid's; for a lazy one, that of the run that made it |
-| which files the step may read because of it | its stored object | the files of its tree, through lazy steps too |
-| which stored objects it needs here before it is opened, scanned or verified (fetched from the remote when they aren't) | its object | a NetCDF file's object; a folder's manifest and every file it names |
-| which stored objects it still reads from while the run lasts (never removed to make room) | the copy a dataset asked for lazily is scanned from | every object of each grid the run has opened |
-| what a built-in check compares with | its rows and missing values | nothing |
-| whether a step returned one | whatever no other kind recognises | an xarray dataset |
-| how the output is fingerprinted, stored and described in the record | Parquet, read back | Zarr, read back; left uncomputed when lazy and for nothing, otherwise computed under the runner's watch on what the step reads |
-| what its checks are held on | the table | what the store holds; a built-in check is refused |
-| whether a stored output is still there to reuse | its object | its tree |
+| The runner asks | A table | A grid | Shapes |
+|---|---|---|---|
+| how a dataset or an earlier step's output is opened and handed over | pandas, a copy of the step's own; a scan over its stored object when asked for as a pyarrow dataset | xarray, lazily | geopandas, a copy of the step's own, in the coordinate system it came in; asking for a scan is refused |
+| its fingerprint | the table's | the grid's; for a lazy one, that of the run that made it | the shapes' own, which a dataset's registration recorded |
+| which files the step may read because of it | its stored object | the files of its tree, through lazy steps too | its stored object |
+| which stored objects it needs here before it is opened, scanned or verified (fetched from the remote when they aren't) | its object | a NetCDF file's object; a folder's manifest and every file it names | its object: a dataset's bytes as registered, an output's GeoParquet |
+| which stored objects it still reads from while the run lasts (never removed to make room) | the copy a dataset asked for lazily is scanned from | every object of each grid the run has opened | none: shapes are read into memory |
+| what a built-in check compares with | its rows and missing values | nothing | nothing |
+| whether a step returned one | whatever no other kind recognises | an xarray dataset | a geopandas `GeoDataFrame` (a `GeoSeries`, or one with no geometry column or two, is refused saying what to return) |
+| how the output is fingerprinted, stored and described in the record | Parquet, read back | Zarr, read back; left uncomputed when lazy and for nothing, otherwise computed under the runner's watch on what the step reads | GeoParquet, read back; the record's `shapes` says its features, geometry types, coordinate system, extent and each attribute's statistics |
+| what its checks are held on | the table | what the store holds; a built-in check is refused | the shapes; a built-in check is refused |
+| whether a stored output is still there to reuse | its object | its tree | its object |
+
+A kind also says how it is named in a sentence and which command shows a step's output of it (`Kind.said`,
+`Kind.view`: "step X makes shapes, not a table: `latris data shapes …`"), and what a dataset or a run of it
+holds in a line, for a prompt that proposes a step (`Kind.registered`, `Kind.recorded`).
 
 So a new kind is one `Kind`, registered, with its name added to the two closed lists a file can say
 (`Dataset.kind`, `StepRun.output_type`): the runner doesn't change
@@ -533,12 +599,13 @@ when read, and kept under a size"; `tests/operations/test_data_remote_kinds.py`)
 
 Handing a run to a host's runner (below, "Where it runs") asks a kind more: which objects of the store hold
 an input or an output (`Kind.objects`: a table's one; a Zarr grid's manifest and every file it lists; a
-NetCDF grid's one); which fields of a record only an output of that kind fills (`Kind.own`: a table's rows
-and columns; a grid's description and whether it was left uncomputed); whether a record that came back
+NetCDF grid's one; shapes' one); which fields of a record only an output of that kind fills (`Kind.own`: a
+table's rows and columns; a grid's description and whether it was left uncomputed; the description of
+shapes); whether a record that came back
 describes, whole, an output of that kind (`describes`: a lazy grid's names its run's fingerprint, nothing
-stored and no statistics); and the check of an output that comes back (`accept`: a table read back, a grid
-opened; fingerprinted and described again, and the record must name that fingerprint and give that
-description). `data_kinds.described` puts the first three together: a record describes one output of one
+stored and no statistics); and the check of an output that comes back (`accept`: a table or shapes read
+back, a grid opened; fingerprinted and described again, and the record must name that fingerprint and give
+that description). `data_kinds.described` puts the first three together: a record describes one output of one
 kind, whole, or none at all. `data_kinds.agrees` is how a description that came back is compared with the
 one worked out again: the same throughout, except that a mean or a standard deviation, which another
 machine may add up in another order, may differ by rounding (`ROUNDING`). What is stored is the
@@ -718,6 +785,45 @@ keeps one shape. It reads the newest successful run's record and the grids that 
 The names of the command, its options and the parts of its answer, the tolerance's default, the stored
 format (Zarr 3) and the manifest's layout are as built, and are confirmed or changed at the pull request
 ("Decided since").
+
+**For shapes this is `latris data shapes <recipe> <step>`** (`operations/shapes_view.py`; the route
+`GET /api/data/recipes/{recipe}/steps/{step}/shapes`), a command of its own for the same reason. It reads the
+newest successful run's record and the shapes that run stored, and runs nothing:
+
+- **The layer** is the run's own record, over every feature: how many, counted by their geometry's type, how
+  many have no geometry or an empty one, the coordinate system and the extent, in the layer's own coordinates.
+- **The attributes** are shown as a table's view shows a table: each column's type and statistics over every
+  feature, and a sample of rows (`--sample`).
+- **The drawing** is the geometries of the first features (`--drawn`, in the layer's order), as GeoJSON
+  geometries in the layer's own coordinates, simplified so that a screen can hold them: no outline moves
+  further than a thousandth of the layer's longer side, counting a box across the antimeridian by its real
+  width. It says how many features it holds of how many, how many points of the stored ones, the tolerance,
+  and whether anything was left out (`simplified`, `complete`): it is for looking at, never for measuring. A
+  drawing that leaves no point out says its geometries are as they are stored. Latris draws no map: an app
+  does, from this. The defaults (the first 200 features, a thousandth of the longer side) were decided in
+  [#502](https://github.com/Shannon-Bengtson/latris/issues/502); nothing stored depends on them.
+- **The change** is given where the step reads one set of shapes and something says which feature is which:
+  the step's `key`, or else a column named `id` that both have and that names each feature once. It counts
+  the features added, removed and changed, and of the changed, how many in geometry and how many in their
+  attributes. A geometry has changed when its stored bytes differ, the same test as the fingerprint's, so a
+  point moved by less than the drawing's tolerance still counts; the first of those are listed with their
+  geometry's type and number of points before and after (`--listed`). What changed in the attributes is a
+  table's change, with its largest changes. A coordinate system the step changed is said; geometries are
+  still compared as stored, each in its own system, so the count is of geometries with other stored
+  coordinates (every one that has any, after a reprojection; none, when a system is named over the same
+  coordinates) and never says that anything moved. A step that read several sets of shapes gets no change,
+  whether or not each of them can still be shown: a change against whichever one is left would be against
+  an arbitrary input.
+- **Without a match** (no key and no `id`, an `id` that repeats, several sets of shapes read, or none), what
+  the step read is listed beside its output and it isn't called a change. A key the step declares that
+  doesn't name each feature once is refused, as a table's is. A table or a grid the step also read is listed
+  as not shown here.
+
+The view of a step that made another kind of data refuses with the command that shows it (`data view` of a
+step that made shapes names `data shapes`), so each view's answer keeps one shape. The names of the command,
+its options (`--sample` and `--listed` as `data view` has them; `--drawn`) and the parts of its answer, the
+stored format (GeoParquet with WKB geometries) and the drawing's tolerance are as built, and are confirmed or
+changed at the pull request ("Decided since").
 
 **For tables this is `latris data view <recipe> <step>`** (`operations/step_view.py`; the route
 `GET /api/data/recipes/{recipe}/steps/{step}/view`; `--html` for the file). It reads the newest successful
@@ -941,6 +1047,13 @@ The set stays small and grows when someone needs one. It starts with today's dat
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
 over regions, a lag by place and time.
 
+**A template never reprojects, and never assumes two inputs share a coordinate system.** One that combines
+shapes with a grid, or two sets of shapes, compares their coordinate systems first and refuses when they
+differ, with a `ValueError` that names both and says to bring one into the other's in a step of its own. Latris reprojects nothing on the way to a step either ("Datasets" → "Shapes"), so what
+a template is handed is what the file or the earlier step gave. The convention at the top of the package says
+so; the first template it binds is the area-weighted mean over regions
+([#372](https://github.com/Shannon-Bengtson/latris/issues/372)).
+
 Today's operations that don't depend on row order are templates in `src/latris/step_templates/` too
 (renaming, casting, filtering, sorting, filling with one value, rescaling, encoding, reshaping and the
 rest), with a stated default for each choice the old engine left unsaid (which row `deduplicate`
@@ -996,7 +1109,7 @@ into the worked example and its help topic with it.
 | 3 | **One system** | Registering a file puts its bytes in the store and a registration in git; no data file is tracked; every analysis reads through one loader and records the fingerprints it read; the old engine, action log, versions and their routes are gone (`cross-repo`) | [#363](https://github.com/Shannon-Bengtson/latris/issues/363) |
 | 4 | **Seeing and reviewing each step** | For a table: the output view, the change view with a key, exact statistics and the largest changes; a draft step shown, then kept or discarded; a step is a provenance target; a step test of each kind that applies runs, and the calendar test above fails on the day-of-year anomaly | [#364](https://github.com/Shannon-Bengtson/latris/issues/364), [#365](https://github.com/Shannon-Bengtson/latris/issues/365), [#459](https://github.com/Shannon-Bengtson/latris/issues/459), [#367](https://github.com/Shannon-Bengtson/latris/issues/367) |
 | 5 | **Bindings and the trace** | A model with bound factors; estimation, calibration and tests against data read the binding; the report shows factor → output → steps and their review → datasets | [#368](https://github.com/Shannon-Bengtson/latris/issues/368), [#369](https://github.com/Shannon-Bengtson/latris/issues/369) |
-| 6 | **Grids and shapes** | Fingerprints and views for both (grids are built: "Grids", "The identity of data", "Seeing each step") | [#370](https://github.com/Shannon-Bengtson/latris/issues/370), [#371](https://github.com/Shannon-Bengtson/latris/issues/371) |
+| 6 | **Grids and shapes** | Fingerprints and views for both ("Grids", "Shapes", "The identity of data", "Seeing each step") | [#370](https://github.com/Shannon-Bengtson/latris/issues/370), [#371](https://github.com/Shannon-Bengtson/latris/issues/371) |
 | 7 | **The first whole case** | The spatial templates; one worked example from gridded fields and polygons to a bound table; the table of what the runner observes, completed | [#372](https://github.com/Shannon-Bengtson/latris/issues/372) |
 
 ## Decided since

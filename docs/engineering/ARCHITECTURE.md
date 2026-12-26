@@ -283,9 +283,10 @@ src/latris/
 │   ├── test_kinds/    # one plugin per kind of test (Test stage); model_tests.py keeps the register
 │   ├── view_roles.py  # formalism-specific entity role operations
 │   ├── _tables.py     # read a dataset's bytes into a table; column types, statistics, correlations, a page
-│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; data_kinds.py: each kind of data a step is handed or returns (a table, a grid), in one place; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read, and the rule that stops a step reading what it was not handed
+│   ├── recipes.py     # recipes of steps (plain Python in data/steps/), the runner and its record; data_kinds.py: each kind of data a step is handed or returns (a table, a grid, shapes), in one place; _table_identity.py: a table's fingerprint; step_checks.py: the checks a step lists by name; _observe.py: what the runner saw a step read, and the rule that stops a step reading what it was not handed
 │   ├── recipe_runner.py # a recipe run handed to a runner the host supplies: the self-contained request, the check of what comes back, and carrying a request out in an empty folder (DATA.md → "Where it runs")
 │   ├── step_view.py   # what a step did, from its run's record and stored tables: its output, and what it changed
+│   ├── _shapes.py     # shapes (a GeoPackage, GeoJSON, GeoParquet, a zipped shapefile): the one reader, what a layer holds, GeoParquet in the store; _shapes_identity.py: their fingerprint; shapes_view.py: what a step that made shapes did (DATA.md → "Shapes")
 │   ├── _resolve.py, batch.py
 │   ├── commit.py      # the ONLY place that creates commits
 │   ├── compose.py     # Gather→Build bridge: node/edge suggestions from data, refs, AI

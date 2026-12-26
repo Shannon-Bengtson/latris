@@ -36,13 +36,13 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from latris.operations import _grid_identity, data_access, step_checks
+from latris.operations import _grid_identity, _shapes_identity, data_access, step_checks
 from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.schema.datasets import Dataset
 from latris.schema.grids import GridVariableSummary
-from latris.schema.recipes import ColumnSummary, Environment, Recipe, Step, StepCheck, StepRun
+from latris.schema.recipes import ColumnSummary, Environment, Recipe, ShapesSummary, Step, StepCheck, StepRun
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -50,6 +50,9 @@ if TYPE_CHECKING:
 
 # How a step's function asks for a table lazily: this annotation on the parameter.
 LAZY_ANNOTATION = "pyarrow.dataset.Dataset"
+# What a step that asks for shapes as a pyarrow dataset is told: shapes are handed as a GeoDataFrame.
+_SHAPES_NOT_SCANNED = ("{what} is shapes, and shapes can't be handed as a pyarrow dataset: leave the parameter "
+                       "without that annotation (or annotate it as geopandas.GeoDataFrame)")
 # What a step that asks for a grid as a pyarrow dataset is told: a grid is handed as an xarray dataset.
 _GRID_NOT_SCANNED = ("{what} is a grid, and a grid can't be handed as a pyarrow dataset: leave the parameter "
                      "without that annotation (or annotate it as xarray.Dataset), and it is handed the grid lazily")
@@ -156,8 +159,21 @@ class Kind:
     """One kind of data. The methods are what the runner asks; a kind implements those it can be asked."""
 
     name: str
+    said: str  # the kind as a sentence names it: "step X makes a grid", "dataset Y is shapes"
+    view: str  # the command that shows a step's output of this kind (``latris <view> <recipe> <step>``)
     not_stored = ""  # what a run's commit says of an output of this kind that was made and not stored
     own: tuple[str, ...] = ()  # the fields of a step's record that only an output of this kind fills
+
+    # ── In a line ───────────────────────────────────────────────────────────────────────────────────
+
+    def registered(self, dataset: Dataset) -> str | None:
+        """What a registered dataset of this kind holds, in a line, from its registration alone. None when
+        only reading it says (a table's columns are read from its bytes)."""
+        return None
+
+    def recorded(self, record: StepRun) -> str:
+        """What a run's record says its step made, in a line."""
+        raise NotImplementedError
 
     # ── Inputs ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -366,6 +382,11 @@ class TableKind(Kind):
     itself is."""
 
     name = "table"
+    said = "a table"
+    view = "data view"
+
+    def recorded(self, record: StepRun) -> str:
+        return f"{record.rows} rows; columns: " + ", ".join(f"{c.name} ({c.type})" for c in record.columns)
     own = ("rows", "columns")
 
     def _state(self, running: Running) -> _Tables:
@@ -485,6 +506,20 @@ class GridKind(Kind):
     of the run that made it. A lazy grid an earlier step handed on is still read from what that step read."""
 
     name = "grid"
+    said = "a grid"
+    view = "data grid"
+
+    @staticmethod
+    def _line(grid: Any) -> str:
+        over = ", ".join(f"{name} {size}" for name, size in grid.dimensions.items()) or "no dimensions"
+        return (f"a grid (an xarray.Dataset) over {over}; variables: "
+                + ", ".join(f"{v.name} ({', '.join(v.dimensions)}; {v.type})" for v in grid.variables))
+
+    def registered(self, dataset: Dataset) -> str | None:
+        return "a grid" if dataset.grid is None else self._line(dataset.grid)
+
+    def recorded(self, record: StepRun) -> str:
+        return "a grid" if record.grid is None else self._line(record.grid)
     not_stored = "a lazy grid, not computed"
     own = ("grid", "lazy")
 
@@ -653,6 +688,153 @@ class GridKind(Kind):
         return {"grid": described}
 
 
+# ── Shapes ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class _Shapes:
+    read: dict[str, tuple[Any, str]] = field(default_factory=dict)  # dataset's local name → shapes, fingerprint
+
+
+def summarise_shapes(shapes: Any) -> ShapesSummary:
+    """What a step's record says of the shapes it made: the layer, and each attribute's statistics over every
+    feature."""
+    from latris.operations import _shapes
+
+    facts, _ = _shapes.layer_facts(shapes)
+    return ShapesSummary(**facts, columns=summarise(_shapes_identity.attributes(shapes)))
+
+
+class ShapesKind(Kind):
+    """Shapes: a ``geopandas.GeoDataFrame`` to a step, the step's own to change; GeoParquet in the store, one
+    object; fingerprinted by ``_shapes_identity``.
+
+    A dataset's object is the bytes it was registered with (a GeoPackage, GeoJSON, GeoParquet, a zipped
+    shapefile), read by the one reader (``operations/_shapes.py``) once a run. Nothing here reprojects: shapes
+    are handed, stored and described in the coordinate system they came in."""
+
+    name = "shapes"
+    said = "shapes"
+    view = "data shapes"
+    own = ("shapes",)
+
+    @staticmethod
+    def _line(layer: Any, columns: Iterable[tuple[str, str]]) -> str:
+        types = ", ".join(f"{count} {name}" for name, count in layer.geometry_types.items()) or "no geometries"
+        return (f"shapes (a geopandas.GeoDataFrame): {layer.features} features ({types}), coordinate system "
+                f"{layer.coordinate_system_name or 'none'}, geometry column {layer.geometry_column}; attributes: "
+                + (", ".join(f"{name} ({kind})" for name, kind in columns) or "none"))
+
+    def registered(self, dataset: Dataset) -> str | None:
+        if dataset.shapes is None:
+            return "shapes"
+        return self._line(dataset.shapes, [(c.name, c.type) for c in dataset.shapes.columns])
+
+    def recorded(self, record: StepRun) -> str:
+        if record.shapes is None:
+            return "shapes"
+        return self._line(record.shapes, [(c.name, c.type) for c in record.shapes.columns])
+
+    def _state(self, running: Running) -> _Shapes:
+        return running.state.setdefault(self.name, _Shapes())  # type: ignore[no-any-return]
+
+    def _dataset(self, running: Running, source: str) -> tuple[Any, str]:
+        from latris.operations import _shapes
+
+        read = self._state(running).read
+        if source not in read:
+            dataset = running.dataset(source)
+            where = data_access.dataset_bytes(dataset, running.paths)
+            try:
+                shapes, _ = _shapes.read_file(where, dataset.format)
+            except ValueError as exc:
+                raise ValueError(f"dataset {dataset.name!r}: {exc}") from None
+            known = dataset.shapes
+            taken = (known.fingerprint if known is not None and known.rules == _shapes_identity.RULES_TEXT
+                     else _shapes_identity.shapes_fingerprint(shapes))
+            read[source] = (shapes, str(taken))
+        return read[source]
+
+    def dataset_fingerprint(self, running: Running, source: str) -> str:
+        """The shapes' own fingerprint: the one the registration recorded, when it was taken by the rules of
+        now; otherwise taken again from the bytes."""
+        known = running.dataset(source).shapes
+        if known is not None and known.rules == _shapes_identity.RULES_TEXT:
+            return str(known.fingerprint)
+        return self._dataset(running, source)[1]
+
+    def hand_dataset(self, running: Running, source: str, asked: Any) -> tuple[Any, str]:
+        if asks_for_scan(asked):
+            raise ValueError(_SHAPES_NOT_SCANNED.format(what=f"dataset {source!r}"))
+        shapes, fingerprint = self._dataset(running, source)
+        return shapes.copy(deep=True), fingerprint  # the step's own, to change as it likes
+
+    def hand_output(self, running: Running, source: str, record: StepRun, asked: Any) -> tuple[Any, str]:
+        from latris.operations import _shapes
+
+        if asks_for_scan(asked):
+            raise ValueError(_SHAPES_NOT_SCANNED.format(what=f"the output of step {source!r}"))
+        assert record.stored_as is not None and record.output is not None
+        return _shapes.from_store(running.paths.root, record.stored_as), record.output
+
+    def dataset_stored(self, running: Running, source: str) -> Iterable[Stored]:
+        return (Stored(running.dataset(source).fingerprint),)  # the bytes as they were registered
+
+    def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
+        with contextlib.suppress(store.StoreError):
+            return (store.path(running.paths.root, running.dataset(source).fingerprint),)
+        return ()
+
+    def output_files(self, running: Running, source: str, record: StepRun) -> Iterable[Path]:
+        return () if record.stored_as is None else (store.path(running.paths.root, record.stored_as),)
+
+    def made(self, returned: Any) -> bool:
+        return _shapes_identity.is_shapes(returned)
+
+    def output(self, running: Running, step: Step, returned: Any, watch: Watch) -> Output:
+        from latris.operations import _shapes
+
+        _shapes.require_shapes_libraries()
+        shapes = _shapes_identity.as_shapes(returned)
+        fingerprint = _shapes_identity.shapes_fingerprint(shapes)
+        fields = {"stored_as": _shapes.to_store(running.paths.root, shapes, fingerprint), "output": fingerprint,
+                  "output_type": self.name, "shapes": summarise_shapes(shapes), "succeeded": True}
+        return Output(fields, lambda: contextlib.nullcontext(shapes))
+
+    def refuses(self, check: StepCheck) -> str | None:
+        return (f"{check.check} holds a table to something, and the step returned shapes: check shapes with "
+                "a function of your own (under 'run'), which is handed the GeoDataFrame")
+
+    def verify(self, root: Path, record: StepRun) -> None:
+        assert record.stored_as is not None
+        store.verify(root, record.stored_as)
+
+    def describes(self, record: StepRun) -> bool:
+        return record.shapes is not None and record.output is not None and record.stored_as is not None
+
+    def accept(self, root: Path, step: Step, record: StepRun) -> dict[str, Any]:
+        from latris.operations import _shapes
+
+        assert record.stored_as is not None
+        try:
+            shapes = _shapes.from_store(root, record.stored_as)
+            fingerprint = _shapes_identity.shapes_fingerprint(shapes)
+            found = summarise_shapes(shapes)
+        except Exception as exc:  # noqa: BLE001 - bytes that aren't shapes Latris can read
+            raise ValueError(f"its output isn't shapes stored as GeoParquet ({type(exc).__name__}: {exc})") from None
+        if fingerprint != record.output:
+            raise ValueError(f"its output isn't the shapes its record names ({record.output})")
+        # The record's description (features, geometry types, coordinate system, extent, each attribute's
+        # statistics) is held to the shapes that came back, as a table's and a grid's are.
+        if not agrees(record.shapes, found):
+            raise ValueError("its output's features, coordinate system, extent and attributes aren't those its "
+                             "record gives")
+        lacking = [name for name in step.key if name not in shapes.columns]
+        if lacking:
+            raise ValueError(f"its output lacks the step's key ({', '.join(lacking)})")
+        return {"shapes": found}
+
+
 # ── The kinds there are ─────────────────────────────────────────────────────────────────────────────
 
 TABLE = TableKind()
@@ -666,6 +848,7 @@ def register(kind: Kind) -> None:
 
 register(TABLE)
 register(GridKind())
+register(ShapesKind())
 
 
 def of(name: str | None) -> Kind:
@@ -717,9 +900,9 @@ def described(record: StepRun) -> Kind | None:
     kind = of(record.output_type)
     other = sorted(name for owner, names in filled.items() if owner != kind.name for name in names)
     if other:
-        raise ValueError(f"describes a {kind.name} with what only another kind's record has ({', '.join(other)})")
+        raise ValueError(f"describes {kind.said} with what only another kind's record has ({', '.join(other)})")
     if not kind.describes(record):
-        raise ValueError(f"doesn't describe a {kind.name}")
+        raise ValueError(f"doesn't describe {kind.said}")
     return kind
 
 

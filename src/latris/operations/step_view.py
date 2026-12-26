@@ -253,13 +253,23 @@ def _step(recipe: Recipe, name: str) -> Step:
     raise NotFoundError(f"recipe {recipe.name!r} has no step {name!r} (steps: {names})")
 
 
+def shown_elsewhere(recipe: Recipe, step: Step, run: StepRun, here: str) -> None:
+    """Refuse (``ValueError``) to show *run* in the view of the kind of data called *here* when it made
+    another kind, naming the command that shows it. Each kind of data has a view of its own."""
+    from latris.operations import data_kinds
+
+    made, wanted = data_kinds.of_record(run), data_kinds.of(here)
+    if made is not wanted:
+        raise ValueError(f"step {step.name!r} of recipe {recipe.name!r} makes {made.said}, not {wanted.said}: "
+                         f"latris {made.view} {recipe.name} {step.name}")
+
+
 def _newest_run(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, str | None]:
     """The newest successful run of *step*, and the error of a failed run after it (None: none failed since)."""
     own = [r for r in runs if r.step_id == step.id]
-    if own and own[-1].succeeded and own[-1].output_type == "grid":
-        raise ValueError(f"step {step.name!r} of recipe {recipe.name!r} makes a grid, not a table: "
-                         f"latris data grid {recipe.name} {step.name}")
-    done = [r for r in own if r.succeeded and r.stored_as and r.output and r.output_type != "grid"]
+    if own and own[-1].succeeded:
+        shown_elsewhere(recipe, step, own[-1], "table")
+    done = [r for r in own if r.succeeded and r.stored_as and r.output and r.output_type in (None, "table")]
     if not done:
         raise ValueError(
             f"step {step.name!r} of recipe {recipe.name!r} has no run to show"
@@ -307,8 +317,10 @@ def _input_table(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], sourc
             and r.step == source]
     if not made:
         return None, f"no record of step {source!r} producing the table this run read"
-    if made[-1].output_type == "grid":
-        return None, f"step {source!r} made a grid, which a table's view doesn't show"
+    if made[-1].output_type not in (None, "table"):
+        from latris.operations import data_kinds
+
+        return None, f"step {source!r} made {data_kinds.of_record(made[-1]).said}, which a table's view doesn't show"
     try:
         return _stored(paths, made[-1].stored_as or ""), None
     except (LookupError, ValueError) as exc:
@@ -520,6 +532,14 @@ def _for_matching(column: pd.Series) -> pd.Series:
 
 def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[str], listed: int) -> TableChange:
     """What changed between two tables whose rows *key* matches (``_unmatchable`` said it can)."""
+    return _changed(argument, before, after, key, listed)[0]
+
+
+def _changed(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[str],
+             listed: int) -> tuple[TableChange, np.ndarray, np.ndarray, np.ndarray]:
+    """``_change``, with the rows it matched: their positions in the input and in the output (in the output's
+    order), and for each whether any of its cells differs. For a view of another kind of data that has a
+    table in it (the attributes of shapes), so that both count the same rows."""
     import numpy as np
 
     from latris.operations._table_identity import column_type
@@ -539,6 +559,7 @@ def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[
     sized: list[tuple[int | float, int, int, str]] = []  # (-size, row, column's place, column)
     unsized: list[tuple[int, int, str]] = []  # (row, column's place, column)
     total = compared = 0
+    rows_changed = np.zeros(len(now), dtype=bool)
     for place, name in enumerate(after.columns):
         kind_after = types_after[name]
         if name not in before.columns:
@@ -556,6 +577,7 @@ def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[
         differs = _differs(was[name], now[name], kind_before, kind_after)
         entry.cells_changed = int(differs.sum())
         total += entry.cells_changed
+        rows_changed |= differs
         if not entry.cells_changed or not listed:
             continue
         best, without = _largest_of(was[name], now[name], differs, kind_before, kind_after, listed)
@@ -573,7 +595,7 @@ def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[
                           difference=None if _cell(old) is None or _cell(new) is None else _difference(old, new))
 
     order_changed = bool(len(in_before) > 1 and (np.diff(in_before) < 0).any())
-    return TableChange(
+    change = TableChange(
         input=argument, key=key, rows_before=len(before), rows_after=len(after), rows_matched=len(in_after),
         rows_added=len(added), rows_removed=len(removed), row_order_changed=order_changed,
         cells_compared=compared, cells_changed=total, columns=columns, listed=listed,
@@ -582,6 +604,7 @@ def _change(argument: str, before: pd.DataFrame, after: pd.DataFrame, key: list[
         added_keys=_rows(after.iloc[added[:listed]][key]),
         removed_keys=_rows(before.iloc[removed[:listed]][key]),
     )
+    return change, in_before, in_after, rows_changed
 
 
 # ── The view ───────────────────────────────────────────────────────────────────────────────────────────
