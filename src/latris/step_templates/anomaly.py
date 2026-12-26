@@ -65,6 +65,30 @@ def _variables(grid: typing.Any, variables: typing.Any, time: str) -> list[str]:
 _CHOICES = ("29-february", "28-february", "missing")
 
 
+def _matched_days(times: typing.Any, have: set[int], leap_day: str) -> tuple[typing.Any, typing.Any]:
+    """Each date's day of the climatology (its month times 100 plus its day), and which dates are a
+    29 February; a date whose day the climatology (*have*) lacks is refused."""
+    key = times.dt.month * 100 + times.dt.day
+    leap = key == 229
+    if leap_day == "29-february" and bool(leap.any()) and 229 not in have:
+        raise ValueError("The field has a 29 February and the climatology none: give leap_day=28-february or "
+                         "leap_day=missing.")
+    if leap_day == "28-february":
+        key = key.where(~leap, 228)
+    elif leap_day == "missing" and bool(leap.any()):
+        # A 29 February's anomaly is masked below, so it needs no day of the climatology: it is given a day
+        # the climatology holds only so that the lookup finds one.
+        if not have:
+            raise ValueError("The climatology holds no day.")
+        key = key.where(~leap, min(have))
+    lacking = sorted({int(k) for k in key.values} - have)
+    if lacking:
+        days = ", ".join(f"{k // 100:02d}-{k % 100:02d}" for k in lacking[:5])
+        raise ValueError(f"The climatology has no day for {len(lacking)} calendar day(s) of the field "
+                         f"(month-day: {days}).")
+    return key, leap
+
+
 def anomaly(
     field: typing.Any,
     climatology: typing.Any,
@@ -125,25 +149,7 @@ def anomaly(
                 raise ValueError(f"The field and the climatology differ along {d!r}: they must have the same "
                                  "coordinates there, and neither is aligned to the other.")
 
-    key = times.dt.month * 100 + times.dt.day
-    leap = key == 229
-    have = {int(k) for k in climatology["month_day"].values}
-    if leap_day == "29-february" and bool(leap.any()) and 229 not in have:
-        raise ValueError("The field has a 29 February and the climatology none: give leap_day=28-february or "
-                         "leap_day=missing.")
-    if leap_day == "28-february":
-        key = key.where(~leap, 228)
-    elif leap_day == "missing" and bool(leap.any()):
-        # A 29 February's anomaly is masked below, so it needs no day of the climatology: it is given a day
-        # the climatology holds only so that the lookup finds one.
-        if not have:
-            raise ValueError("The climatology holds no day.")
-        key = key.where(~leap, min(have))
-    lacking = sorted({int(k) for k in key.values} - have)
-    if lacking:
-        days = ", ".join(f"{k // 100:02d}-{k % 100:02d}" for k in lacking[:5])
-        raise ValueError(f"The climatology has no day for {len(lacking)} calendar day(s) of the field "
-                         f"(month-day: {days}).")
+    key, leap = _matched_days(times, {int(k) for k in climatology["month_day"].values}, leap_day)
 
     out = field.copy()
     for name in names:
