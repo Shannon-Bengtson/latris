@@ -62,6 +62,12 @@ Two grids are compared at two levels. They are identical when their fingerprints
 
 The statistics, the counts and the list of largest changes are over the whole grid. Only the slice and the series are cut down for the screen, and they are labelled as such.
 
+## A map preview
+
+`latris data map <recipe> <step>` gives a map preview of a step's grid: what an app draws it with. It is one slice of a variable across latitude and longitude, coarsened to at most `--cells` values along a side (100 unless you say), with its bounds, its units, the time steps and the one shown, the range of its values and a suggested scale: sequential for values, or diverging around zero for a difference (a variable whose name says it is an anomaly, a difference or a change). It carries numbers, not colours: the app colours them. Longitudes stored from 0 to 360 come out from -180 to 180. `--variable` and `--at` choose the variable and where its other dimensions are fixed, as for the view.
+
+A preview has a cap (400 values a side, about a megabyte): a larger request is coarsened further, never refused, and says so. A grid in another coordinate system, or one whose latitude and longitude are two-dimensional, gives no preview yet and says why: Latris doesn't reproject it. A preview is made only from what is stored, so a lazy grid nobody kept gives none until the step is kept and run. `latris data map-series <recipe> <step> --latitude 15 --longitude 120` gives the values over time at the nearest cell.
+
 ## What isn't here yet
 
 Regridding and reprojection are steps you write. Polygons and other shapes are a kind of data of their own (see the Shapes topic). A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.

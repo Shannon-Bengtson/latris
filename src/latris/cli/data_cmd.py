@@ -672,6 +672,52 @@ def _shapes(v: Any) -> None:
 command(app, "data.shapes", human=_shapes)
 
 
+def _map(m: Any) -> None:
+    p = m.preview
+    console.print(f"[bold]Map preview[/bold] of {escape(m.step)} of {escape(m.recipe)} ({p.layer})"
+                  + (f" — run [dim]{m.run_id}[/dim], {m.ran_at.isoformat()}" if m.run_id else ""))
+    if m.failed_since:
+        console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
+                      f"{escape(m.failed_since)}")
+    if p.unavailable:
+        console.print(f"[yellow]{escape(p.unavailable)}[/yellow]")
+        return
+    console.print(f"  {escape(p.name)}" + (f" ({escape(p.units)})" if p.units else "")
+                  + f" [yellow]({escape(p.how)})[/yellow]")
+    if p.bounds is not None:
+        b = p.bounds
+        console.print(f"  bounds: {b.south:g} to {b.north:g} latitude, {b.west:g} to {b.east:g} longitude")
+    if p.range is not None and p.scale is not None:
+        console.print(f"  values from {_short(p.range[0])} to {_short(p.range[1])}; suggested scale: {p.scale.kind}"
+                      + (f" around {p.scale.centre:g}" if p.scale.centre is not None else ""))
+    if p.grid is not None:
+        g = p.grid
+        console.print(f"  {g.shown[0]} × {g.shown[1]} values of {g.stored[0]} × {g.stored[1]} cells"
+                      + (f" at {escape(_place(g.at))}" if g.at else ""))
+        if g.time is not None:
+            console.print(f"  {g.time.dimension}: {_short(g.time.shown)} shown, of {g.time.count} "
+                          f"({_short(g.time.first)} to {_short(g.time.last)})")
+    if p.shapes is not None:
+        s = p.shapes
+        console.print(f"  {s.shown} of {s.of} features in {escape(s.coordinate_system)}, {s.points} points")
+    console.print("  The values and the geometry are in --json; the colours are the app's.")
+
+
+command(app, "data.map", human=_map)
+
+
+def _map_series(m: Any) -> None:
+    s = m.series
+    console.print(f"[bold]Series of {escape(s.variable)}[/bold] along {escape(s.along)} at the cell at "
+                  f"{s.cell_latitude:g} latitude, {s.cell_longitude:g} longitude — step {escape(m.step)} of "
+                  f"{escape(m.recipe)} [yellow]({escape(s.how)})[/yellow]")
+    console.print("  " + escape(", ".join(f"{_short(p)}: {_short(x)}"
+                                          for p, x in zip(s.points, s.values, strict=True))))
+
+
+command(app, "data.map-series", human=_map_series)
+
+
 def _chart(c: Any) -> None:
     from latris.exporters.step_view import number
     from latris.operations.charts import other_label

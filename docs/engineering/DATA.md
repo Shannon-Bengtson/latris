@@ -909,6 +909,38 @@ What it settles as built (the names of its options and of the parts of its answe
 bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
 "Decided since" has it.
 
+**Map previews are `latris data map <recipe> <step>`** (`operations/map_preview.py`; the route `GET
+/api/data/recipes/{recipe}/steps/{step}/map`), from the same record and the stored grid or shapes, running
+nothing. A grid's view and a shapes view draw for a person; a map preview is the **one format** an app draws
+any grid or shapes Latris holds with, so one map can show a step's output today and a model's results over
+places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_preview`) or shapes (a
+`GeoDataFrame`, `shapes_preview`), by one function each, not only from a step's output.
+
+- **Values, not colours.** A grid preview is the numbers of one slice of a variable across latitude and
+  longitude, coarsened to a stated budget of values a side (missing ones marked), with their bounds, the
+  variable's name and units, the time steps and the one shown. A shapes preview is simplified geometry as
+  GeoJSON with each feature's attributes, and optionally a value per feature to colour by. Each carries the
+  range of its values and a suggested scale: `sequential` for values, `diverging` around zero for a
+  difference (a variable or column whose name, `long_name` or `standard_name` says it is an anomaly, a
+  difference or a change). **Colours are the app's**, so a colour control and live adjustment of the scale
+  can come later without changing the format.
+- **Labelled as a preview**: `how` says how far it was coarsened or simplified, and that it is not for
+  measuring. The range is over every cell of the slice, or every feature, not over what is drawn.
+- **In latitude and longitude, longitudes from -180 to 180** (a grid stored from 0 to 360 comes out
+  shifted; a feature wholly east of 180 is moved a turn west). A grid or shapes in another coordinate
+  system, or a grid whose latitude and longitude are two-dimensional coordinates, gives no preview yet and
+  says why; nothing is reprojected to make one, as everywhere else ("Shapes").
+- **A stated cap**: at most 400 values a side, 5000 features, and about a megabyte of JSON. A larger
+  request is coarsened or simplified further (then the last features left out), never refused, and says so.
+- **From stored data only.** An output that wasn't kept (a lazy grid never computed) or isn't in this
+  machine's store gives no preview and says what to do first; a preview never runs a step's code, so a
+  server can give one.
+
+`latris data map-series <recipe> <step> --latitude --longitude` (`GET …/map-series`) is a grid cell's values
+over time, for the app to show beside the map. Reprojection into a preview, rotated-pole grids, shapes across
+the antimeridian and a faster series on a long grid are
+[#468](https://github.com/Shannon-Bengtson/latris/issues/468). Drawing, colour maps and tiles are an app's.
+
 **A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
 `data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
 the recipe check, runs the step on its inputs (the steps it reads reused when their stored output still

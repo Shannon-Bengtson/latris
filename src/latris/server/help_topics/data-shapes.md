@@ -61,6 +61,10 @@ Latris tells which feature is which by the step's key (`--key` on `latris data s
 
 Whether a geometry changed is worked out from the stored shapes, not from the drawing, so a point that moved by a millimetre counts. Every count and statistic is over every feature; only the rows shown and the drawing are cut down for the screen, and they say so. `--drawn` sets how many features are drawn, `--sample` how many rows are shown and `--listed` how many changes are listed.
 
+## A map preview
+
+`latris data map <recipe> <step>` gives a map preview of a step's shapes, in the same format as a grid's (see the Gridded Data topic): the first `--features` features (2000 unless you say) as GeoJSON, outlines simplified and labelled so, each with its attributes. `--value <column>` names a numeric column to colour the features by: its values come with their range and a suggested scale. The colours are the app's. Shapes in a coordinate system other than latitude and longitude give no preview yet and say why; a feature lying wholly east of 180° comes out from -180 to 180. Past the cap (5000 features, about a megabyte) the outlines are simplified further, and then the last features left out, and it says so.
+
 ## What isn't here
 
 Latris doesn't edit geometry, convert between coordinate systems or draw a styled map: converting is a step you write, and the map is the app's. Satellite and other raster images aren't shapes. A draft step that makes shapes (`latris data step try`) shows its layer and attributes, not the full view.
