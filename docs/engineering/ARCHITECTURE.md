@@ -170,7 +170,11 @@ only one; never a guess, and with no accepting type it doesn't run), on the
 map as that type reads it (`membership.as_read`, which is
 `membership.members`): without what was left out of it, and for a type whose
 factors join it by holding its values (a Bayesian network's states) only
-those factors and the links among them. Every answer states the type read. The callers inside
+those factors and the links among them. Which of its links propagate,
+drivers and paths walk is the type's too (`Formalism.analysis_links`): a
+simulation's stocks and flows read as its loops read them, a theory of
+change's causal links as its check reads them; a type that declares none
+gives them its mechanism links (every link, for drivers). Every answer states the type read. The callers inside
 Latris name theirs: a direction test and an implied-independence test their
 test's type, a replication's graph measures the replication's.
 `analyse loops` also says which types each loop lies in: not one a link of
@@ -365,6 +369,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check; a `whole_map` type also gets the influence-and-dependence result (`operations/influence.py`) and the network measures (`operations/network_measures.py`) |
 | `held_values` (paths, factor ID → which of the type's `values` the factor holds now) | `membership.held_values`: `data bind --attribute` refuses a value the factor doesn't hold (an SD stock holds `sd:initial_value`, not `sd:constant`; [#479](https://github.com/Shannon-Bengtson/latris/issues/479)). A type that doesn't declare it is taken to hold any of its values for a factor it holds |
 | `graph_analyses` (names from `formalisms.GRAPH_ANALYSES`) | the graph analyses the type accepts: `latris analyse loops`, `d-sep` and the rest run only inside a type that names them (`analysis.reading_type`), and their `--type` help lists those types (`formalisms.accepting`) |
+| `analysis_links`, `propagate_note` | which links propagate, drivers and paths walk inside the type, and the signs they carry (`analysis._links`; None: the mechanism links, every link for drivers); what propagate's answer says about reading its effects there |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
 | `link_store` (`LinkStore`: the attribute set's model, how a value given as text is read, how an entry is made; required with `link_attribute`) | `view set`, `configure`, the structure check's missing-value problems and elicitation read how the value is kept from here (`formalisms.link_store("polarity")`); there is no other register of attribute handlers |

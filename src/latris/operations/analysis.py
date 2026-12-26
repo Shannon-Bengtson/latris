@@ -157,13 +157,27 @@ def _map_of(model_type: str, root: Path | None) -> Substrate:
     return without_left_out(require_project(root), model_type)
 
 
+def _links(read: str, substrate: Substrate, paths: ProjectPaths, *, every: bool = False) -> tuple[
+        list[Any], dict[str, str]]:
+    """(the links propagate, drivers and paths walk inside ``read``, the signs they carry): the type's own
+    reading (``Formalism.analysis_links``) when it declares one, otherwise the mechanism links (every link,
+    for drivers: ``every``) with the loop map's signs."""
+    from latris.operations import formalisms
+
+    reader = formalisms.FORMALISMS[read].analysis_links
+    if reader is None:
+        return (list(substrate.edges) if every else ga.causal_edges(substrate.edges)), _polarity_map(paths)
+    links, signs = reader(substrate.edges, paths)
+    return links, {**signs, **_polarity_map(paths)}
+
+
 def analyse_propagation(entity_id: str, root: Path | None = None, *,
                         model_type: str | None = None) -> list[ga.PropagationEffect]:
-    """Qualitative impact of an increase in ``entity_id`` along the causal links of ``model_type``
-    (:func:`reading_type`)."""
-    _, paths, substrate = _read("propagate", model_type, root, entity_id)
-    polarity = _polarity_map(paths)
-    return ga.propagate_polarity(entity_id, ga.causal_edges(substrate.edges), polarity)
+    """Qualitative impact of an increase in ``entity_id`` along the links of ``model_type``
+    (:func:`reading_type`), as the type reads them (:func:`_links`)."""
+    read, paths, substrate = _read("propagate", model_type, root, entity_id)
+    links, polarity = _links(read, substrate, paths)
+    return ga.propagate_polarity(entity_id, links, polarity)
 
 
 def analyse_d_separation(
@@ -188,9 +202,14 @@ def analyse_blanket(entity_id: str, root: Path | None = None, *, model_type: str
 
 def analyse_paths(from_id: str, to_id: str, root: Path | None = None, *,
                   model_type: str | None = None) -> list[ga.GraphPath]:
-    """All paths from ``from_id`` to ``to_id`` on the causal links of ``model_type`` (:func:`reading_type`)."""
-    _, _, substrate = _read("paths", model_type, root, from_id, to_id)
-    return ga.enumerate_paths(from_id, to_id, ga.causal_edges(substrate.edges))
+    """All paths from ``from_id`` to ``to_id`` on the links of ``model_type`` (:func:`reading_type`), as the
+    type reads them (:func:`_links`). Paths walk links without regard to direction, so a link read twice,
+    once each way (a stock's drain), is walked once: as it is drawn."""
+    from latris.operations.feedback import FeedbackEdge
+
+    read, paths, substrate = _read("paths", model_type, root, from_id, to_id)
+    links, _ = _links(read, substrate, paths)
+    return ga.enumerate_paths(from_id, to_id, [e for e in links if not isinstance(e, FeedbackEdge)])
 
 
 def analyse_adjustment_search(
@@ -205,12 +224,15 @@ def analyse_adjustment_search(
 def analyse_drivers(target_id: str, root: Path | None = None, *, steps: int | None = None,
                     model_type: str | None = None) -> list[dict[str, Any]]:
     """What drives ``target_id`` in ``model_type`` (:func:`reading_type`): every factor with a chain of its
-    directed links to it, nearest first (``network_measures.drivers``)."""
+    directed links to it, nearest first (``network_measures.drivers``), on the links as the type reads them
+    (:func:`_links`)."""
     from latris.operations import network_measures as nm
 
-    _, _, substrate = _read("drivers", model_type, root, target_id)
+    read, paths, substrate = _read("drivers", model_type, root, target_id)
     label = {e.id: e.label for e in substrate.entities}
-    found = nm.drivers(list(label), [(e.from_id, e.to_id) for e in substrate.edges], target_id, steps=steps)
+    links, _ = _links(read, substrate, paths, every=True)
+    pairs = [(e.from_id, e.to_id) for e in links]
+    found = nm.drivers(list(label), pairs, target_id, steps=steps)
     return [{**d, "label": label[d["id"]], "next_label": label[d["next"]]} for d in found]
 
 

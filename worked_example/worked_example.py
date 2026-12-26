@@ -2114,6 +2114,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "simulate", "--saveper", "1", "--no-record"])
     ex.note("The diagram's own loop list now includes feedback through the stock.")
     ex.run(["analyse", "loops", "--type", "cld"])
+    ex.note("The graph analyses also run inside the simulation, reading its stocks and flows as its loops do: "
+            "what drives the stock is its inflow and its outflow, and a change carried into the stock says "
+            "which way it starts to move.")
+    ex.run(["analyse", "drivers", "PM2.5 Load", "--steps", "1", "--type", "sd"])
+    ex.run(["analyse", "propagate", "Emission", "--type", "sd"])
 
     # ── 7.16 SD options under uncertainty, worlds, seasons ────────────
     ex.section(
@@ -2633,6 +2638,12 @@ def build_example(ex: WorkedExample) -> None:
             "skips two levels, so it is flagged as a leap. The result is recorded for the report.")
     ex.run(["toc", "analyse"])
     ex.run(["--json", "toc", "levels"])
+    ex.note("Two of the graph analyses run inside a theory of change, on the links its check reads: what leads "
+            "to the impact (the chain read backwards), and the routes between two factors. The others don't: "
+            "a results chain runs one way and its links carry no sign.")
+    ex.run(["analyse", "drivers", "School completion"])
+    ex.run(["analyse", "paths", "Weekly mentoring sessions", "School completion"])
+    ex.run(["analyse", "propagate", "Weekly mentoring sessions"], expect_fail=True)
     ex.note("The interpretation's claims come from the same check: which pathways hold, and which links to "
             "test first.")
     ex.run(["interpret", "initialise"])

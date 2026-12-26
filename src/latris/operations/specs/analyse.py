@@ -198,6 +198,10 @@ def propagate(inp: PropagateInput, ctx: OpContext) -> Propagation:
             "because feedback loops carry the change back round. direct_effect is the sign along the shortest "
             "route — what happens first, before the loops respond; which wins later depends on strengths and "
             "delays, which only a quantified model (a simulation) can say.") if ambiguous else None
+    from latris.operations import formalisms
+
+    own = formalisms.FORMALISMS[read].propagate_note
+    note = " ".join(n for n in (own, note) if n) or None
     return Propagation(model_type=read, source_id=source, source=labels.get(source, source), note=note, effects=[
         Effect(entity_id=e.entity_id, label=labels.get(e.entity_id, e.entity_id), effect=e.effect,
                paths_positive=e.paths_positive, paths_negative=e.paths_negative, direct_effect=e.direct_effect,
