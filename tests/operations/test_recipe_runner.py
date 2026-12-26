@@ -164,6 +164,54 @@ def test_a_step_that_reads_what_it_was_not_handed_is_stopped_there_too(root: Pat
     assert "hostname" in (results.steps[-1].error or "") and results.outputs == {}
 
 
+def test_the_caller_is_told_each_step_just_before_it_runs(root: Path, tmp_path: Path, monkeypatch) -> None:
+    request, files = recipe_runner.request_for_run("weekly", root=root)
+    events: list[str] = []
+    run_step = recipes._run_step
+
+    def watched(running, step, *rest, **more):
+        events.append(f"ran {step.name}")
+        return run_step(running, step, *rest, **more)
+
+    monkeypatch.setattr(recipes, "_run_step", watched)
+    results = recipe_runner.run_request(request, recipe_runner._reader(files), tmp_path / "box",
+                                        on_step=lambda name: events.append(name))
+    # Each name once, in order, and before its step's function is called.
+    assert events == ["long", "ran long", "capped", "ran capped"]
+    assert [r.step for r in results.steps] == ["long", "capped"]
+
+
+def test_a_run_that_stops_at_a_failed_step_names_the_steps_up_to_it(root: Path, tmp_path: Path) -> None:
+    recipe_edit.add_step("weekly", "boom", run="steps/mine.py:boom", inputs={"table": "long"}, root=root)
+    recipe_edit.add_step("weekly", "after", run="steps/mine.py:keep", inputs={"table": "boom"}, key=["id"], root=root)
+    recipe_edit.set_output("weekly", "after", root=root)
+    request, files = recipe_runner.request_for_run("weekly", output="after", root=root)
+    names: list[str] = []
+    results = recipe_runner.run_request(request, recipe_runner._reader(files), tmp_path / "box", on_step=names.append)
+    assert names == ["long", "boom"]
+    assert [(r.step, r.succeeded) for r in results.steps] == [("long", True), ("boom", False)]
+
+
+def test_a_callback_that_raises_does_not_stop_the_run_or_change_its_records(root: Path, tmp_path: Path) -> None:
+    request, files = recipe_runner.request_for_run("weekly", root=root)
+    told: list[str] = []
+
+    def broken(name: str) -> None:
+        told.append(name)
+        raise RuntimeError("the sandbox couldn't pass it on")
+
+    plain = recipe_runner.run_request(request, recipe_runner._reader(files), tmp_path / "plain")
+    results = recipe_runner.run_request(request, recipe_runner._reader(files), tmp_path / "box", on_step=broken)
+    assert told == ["long", "capped"] and all(r.succeeded for r in results.steps)
+    assert results.outputs == plain.outputs
+
+    def lasting(record):
+        # Everything of a record but what differs between any two runs: its id, when it ran and for how long.
+        return record.model_dump(exclude={"id", "started_at", "duration_seconds"})
+
+    assert [lasting(r) for r in results.steps] == [lasting(r) for r in plain.steps]
+
+
 # ── A run of a recipe, through a runner ────────────────────────────────────────────────────────────────
 
 

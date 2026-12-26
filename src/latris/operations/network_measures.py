@@ -313,26 +313,34 @@ def kind(model_type: str) -> str:
     return f"{model_type}-network"
 
 
-def _map(root: Any) -> tuple[Any, list[str], list[tuple[str, str]], dict[str, str]]:
+def _map(root: Any, model_type: str | None = None) -> tuple[
+        Any, list[str], list[tuple[str, str]], dict[str, str]]:
+    """The project's map as ids, links and labels. With ``model_type``: as that type reads it, without
+    what a person left out of it (``operations/membership.py``), since the measures are that type's."""
     from latris.repo.project import require_project
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
+    if model_type:
+        from latris.operations.membership import without_left_out
+
+        substrate = without_left_out(paths, model_type, substrate)
     return (paths, [e.id for e in substrate.entities], [(e.from_id, e.to_id) for e in substrate.edges],
             {e.id: e.label for e in substrate.entities})
 
 
 def analyse(model_type: str, *, weights: dict[tuple[str, str], float | None] | None = None,
             outcomes: Iterable[str] = (), root: Any = None) -> dict[str, Any]:
-    """The project's map as a result: factors named by label, those most paths run through first.
+    """The project's map as ``model_type`` reads it (without what was left out of it), as a result:
+    factors named by label, those most paths run through first.
 
     ``weights`` (the numbers the type's links carry) and ``outcomes`` are the model type's to give:
     ``operations/formalisms/network_measures.analyse`` reads them, refuses a type that isn't a whole
     map, and calls this. This module imports nothing of the model types.
     """
-    _, ids, links, label = _map(root)
+    _, ids, links, label = _map(root, model_type)
     if not ids:
         raise ValueError("the map has no factors yet")
     payload = measures(ids, links, weights=weights, outcomes=outcomes)

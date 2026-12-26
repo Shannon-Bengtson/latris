@@ -251,6 +251,9 @@ class Formalism:
     feedback_via_stocks: bool = False  # feedback runs through stocks (flows), never a causal-edge cycle
     # paths → the factors it computes on (a quantified type sharing its map with a loop map)
     parameterised_nodes: Callable[[Any], set[str]] | None = None
+    # (paths, factor id) → which of its declared ``values`` the factor holds now (``constant``, not
+    # ``sd:constant``); unset, the type doesn't say, and a factor it holds is taken to hold any of them
+    held_values: Callable[[Any, str], frozenset[str]] | None = None
     scenario_store: str | None = None  # module holding its saved scenarios (load(paths).scenarios)
     diagram_direction: str = "LR"  # the generic diagram's layout: "LR" or "TB"
     polarity_labels: bool = False  # its links are labelled with their polarity (+/−) in diagrams

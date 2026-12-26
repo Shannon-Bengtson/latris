@@ -112,6 +112,15 @@ def parameterised_nodes(paths: ProjectPaths, model_type: str) -> set[str]:
     return plugin.parameterised_nodes(paths) if plugin and plugin.parameterised_nodes else set()
 
 
+def held_values(paths: ProjectPaths, model_type: str, factor_id: str) -> frozenset[str] | None:
+    """Which of ``model_type``'s values (``ModelTypeSpec.values``, without the type: ``constant``) the factor
+    holds now, as the type declares (``Formalism.held_values``); ``None`` when the type doesn't say."""
+    from latris.operations import formalisms
+
+    plugin = formalisms.get(model_type)
+    return plugin.held_values(paths, factor_id) if plugin and plugin.held_values else None
+
+
 def _with_links(paths: ProjectPaths, nodes: set[str]) -> Members:
     substrate = _substrate(paths)
     known = {e.id for e in substrate.entities}

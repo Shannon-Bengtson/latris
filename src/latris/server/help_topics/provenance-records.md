@@ -32,6 +32,17 @@ Evidence and challenges can also name what about the part they concern: its desc
 
 The report shows the same block beside each factor and link that has something recorded about it, in the same words.
 
+## In the app: one panel
+
+Select a factor or a link, or select nothing for the model as a whole, and the inspector shows one provenance panel. It is the same block, in the same order: where the thing came from and how far it has been accepted (with **Mark as checked** and **Sign off…**), the reason for it, then the records about it under a heading for each kind. A kind with no records has no heading.
+
+- **Add** a record with the row of buttons under the list, one for each kind (**+ Citation**, **+ Assumption**, **+ Decision**, **+ Exclusion**, **+ Question**, **+ Challenge**, **+ Sign-off**). The form asks for what that kind needs: a sign-off asks for your role, a citation for the source or the dataset.
+- **Edit** changes what a record says or why.
+- **Close…** ends a record and keeps it, with how it ended and why: a question is closed as answered or abandoned, and the reason is the answer.
+- **Remove** is for a mistake. The panel asks before it removes anything.
+
+Closed records are not deleted from view: when a thing has some, a switch above the list shows **Standing** or **With closed**. Each record carries the mark of where it came from, who it is by, and who checked it.
+
 ## The same commands for every kind of record
 
 Evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs are handled the same way. Put the kind first:

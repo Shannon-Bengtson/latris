@@ -29,6 +29,7 @@ environment it runs in, which only the runner knows.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -763,7 +764,8 @@ def _receive(received: Path, step: Step, fingerprint: str, read: ReadObject) -> 
 # ── Carrying a request out ─────────────────────────────────────────────────────────────────────────────
 
 
-def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolated: bool = False) -> RunResults:
+def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolated: bool = False,
+                on_step: Callable[[str], object] | None = None) -> RunResults:
     """Carry *request* out in *workdir*, an empty folder, with Latris's own runner, and give its results.
 
     For a host's sandbox: it needs the request, *read* (the bytes of each of the request's inputs, by
@@ -775,7 +777,12 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
     *isolated* is the caller's word that this happens with nothing but the request's data present and no
     network: every record says so. The run id of the results is the caller's to set (``run_id`` is "run"
     here). Raises when the request can't be carried out at all: an input that isn't its fingerprint's
-    bytes, or wiring that doesn't fit the functions (``RecipeError``)."""
+    bytes, or wiring that doesn't fit the functions (``RecipeError``).
+
+    *on_step*, when given, is called with a step's name just before that step runs: once for each step the
+    run reaches, in order, so a sandbox can say which step is at work (``RunState.step``). It is told
+    nothing else and what it returns is ignored; if it raises, the run goes on and its records are the
+    same."""
     workdir.mkdir(parents=True, exist_ok=True)
     if any(workdir.iterdir()):
         raise ValueError(f"{workdir} isn't empty: a request is carried out in a folder of its own")
@@ -812,6 +819,10 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
         functions, check_functions = recipes._load_functions(recipe, steps, load, paths)
         running.again = recipes.calling_again(running, functions, check_functions)
         for step in steps:
+            if on_step is not None:
+                # Telling the caller is a courtesy: the run doesn't depend on it.
+                with contextlib.suppress(Exception):
+                    on_step(step.name)
             try:
                 identity: dict[str, Any] | None = recipes._identity(running, step)
             except Exception:  # noqa: BLE001 - an input that can't be read: the step's run says why

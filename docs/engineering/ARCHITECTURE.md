@@ -133,7 +133,11 @@ the same way (`reference_left_out`) and the model doesn't compile, and a
 Markov transition from a state still in the model along a link left out,
 or to a state left out, is reported (`mk_transition_left_out`) and nothing
 is computed until it is removed or put back, since its share of the cohort
-would otherwise stay where it was. A fault-tree gate with an input event,
+would otherwise stay where it was. An equation model's formula that names
+a quantity left out of it, or reads one along a link left out, is reported
+(`eq_reference_left_out`) and nothing is computed until the formula is
+changed or the quantity or link is put back; a quantity no formula needs is
+simply not computed. A fault-tree gate with an input event,
 or the link from one, left out is reported (`ft_input_left_out`) and the
 tree isn't computed until it is put back: the gate was set over the inputs
 it had, and what it should compute without one is not settled. The types
@@ -147,8 +151,12 @@ sequence that ends in an end state left out, is reported like any other
 gap (`tests/operations/test_left_out_own_elements.py`). An
 analysis that reads the whole map on one type's behalf reads it without what
 was left out of that type (`membership.without_left_out`): a fuzzy cognitive
-map's run and indices, and the effect a DAG identifies (`analyse estimate`
-and its brief).
+map's run and indices, the effect a DAG identifies (`analyse estimate`
+and its brief), and a whole-map type's network measures and influence
+classes (`analyse network`, `analyse influence`:
+`tests/operations/test_left_out_analyses.py`). The independences a DAG
+implies, which its tests against data hold it to, are read as the graph
+analyses read it (`membership.as_read`).
 
 **A graph analysis is never independent of the model type.** The seven graph
 analyses (`formalisms.GRAPH_ANALYSES`: `analyse loops`, `propagate`,
@@ -355,6 +363,7 @@ declares a `Formalism` with the hooks the shared code calls:
 | `mermaid` (full diagram) or `mermaid_groups` (columns) | the report's diagram |
 | `cli` (module, command), `routes` (module) | `cli/app.py`, `server/app.py` |
 | `whole_map`, `parameterised_nodes`, `connected_structure`, `empty_scope_gap` | `membership` (the whole map, or the factors a quantified type computes on), the gate into Formalise (connectivity), the structure check; a `whole_map` type also gets the influence-and-dependence result (`operations/influence.py`) and the network measures (`operations/network_measures.py`) |
+| `held_values` (paths, factor ID → which of the type's `values` the factor holds now) | `membership.held_values`: `data bind --attribute` refuses a value the factor doesn't hold (an SD stock holds `sd:initial_value`, not `sd:constant`; [#479](https://github.com/Shannon-Bengtson/latris/issues/479)). A type that doesn't declare it is taken to hold any of its values for a factor it holds |
 | `graph_analyses` (names from `formalisms.GRAPH_ANALYSES`) | the graph analyses the type accepts: `latris analyse loops`, `d-sep` and the rest run only inside a type that names them (`analysis.reading_type`), and their `--type` help lists those types (`formalisms.accepting`) |
 | `source_label`, `scope_noun`, `loop_claims`, `acyclicity_claims`, `feedback_via_stocks`, `findings_priority` | interpretation wording and claims |
 | `link_attribute` (the value its links carry: CLD polarity, FCM weight) and `link_attribute_step` (where setting it sits: polarity `build.structure`, weight `formalise.values`) | the AI context; the surface manifest's `link_attribute`; `formalisms.attribute_home("polarity")` tells exporters where polarity is stored |
