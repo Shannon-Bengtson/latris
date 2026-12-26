@@ -115,3 +115,39 @@ def test_paths_run_in_a_theory_of_change(built_once) -> None:
 
 def test_a_bow_tie_accepts_none_of_the_graph_analyses() -> None:
     assert formalisms.FORMALISMS["bow_tie"].graph_analyses == ()
+
+
+def _toc_mixed(base: Path) -> Path:
+    """The chain above, plus a general link, a formula's input and a governance link into it."""
+    root = _toc(base)
+    add_node("Mentoring", kind="variable", root=root)
+    toc.set_level("Mentoring", "activity", root=root)
+    add_node("Budget", kind="variable", root=root)
+    toc.set_level("Budget", "input", root=root)
+    add_edge("Mentoring", "Jobs", kind="relation", root=root)
+    add_edge("Budget", "Skills", kind="dependency", root=root)
+    return root
+
+
+def test_drivers_and_paths_read_exactly_the_links_the_check_reads(built_once) -> None:
+    """Whatever kinds of link the theory of change's own check reads (``toc.load_analysis``), drivers and
+    paths read the same ones, and no others: the factors with a chain of the check's links to the impact are
+    the drivers, and a factor joined only by a link the check doesn't read has no path."""
+    root = built_once(_toc_mixed)
+    result, _ = toc.load_analysis(root=root)
+    into: dict[str, set[str]] = {}
+    for lk in result.links:
+        into.setdefault(lk.to_id, set()).add(lk.from_id)
+    upstream, todo = set(), [_id("Income", root)]
+    while todo:
+        for a in into.get(todo.pop(), ()):
+            if a not in upstream:
+                upstream.add(a)
+                todo.append(a)
+    found = analysis.analyse_drivers(_id("Income", root), root, model_type="theory_of_change")
+    assert {d["id"] for d in found} == upstream
+    assert _id("Funding rule", root) not in upstream  # its governance link isn't one the check reads
+    joined = {(lk.from_id, lk.to_id) for lk in result.links}
+    for a, b in (("Mentoring", "Jobs"), ("Budget", "Skills"), ("Funding rule", "Training")):
+        read = (_id(a, root), _id(b, root)) in joined
+        assert bool(analysis.analyse_paths(_id(a, root), _id(b, root), root, model_type="theory_of_change")) == read
