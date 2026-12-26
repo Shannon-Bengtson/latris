@@ -10,6 +10,8 @@ A bow-tie centres on a **top event** — the moment control of a **hazard** is l
 
 Give each factor its element (`latris bowtie element <factor> hazard|top_event|threat|consequence|barrier|escalation_factor`) and draw the lines with ordinary links: threat → barrier → … → top event → barrier → … → consequence, and escalation factor → control → … → the barrier it degrades. Only factors with a bow-tie element are in it; a link from anything else is listed and left out.
 
+None of the graph analyses of the map (`latris analyse loops`, `propagate`, `drivers`, `paths` and the rest) runs inside a bow-tie: they would read its barriers as causes. Its own analysis lays out every line from a threat to the top event and on to each consequence, with its barriers.
+
 ## Barriers
 
 Each barrier can carry its **type** (passive hardware, active hardware, active hardware + human, human — the CCPS types), its **status** (in place, degraded, not in place), its **owner**, and its **probability of failure on demand**, with where that number came from (`latris bowtie barrier <barrier> --type … --status … --owner … --pfd … --source …`). Only what you give changes.
