@@ -639,17 +639,36 @@ that is the host's.
 | `output` | the run id and the fingerprint of an object of one of those outputs (a grid's manifest, or a file it lists) | that object's bytes |
 | `cancel` | the run id | the run's state afterwards |
 
-**Only when one is supplied** does the server have routes that run a recipe or try a draft step. They
-hand the run to the runner and answer with its id at once; no step runs in the server:
+**Only when one is supplied** does the server have routes that run a recipe, or try a draft step and
+keep it. The first two hand the run to the runner and answer with its id at once; no step runs in the
+server:
 
 - `POST /api/data/recipes/{recipe}/run` (body: `output`), as `data run`;
-- `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`);
+- `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`, and `code`,
+  below);
 - `GET /api/data/runs/{run_id}`: the run's state and, once it has finished, what the command would have
   answered (`result` for a run, `tried` for a try);
-- `POST /api/data/runs/{run_id}/cancel`.
+- `POST /api/data/runs/{run_id}/cancel`;
+- `POST /api/data/drafts/{draft}/keep`: what `data step keep` answers, and refused as it refuses.
+  Keeping runs nothing: it adds the tried step and commits. It is here because only such a server can
+  try a draft, so only it has one to keep.
 
-With none, none of the four exists, and `data run`, `data step try` and `data step keep` stay commands
+With none, none of the five exists, and `data run`, `data step try` and `data step keep` stay commands
 with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+
+**A try can carry the step's code** (`operations/pending_code.py`). A client of such a server has no
+way to put a file under `data/steps/`, and none is given one: the try's body takes `code`, the path of
+the step's own file from `data/` (`file`, as `steps/clean.py`) and what it is to hold (`text`), for a new
+step's new file or an edited version of a step's file. The text is held to the recipe check as the file
+would be, goes to the runner in the run request as that file's text (so a step the draft reads that runs
+the same file runs the same text), and is kept with the draft. **The project's file is written only when
+the draft is kept**, and committed with the step; until then the working tree is as it was, and a
+discarded draft leaves nothing. The draft's fingerprint covers the text and also what the project holds
+at that file (nothing, for a new one), so a draft is discarded, not kept over it, when the file appears
+or changes after the try. A keep that fails puts the file back as it was. Only the step's own file can
+be sent, of at most `pending_code.MOST` bytes, never together with a template, and never through a link
+or to a place outside `data/steps/`. The command line has no option for it: there the file is edited
+where it is.
 
 **A run request is self-contained** (`schema/hosted_runs.py::RunRequest`): the recipe; for a try, the
 draft step; the text of every code file the run's steps use (their own, their checks', and each project
@@ -892,8 +911,11 @@ committed and no report reads it: a draft is a file in `.graph-tooling/drafts/` 
 `data step keep <draft>` adds it as it was tried, and `data step discard <draft>` removes it. A draft carries
 the fingerprint of what it was tried against (the recipe, the code of the step and of every step it needs,
 and the datasets they read), and is discarded when that changes, so what is kept is what was seen. One an AI
-tried is `ai-proposed`, whoever keeps it. Trying and keeping run or commit the project's own code, so they
-have no route ("Where it runs"); listing and discarding drafts do. The whole input is the working extent
+tried is `ai-proposed`, whoever keeps it. Trying runs the project's own code, so it has no route of the
+server's own, and keeping goes with it: a server has routes that try a draft and keep one only when its host
+supplies a runner ("Where it runs"; decided in
+[#519](https://github.com/Shannon-Bengtson/latris/issues/519)); listing and discarding drafts always have
+theirs. The whole input is the working extent
 until a recipe can name a smaller one. The names of the commands, their options and routes and the draft's
 file are as built, and are confirmed or changed at the pull request ("Decided since").
 

@@ -69,6 +69,8 @@ latris data step drafts                 # the drafts waiting
 
 `data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
 
+Where Latris is hosted for you and runs your steps in a sandbox, you can try a step with code you edit in the app: the code is tried as you wrote it, and it becomes part of the project only when you keep the draft. Discarding the draft leaves the project as it was.
+
 You can also describe a step and have the AI write it, as a draft:
 
 ```bash
