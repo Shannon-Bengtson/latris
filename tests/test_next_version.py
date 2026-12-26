@@ -4,6 +4,7 @@ since the last release is an enhancement, and never a major."""
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -63,3 +64,43 @@ def test_fixes_and_docs_make_a_patch_and_an_unmerged_pull_request_counts_for_not
     ]
     assert nv.choose(pulls) == ("patch", [])
     assert nv.choose([]) == ("patch", [])
+
+
+class _Done:
+    def __init__(self, stdout: str, returncode: int = 0, stderr: str = ""):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
+
+
+_PULL = {"number": 515, "merged": True, "labels": {"nodes": [{"name": "enhancement"}]},
+         "closingIssuesReferences": {"nodes": [{"labels": {"nodes": [{"name": "bug"}]}}]}}
+
+
+def _answers(monkeypatch: pytest.MonkeyPatch, done: _Done) -> None:
+    monkeypatch.setattr(nv.subprocess, "run", lambda *args, **kwargs: done)
+
+
+def test_a_number_that_is_an_issue_counts_for_nothing(monkeypatch: pytest.MonkeyPatch):
+    """A piece's own commits end ``(#<its issue>)``, and a merge commit brings them into the history.
+    GitHub answers such a number with null and a NOT_FOUND error, and ``gh`` then exits with an error:
+    three releases stopped on it (2026-12-26). The pull requests in the same answer are still read."""
+    answer = {"data": {"repository": {"p397": None, "p515": _PULL}},
+              "errors": [{"type": "NOT_FOUND", "path": ["repository", "p397"],
+                          "message": "Could not resolve to a PullRequest with the number of 397."}]}
+    _answers(monkeypatch, _Done(json.dumps(answer), returncode=1,
+                                stderr="gh: Could not resolve to a PullRequest with the number of 397."))
+    assert nv.read_pulls("o/r", [397, 515]) == [
+        {"number": 515, "merged": True, "labels": ["enhancement"], "closes": [["bug"]]}]
+
+
+@pytest.mark.parametrize("done", [
+    _Done("", returncode=1, stderr="gh: HTTP 401: Bad credentials"),
+    _Done('{"message": "API rate limit exceeded"}', returncode=1, stderr="gh: API rate limit exceeded"),
+    _Done('{"data": {"repository": {"p515": null}}, "errors": [{"type": "FORBIDDEN", "message": "no"}]}',
+          returncode=1),
+    _Done('{"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "message": "no repository"}]}',
+          returncode=1),
+])
+def test_labels_that_cannot_be_read_stop_the_release(monkeypatch: pytest.MonkeyPatch, done: _Done):
+    _answers(monkeypatch, done)
+    with pytest.raises(SystemExit, match="failed"):
+        nv.read_pulls("o/r", [515])
