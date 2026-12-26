@@ -3169,8 +3169,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "pull"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
-            "as a sample. This step has no key, so nothing says which row of its input is which row of its "
-            "output: the two are side by side, and it isn't called a change.")
+            "as a sample, and how each check the step lists came out on that run. This step has no key, so "
+            "nothing says which row of its input is which row of its output: the two are side by side, and it "
+            "isn't called a change.")
     ex.run(["data", "view", "heart-by-age", "banded", "--sample", "3"])
     ex.note("A step with a key (the columns that identify a row) gets a view of what it changed. Here a second "
             "recipe rounds each band's mean to a whole number, keyed by age band: the view counts the rows "
@@ -3249,7 +3250,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
             "Decades, as in heart-by-age."])
     ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
-            "project's own.")
+            "project's own; and the code itself, the text of its file, read and never run.")
     ex.run(["data", "step", "show", "heart-corrected", "corrected"])
     ex.run(["data", "step", "show", "heart-corrected", "means"])
     ex.run(["data", "recipe", "check", "heart-corrected"])

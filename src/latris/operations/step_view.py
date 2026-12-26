@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import Field
 
 from latris.schema._base import SchemaModel
-from latris.schema.recipes import ColumnSummary
+from latris.schema.recipes import CheckResult, ColumnSummary
 
 if TYPE_CHECKING:
     import numpy as np
@@ -148,8 +148,9 @@ class StepView(_Shown):
     ``comparison`` says what is shown beside the output: ``change`` (rows matched by the step's key),
     ``side_by_side`` (the inputs beside the output, not matched) or ``output_only``; ``explanation`` says why, in
     words. ``failed_since`` holds the error of a newer run of the step that failed, when there is one: the
-    view is then of the run before it. ``whole_table`` names the parts computed over every row and
-    ``sampled`` the parts that are a sample."""
+    view is then of the run before it. ``checks`` holds what each check the step listed found on this run's
+    output, as the run's record has it (none for a step that lists no check). ``whole_table`` names the
+    parts computed over every row and ``sampled`` the parts that are a sample."""
 
     recipe: str
     step: str
@@ -161,6 +162,7 @@ class StepView(_Shown):
     comparison: Comparison
     explanation: str
     failed_since: str | None = None
+    checks: list[CheckResult] = Field(default_factory=list)
     output: StepTable
     inputs: list[InputView] = Field(default_factory=list)
     change: TableChange | None = None
@@ -679,7 +681,7 @@ def view_of_run(
     return StepView(
         recipe=recipe.name, step=step.name, step_id=step.id, run_id=run.id, ran_at=run.started_at,
         recipe_commit=run.recipe_commit, key=key, comparison=comparison, explanation=explanation,
-        failed_since=failed_since,
+        failed_since=failed_since, checks=list(run.checks),
         output=_table_view(output, run.output or "", sample), inputs=shown, change=change,
         whole_table=[*_WHOLE, *(_WHOLE_CHANGE if change is not None else [])], sampled=list(_SAMPLED),
     )

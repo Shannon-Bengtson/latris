@@ -53,7 +53,7 @@ latris data recipe output weekly shared
 
 A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
 
-`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
+`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit. It also shows the code itself: the text of the step's file, which is read and never run.
 
 ### Trying a step first
 
@@ -159,7 +159,7 @@ This is what was seen, not everything the step read. Reads made through compiled
 
 `latris data view <recipe> <step>` shows what a step did the last time it ran successfully. You don't need to read its code to use it. If the step has failed since, the view is of the run before the failure and says so.
 
-It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at.
+It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at. If the step lists checks, it shows how each came out on that run.
 
 If the step has a `key` (the columns that identify a row, such as `id`, or `station` and `day`), it also shows what the step changed: how many rows it added and removed, how many cells it changed in each column, each column's statistics before and after, and the largest changes, each with the key of its row. A change to one cell in a million rows is at the top of that list.
 
