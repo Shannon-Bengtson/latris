@@ -56,8 +56,8 @@ def test_propagate_crosses_a_stock_and_says_its_effect_is_on_the_rate_of_change(
                                                                             model_type="sd")}
     assert drained[_id("Water", root)] == "-"  # the outflow drains its stock
 
-    from latris.operations.specs.analyse import PropagateInput, propagate
     from latris.operations.spec import OpContext
+    from latris.operations.specs.analyse import PropagateInput, propagate
 
     answer = propagate(PropagateInput(target="Inflow Rate", model_type="sd"), OpContext(root=root))
     assert answer.note and "rate of change" in answer.note
