@@ -5775,6 +5775,161 @@ Model type read: cld
 2 loop(s) found.
 ```
 
+_In a project whose model type is the simulation, the graph analyses run inside it, reading its stocks and flows as its loops do: what drives a stock is its inflow and its outflow, and a change carried into a stock says which way it starts to move. Shown on a small bathtub._
+
+### `latris init /tmp/latris-demo/bathtub --question How full does the bathtub get?`
+
+```
+initialised project at /tmp/latris-demo/bathtub
+```
+
+### `latris project select-models sd`
+
+```
+selected (4292c08cb3) · model types: sd
+```
+
+### `latris node add Tap --kind variable`
+
+```
+added variable Tap (node_01KE710VE5FAXA1PFWJFQZTVNK) · commit fba11008f3
+```
+
+### `latris node add Inflow --kind variable`
+
+```
+added variable Inflow (node_01KE710VE6RQ43G9T0TQF8F8AB) · commit 59c94374cf
+```
+
+### `latris node add Water --kind variable`
+
+```
+added variable Water (node_01KE710VE7BGQ703NDRVAS0M40) · commit 31b1c1d9e0
+```
+
+### `latris node add Outflow --kind variable`
+
+```
+added variable Outflow (node_01KE710VE8S3T6CC8DBK5M27XT) · commit 2d037b8be7
+```
+
+### `latris node add Drain --kind variable`
+
+```
+added variable Drain (node_01KE710VE9HZK4HC1ZSPTE3BYA) · commit 636509ada5
+```
+
+### `latris node add Drain Rate --kind variable`
+
+```
+added variable Drain Rate (node_01KE710VEAKV37PTJGPBGEHQAB) · commit 19a29b24dd
+```
+
+### `latris edge add Tap Inflow --kind flow`
+
+```
+added edge edge_01KE710VEBM8QC2V6RGMBYQ92E (flow) · commit de933aad97
+```
+
+### `latris edge add Inflow Water --kind flow`
+
+```
+added edge edge_01KE710VECERAS8JDB9B8CGZSX (flow) · commit ca33a0cda4
+```
+
+### `latris edge add Water Outflow --kind flow`
+
+```
+added edge edge_01KE710VED81VXAZ1Q4YE9SP6A (flow) · commit 23739bede7
+```
+
+### `latris edge add Outflow Drain --kind flow`
+
+```
+added edge edge_01KE710VEET39KVG3EEHX6N3A7 (flow) · commit 0ebfc9b072
+```
+
+### `latris edge add Drain Rate Outflow --kind causal`
+
+```
+added edge edge_01KE710VEFT5RWHMT2WW471254 (causal) · commit 11f953c930
+```
+
+### `latris sd set-role Tap source_sink`
+
+```
+set Tap → source_sink · commit c0af05247b
+```
+
+### `latris sd set-role Inflow flow`
+
+```
+set Inflow → flow · commit d032c58548
+```
+
+### `latris sd set-role Water stock`
+
+```
+set Water → stock · commit 395e94841b
+```
+
+### `latris sd set-role Outflow flow`
+
+```
+set Outflow → flow · commit d8bbfdb174
+```
+
+### `latris sd set-role Drain source_sink`
+
+```
+set Drain → source_sink · commit 4db12b9a64
+```
+
+### `latris sd set-role Drain Rate constant`
+
+```
+set Drain Rate → constant · commit 261255e978
+```
+
+### `latris analyse drivers Water`
+
+```
+Model type read: sd
+                    What drives Water                     
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ Factor     ┃ Links away ┃ Through    ┃ Shortest chains ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ Inflow     │ 1          │ (directly) │ 1               │
+│ Outflow    │ 1          │ (directly) │ 1               │
+│ Drain Rate │ 2          │ Outflow    │ 1               │
+└────────────┴────────────┴────────────┴─────────────────┘
+
+3 factor(s).
+```
+
+### `latris analyse propagate Inflow`
+
+```
+Model type read: sd
+    Qualitative effects from Inflow ↑    
+┏━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
+┃ Variable ┃ Effect ┃ + paths ┃ − paths ┃
+┡━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
+│ Water    │ +      │ 1       │ 0       │
+└──────────┴────────┴─────────┴─────────┘
+
+In a stock-and-flow model a flow changes a stock's rate of change, not its level
+at once: an effect on a stock says which way it starts to move.
+```
+
+### `latris analyse blanket Water`
+
+```
+error: `latris analyse blanket` runs inside a model type that accepts it (bn, 
+dag), and this project has none of them (its model types are sd): add one with 
+`latris project select-models`
+```
+
 
 ## System Dynamics — Comparing Options, Worlds and Seasons
 
@@ -8092,6 +8247,50 @@ recorded · commit befaf8217f
 
 ```
 {"result": {"levels": {"node_01KE765MW1F4WJS9TG9X3HX7AQ": "input", "node_01KE765MW29CK4APEWMVQ6XQ29": "activity", "node_01KE765MW3E4QCEASK94CWYYH3": "output", "node_01KE765MW44MFYNFTPRHC9T8WP": "short_term_outcome", "node_01KE765MW5JFZ1JT83MGW1QVVG": "long_term_outcome", "node_01KE765MW60YW3V70EWBDJC3PJ": "impact"}, "order": ["input", "activity", "output", "short_term_outcome", "long_term_outcome", "impact"], "names": {"input": "Input", "activity": "Activity", "output": "Output", "short_term_outcome": "Short-term outcome", "long_term_outcome": "Long-term outcome", "impact": "Impact"}, "count": 6, "rows": [{"node": "Mentor training", "level": "input"}, {"node": "Weekly mentoring sessions", "level": "activity"}, {"node": "Students mentored", "level": "output"}, {"node": "School attendance", "level": "short_term_outcome"}, {"node": "Grades", "level": "long_term_outcome"}, {"node": "School completion", "level": "impact"}], "no_level": []}}
+```
+
+_Two of the graph analyses run inside a theory of change, on the links its check reads: what leads to the impact (the chain read backwards), and the routes between two factors. The others don't: a results chain runs one way and its links carry no sign._
+
+### `latris analyse drivers School completion`
+
+```
+Model type read: theory_of_change
+                         What drives School completion                          
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ Factor                ┃ Links away ┃ Through               ┃ Shortest chains ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ Students mentored     │ 1          │ (directly)            │ 1               │
+│ Grades                │ 1          │ (directly)            │ 1               │
+│ Weekly mentoring      │ 2          │ Students mentored     │ 1               │
+│ sessions              │            │                       │                 │
+│ School attendance     │ 2          │ Grades                │ 1               │
+│ Mentor training       │ 3          │ Weekly mentoring      │ 1               │
+│                       │            │ sessions              │                 │
+└───────────────────────┴────────────┴───────────────────────┴─────────────────┘
+
+5 factor(s).
+```
+
+### `latris analyse paths Weekly mentoring sessions School completion`
+
+```
+Model type read: theory_of_change
+Paths from Weekly mentoring sessions to School completion:
+
+  1. Weekly mentoring sessions → Students mentored (chain) → School attendance 
+(chain) → Grades (chain) → School completion (directed)
+  2. Weekly mentoring sessions → Students mentored (chain) → School completion 
+(directed)
+
+2 path(s) found.
+```
+
+### `latris analyse propagate Weekly mentoring sessions`
+
+```
+error: `latris analyse propagate` runs inside a model type that accepts it (sd, 
+bn, cld, dag, fcm), and this project has none of them (its model types are 
+theory_of_change): add one with `latris project select-models`
 ```
 
 _The interpretation's claims come from the same check: which pathways hold, and which links to test first._
