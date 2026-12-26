@@ -389,8 +389,22 @@ _MC_TOOL = (
 )
 
 
+# A fault-tree event's type → the values it holds (``ModelTypeSpec.values``): a top or intermediate event its
+# gate, a basic or undeveloped event its probability.
+_HELD_BY_ROLE = {"top_event": ("gate",), "intermediate_event": ("gate",), "basic_event": ("probability",),
+                 "undeveloped_event": ("probability",)}
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which fault-tree values a factor holds, by its type in the tree (``Formalism.held_values``)."""
+    from latris.operations import fault_tree as ft
+
+    return frozenset(_HELD_BY_ROLE.get(ft.get_events(root=paths.root).get(factor_id, ""), ()))
+
+
 register(Formalism(
     model_type="fault_tree",
+    held_values=_held_values,
     predictor="latris.operations.predictors.fault_tree",
     outcome_role="top_event",
     outcome_refusal=(
