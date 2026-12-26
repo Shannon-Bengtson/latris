@@ -352,8 +352,9 @@ factor or link also clears its check. A change to something else leaves a
 sign-off standing, except where the thing signed is computed: a sign-off
 about the whole model or a version also lapses when the data a factor is
 bound to changes (its binding, a step behind it, a dataset), and one about a
-result doesn't stand while the result is out of date (`mature approve` on
-such a result records the sign-off and answers with the rung it is left on).
+result doesn't stand while the result is out of date (one given in that
+time is recorded and doesn't stand; `latris provenance <run>` shows it as
+given for an earlier state).
 The rule and what each kind covers: [PROVENANCE.md](PROVENANCE.md) → "What
 a sign-off covers". A withdrawn sign-off stays on record
 with who withdrew it and when.

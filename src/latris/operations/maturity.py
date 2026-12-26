@@ -534,9 +534,9 @@ def approve(
     """Sign ``target`` off: write a ``Signoff`` about it, with the fingerprint of what it covers.
 
     The sign-off is the only thing written: the rung is read from it, so it can't be said twice. It
-    stands until what it covers changes or it is withdrawn (``propose``). Returns the rung the thing is
-    then on: ``signed-off``, except for a result that is out of date, whose sign-off is recorded and
-    doesn't stand."""
+    stands until what it covers changes or it is withdrawn (``propose``). A sign-off about a result that is
+    out of date is recorded and doesn't stand (``Ladder.fingerprint``); what this should answer or refuse
+    then is Shannon-Bengtson/latris#522, and until it is settled the answer is as it always was."""
     paths = require_project(root)
     resolved_id, things, _, _ = _resolve_open(target, paths)
     actor = reviewer if reviewer is not None else _author(paths.root)
@@ -553,7 +553,7 @@ def approve(
         body=f"target: {resolved_id}\nreviewer: {actor.name}\nrole: {role}",
         paths=[paths.signoffs_yaml],
     )
-    return Ladder(paths).rung(things[0]), sha
+    return "signed-off", sha
 
 
 def set_rung(

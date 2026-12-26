@@ -254,9 +254,10 @@ def test_a_signoff_about_a_result_does_not_stand_while_the_result_is_out_of_date
     assert "given for an earlier state" in markdown.render(ProjectPaths(root), pack="audit", ai=False)
 
     # Signed off while it is out of date: on record, and not standing.
-    level, _ = maturity.approve(run_id, role="Lead", root=root)
-    assert level == "checked"
+    maturity.approve(run_id, role="Lead", root=root)
+    assert maturity.rung(run_id, root=root) == "checked"
     assert maturity.Ladder(ProjectPaths(root)).standing(run) == []
+    assert len(maturity.Ladder(ProjectPaths(root)).about(run_id)) == 2
 
     # The model back as it was: the result is what the model gives again, and the first sign-off stands.
     for file, was in values.items():
@@ -299,21 +300,29 @@ def _as_it_was_hashed(root: Path) -> str:
     return maturity._digest(content)
 
 
-def test_an_earlier_project_signoff_stands_only_where_no_factor_is_bound(built_once) -> None:
+def test_an_earlier_signoff_about_the_project_or_a_version_stands_only_where_no_factor_is_bound(built_once) -> None:
     root = built_once(bound._build)
     paths = ProjectPaths(root)
+    create_milestone("First draft", root=root)  # a project's version is recorded with its first milestone
+    version = load_model(LineageNode, paths.lineage_node_yaml)
     # With no bindings a sign-off covers what it always did, so one given earlier still stands.
     assert maturity.project_fingerprint(paths) == _as_it_was_hashed(root)
 
     earlier = provenance.new_signoff(paths, target_id=None, role="Lead", statement="Model",
                                      fingerprint=_as_it_was_hashed(root))
     provenance.append(paths, earlier)
+    of_the_version = provenance.new_signoff(paths, target_id=version.id, role="Lead", statement="Version",
+                                            fingerprint=_as_it_was_hashed(root))
+    provenance.append(paths, of_the_version)
     assert maturity.Ladder(paths).project_rung() == "signed-off"
+    assert maturity.Ladder(paths).rung(version) == "signed-off"
 
     bound._bind(root)  # binding changes nothing under ``views/``: the earlier fingerprint is still what it was
     assert earlier.fingerprint == _as_it_was_hashed(root)
     assert maturity.Ladder(paths).project_rung() == "proposed"
     assert _lapsed(root, None)
+    assert maturity.Ladder(paths).rung(version) != "signed-off"
+    assert _lapsed(root, version.id)
 
 
 def test_the_project_fingerprint_at_a_commit_reads_the_bound_data_there(built_once) -> None:
