@@ -3481,10 +3481,20 @@ def build_example(ex: WorkedExample) -> None:
     _traced = _report.split("### From each factor to its data", 1)[-1].split("\n## ", 1)[0].strip()
     ex.transcript.append("The report's trace (`reports/report.md`):\n\n```\n### From each factor to its data\n\n"
                          f"{_traced}\n```\n")
+    ex.note("Sign-offs follow one rule. Something a person made (a factor, a step, a dataset) keeps its "
+            "sign-off until that thing itself changes. Something computed loses it when anything it was "
+            "computed from changes, and the model as a whole is computed: a sign-off about it covers the map, "
+            "the values, and the data its factors are bound to.")
+    ex.run(["signoff", "add", "The model and the data it rests on", "--role", "Lead modeller"])
+    ex.run(["provenance", "--model"])
     ex.note("A factor has one binding. Binding a bound factor changes that binding: it keeps its ID and "
             "everything recorded about it, and it is no longer checked or accepted, since the sign-off was "
             "about the column it read before. Binding it to what it already reads changes nothing and says so.")
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
+    ex.note("Binding Age changed what the model rests on, so the sign-off about the whole model is now shown "
+            "as given for an earlier state. The acceptance of Exercise's binding is about that binding and "
+            "what its own column is made from, and still stands.")
+    ex.run(["provenance", "--model"])
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"])
     ex.run(["data", "binding", "list"])
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
