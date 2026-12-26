@@ -980,7 +980,8 @@ which factors rest on data and which on judgement alone.
 **As built** (`schema/bindings.py`, `operations/bindings.py`, `operations/_bindings.py`; the stored shape is SCHEMA_NOTES.md →
 "Bindings"). `latris data bind <factor> <recipe>/<output> --column NAME [--units U]` makes one, of a
 recipe's output or of a registered dataset; `data binding list` and `data binding remove` are the others. A
-factor has one binding (one for each of its values, where `--attribute` names one), and binding a bound
+factor has one binding (one for each of its values, where `--attribute` names one, of a model type that
+holds the factor: [#479](https://github.com/Shannon-Bengtson/latris/issues/479)), and binding a bound
 factor changes that binding in place: it keeps its ID and what was recorded about it, and loses its check
 and its acceptance ([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). The readers, effect
 estimation, SD calibration, BN learning and the tests against data, ask `_bindings.bound` for the data they
