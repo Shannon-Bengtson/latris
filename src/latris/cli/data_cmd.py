@@ -430,8 +430,9 @@ def _step_detail(d: Any) -> None:
     if d.code.edit:
         console.print(d.code.edit.rstrip("\n"), markup=False, highlight=False)
     if d.code.text:
-        console.print(f"  the code ({escape(d.code.file)}):")
-        console.print(d.code.text.rstrip("\n"), markup=False, highlight=False)
+        lines = len(d.code.text.splitlines())
+        console.print(f"  the code: {lines} line{'' if lines == 1 else 's'} in {escape(d.code.file)} "
+                      "(--json gives its text)")
 
 
 command(template_app, "data.template.list", human=_templates)

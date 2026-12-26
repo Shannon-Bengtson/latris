@@ -3250,7 +3250,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
             "Decades, as in heart-by-age."])
     ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
-            "project's own; and the code itself, the text of its file, read and never run.")
+            "project's own; and how long the code is (its text, read from the file and never run, is in --json).")
     ex.run(["data", "step", "show", "heart-corrected", "corrected"])
     ex.run(["data", "step", "show", "heart-corrected", "means"])
     ex.run(["data", "recipe", "check", "heart-corrected"])

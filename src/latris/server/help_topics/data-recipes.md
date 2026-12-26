@@ -53,7 +53,7 @@ latris data recipe output weekly shared
 
 A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
 
-`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit. It also shows the code itself: the text of the step's file, which is read and never run.
+`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit. It says how long the code is, and with `--json` gives the code itself: the text of the step's file, which is read and never run.
 
 ### Trying a step first
 

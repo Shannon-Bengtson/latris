@@ -447,7 +447,8 @@ def test_step_show_gives_the_text_of_the_steps_code(client: TestClient, root: Pa
     as_json = json.loads(runner.invoke(cli, ["--json", "data", "step", "show", "long-hours", "lagged"]).output)
     assert as_json["result"]["code"] == edited
     shown = runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output
-    assert "the code (data/steps/roster.py):" in shown and "def keep(table, *, above=0):" in shown
+    assert f"the code: {len(CODE.splitlines())} lines in data/steps/roster.py (--json gives its text)" in " ".join(
+        shown.split())
 
     (steps / "roster.py").write_bytes(b"def keep(table):\n    return table  # caf\xe9\n")  # not UTF-8
     assert client.get("/api/data/recipes/long-hours/steps/long").json()["code"]["text"] == (
@@ -455,7 +456,7 @@ def test_step_show_gives_the_text_of_the_steps_code(client: TestClient, root: Pa
     (steps / "roster.py").unlink()
     gone = client.get("/api/data/recipes/long-hours/steps/long").json()["code"]
     assert (gone["status"], gone["text"]) == ("missing", "")
-    assert "the code (" not in runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output
+    assert "the code:" not in runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output
 
 
 def test_view_route_takes_sample_and_listed_and_holds_them_to_their_range(ran: Path) -> None:
