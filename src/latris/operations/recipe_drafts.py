@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 from latris.operations import _actor, pending_code, recipe_edit, recipes, step_identity, step_view
 from latris.operations._table_identity import table_fingerprint
 from latris.operations.errors import NotFoundError
+from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
@@ -392,9 +393,13 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
     # Code sent with the try is written now, and not before: the project holds it from the commit that
     # keeps the step. Anything that stops the keep puts the files back as they were.
     written, before = pending_code.write(paths, draft.code)
+    if written:  # the recipe's file goes back with them, so the draft still stands against what it was tried on
+        before[paths.data_recipe(after.name)] = paths.data_recipe(after.name).read_bytes()
     try:
         sha = _commit_kept(paths, draft, recipe, after, proposed, subject, replaced, written)
     except BaseException:
+        # Out of the index too: a commit that failed after staging must not leave the code for the next one.
+        git.unstage(paths.root, list(before))
         pending_code.restore(before)
         raise
     paths.data_draft(draft.id).unlink(missing_ok=True)

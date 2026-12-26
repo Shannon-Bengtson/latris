@@ -265,3 +265,36 @@ def test_the_command_line_keeps_and_lists_a_draft_that_carries_code(
     _, step, sha = recipe_drafts.keep_step(tried["draft"]["id"], root=root)
     assert step.name == "halved" and sha == git.head_sha(root)
     assert (ProjectPaths(root).data_steps_dir / "halve.py").read_text(encoding="utf-8") == HALVED
+
+
+def test_a_keep_holds_the_projects_write_lock_from_its_check_to_its_commit(
+    client: TestClient, root: Path, runner: FakeRunner, monkeypatch,
+) -> None:
+    """The route is a mutating request, so the server's app-wide dependency holds the project's write lock
+    for the whole of it (``server/deps.serialise_writes``): a second keep can't start until this one has
+    checked the draft, written its file and committed."""
+    from latris.operations import write_lock
+
+    tried = _new_step(client, runner)
+    held: dict[str, bool] = {}
+    lock = write_lock._lock_for(write_lock._key(root))
+    real_current, real_write, real_commit = recipe_drafts._current, pending_code.write, git.commit_staged
+
+    def current(*args, **kwargs):
+        held["check"] = lock.locked()
+        return real_current(*args, **kwargs)
+
+    def write(*args, **kwargs):
+        held["write"] = lock.locked()
+        return real_write(*args, **kwargs)
+
+    def commit(*args, **kwargs):
+        held["commit"] = lock.locked()
+        return real_commit(*args, **kwargs)
+
+    monkeypatch.setattr(recipe_drafts, "_current", current)
+    monkeypatch.setattr(pending_code, "write", write)
+    monkeypatch.setattr(git, "commit_staged", commit)
+    assert not lock.locked()
+    assert client.post(f"{DRAFTS}/{tried['draft']['id']}/keep").status_code == 200
+    assert held == {"check": True, "write": True, "commit": True} and not lock.locked()

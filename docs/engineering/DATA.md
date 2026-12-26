@@ -665,7 +665,8 @@ the same file runs the same text), and is kept with the draft. **The project's f
 the draft is kept**, and committed with the step; until then the working tree is as it was, and a
 discarded draft leaves nothing. The draft's fingerprint covers the text and also what the project holds
 at that file (nothing, for a new one), so a draft is discarded, not kept over it, when the file appears
-or changes after the try. A keep that fails puts the file back as it was. Only the step's own file can
+or changes after the try. A keep that fails puts the file and the recipe back as they were, in the
+working tree and in the index, and the draft still stands. Only the step's own file can
 be sent, of at most `pending_code.MOST` bytes, never together with a template, and never through a link
 or to a place outside `data/steps/`. The command line has no option for it: there the file is edited
 where it is.
