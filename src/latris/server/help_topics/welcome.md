@@ -25,8 +25,9 @@ Use the process stepper across the top of the app:
 2. **Build** the model map.
 3. **Formalise** each model type: its definitions, values, ranges and scenarios.
 4. **Analyse** each model, from structural and base-case analysis to uncertainty and sensitivity.
-5. **Interpret** findings into claims and prose.
-6. **Communicate**: reports, diagrams, review packs, stories and explorers for readers.
-7. **Use**: a contract for code that runs the model.
+5. **Test** each model: what it must do, written down, run, and kept with what happened.
+6. **Interpret** findings into claims and prose.
+7. **Communicate**: reports, diagrams, review packs, stories and explorers for readers.
+8. **Use**: a contract for code that runs the model.
 
 Data and References are always available alongside the stepper: they are tracks beside every stage, not stages (see "The Workflow").
