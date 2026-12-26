@@ -21,6 +21,8 @@ A pathway is only as strong as its weakest link. The check also counts the assum
 
 `latris results show <run> --reader` words the pathway check for a reader: the best-supported pathway by name, and the links no source supports yet or whose sources nobody has checked.
 
+Two of the graph analyses of the map run inside a theory of change: **`latris analyse drivers <outcome>`** (the activities and outputs on the pathways to it: the outcome chain read backwards) and **`latris analyse paths <a> <b>`** (every route between two factors, a shared activity behind two outcomes among them). Both read what the check reads: the factors not left out and their causal links. The others don't: a results chain runs one way and gives its links no sign, and it leaves its context out on purpose, so independences read from it would claim more than it says (add a DAG over the same map for those).
+
 ## Base-case analysis (process tracing)
 
 _How far does the evidence support each link?_

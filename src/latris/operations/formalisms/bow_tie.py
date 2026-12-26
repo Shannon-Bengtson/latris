@@ -564,8 +564,22 @@ _MC_TOOL = (
 )
 
 
+# A bow-tie element → the values it holds (``ModelTypeSpec.values``): a barrier its details and its failure
+# probability on demand, a threat its frequency, a consequence its target frequency; the hazard, the top
+# event and an escalation factor hold none.
+_HELD_BY_ROLE = {"barrier": ("barrier", "pfd"), "threat": ("frequency",), "consequence": ("target",)}
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which bow-tie values a factor holds, by its element in the diagram (``Formalism.held_values``)."""
+    from latris.operations import bow_tie as bt
+
+    return frozenset(_HELD_BY_ROLE.get(bt.get_elements(root=paths.root).get(factor_id, ""), ()))
+
+
 register(Formalism(
     model_type="bow_tie",
+    held_values=_held_values,
     predictor="latris.operations.predictors.bow_tie",
     outcome_role="top_event",
     outcome_refusal=(

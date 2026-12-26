@@ -358,9 +358,22 @@ _CHAT_OPS = (
         "One option's score on one criterion, with its source."),
 )
 
+# An MCDA element → the values it holds (``ModelTypeSpec.values``): a criterion its settings and its weight,
+# an option its scores (one on each criterion, ``mcda:score:<criterion>``).
+_HELD_BY_ROLE = {"criterion": ("criterion", "weight"), "option": ("score",)}
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which MCDA values a factor holds, by its element in the decision (``Formalism.held_values``)."""
+    from latris.operations import mcda
+
+    return frozenset(_HELD_BY_ROLE.get(mcda.get_elements(root=paths.root).get(factor_id, ""), ()))
+
+
 register(Formalism(
     connected_structure=False,
     model_type="mcda",
+    held_values=_held_values,
     predictor="latris.operations.predictors.mcda",
     outcome_role=None,
     outcome_refusal=("An MCDA's result is the ranking of its options, not one outcome factor: give factors the "

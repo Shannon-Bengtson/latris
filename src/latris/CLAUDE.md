@@ -55,7 +55,11 @@ All access to these concerns goes through exactly one file:
 1. Pydantic model in `schema/` — with round-trip YAML test
 2. Operation in `operations/` — returns `(model, commit_sha)`;
    ends with `auto_commit()`
-3. Its declaration in `operations/specs/<group>.py` — `@operation(name,
+3. Its declaration in `operations/specs/<group>.py` (a `data` command's in
+   the module of its group in `operations/specs/data/`, bar the bindings and
+   the trace, in `specs/_data_bindings.py` and `_data_trace.py` beside it; a
+   new group of data commands is a new module there, imported by its
+   `__init__`) — `@operation(name,
    cli=, route=, step=, output=, mutates=, examples=)` over an inputs model
    (`Arg`/`Opt` give the CLI form; `RouteOnly` a field only the route takes), returning `Done(result, sha)` for a
    change. The CLI command and the route are built from it
@@ -109,10 +113,13 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 has `route=None` (`tests/test_operation_parity.py::NO_ROUTE`), as do `data step try` and `data step keep`
-(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. The one way
+(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route of the server's own. The one way
 a server runs a recipe is a runner its host supplies (`server/recipe_runner.register_runner`, called by a
-server plugin; `operations/recipe_runner.py`): only then do the routes to run a recipe and try a draft exist,
-they hand the run over as a self-contained `RunRequest` (`schema/hosted_runs.py`) and never call the
+server plugin; `operations/recipe_runner.py`): only then do the routes to run a recipe and to try a draft and keep it exist
+(keeping runs nothing; its route is there because only such a server has a draft to keep). The try's body may carry the step's code as text:
+it is read in place of the project's file wherever a step's code is read as text (`operations/pending_code.py`: `holding`, and its `is_file`,
+`read_bytes` and `read_text`, which any new reader of a step file's text uses), kept with the draft (`DraftStep.code`) and written to the
+project only by `keep_step`. The routes that run or try hand the run over as a self-contained `RunRequest` (`schema/hosted_runs.py`) and never call the
 in-process runner, and nothing the runner returns is stored before `accept` has checked it: every record is
 held to being the one `recipes._run_step` would have written for the request, and every output asked for to
 having come back. So a change to what `_run_step` records (a new field, a new way to fail) changes `accept`

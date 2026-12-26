@@ -313,6 +313,40 @@ def growth(built_once, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
+def test_a_value_the_factor_does_not_hold_is_refused_naming_both_and_nothing_is_stored(project: Path) -> None:
+    """latris#479: Heart health holds no system dynamics value, so a column can't measure its constant."""
+    for attribute in ("sd:constant", "bn:cpt", "weight"):
+        with pytest.raises(ValueError, match=rf"Heart health holds no '{attribute}': no model type of this "
+                                             r"project holds a value of it yet"):
+            _bind(project, attribute=attribute)
+    assert bindings.load(ProjectPaths(project)) == []
+    assert _bind(project).attribute is None  # the factor itself is still bound
+
+
+def test_the_command_refuses_a_value_the_factor_does_not_hold_with_exit_2(project: Path) -> None:
+    refused = CliRunner().invoke(cli, ["data", "bind", "Heart health", "prep/scored", "--column", "score",
+                                       "--attribute", "sd:constant"])
+    assert refused.exit_code == 2, refused.output
+    assert "Heart health holds no 'sd:constant'" in " ".join(refused.output.split())
+    assert bindings.load(ProjectPaths(project)) == []
+
+
+def test_a_value_the_factor_holds_is_bound_and_one_of_another_type_names_the_types_that_hold_it(
+    growth: Path,
+) -> None:
+    held = bindings.bind("Population", "counts", "pop", attribute="sd:initial_value", root=growth)[0]
+    assert held.attribute == "sd:initial_value"
+    # The type holds the factor, and not that value of it: a stock has an initial value, not a constant.
+    with pytest.raises(ValueError, match=r"Population holds no 'sd:constant': in sd it holds sd:initial_value\."):
+        bindings.bind("Population", "counts", "pop", attribute="sd:constant", root=growth)
+    rate = bindings.bind("Growth rate", "counts", "pop", attribute="sd:constant", root=growth)[0]
+    with pytest.raises(ValueError, match=r"Growth holds no 'sd:initial_value': in sd it holds sd:equations\."):
+        bindings.bind("Growth", "counts", "pop", attribute="sd:initial_value", root=growth)
+    with pytest.raises(ValueError, match=r"Population holds no 'bn:cpt': the model types that hold it here: sd\."):
+        bindings.bind("Population", "counts", "pop", attribute="bn:cpt", root=growth)
+    assert bindings.load(ProjectPaths(growth)) == [held, rate]
+
+
 def test_units_that_cannot_be_read_as_the_factors_are_refused_naming_both(growth: Path) -> None:
     with pytest.raises(ValueError, match=r"Population is in kiloperson, and a column in kg can't be read as it"):
         bindings.bind("Population", "counts", "pop", units="kg", root=growth)
@@ -794,3 +828,140 @@ def test_the_commands_bind_list_and_remove(project: Path) -> None:
     removed = runner.invoke(cli, ["data", "binding", "remove", "Heart health"])
     assert removed.exit_code == 0 and made.id in removed.output
     assert "no bindings" in runner.invoke(cli, ["data", "binding", "list"]).output
+
+
+# ── Which values each factor holds, by model type (latris#513) ─────────────────────────────────────────
+
+BN_SPEC = """
+model_type: bn
+factors: [{label: Rain}, {label: Sprinkler}, {label: Wet}, {label: Slippery}, {label: Season}, {label: Puddle}]
+links:
+  - {from: Rain, to: Wet}
+  - {from: Sprinkler, to: Wet}
+  - {from: Wet, to: Slippery}
+bn:
+  states:
+    - {node: Rain, states: [yes, no]}
+    - {node: Sprinkler, states: [yes, no]}
+    - {node: Wet, states: [yes, no]}
+    - {node: Slippery, states: [yes, no]}
+  tables:
+    - {node: Rain, probabilities: [0.2, 0.8]}
+    - {node: Sprinkler, probabilities: [0.3, 0.7]}
+    - {node: Slippery, parents: [Wet], probabilities: [0.7, 0.3, 0.1, 0.9]}
+  noisy_or:
+    - {node: Wet, active: 'yes', leak: 0.05, causes: [{parent: Rain, active_state: 'yes', probability: 0.9},
+                                                     {parent: Sprinkler, active_state: 'yes', probability: 0.8}]}
+"""
+EQ_SPEC = """
+model_type: equation_model
+outcome: Discharge
+factors: [{label: Depth}, {label: Velocity}, {label: Discharge}, {label: Weather}, {label: Flow area}]
+equation_model:
+  values:
+    - {node: Depth, role: input, value: 1.2, units: m}
+    - {node: Velocity, role: parameter, value: 0.9, units: m/s}
+  formulas:
+    - {node: Discharge, role: output, expression: velocity * depth, units: m**2/s}
+"""
+FCM_SPEC = """
+model_type: fcm
+factors: [{label: Fuel price}, {label: Driving}, {label: Congestion}, {label: Mood}]
+links:
+  - {from: Fuel price, to: Driving, weight: -0.6}
+  - {from: Driving, to: Congestion, weight: 0.8}
+  - {from: Congestion, to: Mood}
+"""
+
+
+def _build_typed(base: Path, name: str, spec: str) -> Path:
+    from latris.operations.build import build_from_spec, load_spec
+    from latris.operations.init import init_project
+
+    root = base / name
+    init_project(root, statement="Which values does each factor hold?")
+    build_from_spec(load_spec(spec), root=root)
+    csv = base / f"{name}.csv"
+    pd.DataFrame({"year": [2020, 2021, 2022], "level": [0.2, 0.4, 0.6]}).to_csv(csv, index=False)
+    add_dataset(csv, name="levels", root=root)
+    return root
+
+
+def _build_bn(base: Path) -> Path:
+    """Rain and a sprinkler wet the grass (a Noisy-OR), wet grass is slippery; a puddle has states and no table
+    yet; the season has no states."""
+    from latris.operations import bn as bn_ops
+
+    root = _build_typed(base, "bn", BN_SPEC)
+    bn_ops.set_state_space("Puddle", ["yes", "no"], root=root)
+    return root
+
+
+def _build_eq(base: Path) -> Path:
+    """Discharge from depth (an input) and velocity (a parameter); the flow area is computed and has no formula
+    yet; the weather has no role."""
+    from latris.operations import equation_model as eq
+
+    root = _build_typed(base, "eq", EQ_SPEC)
+    eq.set_role("Flow area", "computed", root=root)
+    return root
+
+
+def _build_fcm(base: Path) -> Path:
+    """Fuel price → Driving → Congestion, weighted; Congestion → Mood has no weight."""
+    return _build_typed(base, "fcm", FCM_SPEC)
+
+
+def _check_held(root: Path, held: list[tuple[str, str, str, str]], outside: tuple[str, str]) -> None:
+    """Each (factor, a value it holds, one of the same type it doesn't, what the refusal says it holds) binds
+    the first and is refused the second; a factor the type doesn't hold at all is refused as held by none."""
+    bound = []
+    for factor, value, other, says in held:
+        bound.append(bindings.bind(factor, "levels", "level", attribute=value, root=root)[0])
+        assert bound[-1].attribute == value
+        model_type = value.partition(":")[0]
+        with pytest.raises(ValueError, match=rf"{factor} holds no '{other}': in {model_type} it holds {says}\."):
+            bindings.bind(factor, "levels", "level", attribute=other, root=root)
+    factor, value = outside
+    with pytest.raises(ValueError, match=rf"{factor} holds no '{value}': no model type of this project holds a "
+                                         r"value of it yet"):
+        bindings.bind(factor, "levels", "level", attribute=value, root=root)
+    assert bindings.load(ProjectPaths(root)) == bound
+
+
+def test_a_bayesian_network_factor_holds_its_states_and_its_table_or_its_noisy_or(
+    built_once, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = built_once(_build_bn)
+    monkeypatch.chdir(root)
+    _check_held(root, [("Rain", "bn:cpt", "bn:noisy_or", "bn:cpt, bn:state_space"),
+                       ("Rain", "bn:state_space", "bn:noisy_or", "bn:cpt, bn:state_space"),
+                       ("Wet", "bn:noisy_or", "bn:cpt", "bn:noisy_or, bn:state_space"),
+                       # A factor with states and no table yet holds the table it is still to get.
+                       ("Puddle", "bn:cpt", "bn:noisy_or", "bn:cpt, bn:state_space")], ("Season", "bn:cpt"))
+
+
+def test_an_equation_model_quantity_holds_a_value_or_a_formula_by_its_role(
+    built_once, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = built_once(_build_eq)
+    monkeypatch.chdir(root)
+    _check_held(root, [("Depth", "equation_model:value", "equation_model:formula", "equation_model:value"),
+                       ("Velocity", "equation_model:value", "equation_model:formula", "equation_model:value"),
+                       ("Discharge", "equation_model:formula", "equation_model:value", "equation_model:formula"),
+                       # A computed quantity with no formula yet holds the formula it is still to get.
+                       ("Flow area", "equation_model:formula", "equation_model:value", "equation_model:formula")],
+                ("Weather", "equation_model:value"))
+
+
+def test_a_fuzzy_cognitive_map_factor_holds_a_clamp_and_a_start_and_never_a_weight(
+    built_once, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = built_once(_build_fcm)
+    monkeypatch.chdir(root)
+    _check_held(root, [("Driving", "fcm:clamp", "fcm:weight", "fcm:clamp, fcm:initial"),
+                       ("Fuel price", "fcm:initial", "fcm:settings", "fcm:clamp, fcm:initial")],
+                ("Mood", "fcm:clamp"))
+    # ``weight`` alone names the map's link weight; a binding is of a factor, so a factor is refused it.
+    with pytest.raises(ValueError, match=r"Driving holds no 'weight': in fcm it holds fcm:clamp, fcm:initial\."):
+        bindings.bind("Driving", "levels", "level", attribute="weight", root=root)

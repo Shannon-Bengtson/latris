@@ -348,7 +348,15 @@ A sign-off covers the thing as it was when given. Change the thing (rename
 a factor, edit a finding, change the model under a signed-off version) and
 the sign-off no longer stands: the record stays, the rung drops back, and
 the report says it was given for an earlier state. Renaming or retyping a
-factor or link also clears its check. A withdrawn sign-off stays on record
+factor or link also clears its check. A change to something else leaves a
+sign-off standing, except where the thing signed is computed: a sign-off
+about the whole model or a version also lapses when the data a factor is
+bound to changes (its binding, a step behind it, a dataset), and one about a
+result doesn't stand while the result is out of date. A result that is out
+of date can't be signed off: `mature approve` and `signoff add --target`
+refuse it and say to run the analysis again and sign off the new result.
+The rule and what each kind covers: [PROVENANCE.md](PROVENANCE.md) → "What
+a sign-off covers". A withdrawn sign-off stays on record
 with who withdrew it and when.
 
 `version milestone --maturity`, `version update --maturity` and `finding
@@ -480,7 +488,9 @@ latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mappi
     # (`reference_left_out`), is reported by `check structure`, and nothing is computed until it is redone or
     # the factor is put back. So is a Markov transition into a state or along a link left out
     # (`mk_transition_left_out`: remove the transition, or put the state or link back) and a fault-tree gate
-    # with an input event or its link left out (`ft_input_left_out`: put it back).
+    # with an input event or its link left out (`ft_input_left_out`: put it back), and an equation model's
+    # formula that names a quantity left out of it or reads one along a link left out
+    # (`eq_reference_left_out`: change the formula, or put the quantity or link back).
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
@@ -699,7 +709,7 @@ latris analyse network [--type T] [--no-record]
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
     # its community (greedy modularity). The result states each measure as computed: which follow
     # direction, that a sign is never read, how unconnected parts are treated. For a type that is the
-    # whole map (cld, dag, fcm); recorded as <type>-network
+    # whole map (cld, dag, fcm), read without what was left out of that type; recorded as <type>-network
 latris analyse drivers <variable> [--steps N] [--type T]   # inside a model type, as the six above; upstream: every factor with a chain of links to it, nearest first, and what each goes through
 latris analyse shortest-path <from-variable> <to-variable>   # the shortest chain of directed links, and how many are that short
 latris analyse influence [--type T] [--power K] [--no-record]
@@ -708,7 +718,8 @@ latris analyse influence [--type T] [--power K] [--no-record]
     # chains of K links (the map's 0/1 matrix at power K, 50 at most), and its class from the two against the mean:
     # influential, relay, dependent, autonomous. No --power: the power is raised until the ranking is stable
     # (cap 20) and the result says when it never settled; a map without feedback counts every chain, of any
-    # length. For a type that is the whole map (cld, dag, fcm); recorded as <type>-influence
+    # length. For a type that is the whole map (cld, dag, fcm), read without what was left out of that
+    # type; recorded as <type>-influence
 latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|random] [--target R]
     [--state S -e "Factor=state" ... (BN)] [--variable V ... (SD)] [--scenario NAME] [--set "name=value" (SD settings)]
     [--threshold "Output < value [units] [at T (SD)]" ...] [--option "name=value" ...] [--no-record]
@@ -1009,9 +1020,13 @@ is discarded when what it was tried against changes (the recipe, the code of the
 reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
 the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
 `ai-proposed`, and stays so whoever keeps it. A draft `data step propose` wrote (below) has no run until it is
-tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route, as `data run` has none (they
-run or commit a project's own code); `GET /api/data/drafts` lists drafts (`?recipe=`) and
-`DELETE /api/data/drafts/{draft}` discards one.
+tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route of the server's own, as
+`data run` has none (trying runs a project's own code, and keeping goes with it); `GET /api/data/drafts` lists
+drafts (`?recipe=`) and `DELETE /api/data/drafts/{draft}` discards one. A server whose host supplies a runner
+also has `POST /api/data/recipes/{recipe}/steps/{name}/try`, whose body can carry the step's code as text
+(`code`: `file` and `text`; written to the project only when the draft is kept), and
+`POST /api/data/drafts/{draft}/keep`, which answers as `data step keep` does
+([DATA.md](DATA.md) → "Where it runs").
 
 Having the AI write a step from a description ([AI_LAYER.md](AI_LAYER.md) → "Writing a data step"):
 
@@ -1071,7 +1086,11 @@ binding a bound factor changes its binding in place
 it, no longer checked, and a sign-off about it no longer standing. The answer's `changed` says which
 happened: false for a new binding, true for one changed. Binding a factor to the data, column and units it
 is bound to already changes nothing and exits 2, saying so. `--attribute` names one of the values a
-factor holds (`sd:constant`) where the column measures that and not the factor itself. The answer is the
+factor holds (`sd:constant`) where the column measures that and not the factor itself; a value of a model
+type that doesn't hold the factor (it isn't one of the factors the type computes on, nor one of its model's
+inputs or outputs), or one the type says the factor doesn't hold (a system dynamics stock holds
+`sd:initial_value`, not `sd:constant`), is refused, exit 2, naming the factor, the value and what it holds
+([#479](https://github.com/Shannon-Bengtson/latris/issues/479)). The answer is the
 binding with its `factor` and `dataset` by name, its `statement`, its `rung`, `accepted` (a sign-off about
 it stands) and `column_present` (whether the data has the column now; null when that can't be said). They
 run no project code, so they have routes: `GET` and `POST /api/data/bindings`, `DELETE
@@ -1245,7 +1264,9 @@ step"), reading the run's record and the stored grids and running no step (`GET
   variable, `where` (each dimension's coordinate value), `before`, `after` and `difference` (`--listed` is
   how many, 10 unless given). Otherwise what the step read is listed beside the output and it isn't called a
   change (`comparison` is `side_by_side` or `output_only`, and `explanation` says why: it reads several
-  grids, the grids don't share their coordinates, or what it read was a lazy grid nobody kept).
+  grids, whether or not each can still be shown, the grids don't share their coordinates, or what it read
+  was a lazy grid nobody kept). An input known to be a table or shapes (a step's record says so, or a dataset
+  of that kind not registered again since the run) doesn't count as a grid read.
 
 `--at NAME=VALUE` (repeatable) says where: the slice is taken at that place along the dimension and the
 series at that cell, at the coordinate value nearest the one given (`--at time=2001-01-02 --at lat=-30`; a

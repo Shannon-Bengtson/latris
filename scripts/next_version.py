@@ -11,7 +11,9 @@ The Publish workflow runs it when no version was given (``.github/workflows/publ
 job). It needs the repository's history with its tags, and ``gh`` with a token (``GH_TOKEN``) to read the
 labels. A pull request is found from its number at the end of the commit's subject, which is how a
 squash merge names it; a commit without one counts for nothing, so a direct push never raises the bump.
-If the labels can't be read it fails, and nothing is released, rather than guess.
+A number that turns out to be an issue's (a piece's own commits end ``(#<its issue>)``, and a merge
+commit brings them into the history) counts for nothing either. If the labels can't be read it fails,
+and nothing is released, rather than guess.
 """
 
 from __future__ import annotations
@@ -74,14 +76,32 @@ def last_release() -> str:
     return _run("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*").strip().removeprefix("v")
 
 
+def _graphql(query: str) -> dict:
+    """The ``repository`` part of a GraphQL answer. ``gh`` exits with an error when any field of the
+    answer has one, and a number that is an issue's, not a pull request's, is such a field (``NOT_FOUND``,
+    its value null): that answer is still read. Any other error fails, as ``_run`` does."""
+    argv = ["gh", "api", "graphql", "-f", f"query={query}"]
+    done = subprocess.run(argv, capture_output=True, text=True, check=False, encoding="utf-8")  # noqa: S603 — fixed argv
+    try:
+        answer = json.loads(done.stdout)
+    except ValueError:
+        answer = {}
+    errors = answer.get("errors") or []
+    found = (answer.get("data") or {}).get("repository")
+    only_missing = all(error.get("type") == "NOT_FOUND" for error in errors)
+    if not isinstance(found, dict) or not only_missing or (done.returncode != 0 and not errors):
+        said = "; ".join(str(error.get("message", "")) for error in errors) or done.stderr.strip()
+        raise SystemExit(f"error: gh api graphql… failed: {said[-300:]}")
+    return found
+
+
 def read_pulls(repository: str, numbers: list[int]) -> list[dict]:
     owner, name = repository.split("/")
     pulls: list[dict] = []
     for start in range(0, len(numbers), 40):
         parts = "\n    ".join(_QUERY_PART.format(n=n) for n in numbers[start:start + 40])
         query = f'query {{\n  repository(owner: "{owner}", name: "{name}") {{\n    {parts}\n  }}\n}}'
-        data = json.loads(_run("gh", "api", "graphql", "-f", f"query={query}"))["data"]["repository"]
-        for pull in data.values():
+        for pull in _graphql(query).values():
             if pull:  # an issue number, not a pull request, reads as null
                 pulls.append({
                     "number": pull["number"], "merged": pull["merged"],

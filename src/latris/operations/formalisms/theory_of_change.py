@@ -454,8 +454,20 @@ _CHAT_OPS = (
         'doubly-decisive or straw-in-the-wind test, and whether it was found.'),
 )
 
+def _analysis_links(edges: list[Any], paths: Any) -> tuple[list[Any], dict[str, str]]:
+    """The links a theory of change reads for its own check (``toc.load_analysis``): its causal links. Its
+    links carry no sign."""
+    from latris.operations.graph_analysis import causal_edges
+
+    return causal_edges(edges), {}
+
+
 register(Formalism(
     model_type="theory_of_change",
+    # Drivers and paths read the results chain as the type's own check does; the rest mean nothing in a
+    # chain that runs one way and leaves its context out on purpose (latris#512).
+    graph_analyses=("drivers", "paths"),
+    analysis_links=_analysis_links,
     outcome_role="impact",
     outcome_refusal=(
         "A theory of change's outcome of interest is its impact: give the factor the level 'impact' "

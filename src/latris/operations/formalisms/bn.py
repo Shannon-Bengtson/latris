@@ -1122,6 +1122,18 @@ def _range_slot(paths, node: str, options) -> Any:  # noqa: ANN001
                      probability_set=True)
 
 
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which Bayesian network values a factor holds: a factor in the network its state space, and its
+    probabilities as a Noisy-OR when it has one, otherwise as a table (set or still to set). A factor
+    outside the network (no states yet) holds none of them."""
+    from latris.operations import bn as bn_ops
+
+    if factor_id not in {e.target_id for e in bn_ops._load_state_spaces(paths).entries}:
+        return frozenset()
+    noisy = factor_id in {e.target_id for e in bn_ops._load_noisy_or(paths).entries}
+    return frozenset({"state_space", "noisy_or" if noisy else "cpt"})
+
+
 register(Formalism(
     model_type="bn",
     graph_analyses=GRAPH_ANALYSES,  # a network's links are a causal graph, and directed links like any other
@@ -1181,6 +1193,7 @@ register(Formalism(
     empty_scope_gap=("empty_network", "No factor is in the Bayesian network yet. A factor joins it when it gets "
                      "states (set_states); the rest stay in the model map, outside the network."),
     parameterised_nodes=_parameterised_nodes,
+    held_values=_held_values,
     scenario_store="latris.operations.bn_scenarios",
     spec_field="bn",
     spec_check=_check,

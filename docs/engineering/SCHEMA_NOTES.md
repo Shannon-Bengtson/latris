@@ -582,7 +582,7 @@ or leaves out one it can.
 | Milestones | `MilestoneLog` | `.graph-tooling/milestones.yaml` |
 | The version a shared project opens on | *(an ID, one line)* | `.graph-tooling/preferred-version` |
 | Telemetry mirror (gitignored, never shared) | *(one event per line; see TELEMETRY.md)* | `.graph-tooling/telemetry.jsonl` |
-| Draft steps (never committed: the folder ignores itself; on the machine that tried them) | `DraftStep` (one file per draft: the step as tried, its run, what it was tried against; `operations/recipe_drafts.py`) | `.graph-tooling/drafts/<draft id>.yaml` |
+| Draft steps (never committed: the folder ignores itself; on the machine that tried them) | `DraftStep` (one file per draft: the step as tried, its run, what it was tried against, and the step's code when it was sent with the try; `operations/recipe_drafts.py`) | `.graph-tooling/drafts/<draft id>.yaml` |
 | A server's notes of the runs it handed to its host's runner (never committed: the folder ignores itself; on that machine, until a day after each run ends; no command or report reads them) | `SubmittedRun` (one file per run: the request handed over, the run's state, and what was stored of it; `operations/recipe_runner.py`) | `.graph-tooling/runs/<run id>.yaml` |
 | The data store (gitignored; read and written by `repo/store.py` alone) | *(content-addressed objects, each named by its fingerprint; see DATA.md → "No data in git")* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
 | What git leaves out (written by `init`; see GIT_INTEGRATION.md) | *(text)* | `.gitignore` |
@@ -623,14 +623,18 @@ check is **checked**; otherwise it is **proposed**.
 **A sign-off covers a state.** `Signoff.fingerprint` is a hash of what was
 signed, taken when it was given: the thing without its provenance fields
 (origin, source, check), or for the model as a whole, `conceptual.yaml`
-and every file under `views/` with those fields stripped. A sign-off
+and every file under `views/` with those fields stripped, and each binding
+with what its column is made from. What each kind of thing's fingerprint
+takes in is PROVENANCE.md → "What a sign-off covers": a made thing is
+covered as it is, a computed one with what it was computed from. A sign-off
 *stands* while it isn't withdrawn and the thing's fingerprint still equals
 it. So editing a signed-off finding, renaming a signed-off factor, or
 changing the model under a signed-off version drops the rung without
 anyone doing anything, and the record stays: the report prints it as
 "given for an earlier state". Put the thing back exactly and it stands
 again. Checking a thing doesn't change its fingerprint. A sign-off with no
-fingerprint never stands.
+fingerprint never stands, and a result that is out of date has none: no
+sign-off about it stands until it is up to date again.
 
 `Signoff.withdrawn` (`Check | None`) is who took a sign-off back and when;
 the row is kept.

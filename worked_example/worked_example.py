@@ -2114,6 +2114,25 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "simulate", "--saveper", "1", "--no-record"])
     ex.note("The diagram's own loop list now includes feedback through the stock.")
     ex.run(["analyse", "loops", "--type", "cld"])
+    ex.note("In a project whose model type is the simulation, the graph analyses run inside it, reading its "
+            "stocks and flows as its loops do: what drives a stock is its inflow and its outflow, and a change "
+            "carried into a stock says which way it starts to move. Shown on a small bathtub.")
+    tub_root = ex.root.parent / "bathtub"
+    ex.run(["init", str(tub_root), "--question", "How full does the bathtub get?"])
+    os.chdir(tub_root)
+    ex.run(["project", "select-models", "sd"])
+    for _n in ("Tap", "Inflow", "Water", "Outflow", "Drain", "Drain Rate"):
+        ex.run(["node", "add", _n, "--kind", "variable"])
+    for _a, _b, _k in (("Tap", "Inflow", "flow"), ("Inflow", "Water", "flow"), ("Water", "Outflow", "flow"),
+                       ("Outflow", "Drain", "flow"), ("Drain Rate", "Outflow", "causal")):
+        ex.run(["edge", "add", _a, _b, "--kind", _k])
+    for _n, _role in (("Tap", "source_sink"), ("Inflow", "flow"), ("Water", "stock"), ("Outflow", "flow"),
+                      ("Drain", "source_sink"), ("Drain Rate", "constant")):
+        ex.run(["sd", "set-role", _n, _role])
+    ex.run(["analyse", "drivers", "Water"])
+    ex.run(["analyse", "propagate", "Inflow"])
+    ex.run(["analyse", "blanket", "Water"], expect_fail=True)
+    os.chdir(ex.root)
 
     # ── 7.16 SD options under uncertainty, worlds, seasons ────────────
     ex.section(
@@ -2633,6 +2652,12 @@ def build_example(ex: WorkedExample) -> None:
             "skips two levels, so it is flagged as a leap. The result is recorded for the report.")
     ex.run(["toc", "analyse"])
     ex.run(["--json", "toc", "levels"])
+    ex.note("Two of the graph analyses run inside a theory of change, on the links its check reads: what leads "
+            "to the impact (the chain read backwards), and the routes between two factors. The others don't: "
+            "a results chain runs one way and its links carry no sign.")
+    ex.run(["analyse", "drivers", "School completion"])
+    ex.run(["analyse", "paths", "Weekly mentoring sessions", "School completion"])
+    ex.run(["analyse", "propagate", "Weekly mentoring sessions"], expect_fail=True)
     ex.note("The interpretation's claims come from the same check: which pathways hold, and which links to "
             "test first.")
     ex.run(["interpret", "initialise"])
@@ -3481,10 +3506,20 @@ def build_example(ex: WorkedExample) -> None:
     _traced = _report.split("### From each factor to its data", 1)[-1].split("\n## ", 1)[0].strip()
     ex.transcript.append("The report's trace (`reports/report.md`):\n\n```\n### From each factor to its data\n\n"
                          f"{_traced}\n```\n")
+    ex.note("Sign-offs follow one rule. Something a person made (a factor, a step, a dataset) keeps its "
+            "sign-off until that thing itself changes. Something computed loses it when anything it was "
+            "computed from changes, and the model as a whole is computed: a sign-off about it covers the map, "
+            "the values, and the data its factors are bound to.")
+    ex.run(["signoff", "add", "The model and the data it rests on", "--role", "Lead modeller"])
+    ex.run(["provenance", "--model"])
     ex.note("A factor has one binding. Binding a bound factor changes that binding: it keeps its ID and "
             "everything recorded about it, and it is no longer checked or accepted, since the sign-off was "
             "about the column it read before. Binding it to what it already reads changes nothing and says so.")
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
+    ex.note("Binding Age changed what the model rests on, so the sign-off about the whole model is now shown "
+            "as given for an earlier state. The acceptance of Exercise's binding is about that binding and "
+            "what its own column is made from, and still stands.")
+    ex.run(["provenance", "--model"])
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"])
     ex.run(["data", "binding", "list"])
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
@@ -3552,6 +3587,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["edge", "add", "Income", "Heart health"])
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours"], expect_fail=True)
+    ex.note("A result that is out of date can't be signed off: a sign-off about it couldn't stand while the DAG "
+            "it relied on differs, so Latris refuses and says to run the analysis again.")
+    ex.run(["mature", "approve", _run.group(1) if _run else "missing", "--role", "Lead analyst"], expect_fail=True)
     os.chdir(ex.root)
 
     # ── 11g. Multi-criteria decision analysis ─────────────────────────

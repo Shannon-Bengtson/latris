@@ -121,6 +121,14 @@ def _fcm_export(paths, _labels: dict[str, str]):  # noqa: ANN001, ANN202
     return SpecFcm(settings=SpecFcmSettings(**given)) if given else None
 
 
+def _fcm_held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which FCM values a factor holds: a factor on the weighted map can be held at an activation or
+    started from one; a weight is a link's and the settings are the map's, so no factor holds either."""
+    from latris.operations.predictors.fcm import FCMPredictor
+
+    return frozenset({"clamp", "initial"}) if factor_id in FCMPredictor(paths).on_map else frozenset()
+
+
 register(_causal("fcm", spec_field="fcm", spec_check=lambda block, known, outcome: [], spec_apply=_fcm_apply,
                  spec_export=_fcm_export, graph_analyses=_ALONG_LINKS, loop_claims=True,
                  chat_ops=(ChatOp("formalise.definitions", "set_fcm_settings", ("settings",),
@@ -129,4 +137,5 @@ register(_causal("fcm", spec_field="fcm", spec_check=lambda block, known, outcom
                                   "a run stops. Inference, predictions and tests all read them."),),
                  source_label="FCM", link_attribute=("weight", "weight (float in [-1, +1])"),
                  link_attribute_step="formalise.values", link_store=_WEIGHT, cli=("latris.cli.fcm_cmd", "fcm"),
-                 routes="latris.server.routes.fcm", predictor="latris.operations.predictors.fcm"))
+                 routes="latris.server.routes.fcm", predictor="latris.operations.predictors.fcm",
+                 held_values=_fcm_held_values))

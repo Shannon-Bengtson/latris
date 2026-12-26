@@ -19,6 +19,8 @@ Each selected model type appears in the Formalise dropdown. With a model open yo
 
 Whatever the type, its settings come under Formalise's steps, in the same order every time: Definitions (what each element is), Values (its numbers), Ranges (how uncertain they are) and Scenarios (named alternatives), each shown only where the type has something for it. After them come the selection's evidence and its checks: what's still missing for the analysis. A matrix type shows its steps on its page and the evidence and checks in the inspector. Ranges and scenarios are set here only; Analyse shows them, with a link back.
 
+Above a step's editor each value it holds has its mark: who or what it came from, and how far it has been checked. Where the value belongs to one factor or link, click its mark and the inspector turns to what is recorded about that value alone: its own mark, and the assumptions, evidence, questions and other entries about it, where you can add one. Back returns to the factor or link. A saved scenario, a recorded result and an observation have a mark that does the same for them.
+
 ## Moving on
 
 The Formalise -> Analyse gate turns green once at least one model type is fully parameterised. Analyse then lets you interrogate that model on its canvas.

@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from latris.operations import recipes
+from latris.operations import pending_code, recipes
 from latris.operations._template_settings import Setting, read_settings
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -290,7 +290,7 @@ def _run_of(paths: ProjectPaths, run: str) -> str:
     """A step's ``run`` as the recipe writes it: ``steps/clean.py:tidy``; ``clean.py:tidy`` is read as the same
     when there is a ``data/steps/clean.py``."""
     file, _, function = run.partition(":")
-    if not file.startswith("steps/") and (paths.data_steps_dir / file).is_file():
+    if not file.startswith("steps/") and pending_code.is_file(paths.data_steps_dir / file):
         return f"steps/{file}:{function}"
     return run
 

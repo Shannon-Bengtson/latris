@@ -394,7 +394,9 @@ def test_a_step_with_no_run_and_a_store_without_its_output_say_so(root: Path) ->
         shapes_view.view_shapes("unrun", "same", root=root)
     run = [r for r in recipes.list_runs(root=root) if r.step == "metres"][-1]
     assert run.stored_as is not None
-    store.path(root, run.stored_as).unlink()
+    gone = store.path(root, run.stored_as)
+    gone.chmod(0o644)  # a stored object is read-only, and Windows won't delete one
+    gone.unlink()
     with pytest.raises(ValueError, match="the output of step 'metres' can't be shown: the data store doesn't hold it"):
         shapes_view.view_shapes("who", "metres", root=root)
 

@@ -251,6 +251,9 @@ class Formalism:
     feedback_via_stocks: bool = False  # feedback runs through stocks (flows), never a causal-edge cycle
     # paths → the factors it computes on (a quantified type sharing its map with a loop map)
     parameterised_nodes: Callable[[Any], set[str]] | None = None
+    # (paths, factor id) → which of its declared ``values`` the factor holds now (``constant``, not
+    # ``sd:constant``); unset, the type doesn't say, and a factor it holds is taken to hold any of them
+    held_values: Callable[[Any, str], frozenset[str]] | None = None
     scenario_store: str | None = None  # module holding its saved scenarios (load(paths).scenarios)
     diagram_direction: str = "LR"  # the generic diagram's layout: "LR" or "TB"
     polarity_labels: bool = False  # its links are labelled with their polarity (+/−) in diagrams
@@ -296,6 +299,12 @@ class Formalism:
     # (``operations/analysis.reading_type``). None by default: a type has to say an analysis means
     # something on its links.
     graph_analyses: tuple[str, ...] = ()
+    # How propagate, drivers and paths read its links: ``(edges, paths) -> (links, signs)``, the links the
+    # analysis walks and the signs they carry beyond the loop map's (``operations/analysis._links``). None:
+    # propagate and paths read the mechanism links (``graph_analysis.causal_edges``), drivers every link.
+    analysis_links: Callable[[list, Any], tuple[list, dict[str, str]]] | None = None
+    # What propagate's answer says about how to read its effects in this type, when something must be said.
+    propagate_note: str | None = None
 
     # ── diagram ──
     mermaid: Callable[[Any, list, list], str] | None = None  # (paths, entities, edges) → full source, or ""

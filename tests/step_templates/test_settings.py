@@ -106,7 +106,7 @@ def test_the_types_are_all_in_use_and_value_is_the_exception() -> None:
 def test_the_answer_names_the_same_types_as_the_reader() -> None:
     from typing import get_args
 
-    from latris.operations.specs.data import TemplateSetting
+    from latris.operations.specs.data.templates import TemplateSetting
 
     assert get_args(TemplateSetting.model_fields["type"].annotation) == SETTING_TYPES
 

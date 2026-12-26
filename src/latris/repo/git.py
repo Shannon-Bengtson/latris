@@ -192,6 +192,15 @@ def add(cwd: Path, paths: list[Path]) -> None:
     run_git(["add", "--", *rel], cwd=cwd)
 
 
+def unstage(cwd: Path, paths: list[Path]) -> None:
+    """Take *paths* out of the next commit, leaving the working tree as it is: the index holds each as HEAD
+    has it again (not at all, for a file HEAD doesn't have). For undoing an ``add`` whose commit failed."""
+    if not paths:
+        return
+    rel = [str(p.relative_to(cwd)) if p.is_absolute() else str(p) for p in paths]
+    run_git(["reset", "-q", "--", *rel], cwd=cwd, check=False)
+
+
 def has_staged_changes(cwd: Path) -> bool:
     """True when the index differs from HEAD — i.e. a commit would record something.
 

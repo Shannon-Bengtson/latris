@@ -170,6 +170,66 @@ def _attribute(attribute: str | None) -> str | None:
     return checked
 
 
+def _holders(paths: ProjectPaths, factor_id: str, model_types: list[str]) -> list[str]:
+    """Which of ``model_types`` hold the factor in this project: it is one of the factors the type computes
+    on (it holds the type's parameters), or one of the type's inputs or outputs as its model reads now. A
+    type with neither holds no factor's value. Read as ``thresholds.factor_units`` reads a factor's units,
+    from the type's model as loaded for running; a model too unfinished to load holds nothing yet."""
+    from latris.operations import contract, membership
+
+    able = set(contract.predictor_types())
+    found: list[str] = []
+    for model_type in model_types:
+        if factor_id in membership.left_out(paths, model_type):
+            continue
+        if factor_id in membership.parameterised_nodes(paths, model_type):
+            found.append(model_type)
+            continue
+        if model_type not in able:
+            continue
+        try:
+            predictor = contract.predictor_for(model_type, paths)
+            candidates = [*predictor.inputs(), *predictor.outputs()]
+        except Exception:  # noqa: BLE001 - a half-built model holds no value yet
+            continue
+        if any(c.target_id == factor_id for c in candidates):
+            found.append(model_type)
+    return found
+
+
+def _check_held(paths: ProjectPaths, factor_id: str, label: str, attribute: str | None) -> None:
+    """Refuse a value the factor doesn't hold (latris#479): ``sd:constant`` is bound only for a factor the
+    project's system dynamics model holds as a constant. The value is named with its model type
+    (``sd:constant``), or by an attribute some types declare (``weight``), which any of them holding it will
+    do. A type holds the factor when ``_holders`` says so, and holds that value of it when the type declares
+    which values each factor holds (``membership.held_values``) and lists it, or declares nothing. The
+    refusal says what the factor does hold, or that nothing does and it can be bound only as itself."""
+    from latris.operations import membership
+    from latris.schema.model_types import MODEL_TYPE_REGISTRY
+
+    if attribute is None:
+        return
+    model_type, sep, rest = attribute.partition(":")
+    if sep and model_type in MODEL_TYPE_REGISTRY:
+        asked, name = [model_type], rest.partition(":")[0]
+    else:
+        asked, name = [t for t, spec in MODEL_TYPE_REGISTRY.items() if attribute in spec.model_attributes], attribute
+    holders = _holders(paths, factor_id, asked)
+    held = {t: membership.held_values(paths, t, factor_id) for t in holders}
+    if any(values is None or name in values for values in held.values()):
+        return
+    if holders:
+        said = [f"in {t} it holds " + (", ".join(f"{t}:{v}" for v in sorted(values)) if values else "none of its "
+                "values yet") for t, values in held.items() if values is not None]
+        which = "; ".join(said)
+    else:
+        holding = _holders(paths, factor_id, list(MODEL_TYPE_REGISTRY))
+        which = (f"the model types that hold it here: {', '.join(holding)}" if holding
+                 else "no model type of this project holds a value of it yet")
+    raise ValueError(f"{label} holds no {attribute!r}: {which}. Bind it with no attribute to measure the "
+                     "factor itself, or name a value it holds")
+
+
 def bind(
     factor: str,
     dataset: str,
@@ -182,8 +242,8 @@ def bind(
 ) -> tuple[Binding, str]:
     """Say that *factor* is measured by *column* of *dataset*: a recipe's output (``<recipe>/<output>``) or
     a registered dataset. Refuses a factor the model doesn't have, data that isn't there, an output that
-    has never been run (its columns aren't known yet), a column it doesn't have, and units that can't be
-    read against the factor's own.
+    has never been run (its columns aren't known yet), a column it doesn't have, a value (``attribute``) of a
+    model type that doesn't hold the factor, and units that can't be read against the factor's own.
 
     A factor has one binding (one for each of its values where ``attribute`` names one). Binding a bound
     factor changes that binding in place (the founder's decision, latris#474): it keeps its ID, so what was
@@ -198,6 +258,7 @@ def bind(
     except ResolveError as exc:
         raise ResolveError(f"a binding is of a factor of the model, and {factor!r} isn't one: {exc}") from exc
     attribute = _attribute(attribute)
+    _check_held(paths, entity.id, entity.label, attribute)
     source = data_access.resolve((dataset or "").strip(), paths)
     column = (column or "").strip()
     columns = columns_of(paths, source.ref)
