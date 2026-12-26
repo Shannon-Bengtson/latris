@@ -359,11 +359,11 @@ def _newest(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, s
 
 def _input(
     paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], argument: str, source: str | None, fingerprint: str,
-    opened: Any,
+    opened: Any, ran_at: datetime,
 ) -> tuple[GridInput, Any | None, bool]:
     """What the run read under *argument*, as it was then; the grid itself when it is one and is there; and
     whether what it read may have been a grid (False only when it is known to be another kind of data, a
-    table or shapes)."""
+    table or shapes: a step's record says so, or a dataset registered no later than the run *ran_at* is)."""
     from latris.operations import _grids
     from latris.operations import datasets as dataset_ops
     from latris.repo import store
@@ -381,8 +381,13 @@ def _input(
     try:
         if kind == "dataset":
             dataset = dataset_ops.get_dataset(recipe.datasets[source], root=paths.root)
-            if dataset.kind != "grid" or dataset.grid is None:
-                return gone(f"dataset {source!r} is {KIND_SAID[dataset.kind]}", False)
+            if dataset.kind != "grid":
+                # Registered again since the run, it may have held a grid when the run read it.
+                return gone(f"dataset {source!r} is {KIND_SAID[dataset.kind]}"
+                            + (" (registered again since this run)" if dataset.retrieved_at > ran_at else ""),
+                            dataset.retrieved_at > ran_at)
+            if dataset.grid is None:
+                return gone(f"dataset {source!r} says nothing of the grid it holds")
             if dataset.grid.fingerprint != fingerprint:
                 return gone(f"dataset {source!r} has changed since this run, so the grid the step read isn't "
                             "there to compare; run the recipe again")
@@ -459,7 +464,7 @@ def view_grid(
         unseen: list[str] = []  # can't be shown, and may have been grids
         for argument, fingerprint in run.inputs.items():
             shown, grid, may_be_grid = _input(paths, found, runs, argument, wanted.inputs.get(argument),
-                                              fingerprint, opened)
+                                              fingerprint, opened, run.started_at)
             inputs.append(shown)
             if grid is not None:
                 grids[argument] = grid
@@ -504,17 +509,19 @@ def _compare(step: str, inputs: list[GridInput], grids: dict[str, Any], unseen: 
     if not inputs:
         return "output_only", "The step reads nothing, so there is nothing to set its output against.", None
     hidden = "; ".join(f"{i.argument}: {i.unavailable}" for i in inputs if i.grid is None)
-    if not grids:
+    read = len(grids) + len(unseen)
+    if not grids and read <= 1:
         return "output_only", f"No grid the step read can be shown ({hidden}).", None
-    if len(grids) > 1:
-        return ("side_by_side", f"The step reads {len(grids)} grids, and a change is worked out against one: what "
+    if read > 1 and not unseen:
+        return ("side_by_side", f"The step reads {read} grids, and a change is worked out against one: what "
                 "it read is listed beside its output, cells not matched."
                 + (f" Not shown: {hidden}." if hidden else ""), None)
+    if read > 1:
+        shown = ", ".join(grids) or "none"
+        return ("side_by_side", f"The step read {read} inputs that are or may be grids, and a change is worked out "
+                f"for a step that read one grid, so what it read is listed beside its output, cells not matched. "
+                f"Shown: {shown}. Not shown: {hidden}.", None)
     argument, grid = next(iter(grids.items()))
-    if unseen:
-        return ("side_by_side", f"Besides {argument}, the step read {', '.join(unseen)}, which can't be shown and "
-                f"may be grids too ({hidden}). A change is worked out for a step that read one grid, so "
-                f"{argument} is listed beside the output, cells not matched.", None)
     before = next(i for i in inputs if i.argument == argument)
     said = identity.compare(grid, output, listed=listed, fingerprints=(before.fingerprint, fingerprint))
     if said.structure:
