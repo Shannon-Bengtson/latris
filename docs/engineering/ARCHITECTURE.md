@@ -517,7 +517,12 @@ exceptions, so the trend shows.
 
 ## Operations, described once
 
-Each user-facing operation is declared once, in `operations/specs/<group>.py`, with
+Each user-facing operation is declared once, in `operations/specs/<group>.py` (or, for a group
+too large for one module, a package `operations/specs/<group>/`: the `data` commands are declared
+in `operations/specs/data/`, one module per group of them, and a new group of data commands is a
+new module there, imported by the package's `__init__`; the bindings and the trace, `data bind`,
+`data binding …` and `data trace`, are the exception, declared beside it in
+`operations/specs/_data_bindings.py` and `_data_trace.py`, which the package imports), with
 `@operation` (`operations/spec.py`): its inputs (a pydantic model, the one definition of its
 options, defaults, validation and help), its output shape, whether it changes the project, its
 place in the workflow, and examples. Two adapters build the surfaces from that declaration:
