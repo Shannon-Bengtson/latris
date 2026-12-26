@@ -623,14 +623,18 @@ check is **checked**; otherwise it is **proposed**.
 **A sign-off covers a state.** `Signoff.fingerprint` is a hash of what was
 signed, taken when it was given: the thing without its provenance fields
 (origin, source, check), or for the model as a whole, `conceptual.yaml`
-and every file under `views/` with those fields stripped. A sign-off
+and every file under `views/` with those fields stripped, and each binding
+with what its column is made from. What each kind of thing's fingerprint
+takes in is PROVENANCE.md → "What a sign-off covers": a made thing is
+covered as it is, a computed one with what it was computed from. A sign-off
 *stands* while it isn't withdrawn and the thing's fingerprint still equals
 it. So editing a signed-off finding, renaming a signed-off factor, or
 changing the model under a signed-off version drops the rung without
 anyone doing anything, and the record stays: the report prints it as
 "given for an earlier state". Put the thing back exactly and it stands
 again. Checking a thing doesn't change its fingerprint. A sign-off with no
-fingerprint never stands.
+fingerprint never stands, and a result that is out of date has none: no
+sign-off about it stands until it is up to date again.
 
 `Signoff.withdrawn` (`Check | None`) is who took a sign-off back and when;
 the row is kept.

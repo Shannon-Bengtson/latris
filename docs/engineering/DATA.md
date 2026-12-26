@@ -948,10 +948,12 @@ Evidence about a step, in separate dimensions, because they are separate claims:
 | **Acceptance** | a named person accepted this output for this purpose: bound to this factor, in this model, and why | that no better choice exists |
 | **Origin** | who wrote it: a person, an AI, a template | anything about quality |
 
-A review is of a step's definition: its code, settings, docstring, checks and key. Changing any of
-them clears it. A different environment doesn't (or every upgrade would clear everything): the step is
-shown as reviewed under one set of versions and run under another, and a replay settles whether it
-mattered. Acceptance is cleared when the step, anything upstream of it, or the binding changes.
+A review is of a step's definition: its code, settings, docstring, checks and key. An acceptance is of
+an output as bound to a factor. When each stops standing is the one rule every sign-off in Latris follows,
+written once in [PROVENANCE.md → "What a sign-off covers"](PROVENANCE.md#what-a-sign-off-covers): a
+step is a thing a person made, an accepted output a thing that is computed. A different environment is
+part of neither (or every upgrade would clear everything): the step is shown as reviewed under one set of
+versions and run under another, and a replay settles whether it mattered.
 
 **This is the provenance rule Latris has** ([PROVENANCE.md](PROVENANCE.md)), not a second one. A
 step is a target (`latris provenance <recipe>/<step>`). A recipe's output is not one and has no address of its own

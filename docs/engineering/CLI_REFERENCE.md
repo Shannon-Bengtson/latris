@@ -348,7 +348,14 @@ A sign-off covers the thing as it was when given. Change the thing (rename
 a factor, edit a finding, change the model under a signed-off version) and
 the sign-off no longer stands: the record stays, the rung drops back, and
 the report says it was given for an earlier state. Renaming or retyping a
-factor or link also clears its check. A withdrawn sign-off stays on record
+factor or link also clears its check. A change to something else leaves a
+sign-off standing, except where the thing signed is computed: a sign-off
+about the whole model or a version also lapses when the data a factor is
+bound to changes (its binding, a step behind it, a dataset), and one about a
+result doesn't stand while the result is out of date (`mature approve` on
+such a result records the sign-off and answers with the rung it is left on).
+The rule and what each kind covers: [PROVENANCE.md](PROVENANCE.md) → "What
+a sign-off covers". A withdrawn sign-off stays on record
 with who withdrew it and when.
 
 `version milestone --maturity`, `version update --maturity` and `finding

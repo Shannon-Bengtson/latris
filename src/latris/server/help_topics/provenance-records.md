@@ -78,7 +78,14 @@ Factors, links, findings, sources, datasets, results, scenarios, tests, mappings
 
 Latris doesn't store which rung a thing is on: it works it out from the check and the sign-offs, so the two can't disagree.
 
-A sign-off covers the thing as it was when signed. Change it afterwards (rename a factor, edit a finding, change the model under a signed-off version) and the sign-off no longer counts: the thing drops back, and the report shows the sign-off as given for an earlier state. Renaming or retyping a factor or link also clears its check. Nothing is deleted. `latris mature propose <thing>` takes a thing back to proposed: it clears the check and marks a standing sign-off withdrawn, with who withdrew it and when.
+A sign-off covers the thing as it was when signed. Change it afterwards (rename a factor, edit a finding, change the model under a signed-off version) and the sign-off no longer counts: the thing drops back, and the report shows the sign-off as given for an earlier state. Renaming or retyping a factor or link also clears its check. Nothing is deleted.
+
+What counts as a change follows one rule, in the model and in its data:
+
+- **Something you made** (a factor, a link, a finding, a source, a dataset, a scenario, a test, a decision threshold, a step of a recipe) keeps its check and its sign-off until that thing itself changes. Changing something else leaves them standing: signing off a factor is not undone by a new link, and a reviewed step is not undone by another step in its recipe.
+- **Something that is computed** loses its sign-off when anything it was computed from changes. A sign-off about the whole model, or about a version, covers everything the model says, and the data its factors are bound to: change a bound dataset, a step behind a bound output or the binding, and it lapses. A sign-off about a result doesn't count while the result is out of date, that is, while the model or the data it was computed from has changed since. Accepting an output for a factor (a sign-off about its binding) lapses when anything the output is made from changes.
+
+Put what a sign-off covered back exactly as it was and it counts again. `latris mature propose <thing>` takes a thing back to proposed: it clears the check and marks a standing sign-off withdrawn, with who withdrew it and when.
 
 Only a person checks or signs off. An AI agent can record one only when you have looked at the thing yourself and asked it to.
 

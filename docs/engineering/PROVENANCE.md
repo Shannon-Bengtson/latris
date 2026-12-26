@@ -184,8 +184,9 @@ report reads "proposed by *agent*, for *person*".
   found, which one field can't.
 - **Changing a thing clears its check.** An edited value is a new value
   nobody has checked. A sign-off records the fingerprint of what it covered;
-  when the thing changes, the sign-off is shown as given for an earlier
-  state, and the thing is no longer signed off.
+  when that changes, the sign-off is shown as given for an earlier
+  state, and the thing is no longer signed off. What a sign-off covers is
+  one rule for every kind of thing: "What a sign-off covers", below.
 - **A step's check is a review of its definition** (DATA.md → "Trust";
   `operations/step_review.py`): its code, settings, docstring, checks and
   key. A step can change without Latris, since its code is a file someone
@@ -195,14 +196,71 @@ report reads "proposed by *agent*, for *person*".
   did), and the run it was made with (`run_id`). It holds while the
   definition has that fingerprint, so a change to any part clears it,
   whoever made the change and with what; the stored check is then shown as
-  no longer standing. A sign-off about a step covers the same and lapses the
-  same way. A different environment clears nothing: when the step's latest
+  no longer standing. A different environment clears nothing: when the step's latest
   run used other versions than the run it was reviewed with, the block says
   which.
 - **A sign-off covers what it is about.** One about the project is the
-  project's rung; it doesn't mark each value signed off.
+  project's rung; it doesn't mark each value signed off, and one about a
+  value says nothing of the project.
 - **An entry stops at Checked**: a sign-off is an entry, and entries are
   never about entries.
+
+### What a sign-off covers
+
+One rule, the same in the model and in its data (the founder, 2026-12-23;
+[#469](https://github.com/Shannon-Bengtson/latris/issues/469)):
+
+- **A thing a person made** carries its own check and sign-off, which lapse
+  only when that thing changes. A change anywhere else leaves them standing:
+  a factor's sign-off survives a new link, a step's survives another step
+  in its recipe, a dataset's survives a change to the model.
+- **A thing that is computed** loses its sign-off when anything it was
+  computed from changes, however the change was made.
+
+A lapsed sign-off stays on record and is shown as given for an earlier
+state; nothing is signed off again by itself. Put what it covered back
+exactly and it stands again. `schema/targets.py` says which each kind is
+(`TargetKind.computed`), `operations/maturity.py::Ladder.fingerprint` takes
+what a sign-off about it covers, and `tests/operations/test_signoff_rule.py`
+walks every registered kind: this table must name it, a made thing's check
+and sign-off must stand when everything around it changes, and a computed
+thing's sign-off must lapse when something it was computed from does.
+
+| Kind | Which | A sign-off about it covers |
+|---|---|---|
+| the model | **computed** | Everything the model says: the map and every file under `views/` (model types, values, mappings, saved scenarios), without the provenance fields; and, for each factor bound to data, its binding with everything the bound column is made from (as for a binding, below). Data no factor is bound to is not part of it. |
+| a version | **computed** | The same, as that version has it. |
+| a result | **computed** | Its record, while the result is not out of date: the model it was computed from and each input it read are what they were (`analysis_results.is_stale`). While it is out of date no sign-off about it stands, one given in that time included. |
+| a binding of data to a factor | **computed** | The binding, and everything its column is made from: the step that makes the output and every step upstream of it, each by its definition and by what it reads, and the datasets they start from by their fingerprints (`_bindings.upstream`). This is the acceptance of an output for a factor (DATA.md → "Trust"). The binding's check is of the statement a person made, and follows the binding alone. |
+| a factor | **made** | What it says. A link to or from it is not part of it. |
+| a link | **made** | What it says. A change to the factor at either end is not a change to the link. |
+| a finding | **made** | What it says. |
+| a mapping | **made** | The mapping as stored. |
+| a milestone | **made** | The milestone as recorded. |
+| a source | **made** | Its record in the library. |
+| a dataset | **made** | Its registration and the bytes of its file: a changed value changes it. |
+| a scenario | **made** | The scenario: its name and what it changes. |
+| a test | **made** | The test: what it changes, what it reads and what it holds the model to. That its latest run was of an earlier model is said of the run (MODEL_TESTING.md), and lapses nothing. |
+| a decision threshold | **made** | The threshold as stored: the factor, the number and which side of it is meant. |
+| a step of a recipe | **made** | Its definition, as a review of it covers: its code, settings, docstring, checks and key ("One ladder", above). Its name, what it reads and the environment are not part of it. |
+
+For a made thing, "what it says" is every stored field but the provenance
+fields that say where it came from and who checked it (`origin`,
+`source_id`, `checked`): checking a thing, or recording where it came from,
+lapses nothing. Its `rationale` is part of what it says.
+
+A check (`checked`) is a person's own look at a thing as it is recorded, so
+it follows that thing alone, on a computed thing too: a result's check is of
+its numbers and stays when the model moves on, though the result is then
+shown as out of date and no sign-off about it stands.
+
+**A sign-off given before a kind's cover was widened** is read against the
+wider cover, so it is shown as given for an earlier state and never as
+standing. Bound data joined the model's cover in #469: a sign-off about the
+model or a version given before that lapses in a project that has
+bindings, and stands as before in one that has none. A result's sign-off
+records the same fingerprint as before, and stands only while the result is
+not out of date.
 
 ### One shape for what a thing came from
 
