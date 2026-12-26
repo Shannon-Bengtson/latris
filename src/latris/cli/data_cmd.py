@@ -3,7 +3,7 @@
 ``data add`` puts a file's bytes in the project's data store (a CSV or TSV table; a NetCDF file or a Zarr
 folder, a grid) and commits its registration; data is
 prepared by a recipe's steps, never edited in place. ``list``, ``show`` and ``remove`` are built from the
-operations' specs (``operations/specs/data.py``), as the routes are; ``add`` takes a file on this machine,
+operations' specs (``operations/specs/data/``), as the routes are; ``add`` takes a file on this machine,
 which the app uploads instead.
 """
 

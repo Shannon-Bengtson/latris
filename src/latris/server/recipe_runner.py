@@ -34,7 +34,8 @@ from starlette.concurrency import run_in_threadpool
 from latris.operations import recipe_edit, recipe_runner, write_lock
 from latris.operations.recipe_runner import Runner
 from latris.operations.spec import OpContext
-from latris.operations.specs.data import DraftTried, RecipeRun, draft_shown
+from latris.operations.specs.data.drafts import DraftTried, draft_shown
+from latris.operations.specs.data.recipes import RecipeRun
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema.hosted_runs import RunStateName, SubmittedRun
 from latris.server.deps import Root

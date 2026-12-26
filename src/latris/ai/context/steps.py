@@ -4,7 +4,7 @@ A step is a provenance target (PROVENANCE.md → "Targets"), so the prompts that
 propose assumptions, decisions and questions can be pointed at one. They are given what a reader of the
 step knows, read through what shows it to a person:
 
-- from ``data step show`` (``operations/specs/data.py::step_show``): its name, the function it runs, where
+- from ``data step show`` (``operations/specs/data/building.py::step_show``): its name, the function it runs, where
   its code came from, who wrote it and whether a person has checked it, what it reads, its settings, its
   key and its checks;
 - its function's docstring, read from the file's text;
@@ -86,7 +86,7 @@ def _settings(params: dict[str, Any]) -> list[str]:
 def _definition(paths: ProjectPaths, recipe_id: str, step_id: str, name: str) -> str:
     """What ``data step show`` says of the step, and its function's docstring."""
     from latris.operations.spec import OpContext
-    from latris.operations.specs.data import StepInput, step_show
+    from latris.operations.specs.data.building import StepInput, step_show
 
     shown = step_show(StepInput(recipe=recipe_id, step=step_id), OpContext(root=paths.root))
     step = shown.step

@@ -1,5 +1,5 @@
 """Dataset endpoints. Listing, showing and removing one are built from the operations' specs
-(``operations/specs/data.py``), as the ``data`` commands are; an upload, a column's metadata, a page of rows
+(``operations/specs/data/``), as the ``data`` commands are; an upload, a column's metadata, a page of rows
 and a column's statistics are written here. The rows and statistics are read from the store
 (``operations/data_access.py``); nothing here changes a dataset's bytes."""
 
