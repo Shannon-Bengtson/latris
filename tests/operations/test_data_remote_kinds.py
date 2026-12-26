@@ -373,6 +373,26 @@ def test_a_step_that_reads_a_dataset_whole_does_not_have_its_copy_fetched(root: 
     assert there.fetched == [registered.fingerprint]  # its bytes, and not the copy only a scan reads
 
 
+def test_a_copy_on_neither_side_leaves_a_lazy_step_to_read_the_bytes_from_the_remote(
+    root: Path, tmp_path: Path
+) -> None:
+    """The copy is fetched when it can be, never required: with a remote that holds the dataset's bytes and
+    not the copy, a lazy step is served the old way, from the bytes it has fetched, with the same record."""
+    _recipe(root, [{"name": "first", "run": "steps/grid.py:a_site", "inputs": {"table": "readings"},
+                    "params": {"site": 0}}], ["first"], readings="readings")
+    here, _ = recipes.run("warm", root=root)
+    assert here.succeeded, here.runs[-1].error
+    registered = datasets.get_dataset("readings", root=root)
+    assert data_remote.push(root=root).ok
+    _remote_object(root, registered.table_stored_as).unlink()  # the remote has lost the copy, not the bytes
+    clone = _clone(root, tmp_path / "clone")
+    there, _ = recipes.run("warm", fresh=True, root=clone)
+    assert there.succeeded, there.runs[-1].error
+    assert there.fetched == [registered.fingerprint]
+    assert [(run.inputs, run.output) for run in there.runs] == [(run.inputs, run.output) for run in here.runs]
+    assert there.runs[0].inputs == {"table": registered.table_fingerprint}
+
+
 def test_a_copy_that_went_missing_is_stored_again_for_the_next_step_that_scans_it(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

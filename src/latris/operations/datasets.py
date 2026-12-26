@@ -112,13 +112,16 @@ def add_dataset(
     The registration records the bytes' fingerprint and size, when they were retrieved, where they came from
     (``location``, as the caller gives it; by default the file's path in the project, or its name when it is
     outside), the reference it is cited by (``reference``, a reference's key or ID), and the columns read
-    from it. A table is also put in the store as Parquet, a batch of rows at a time, and its registration
-    names that copy and the table's fingerprint (``table_stored_as``, ``table_fingerprint``;
-    ``_table_copy.py``), so a step that asks for it lazily reads only what it uses; a new version gets a copy
+    from it. A table is also put in the store as Parquet (a batch of rows at a time where its columns'
+    types can be settled that way, from the whole table otherwise; none for a table with no fingerprint),
+    and its registration names that copy and the table's fingerprint (``table_stored_as``,
+    ``table_fingerprint``; ``_table_copy.py``), so a step that asks for it lazily reads only what it uses; a
+    new version gets a copy
     of its own, and the same bytes registered again get one when they had none. Registering a file under a
     name already registered is a new version of that dataset: the bytes get a new fingerprint, the earlier
     ones go to its ``history``, and a person's check of it is cleared, as what was checked is no longer what
-    is there. The same bytes again change nothing (no commit: ``None``).
+    is there. The same bytes again change nothing (no commit: ``None``), unless the dataset had no copy of
+    its table and gets one now: that alone is committed, and it is not a new version.
     Nothing is written in the project's folders but the registration.
     """
     paths, library = _load_datasets(root)
@@ -221,14 +224,17 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
 
         fmt = format_of(file_path.name)
         require_pandas()
-        # The table goes to the store as Parquet too, a batch of rows at a time, for a step that asks for
-        # it lazily; what is registered is read from that copy, so the whole table is never held. Where the
-        # batches can't be sure of being the table the loader reads, there is no copy and the table is read
-        # whole, as it always was (``_table_copy.py`` says when).
+        # The table goes to the store as Parquet too, for a step that asks for it lazily: a batch of rows
+        # at a time, with what is registered worked out from the batches, so the whole table is never held.
+        # Where the batches can't be sure of being the table the loader reads (``_table_copy.py`` says
+        # when), the table is read whole, as it always was, and the copy is made from that; a table with
+        # no fingerprint at all has none.
         copy = _table_copy.make(root, file_path, fmt)
         if copy is None:
             df = read_table(file_path, fmt)
-            rows, columns, table = len(df), infer_column_specs(df), {}
+            rows, columns = len(df), infer_column_specs(df)
+            whole = _table_copy.from_table(root, df)
+            table = {} if whole is None else {"table_stored_as": whole[0], "table_fingerprint": whole[1]}
         else:
             rows, columns = copy.rows, copy.columns
             table = {"table_stored_as": copy.stored_as, "table_fingerprint": copy.fingerprint}

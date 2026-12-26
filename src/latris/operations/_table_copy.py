@@ -22,9 +22,14 @@ certain however pandas itself divides the file while reading:
   which has no fingerprint at all).
 
 Anything else (a column that is numbers in one batch and text in another, unsigned or oversized integers,
-rows with more fields than the header, a file with no rows) and ``make`` returns None: the dataset is
-registered as it always was, read whole, with no copy, and a step that asks for it lazily is served as
-before. The second pass reads the batches again, gives each column its settled type and writes the copy.
+rows with more fields than the header, a file with no rows) and ``make`` returns None. The second pass
+reads the batches again, gives each column its settled type and writes the copy.
+
+**A table the batches can't settle is copied from the whole table.** Registering then reads the file whole
+through the loader's reader, as it always did, and ``from_table`` stores that table as the copy, with its
+fingerprint: the loader's table itself, so nothing has to be settled. Only a table with no fingerprint at
+all (a column of mixed values), or one Parquet doesn't give back as it was, has no copy; a step that asks
+for such a dataset lazily is served as it was before copies were made, which fails on the same table.
 """
 
 from __future__ import annotations
@@ -33,7 +38,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations._table_identity import TableTypeError, table_fingerprint_batched
+from latris.operations._table_identity import (
+    TableTypeError,
+    as_table,
+    table_fingerprint,
+    table_fingerprint_batched,
+)
 from latris.repo import store
 from latris.schema.datasets import ColumnSpec, DatasetFormat
 
@@ -61,7 +71,8 @@ class TableCopy:
 def make(root: Path, file_path: Path, fmt: DatasetFormat) -> TableCopy | None:
     """Put the table in *file_path* in the store as Parquet, a batch at a time, and say what it is; None
     when the batches can't be sure of being the table the loader reads (the module's text says when), with
-    nothing stored. Bytes that can't be read as a table raise as they do when read whole."""
+    nothing stored: the caller then reads the table whole and makes the copy from that (``from_table``).
+    Bytes that can't be read as a table raise as they do when read whole."""
     from latris.operations._tables import infer_column_specs, read_table_batches
 
     try:
@@ -113,6 +124,28 @@ def make(root: Path, file_path: Path, fmt: DatasetFormat) -> TableCopy | None:
         except TableTypeError:
             return None
         return TableCopy(store.put_file(root, target), fingerprint, rows, specs)
+
+
+def from_table(root: Path, read: pd.DataFrame) -> tuple[str, str] | None:
+    """Put a table read whole (as the loader's reader gave it) in the store as Parquet, and return the
+    copy's object and the table's fingerprint; None, with nothing stored, when the table has no fingerprint
+    or doesn't read back from Parquet as the table it was."""
+    import io
+
+    import pandas as pd
+    import pyarrow as pa
+
+    try:
+        table = as_table(read)
+        fingerprint = table_fingerprint(table)
+        buffer = io.BytesIO()
+        table.to_parquet(buffer, engine="pyarrow", index=False, row_group_size=BATCH_ROWS)
+        back = as_table(pd.read_parquet(io.BytesIO(buffer.getvalue()), engine="pyarrow"))
+        if table_fingerprint(back) != fingerprint:
+            return None
+    except (TableTypeError, pa.ArrowInvalid, pa.ArrowTypeError, pa.ArrowNotImplementedError):
+        return None
+    return store.put_bytes(root, buffer.getvalue()), fingerprint
 
 
 def _plain(batch: pd.DataFrame, names: list[str], start: int) -> bool:

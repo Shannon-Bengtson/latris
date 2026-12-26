@@ -272,34 +272,74 @@ class TestTableCopy:
         assert ds_ops.add_dataset(sample_csv, root=project) == (again, None)  # and a third time changes nothing
 
     @pytest.mark.parametrize("columns", [
-        {"mixed": [1] * 30 + ["x"] * 20},                  # numbers in some batches, text in others
         {"code": ["x"] * 30 + ["12"] + ["y"] * 19},        # text, one value of which reads as a number alone
         {"flag": ["x"] * 30 + ["True"] + ["y"] * 19},      # or as true
-        {"open": [True] * 30 + [None] * 20},               # true and false with gaps
         {"large": [2 ** 60] * 30 + [0.5] * 20},            # whole numbers a decimal can't hold, among decimals
-        {"huge": [2 ** 63 + 5] * 50},                      # past the largest whole number a table's type holds
+        {"huge": [2 ** 63 + 5] * 50},                      # past the largest whole number a signed type holds
     ], ids=lambda columns: next(iter(columns)))
-    def test_a_table_the_batches_cannot_be_sure_of_is_registered_as_before(self, project, tmp_path, columns) -> None:
-        """Where a batch's own values can't settle the type reading the file whole gives a column, no copy is
-        made: the dataset is registered from the whole table, as it always was, and reads as it always did."""
+    def test_a_table_the_batches_cannot_settle_is_copied_from_the_whole_table(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """Where a batch's own values can't settle the type reading the file whole gives a column, the file is
+        read whole, as registering always read it, and the copy is that table: the loader's own."""
+        import pandas as pd
+
+        from latris.operations import _tables
+        from latris.operations._table_identity import as_table, table_fingerprint
         from latris.operations._tables import infer_column_specs
 
-        before = store.status(project).objects
+        whole: list[Path] = []
+        real = _tables.read_table
+        monkeypatch.setattr(_tables, "read_table", lambda file, fmt: whole.append(file) or real(file, fmt))
         dataset, _ = ds_ops.add_dataset(_csv(tmp_path, "odd.csv", columns), root=project)
-        assert dataset.table_stored_as is None and dataset.table_fingerprint is None
-        assert store.status(project).objects == before + 1  # its bytes alone
-        loaded = data_access.load("odd", project).table
+        assert len(whole) == 1  # read whole, once, to register it
+        loaded = as_table(data_access.load("odd", project).table)
+        assert dataset.table_fingerprint == table_fingerprint(loaded)
+        copy = pd.read_parquet(store.path(project, dataset.table_stored_as))
+        assert table_fingerprint(as_table(copy)) == dataset.table_fingerprint
         assert dataset.rows == len(loaded) == 50 and dataset.columns == infer_column_specs(loaded)
-        assert "table_" not in ProjectPaths(project).data_datasets_yaml.read_text(encoding="utf-8")
 
-    def test_a_file_with_no_rows_or_more_fields_than_its_header_has_no_copy(self, project, tmp_path) -> None:
+    def test_a_file_with_no_rows_or_more_fields_than_its_header_is_copied_from_the_whole_table(
+            self, project, tmp_path) -> None:
+        from latris.operations._table_identity import as_table, table_fingerprint
+
         empty = tmp_path / "empty.csv"
         empty.write_text("a,b\n", encoding="utf-8")
-        assert ds_ops.add_dataset(empty, root=project)[0].table_stored_as is None
-        indexed = tmp_path / "indexed.csv"
+        indexed = tmp_path / "indexed.csv"  # pandas takes the first field of each row as an index, which no table has
         indexed.write_text("a,b\n" + "".join(f"row {i},{i},{i}\n" for i in range(40)), encoding="utf-8")
-        dataset, _ = ds_ops.add_dataset(indexed, root=project)
-        assert dataset.table_stored_as is None and dataset.rows == 40
+        for file, rows in ((empty, 0), (indexed, 40)):
+            dataset, _ = ds_ops.add_dataset(file, root=project)
+            loaded = as_table(data_access.load(dataset.name, project).table)
+            assert dataset.rows == len(loaded) == rows
+            assert dataset.table_stored_as is not None
+            assert dataset.table_fingerprint == table_fingerprint(loaded)
+
+    @pytest.mark.parametrize("columns", [
+        {"mixed": [1] * 30 + ["x"] * 20},                  # numbers in some batches, text in others
+        {"open": [True] * 30 + [None] * 20},               # true and false with gaps
+    ], ids=lambda columns: next(iter(columns)))
+    def test_a_table_with_no_fingerprint_has_no_copy_and_is_registered_as_before(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """A column pandas reads as mixed values has no type a table's fingerprint covers, whole or in
+        batches: no run can read such a dataset as a table today, and it gets no copy."""
+        from latris.operations import _tables
+        from latris.operations._table_identity import TableTypeError, as_table, table_fingerprint
+        from latris.operations._tables import infer_column_specs
+
+        if "mixed" in columns:
+            # pandas reads a large file in parts and joins them, which is how a column comes to hold numbers
+            # and text at once; in a file this small that takes asking for it.
+            real = _tables.read_table
+            monkeypatch.setattr(_tables, "read_table", lambda file, fmt: real(file, fmt).astype(
+                {"mixed": object}).assign(mixed=lambda t: [int(v) if v.isdigit() else v for v in t["mixed"]]))
+        before = store.status(project).objects
+        dataset, _ = ds_ops.add_dataset(_csv(tmp_path, "odd.csv", columns), root=project)
+        loaded = data_access.load("odd", project).table
+        with pytest.raises(TableTypeError):
+            table_fingerprint(as_table(loaded))
+        assert dataset.table_stored_as is None and dataset.table_fingerprint is None
+        assert store.status(project).objects == before + 1  # its bytes alone
+        assert dataset.rows == len(loaded) == 50 and dataset.columns == infer_column_specs(loaded)
+        assert "table_" not in ProjectPaths(project).data_datasets_yaml.read_text(encoding="utf-8")
 
     def test_a_file_that_is_not_a_table_stores_nothing(self, project, tmp_path) -> None:
         bad = tmp_path / "bad.csv"

@@ -201,7 +201,7 @@ says what to install); `dev` installs them, so the shapes tests run wherever the
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
-registers one (`add_dataset`: the bytes to the store, the registration committed; a table's Parquet copy and its table's fingerprint with it, made a batch at a time by `operations/_table_copy.py`, which makes none where the batches can't be sure of being the table the loader reads: change how the loader reads a table (`_tables.read_table`) and that module's rules change with it; changed bytes under the
+registers one (`add_dataset`: the bytes to the store, the registration committed; a table's Parquet copy and its table's fingerprint with it, made a batch at a time by `operations/_table_copy.py`, or from the whole table where the batches can't be sure of being the table the loader reads (`from_table`; none for a table with no fingerprint): change how the loader reads a table (`_tables.read_table`) and that module's rules change with it; changed bytes under the
 same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
 `Dataset.grid` saying what it holds, and a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile is shapes,
 with `Dataset.shapes`) and never changes the bytes. `Dataset.rows` and `columns` are a table's: a grid and

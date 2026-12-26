@@ -83,7 +83,8 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   machine with little disk can't hold. So a run asks for the objects each step reads just before the
   step runs (`operations/data_remote.ensure`): the bytes of a registered dataset when the run first reads
   it, and the output of an earlier step. Which objects those are is each kind of data's to say ("A kind
-  of data", below): one object for a table or a NetCDF file; for a grid's folder its manifest and then
+  of data", below): one object for a table or a NetCDF file, and for a table dataset a step asks for
+  lazily also the Parquet copy of its table ("Datasets", below); for a grid's folder its manifest and then
   every file the manifest names, so the whole folder is here before it is opened. One the local store
   lacks comes from the remote, checked
   against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
@@ -155,8 +156,8 @@ copy of its table, made when it is registered and named on the registration with
 fingerprint (`table_stored_as`, `table_fingerprint`; `operations/_table_copy.py`). The copy is what a
 step that asks for the dataset lazily scans (below, "A large table, lazily"), and it is one of the
 objects the project needs, so `data push`, `data pull` and `data store status` carry it. It is made a
-batch of rows at a time and fingerprinted from the copy itself, so registering a table never holds the
-whole of it. A new version of the dataset has a copy of its own; the earlier versions keep their bytes
+batch of rows at a time and fingerprinted from the copy itself, so registering a table doesn't hold
+the whole of it (the next paragraph says when it does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
 alone.
 
 **The copy is the table the loader reads, or it isn't made.** Everything else reads a dataset's bytes
@@ -166,11 +167,13 @@ each batch, and the copy is made only where that settles the type the whole read
 throughout; whole numbers and decimals (decimals, unless a value is too large for a decimal to hold a
 whole number exactly); true and false throughout; text throughout, no value of which would read as a
 number or as true or false on its own. Batches with no value at all fit a column of decimals or of
-text. Anything else (numbers in one batch and text in another, integers too large for the table's
-type, a file with no rows) and there is no copy: the dataset is registered from the whole table, as it
-always was, and a step that asks for it lazily is served as below. A dataset registered before the
-copy existed has neither field and is read as it always was; registering the same bytes again gives
-it the copy, and nothing else about it changes.
+text. Anything else (numbers in one batch and text in another, text with a number-like value,
+integers too large for the table's type, a file with no rows) and the dataset is registered from the
+whole table, as it always was, and its copy is that table, stored with its fingerprint: nothing has
+to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
+that reads as mixed values) has no copy, and a step that asks for it lazily is served as below. A
+dataset registered before the copy existed has neither field and is read as it always was;
+registering the same bytes again gives it the copy, and nothing else about it changes.
 
 A dataset made elsewhere (a notebook, a GIS, an existing pipeline) is registered the same way, with
 what produced it. Its lineage is **claimed**: Latris has the person's word, not a record. This is the
@@ -583,7 +586,7 @@ def one_year(table: ds.Dataset, *, year):
   is the one on the registration: the runner reads no table to prepare it, and only such a step has
   the copy fetched from the remote. The copy is kept while the run scans it, whatever the store's
   limit. A dataset whose registration names no copy (registered before copies were made, or a table
-  the batches couldn't be sure of), or whose copy is neither here nor on the remote, is read whole
+  with no fingerprint), or whose copy is neither here nor on the remote, is read whole
   through the one loader, its table put in the store as Parquet once a run, and that is scanned.
   Either copy isn't one of the step's own files (above): the scan reads it through pyarrow, which
   the runner doesn't see, but a step that opens the copy itself is stopped like any other store
