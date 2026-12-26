@@ -131,8 +131,14 @@ def anomaly(
     if leap_day == "29-february" and bool(leap.any()) and 229 not in have:
         raise ValueError("The field has a 29 February and the climatology none: give leap_day=28-february or "
                          "leap_day=missing.")
-    if leap_day != "29-february":
+    if leap_day == "28-february":
         key = key.where(~leap, 228)
+    elif leap_day == "missing" and bool(leap.any()):
+        # A 29 February's anomaly is masked below, so it needs no day of the climatology: it is given a day
+        # the climatology holds only so that the lookup finds one.
+        if not have:
+            raise ValueError("The climatology holds no day.")
+        key = key.where(~leap, min(have))
     lacking = sorted({int(k) for k in key.values} - have)
     if lacking:
         days = ", ".join(f"{k // 100:02d}-{k % 100:02d}" for k in lacking[:5])

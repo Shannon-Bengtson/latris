@@ -178,6 +178,32 @@ def test_what_a_29_february_is_matched_to_is_the_setting() -> None:
         anomaly(field, pooled)
 
 
+def test_a_29_february_left_missing_needs_no_day_of_the_climatology() -> None:
+    """With ``missing`` a 29 February is masked, so neither it nor the 28 February it would otherwise be
+    matched to has to be in the climatology (the batch's second review, latris#511 finding 4)."""
+    whole = noisy_field()
+    own = climatology(whole, first_year=2000, last_year=2002, leap_day="remove")
+    days = pd.DatetimeIndex(whole.time.values).strftime("%m-%d")
+    field = whole.isel(time=np.flatnonzero(days != "02-28"))  # a 29 February, and no 28 February
+    normal = own.drop_sel(month_day=[228])                    # neither 28 nor 29 February
+    assert 229 not in normal["month_day"].values
+    out = anomaly(field, normal, leap_day="missing")["tas"]
+    by_day = {int(k): normal["tas"].sel(month_day=k).values for k in normal["month_day"].values}
+    for i, t in enumerate(pd.DatetimeIndex(field.time.values)):
+        if (t.month, t.day) == (2, 29):
+            assert np.isnan(out.values[i]).all()
+        else:
+            expected = field["tas"].values[i] - by_day[t.month * 100 + t.day]
+            np.testing.assert_allclose(out.values[i], expected, atol=1e-12, equal_nan=True)
+    # The other settings still need the day they match a 29 February to, and any other day is still refused.
+    with pytest.raises(ValueError, match="no day for 1 calendar day.*02-28"):
+        anomaly(field, normal, leap_day="28-february")
+    with pytest.raises(ValueError, match="no day for 1 calendar day.*07-04"):
+        anomaly(field, normal.drop_sel(month_day=[704]), leap_day="missing")
+    with pytest.raises(ValueError, match="holds no day"):
+        anomaly(field.sel(time=["2000-02-29"]), normal.isel(month_day=[]), leap_day="missing")
+
+
 def test_the_anomaly_stays_lazy_and_leaves_its_inputs_unchanged() -> None:
     field = calendar_field().chunk({"time": 400})
     normal = climatology(field, first_year=2000, last_year=2005)
