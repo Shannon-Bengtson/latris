@@ -35,6 +35,11 @@ class TargetKind:
     # Attributes it has once for each model type, written "<name>:<model type>": the project's choice
     # of a model type ("model_type:bn") and that type's settings ("settings:bn").
     per_model_type: tuple[str, ...] = ()
+    # What a sign-off about it covers (PROVENANCE.md → "What a sign-off covers"). A thing a person made
+    # (the default) is covered as it is: its check and its sign-off lapse when it changes, and a change
+    # anywhere else leaves them standing. A computed thing is covered with everything it was computed
+    # from, and its sign-off lapses when any of that changes. ``operations/maturity.py`` takes the cover.
+    computed: bool = False
 
 
 PROJECT = TargetKind(
@@ -47,6 +52,7 @@ PROJECT = TargetKind(
         "coverage_dimensions", "granularity_level", "audience",
     ),
     per_model_type=("model_type", "settings"),
+    computed=True,  # a sign-off about the whole model covers everything the model says and rests on
 )
 FACTOR = TargetKind(
     name="factor", id_kind="node", words="a factor",
@@ -58,12 +64,12 @@ LINK = TargetKind(
 )
 FINDING = TargetKind(name="finding", id_kind="finding", words="a finding", attributes=("statement",))
 MAPPING = TargetKind(name="mapping", id_kind="mapping", words="a mapping")
-VERSION = TargetKind(name="version", id_kind="version", words="a version")
+VERSION = TargetKind(name="version", id_kind="version", words="a version", computed=True)  # the model, there
 MILESTONE = TargetKind(name="milestone", id_kind="milestone", words="a milestone")
 # A source is named by its citation key; a dataset by its name; a result by the ID of its run.
 SOURCE = TargetKind(name="source", id_kind="reference", words="a source")
 DATASET = TargetKind(name="dataset", id_kind="dataset", words="a dataset", attributes=("description",))
-RESULT = TargetKind(name="result", id_kind="analysis-run", words="a result")
+RESULT = TargetKind(name="result", id_kind="analysis-run", words="a result", computed=True)
 # A saved scenario of any model type, named by its name. ``values`` is what it changes.
 SCENARIO = TargetKind(name="scenario", id_kind="scenario", words="a scenario", attributes=("description", "values"))
 
@@ -85,9 +91,10 @@ STEP = TargetKind(name="step", id_kind="step", words="a step of a recipe", attri
 
 # A binding (``schema/bindings.py``): the statement that a column of a recipe's output, or of a dataset,
 # measures a factor. Accepting an output for a factor is a sign-off about its binding (DATA.md → "Trust").
-# ``column`` is which column it reads and ``units`` what it is read in.
+# ``column`` is which column it reads and ``units`` what it is read in. The statement is a person's, and
+# its check follows it alone; what a sign-off about it accepts is the output, which is computed.
 BINDING = TargetKind(name="binding", id_kind="binding", words="a binding of data to a factor",
-                     attributes=("column", "units"))
+                     attributes=("column", "units"), computed=True)
 
 TARGET_KINDS: tuple[TargetKind, ...] = (
     PROJECT, FACTOR, LINK, FINDING, MAPPING, VERSION, MILESTONE, SOURCE, DATASET, RESULT, SCENARIO, TEST,

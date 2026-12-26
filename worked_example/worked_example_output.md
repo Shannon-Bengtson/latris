@@ -12706,23 +12706,47 @@ The report's trace (`reports/report.md`):
 - **Age**, **Heart health** rest on judgement alone: no data is bound to them.
 ```
 
+_Sign-offs follow one rule. Something a person made (a factor, a step, a dataset) keeps its sign-off until that thing itself changes. Something computed loses it when anything it was computed from changes, and the model as a whole is computed: a sign-off about it covers the map, the values, and the data its factors are bound to._
+
+### `latris signoff add The model and the data it rests on --role Lead modeller`
+
+```
+recorded signoff signoff_01KE78EWRVP8MXD6E7QR5YZ0E0 · commit 46fd6200ad
+```
+
+### `latris provenance --model`
+
+```
+the model    signed off
+  Sign-offs     Demo Runner, Lead modeller, 2026-01-05; tests then: 8 tests: 2 passed, 6 not run.
+```
+
 _A factor has one binding. Binding a bound factor changes that binding: it keeps its ID and everything recorded about it, and it is no longer checked or accepted, since the sign-off was about the column it read before. Binding it to what it already reads changes nothing and says so._
 
 ### `latris data bind Age heart-by-age/relative --column age_band`
 
 ```
 bound Age: column age_band of heart-by-age/relative 
-(binding_01KE78EWRVP8MXD6E7QR5YZ0E0) · commit 8baf258a17
+(binding_01KE78EWRXGV0WTRM282BH7V26) · commit 8baf258a17
   Analyses and tests of this data now read that column for the factor. Accept it
 with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
 --target <id>`.
+```
+
+_Binding Age changed what the model rests on, so the sign-off about the whole model is now shown as given for an earlier state. The acceptance of Exercise's binding is about that binding and what its own column is made from, and still stands._
+
+### `latris provenance --model`
+
+```
+the model
+  Sign-offs     Demo Runner, Lead modeller, 2026-01-05, given for an earlier state; tests then: 8 tests: 2 passed, 6 not run.
 ```
 
 ### `latris data bind Age heart-by-age/relative --column Age`
 
 ```
 changed the binding to Age: column Age of heart-by-age/relative 
-(binding_01KE78EWRVP8MXD6E7QR5YZ0E0) · commit 82d8988ea9
+(binding_01KE78EWRXGV0WTRM282BH7V26) · commit 82d8988ea9
   The factor was bound already: this is that binding, with what was recorded 
 about it. It is no longer checked, and a sign-off about it no longer stands.
   Analyses and tests of this data now read that column for the factor. Accept it
@@ -12735,14 +12759,14 @@ with a sign-off naming it by that ID: `latris signoff add "…" --role "…"
 ```
 01KE78EWRR  Exercise: column exercise_hours of heart-by-age/relative (hours)  
 (accepted)
-01KE78EWRV  Age: column Age of heart-by-age/relative  (proposed)
+01KE78EWRX  Age: column Age of heart-by-age/relative  (proposed)
 ```
 
 ### `latris data bind Age heart-by-age/relative --column Age`
 
 ```
 error: Age: column Age of heart-by-age/relative is the binding already 
-(binding_01KE78EWRVP8MXD6E7QR5YZ0E0): nothing to change
+(binding_01KE78EWRXGV0WTRM282BH7V26): nothing to change
 ```
 
 _One that is no longer wanted is removed, named by its ID or by its factor._
@@ -12750,7 +12774,7 @@ _One that is no longer wanted is removed, named by its ID or by its factor._
 ### `latris data binding remove Age`
 
 ```
-removed binding binding_01KE78EWRVP8MXD6E7QR5YZ0E0 · commit 9745aaff1c
+removed binding binding_01KE78EWRXGV0WTRM282BH7V26 · commit 9745aaff1c
 ```
 
 _Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; --se model gives those, recorded beside the robust estimate._
@@ -12861,18 +12885,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWRXGV0WTRM282BH7V26 · commit
+recorded, not yet checked · run analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWRXGV0WTRM282BH7V26
+analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWRXGV0WTRM282BH7V26`
+### `latris mature review analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y`
 
 ```
-checked analysis-run_01KE78EWRXGV0WTRM282BH7V26 · commit f42052e5fa
+checked analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y · commit a33524f57f
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -12896,7 +12920,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWS5HWCP9H5VD9FXS3H9 · 
+assumptions_limitations (dag) · interpret-section_01KE78EWS797DHNHCMD2ZNQ1JJ · 
 state=claims_only
 
 Claims
@@ -12917,14 +12941,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWSKTRM2Y9ETQY0AKR5S) · commit 
+added variable Grip strength (node_01KE78EWSNMXTRPNC23MTGJ8TS) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWSMYJNNWS4ZE3ZSVFDH (causal) · commit fc12750662
+added edge edge_01KE78EWSPH6R2MZT589VMYYT4 (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -12942,7 +12966,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWSNMXTRPNC23MTGJ8TS
+correlation at most 0.1 in size  test_01KE78EWSQMHMQ19EXHW6C9G3M
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -12950,7 +12974,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWSNMXTRPNC23MTGJ8TS`
+test_01KE78EWSQMHMQ19EXHW6C9G3M`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -12969,7 +12993,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWSS2H3XF29W72SAVHC7
+partial rank correlation at most 0.1 in size  test_01KE78EWSVTAMNERAZ1EK1V648
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -12985,13 +13009,13 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWSVTAMNERAZ1EK1V648
+health vanishes  test_01KE78EWSX61YDT74P99HBTZT2
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWSVTAMNERAZ1EK1V648`
+test_01KE78EWSX61YDT74P99HBTZT2`
 ```
 
 ### `latris test run`
@@ -13025,19 +13049,19 @@ test_01KE78EWRK6AB5M0992DS1TG21
 passed  set_cells: no other cell changes  test_01KE78EWRN45VTKC4E4XNYEE6E
     It is 10.
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWSNMXTRPNC23MTGJ8TS
+correlation at most 0.1 in size  test_01KE78EWSQMHMQ19EXHW6C9G3M
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWSS2H3XF29W72SAVHC7
+test_01KE78EWSVTAMNERAZ1EK1V648
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWSVTAMNERAZ1EK1V648
+Heart health vanishes  test_01KE78EWSX61YDT74P99HBTZT2
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -13050,19 +13074,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWTQXVKEA3N3M58GREAZ) · commit 6732b4744a
+added variable Income (node_01KE78EWTSBFN3ZB7352KHKYYB) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWTRRYCZGTQV1FTFTS6N (causal) · commit b263d5e3a7
+added edge edge_01KE78EWTTGVK6SA1FCKXQ2SQH (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWTSBFN3ZB7352KHKYYB (causal) · commit 190f70fc86
+added edge edge_01KE78EWTV08V02V43RWM15J77 (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`
@@ -13071,6 +13095,17 @@ added edge edge_01KE78EWTSBFN3ZB7352KHKYYB (causal) · commit 190f70fc86
 error: no valid adjustment set uses only what the dataset measures, so the 
 effect of Exercise on Heart health can't be estimated without bias under this 
 DAG. Measure one of: Income.
+```
+
+_A result that is out of date can't be signed off: a sign-off about it couldn't stand while the DAG it relied on differs, so Latris refuses and says to run the analysis again._
+
+### `latris mature approve analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y --role Lead analyst`
+
+```
+error: result analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y is out of date: the model 
+or the data it was computed from has changed since it was run, so a sign-off 
+about it couldn't stand. Run the analysis again and sign off the new result 
+(`latris results list` shows which results are out of date).
 ```
 
 

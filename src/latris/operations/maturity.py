@@ -8,9 +8,15 @@ a milestone, a version):
 - **signed off**: a named person, with a role, formally accepts it; a standing ``Signoff`` is about it.
 
 The rung is read, never stored. ``rung`` / ``Ladder.rung`` compute it from ``checked`` and the
-sign-offs; a sign-off stands while the thing is as it was when signed (``Signoff.fingerprint``) and it
+sign-offs; a sign-off stands while what it covers is as it was when signed (``Signoff.fingerprint``) and it
 hasn't been withdrawn, so nothing says "signed off" after its sign-off lapsed. Every caller that sets
 or reads a rung goes through this module.
+
+What a sign-off covers follows one rule (PROVENANCE.md → "What a sign-off covers"). A thing a person
+made is covered as it is, so a change somewhere else leaves its check and its sign-off standing. A thing
+that is computed (the project and a version as a whole, a result, a binding's accepted output) is covered
+with everything it was computed from, so a change to any of that lapses the sign-off. ``Ladder.fingerprint``
+is where each kind's cover is taken; ``schema/targets.py`` says which kind is which (``TargetKind.computed``).
 
 Derived badges (``compute_badges``) read from Evidence, Challenge, FloatSet, formalism stores,
 and Prediction; never persisted.
@@ -85,6 +91,10 @@ class _ParameterEntries(BaseModel):
 _PROVENANCE_FIELDS = frozenset({"origin", "source_id", "source_type", "checked", "supersedes"})
 
 
+# The key bound data is hashed under in ``project_fingerprint``: not a file's path, so it can't meet one.
+_BOUND_DATA = "bound data"
+
+
 def _digest(content: Any) -> str:
     text = json.dumps(content, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
@@ -113,7 +123,13 @@ def _without_provenance(value: Any) -> Any:
 
 def project_fingerprint(paths: ProjectPaths, *, ref: str | None = None) -> str:
     """Hash of what the model says: the map, and every file under ``views/`` (types, values, mappings),
-    each without its provenance blocks. What a sign-off about the project, or about a version, covered.
+    each without its provenance blocks; and, where factors are bound to data, each binding with everything
+    its column is made from (the steps behind it by their definitions, the datasets they start from by
+    their fingerprints: what a sign-off about the binding covers). What a sign-off about the project, or
+    about a version, covered: the whole model is a computed thing, so it lapses when any of these changes.
+
+    A project with no bindings hashes as it did before bound data was covered, so a sign-off given then
+    still stands there; where there are bindings it is read as given for an earlier state.
 
     With ``ref``, of the model as committed there (another version's branch), read without a checkout."""
     conceptual = paths.conceptual_yaml.relative_to(paths.root).as_posix()
@@ -130,6 +146,10 @@ def project_fingerprint(paths: ProjectPaths, *, ref: str | None = None) -> str:
         for rel in sorted(git.list_files(paths.root, ref, [conceptual, "views"])):
             if rel.endswith(".yaml"):
                 content[rel] = _without_provenance(load_raw_text(git.show_file(paths.root, ref, rel)))
+    bound = {b.id: {"binding": fingerprint_of(b), "upstream": _bindings.upstream(paths, b, ref=ref)}
+             for b in _bindings.load(paths, ref=ref)}
+    if bound:
+        content[_BOUND_DATA] = bound
     return _digest(content)
 
 
@@ -172,9 +192,21 @@ class Ladder:
         return project_fingerprint(self._paths, ref=self._ref)
 
     def fingerprint(self, thing: Any | None) -> str:
-        """The state a sign-off about ``thing`` covers; the whole model for the project and for a version."""
+        """The state a sign-off about ``thing`` covers; the whole model for the project and for a version.
+
+        A thing a person made is covered as it is. A computed thing is covered with what it was computed
+        from: the project and a version by everything the model says and the data its factors are bound
+        to, a binding by everything its column is made from, and a result by its record while the model
+        and the inputs it read are what they were. A result that is out of date
+        (``analysis_results.is_stale``) has no state a sign-off can cover: empty, which no sign-off
+        matches, so one given before stops standing and one given now never stands."""
         if thing is None or isinstance(thing, LineageNode):
             return self.project_fingerprint
+        if type(thing).__name__ == "AnalysisRun" and self._ref is None:
+            from latris.operations import analysis_results  # it imports the formalisms, which import this
+
+            if analysis_results.is_stale(thing, self._paths):
+                return ""
         location = getattr(thing, "location", None) if type(thing).__name__ == "Dataset" else None
         if location:  # a dataset is its file as well as its description: a changed value changes it
             return _digest({"dataset": fingerprint_of(thing), "file": _file_digest(self._paths.root / location)})
@@ -407,6 +439,39 @@ def rung(target: str, *, root: Path | None = None) -> Maturity:
     return Ladder(paths).rung(things[0])
 
 
+def refuse_out_of_date(thing: Any, paths: ProjectPaths) -> None:
+    """Refuse to sign off a result that is out of date (``analysis_results.is_stale``): the model or the data
+    it was computed from has changed since it was run, so it has no state a sign-off can cover
+    (``Ladder.fingerprint``) and one given now would never stand (Shannon-Bengtson/latris#522)."""
+    if type(thing).__name__ != "AnalysisRun":
+        return
+    from latris.operations import analysis_results  # it imports the formalisms, which import this
+
+    if analysis_results.is_stale(thing, paths):
+        raise ValueError(
+            f"result {thing.id} is out of date: the model or the data it was computed from has changed since "
+            "it was run, so a sign-off about it couldn't stand. Run the analysis again and sign off the new "
+            "result (`latris results list` shows which results are out of date)."
+        )
+
+
+def refuse_out_of_date_target(target_id: str | None, paths: ProjectPaths) -> None:
+    """:func:`refuse_out_of_date` for a target named by its ID (``None``: the project, never refused)."""
+    if target_id is None:
+        return
+    from latris.schema.targets import kind_of_id
+
+    kind = kind_of_id(target_id)
+    if kind is None:
+        return
+    try:
+        things, _, _ = _open(Address(kind.name, target_id), paths)
+    except (ValueError, OSError):
+        return
+    if things:
+        refuse_out_of_date(things[0], paths)
+
+
 def signoff_fingerprint(target_id: str | None, paths: ProjectPaths) -> str:
     """The fingerprint a sign-off about ``target_id`` records now: of the thing, or of the whole model for
     the project (``None``) and for a version. Empty for a target whose state can't be read here."""
@@ -502,9 +567,11 @@ def approve(
     """Sign ``target`` off: write a ``Signoff`` about it, with the fingerprint of what it covers.
 
     The sign-off is the only thing written: the rung is read from it, so it can't be said twice. It
-    stands until the thing changes or it is withdrawn (``propose``)."""
+    stands until what it covers changes or it is withdrawn (``propose``). A result that is out of date
+    can't be signed off (:func:`refuse_out_of_date`): a sign-off given then could never stand."""
     paths = require_project(root)
     resolved_id, things, _, _ = _resolve_open(target, paths)
+    refuse_out_of_date(things[0], paths)
     actor = reviewer if reviewer is not None else _author(paths.root)
 
     signoff = _entries.new_signoff(

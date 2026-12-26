@@ -75,7 +75,7 @@ class MatureApproveInput(BaseModel):
            mutates=True, person=True, output=MaturityMoved,
            examples=[{"target": "Workload", "role": "Lead", "rationale": "Matches the rota data."}])
 def approve(inp: MatureApproveInput, ctx: OpContext) -> Done[MaturityMoved]:
-    """Sign the target off: a sign-off with your name and role. It stands until the target changes."""
+    """Sign the target off: a sign-off with your name and role. It stands until what it covers changes."""
     from latris.operations import maturity
 
     ctx.require_person("Signing something off")
