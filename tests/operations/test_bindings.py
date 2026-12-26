@@ -834,7 +834,7 @@ def test_the_commands_bind_list_and_remove(project: Path) -> None:
 
 BN_SPEC = """
 model_type: bn
-factors: [{label: Rain}, {label: Sprinkler}, {label: Wet}, {label: Slippery}, {label: Season}]
+factors: [{label: Rain}, {label: Sprinkler}, {label: Wet}, {label: Slippery}, {label: Season}, {label: Puddle}]
 links:
   - {from: Rain, to: Wet}
   - {from: Sprinkler, to: Wet}
@@ -856,7 +856,7 @@ bn:
 EQ_SPEC = """
 model_type: equation_model
 outcome: Discharge
-factors: [{label: Depth}, {label: Velocity}, {label: Discharge}, {label: Weather}]
+factors: [{label: Depth}, {label: Velocity}, {label: Discharge}, {label: Weather}, {label: Flow area}]
 equation_model:
   values:
     - {node: Depth, role: input, value: 1.2, units: m}
@@ -888,13 +888,23 @@ def _build_typed(base: Path, name: str, spec: str) -> Path:
 
 
 def _build_bn(base: Path) -> Path:
-    """Rain and a sprinkler wet the grass (a Noisy-OR), wet grass is slippery; the season has no states."""
-    return _build_typed(base, "bn", BN_SPEC)
+    """Rain and a sprinkler wet the grass (a Noisy-OR), wet grass is slippery; a puddle has states and no table
+    yet; the season has no states."""
+    from latris.operations import bn as bn_ops
+
+    root = _build_typed(base, "bn", BN_SPEC)
+    bn_ops.set_state_space("Puddle", ["yes", "no"], root=root)
+    return root
 
 
 def _build_eq(base: Path) -> Path:
-    """Discharge from depth (an input) and velocity (a parameter); the weather has no role."""
-    return _build_typed(base, "eq", EQ_SPEC)
+    """Discharge from depth (an input) and velocity (a parameter); the flow area is computed and has no formula
+    yet; the weather has no role."""
+    from latris.operations import equation_model as eq
+
+    root = _build_typed(base, "eq", EQ_SPEC)
+    eq.set_role("Flow area", "computed", root=root)
+    return root
 
 
 def _build_fcm(base: Path) -> Path:
@@ -926,7 +936,9 @@ def test_a_bayesian_network_factor_holds_its_states_and_its_table_or_its_noisy_o
     monkeypatch.chdir(root)
     _check_held(root, [("Rain", "bn:cpt", "bn:noisy_or", "bn:cpt, bn:state_space"),
                        ("Rain", "bn:state_space", "bn:noisy_or", "bn:cpt, bn:state_space"),
-                       ("Wet", "bn:noisy_or", "bn:cpt", "bn:noisy_or, bn:state_space")], ("Season", "bn:cpt"))
+                       ("Wet", "bn:noisy_or", "bn:cpt", "bn:noisy_or, bn:state_space"),
+                       # A factor with states and no table yet holds the table it is still to get.
+                       ("Puddle", "bn:cpt", "bn:noisy_or", "bn:cpt, bn:state_space")], ("Season", "bn:cpt"))
 
 
 def test_an_equation_model_quantity_holds_a_value_or_a_formula_by_its_role(
@@ -936,7 +948,9 @@ def test_an_equation_model_quantity_holds_a_value_or_a_formula_by_its_role(
     monkeypatch.chdir(root)
     _check_held(root, [("Depth", "equation_model:value", "equation_model:formula", "equation_model:value"),
                        ("Velocity", "equation_model:value", "equation_model:formula", "equation_model:value"),
-                       ("Discharge", "equation_model:formula", "equation_model:value", "equation_model:formula")],
+                       ("Discharge", "equation_model:formula", "equation_model:value", "equation_model:formula"),
+                       # A computed quantity with no formula yet holds the formula it is still to get.
+                       ("Flow area", "equation_model:formula", "equation_model:value", "equation_model:formula")],
                 ("Weather", "equation_model:value"))
 
 
