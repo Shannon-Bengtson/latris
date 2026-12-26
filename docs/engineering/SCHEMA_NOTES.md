@@ -922,6 +922,11 @@ Two top-level concerns have their own files. **Both are built.**
   store, outside git (`repo/store.py`). It names them by `fingerprint`
   and keeps the earlier ones in `history`; registering changed bytes
   under the same name is a new version, and clears a person's check.
+  A table can also name a Parquet copy of its table in the store
+  (`table_stored_as`) and the table's fingerprint (`table_fingerprint`),
+  both written when it is registered and left out of the file while
+  unset, so a registration without them reads and is written as before
+  (DATA.md → "Datasets").
   Its `kind` is `table` (a CSV or TSV file), `grid` (a NetCDF file or
   a Zarr folder) or `shapes` (a GeoPackage, GeoJSON, GeoParquet or a
   zipped shapefile): a grid has no rows or columns, and `grid`

@@ -8,6 +8,7 @@ here changes a dataset (docs/engineering/DATA.md → "What this replaced").
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +47,21 @@ def format_of(name: str) -> DatasetFormat:
 def read_table(file_path: Path, fmt: DatasetFormat) -> pd.DataFrame:
     """Read bytes in *fmt* (``csv`` or ``tsv``) into a DataFrame; pandas infers each column's type."""
     require_pandas()
-    return pd.read_csv(file_path, sep="\t" if fmt == "tsv" else ",", keep_default_na=True)
+    return pd.read_csv(file_path, **_reading(fmt))
+
+
+def read_table_batches(file_path: Path, fmt: DatasetFormat, rows: int) -> Iterator[pd.DataFrame]:
+    """The same bytes read *rows* rows at a time, as ``read_table`` would read each run of rows alone. A
+    column's type is inferred from each batch's own values, so it can differ between batches and from the
+    type ``read_table`` gives the whole column: ``_table_copy.py`` says when the two are sure to agree."""
+    require_pandas()
+    with pd.read_csv(file_path, chunksize=rows, **_reading(fmt)) as batches:
+        yield from batches
+
+
+def _reading(fmt: DatasetFormat) -> dict[str, Any]:
+    """How a table's bytes are read, whole or a batch at a time."""
+    return {"sep": "\t" if fmt == "tsv" else ",", "keep_default_na": True}
 
 
 # ---------------------------------------------------------------------------

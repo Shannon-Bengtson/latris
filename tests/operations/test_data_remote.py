@@ -858,7 +858,9 @@ def ran(empty_project_root: Path, tmp_path: Path) -> tuple[Path, list[str]]:
     failed, _ = recipes.run("snow", root=root)
     assert not failed.succeeded and failed.runs[-1].stored_as is None
     data_remote.set_remote("../remote", root=root)
-    return root, sorted([dataset.fingerprint, *(run.stored_as for run in outcome.runs if run.stored_as)])
+    assert dataset.table_stored_as is not None  # the Parquet copy of its table, made when it was registered
+    return root, sorted([dataset.fingerprint, dataset.table_stored_as,
+                         *(run.stored_as for run in outcome.runs if run.stored_as)])
 
 
 def test_a_recipes_run_records_name_the_objects_the_project_needs(
@@ -866,7 +868,7 @@ def test_a_recipes_run_records_name_the_objects_the_project_needs(
 ) -> None:
     monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))  # Latris's own, without the tests'
     root, outputs = ran
-    assert len(outputs) == 1 + 2  # the dataset's bytes, and two outputs
+    assert len(outputs) == 2 + 2  # the dataset's bytes and the copy of its table, and two outputs
     assert data_remote.needed_objects(root) == outputs  # the failed run stored nothing, and needs nothing
     assert data_remote.missing_objects(root) == []
 
@@ -902,16 +904,21 @@ def test_run_records_written_but_not_committed_need_nothing(ran: tuple[Path, lis
 def test_a_datasets_bytes_and_its_earlier_versions_are_needed(ran: tuple[Path, list[str]], tmp_path: Path,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:
     """A dataset's registration names its bytes, and its history the earlier ones runs recorded before a new
-    version read: a clone pulls them all, so a dataset reads there as it does here (#363)."""
+    version read: a clone pulls them all, so a dataset reads there as it does here (#363). The copy of its
+    table is the current version's alone (#438): a new version has its own, and the earlier one's is needed
+    no longer."""
     from latris.operations import data_access, datasets
 
     monkeypatch.setattr(data_remote, "REFERRERS", list(data_remote.REFERRERS))
     root, needed = ran
-    first = datasets.get_dataset("rain", root=root).fingerprint
+    before = datasets.get_dataset("rain", root=root)
+    first, first_copy = before.fingerprint, before.table_stored_as
     changed = tmp_path / "rain-2.csv"
     changed.write_text("station,day,rain\na,1,3.0\n", encoding="utf-8")
     second, _ = datasets.add_dataset(changed, name="rain", root=root)
-    assert set(data_remote.needed_objects(root)) == {*needed, second.fingerprint} and first in needed
+    assert second.table_stored_as not in (None, first_copy)
+    assert set(data_remote.needed_objects(root)) == {*needed, second.fingerprint, second.table_stored_as} - {first_copy}
+    assert first in needed and first_copy in needed
     assert data_remote.push(root=root).ok
     clone = _clone(root, tmp_path / "clone")
     with pytest.raises(data_access.MissingDataError, match="rain"):

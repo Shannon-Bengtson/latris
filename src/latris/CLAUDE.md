@@ -135,7 +135,7 @@ in reach), a view that is asked for a step of another kind refuses with that kin
 (`step_view.shown_elsewhere`, from `Kind.view`), and a line that says what a dataset or a run holds is the
 kind's (`Kind.registered`, `Kind.recorded`). The run's state (`Running`, which
 `recipes._Running` names) and the table's Parquet helpers live there too. A data input annotated as a pyarrow dataset is handed lazily,
-as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it); the record is the same either way, so
+as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it; `recipes._asks` tells the run which sources a step asks for lazily before its inputs are fingerprinted or fetched, `Running.lazily`); a dataset's object to scan is the Parquet copy of its table made when it was registered (`operations/_table_copy.py`; `Dataset.table_stored_as`, `table_fingerprint`), and its fingerprint is then the registration's, so no table is read; the record is the same either way, so
 never record or fingerprint anything by how an input was handed. Each step's output is stored as its kind stores it (a table as
 Parquet, a grid as Zarr unless it was left uncomputed, shapes as GeoParquet; DATA.md → "A kind of data") and a `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
@@ -201,7 +201,7 @@ says what to install); `dev` installs them, so the shapes tests run wherever the
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
-registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
+registers one (`add_dataset`: the bytes to the store, the registration committed; a table's Parquet copy and its table's fingerprint with it, made a batch at a time by `operations/_table_copy.py`, which makes none where the batches can't be sure of being the table the loader reads: change how the loader reads a table (`_tables.read_table`) and that module's rules change with it; changed bytes under the
 same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
 `Dataset.grid` saying what it holds, and a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile is shapes,
 with `Dataset.shapes`) and never changes the bytes. `Dataset.rows` and `columns` are a table's: a grid and

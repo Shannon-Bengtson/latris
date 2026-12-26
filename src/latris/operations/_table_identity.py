@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from latris.schema.fingerprint import fingerprint_from_hex
@@ -96,6 +97,54 @@ def table_fingerprint(table: pd.DataFrame) -> str:
     return fingerprint_from_hex(digest.hexdigest())
 
 
+def table_fingerprint_batched(names: Sequence[str], rows: int,
+                              batches: Callable[[str], Iterable[pd.Series]]) -> str:
+    """``table_fingerprint`` of a table that is never held whole: the same rules, and so the same fingerprint.
+
+    *names* are its columns in order and *rows* its number of rows; ``batches(name)`` gives one column as
+    consecutive runs of its rows, and is asked for each column twice (which rows are missing, then the
+    values), since the fingerprint takes a column's missing rows before its values. So one run of one
+    column is held at a time. A column must have the same type in every run, and at least one run:
+    ``TableTypeError`` otherwise, as for a type the fingerprint doesn't cover."""
+    digest = hashlib.sha256(RULES)
+    digest.update(struct.pack("<QQ", len(names), rows))
+    for name in names:
+        kind, levels, counted = None, [], 0
+        for column in batches(name):
+            found, missing, values, inner = _split(column)
+            if kind is None:
+                kind = found
+                _text(digest, str(name))
+                _text(digest, kind)
+            elif found != kind:
+                raise TableTypeError(f"column {name!r} is {kind} in some of its rows and {found} in others")
+            digest.update(missing.astype("uint8").tobytes())
+            counted += len(missing)
+            if _is_instant(inner):
+                levels.append(_coarsest(*_counts(values, missing), missing))
+        if kind is None:
+            raise TableTypeError(f"column {name!r} was given in no batch, so it has no type to fingerprint")
+        if counted != rows:
+            raise TableTypeError(f"column {name!r} has {counted} rows where the table has {rows}")
+        unit = None
+        if levels:  # an instant's unit is the coarsest that holds every value of the whole column
+            units = {base for base, _ in levels}
+            if len(units) != 1:
+                raise TableTypeError(f"column {name!r} counts time in different units in different rows")
+            held = [level for _, level in levels if level is not None]
+            unit = _UNITS[min(held)] if held else "s"
+            digest.update(unit.encode("ascii") + b"\n")
+        for column in batches(name):
+            _, missing, values, inner = _split(column)
+            if unit is not None:
+                counts, base = _counts(values, missing)
+                digest.update((counts // 1000 ** (_UNITS.index(unit) - _UNITS.index(base))).tobytes())
+            else:
+                for part in _written(values, missing, inner):
+                    digest.update(part)
+    return fingerprint_from_hex(digest.hexdigest())
+
+
 def _text(digest: Any, text: str) -> None:
     raw = text.encode("utf-8")
     digest.update(struct.pack("<Q", len(raw)))
@@ -104,31 +153,52 @@ def _text(digest: Any, text: str) -> None:
 
 def _typed(column: pd.Series) -> tuple[str, Any, list[bytes]]:
     """(type, which rows are missing, the values as bytes) of a column."""
+    kind, missing, values, inner = _split(column)
+    return kind, missing, _written(values, missing, inner)
+
+
+def _is_instant(inner: str) -> bool:
+    return inner.startswith("datetime") or inner == "timedelta"
+
+
+def _written(values: pd.Series, missing: Any, inner: str) -> list[bytes]:
+    """The values of a column ``_split`` gave, as the bytes the fingerprint takes."""
+    if _is_instant(inner):
+        return _instants(values, missing)
+    if inner == "string":
+        return _strings(values, missing)
+    return [_numbers(values, missing, inner)]
+
+
+def _split(column: pd.Series) -> tuple[str, Any, pd.Series, str]:
+    """(type, which rows are missing, the column its values are written from, the type they are written
+    as: the column's own, or for a category its values')."""
     import pandas as pd
     from pandas.api import types as t
 
     dtype = column.dtype
     if isinstance(dtype, pd.CategoricalDtype):
-        kind, missing, parts = _typed(_category_values(column))
-        return f"category[{kind}]", missing, parts
+        kind, missing, values, inner = _split(_category_values(column))
+        return f"category[{kind}]", missing, values, inner
     missing = column.isna().to_numpy(dtype=bool)
     if t.is_bool_dtype(dtype):
-        return "bool", missing, [_numbers(column, missing, "bool")]
+        return "bool", missing, column, "bool"
     if t.is_integer_dtype(dtype) or t.is_float_dtype(dtype):
         kind = _number_type(dtype)
         if t.is_float_dtype(dtype):  # NaN is a missing value, however the column marks one
             import numpy as np
 
             missing = missing | np.isnan(column.to_numpy(dtype="float64", na_value=np.nan))
-        return kind, missing, [_numbers(column, missing, kind)]
+        return kind, missing, column, kind
     if t.is_datetime64_any_dtype(dtype):
         zone = getattr(dtype, "tz", None)
         instants = column.dt.tz_convert("UTC").dt.tz_localize(None) if zone is not None else column
-        return ("datetime" if zone is None else f"datetime[{zone}]"), missing, _instants(instants, missing)
+        kind = "datetime" if zone is None else f"datetime[{zone}]"
+        return kind, missing, instants, kind
     if t.is_timedelta64_dtype(dtype):
-        return "timedelta", missing, _instants(column, missing)
+        return "timedelta", missing, column, "timedelta"
     if t.is_string_dtype(dtype) or t.is_object_dtype(dtype):
-        return "string", missing, _strings(column, missing)
+        return "string", missing, column, "string"
     raise TableTypeError(f"column {column.name!r} has type {dtype}, which a table's fingerprint doesn't cover")
 
 
@@ -179,8 +249,8 @@ def _numbers(column: pd.Series, missing: Any, kind: str) -> bytes:
     return out.tobytes()
 
 
-def _instants(column: pd.Series, missing: Any) -> list[bytes]:
-    """The column's instants as whole counts of the coarsest unit that holds them all, and that unit."""
+def _counts(column: pd.Series, missing: Any) -> tuple[Any, str]:
+    """The column's instants as whole counts of the unit it is held in (a missing one as zero), and that unit."""
     import numpy as np
 
     values = column.to_numpy()
@@ -189,12 +259,26 @@ def _instants(column: pd.Series, missing: Any) -> list[bytes]:
         raise TableTypeError(f"column {column.name!r} counts time in {unit!r}; use seconds or finer")
     counts = np.zeros(len(values), dtype="<i8")
     counts[~missing] = values[~missing].astype("int64")
-    for coarser in _UNITS[_UNITS.index(unit) + 1:]:
-        if (counts % 1000).any():
-            break
-        counts, unit = counts // 1000, coarser
+    return counts, unit
+
+
+def _coarsest(counts: Any, unit: str, missing: Any) -> tuple[str, int | None]:
+    """The unit the counts are in, and the place in ``_UNITS`` of the coarsest unit that holds every one of
+    them exactly; None for that when no value is there to hold."""
     if not (~missing).any():
-        unit = "s"
+        return unit, None
+    level = _UNITS.index(unit)
+    while level + 1 < len(_UNITS) and not (counts % 1000).any():
+        counts, level = counts // 1000, level + 1
+    return unit, level
+
+
+def _instants(column: pd.Series, missing: Any) -> list[bytes]:
+    """The column's instants as whole counts of the coarsest unit that holds them all, and that unit."""
+    counts, base = _counts(column, missing)
+    _, level = _coarsest(counts, base, missing)
+    unit = "s" if level is None else _UNITS[level]
+    counts = counts // 1000 ** (_UNITS.index(unit) - _UNITS.index(base))
     return [unit.encode("ascii") + b"\n", counts.tobytes()]
 
 

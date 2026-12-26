@@ -33,7 +33,9 @@ dataset::
     def one_year(table: pyarrow.dataset.Dataset, *, year): ...
 
 It is then handed a scan over the input's Parquet object in the store, and only the columns and row groups
-its selections and filters need are read (``_asked``, ``data_kinds.TableKind``). An input with any other annotation,
+its selections and filters need are read (``_asked``, ``data_kinds.TableKind``); for a registered dataset
+that object is the Parquet copy of its table made when it was registered (``_asks`` says which sources a
+step asks for lazily, so that only such a step has the copy fetched). An input with any other annotation,
 or none, is a pandas table. What a run records is the same either way.
 
 **Checks.** A step lists conditions held on every run's output (DATA.md → "Checks and tests"): built-in
@@ -769,6 +771,17 @@ def _identity(running: _Running, step: Step, known: Mapping[str, Any] | None = N
             "fingerprint": step_identity.fingerprint(step, inputs, known["code"], running.environment)}
 
 
+def _asks(running: _Running, step: Step, function: Callable[..., Any]) -> dict[str, Any]:
+    """What each of the step's parameters is annotated as (``_asked``), having told the run which of the
+    step's sources it asks for lazily: a kind names the stored things an input needs by how it is asked for
+    (a dataset's table is scanned from a copy that a step reading it whole has no use for). Called before
+    the step's inputs are fingerprinted or fetched."""
+    asked = _asked(function)
+    running.lazily = {source for argument, source in step.inputs.items()
+                      if data_kinds.asks_for_scan(asked.get(argument))}
+    return asked
+
+
 def _fingerprint_of(running: _Running, source: str) -> str:
     """The fingerprint of what *source* gives a step, without reading a stored output to find it."""
     if source in running.made:
@@ -914,6 +927,7 @@ def _run_step(
     known = identity or _code_and_environment(running, step)
     record.update(known)
     try:
+        asked = _asks(running, step, function)
         if identity is None:  # an input couldn't be read: this raises, and the record says why
             record.update(_identity(running, step, known))
         # Everything in the store the step reads is here before any of it is opened: fetched from the
@@ -922,7 +936,6 @@ def _run_step(
         reads = _have(running, _needs(running, step))
         data_remote.make_room(running.paths.root, keep=[*reads, *_in_use(running)])
         tables: dict[str, Any] = {}
-        asked = _asked(function)
         for argument, source in step.inputs.items():
             tables[argument], record["inputs"][argument] = running.hand(source, asked.get(argument))
         # Taken before the step has its inputs: it may change them.
@@ -1044,6 +1057,7 @@ def run(
         running.again = calling_again(running, functions, check_functions)
         for step in steps:
             try:
+                _asks(running, step, functions[step.name])
                 identity: dict[str, Any] | None = _identity(running, step)
             except Exception:  # noqa: BLE001 - an input that can't be read: the step's run says why
                 identity = None

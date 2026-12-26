@@ -15,10 +15,12 @@ import pandas as pd
 import pyarrow.dataset as pads
 import pytest
 
-from latris.operations import data_kinds, datasets, recipes
+from latris.operations import _table_copy, _tables, data_access, data_kinds, datasets, recipes
+from latris.operations.commit import auto_commit
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
-from latris.schema import StepRun
+from latris.repo.yaml_io import dump_model, load_model
+from latris.schema import DatasetLibrary, StepRun
 
 YEARS = list(range(2000, 2020))
 PER_YEAR = 2000  # the rows of one year; the tests store one row group per year
@@ -186,7 +188,23 @@ def _base(base: Path) -> Path:
 @pytest.fixture
 def root(built_once, monkeypatch) -> Path:
     monkeypatch.setattr(data_kinds, "ROW_GROUP_ROWS", PER_YEAR)  # a row group per year, in a table this small
+    monkeypatch.setattr(_table_copy, "BATCH_ROWS", PER_YEAR)  # and in the copy registering the dataset makes
     return built_once(_base)
+
+
+def _registered_before_the_copy(root: Path) -> str:
+    """Leave the dataset registered as it was before a table had a copy in the store (#438): neither field,
+    committed. Returns the copy's object, which stays in the store, named by nothing."""
+    file = ProjectPaths(root).data_datasets_yaml
+    library = load_model(DatasetLibrary, file)
+    [dataset] = library.entries
+    copy = dataset.table_stored_as
+    assert copy is not None
+    dataset.table_stored_as = dataset.table_fingerprint = None
+    dump_model(library, file)
+    assert "table_stored_as" not in file.read_text(encoding="utf-8")  # the file as an earlier Latris wrote it
+    auto_commit(root, subject="The dataset as registered before its table had a copy", paths=[file])
+    return copy
 
 
 _PROCESS_IO = Path("/proc/self/io")
@@ -369,22 +387,99 @@ def test_an_annotation_that_names_nothing_asks_for_nothing(root: Path, run: str)
     assert _run(root, "unnamed")["year"].rows == PER_YEAR
 
 
-def test_a_dataset_is_handed_lazily_from_the_store(root: Path, scanned: list[pads.Dataset]) -> None:
-    """A dataset's object is its registered bytes, not Parquet, so its table is put in the store and scanned there:
-    the scan is over a store object, never over the project's file."""
+def _directly(root: Path) -> None:
+    """One year kept straight from the dataset, by a step that asks lazily and by one that doesn't."""
     _recipe(root, "direct", [{"name": "year", "run": "steps/river.py:one_year_lazily",
                               "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
     _recipe(root, "direct-eagerly", [{"name": "year", "run": "steps/river.py:one_year",
                                       "inputs": {"table": "readings"}, "params": {"year": 2007}}], ["year"])
-    lazily = _run(root, "direct")
+
+
+def test_a_dataset_is_handed_lazily_from_the_copy_it_was_registered_with(
+        root: Path, scanned: list[pads.Dataset], monkeypatch) -> None:
+    """A dataset's object is its registered bytes, not Parquet; registering it put a Parquet copy of its table
+    in the store and recorded the table's fingerprint (#438). A step that asks lazily scans that copy, and
+    its input's fingerprint is the registration's: the runner reads no table, and puts none in the store."""
+    _directly(root)
+    registered = datasets.get_dataset("readings", root=root)
+    assert registered.table_stored_as is not None and registered.table_fingerprint is not None
     eagerly = _run(root, "direct-eagerly")
+    objects = store.status(root).objects
+
+    def no_table(*args, **kwargs):
+        raise AssertionError("the runner read the dataset's table to hand it over lazily")
+
+    monkeypatch.setattr(data_access, "load_source", no_table)
+    monkeypatch.setattr(_tables, "read_table", no_table)
+    lazily = _run(root, "direct")
     assert lazily["year"].output == eagerly["year"].output
-    assert lazily["year"].inputs == eagerly["year"].inputs
+    assert lazily["year"].inputs == eagerly["year"].inputs == {"table": registered.table_fingerprint}
+    assert lazily["year"].stored_as == eagerly["year"].stored_as and store.status(root).objects == objects
     [handed] = scanned
+    [file] = handed.files  # that one object, and nothing else
+    assert Path(file).resolve() == store.path(root, registered.table_stored_as).resolve()
+    [fragment] = handed.get_fragments()
+    assert len(fragment.split_by_row_group()) == len(YEARS)
+    assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
+
+
+@counts_reads
+def test_a_step_that_keeps_one_year_of_a_dataset_reads_less_than_its_whole_copy(
+        root: Path, read_by: dict[str, int], monkeypatch) -> None:
+    """The saving for a dataset, as for a step's output: while it runs, a step that keeps one year reads a
+    fraction of the copy. Before it runs the runner reads no table at all (the test above); what it does
+    read of the copy is the store's own check of its bytes, hashed a block at a time and never held."""
+    _directly(root)
+    _recipe(root, "whole", [{"name": "all", "run": "steps/river.py:all_of_it_lazily",
+                             "inputs": {"table": "readings"}}], ["all"])
+    size = store.size(root, datasets.get_dataset("readings", root=root).table_stored_as)
+    monkeypatch.setattr(data_access, "load_source", lambda *a, **k: pytest.fail("the dataset's table was read"))
+    runs = _run(root, "direct")
+    assert runs["year"].rows == PER_YEAR
+    assert 0 < read_by["year"] < size / 3
+    _run(root, "whole")
+    assert read_by["all"] > size * 0.9  # the measure is sound: asking for everything reads (about) everything
+
+
+def test_a_dataset_registered_before_the_copy_is_handed_lazily_as_it_was(
+        root: Path, scanned: list[pads.Dataset]) -> None:
+    """A dataset with neither field (registered before #438) is read whole through the loader, its table put
+    in the store once a run and scanned there: the scan is over a store object, never the project's file,
+    and the record is the same as a dataset with the copy gives."""
+    _directly(root)
+    with_the_copy = _run(root, "direct")
+    registered = datasets.get_dataset("readings", root=root)
+    _registered_before_the_copy(root)
+    stored: list[str] = []
+    real = data_kinds._to_store
+    lazily = None
+    try:
+        data_kinds._to_store = lambda *a: stored.append(real(*a)) or stored[-1]
+        lazily = _run(root, "direct", fresh=True)
+    finally:
+        data_kinds._to_store = real
+    eagerly = _run(root, "direct-eagerly")
+    assert lazily["year"].output == eagerly["year"].output == with_the_copy["year"].output
+    assert lazily["year"].inputs == eagerly["year"].inputs == with_the_copy["year"].inputs
+    assert len(stored) == 2  # the dataset's table, to scan, and the step's output
+    handed = scanned[-1]
     [file] = handed.files
-    assert Path(file).resolve().is_relative_to(ProjectPaths(root).store_objects_dir.resolve())
+    assert Path(file).resolve() == store.path(root, stored[0]).resolve()
+    assert Path(file).resolve() != store.path(root, registered.fingerprint).resolve()
     [fragment] = handed.get_fragments()
     assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
+
+
+def test_a_dataset_whose_copy_is_not_here_is_handed_lazily_from_its_bytes(root: Path) -> None:
+    """The copy can be missing where the bytes are (a store that was trimmed, a remote that never had it):
+    the step is served as a dataset without one is, with the same record."""
+    _directly(root)
+    first = _run(root, "direct")
+    copy = store.path(root, datasets.get_dataset("readings", root=root).table_stored_as)
+    copy.chmod(0o644)
+    copy.unlink()
+    again = _run(root, "direct", fresh=True)
+    assert again["year"].inputs == first["year"].inputs and again["year"].output == first["year"].output
 
 
 def test_a_lazy_input_beside_an_ordinary_one(root: Path) -> None:
@@ -439,6 +534,7 @@ def test_changed_bytes_in_the_store_are_never_scanned(root: Path, monkeypatch) -
 def test_a_dataset_the_store_does_not_keep_fails_the_step_that_asked_lazily(root: Path, monkeypatch) -> None:
     """A dataset's table is stored to be scanned; one that doesn't read back as it was fails that step, and
     says which column, like an output that doesn't."""
+    _registered_before_the_copy(root)  # a dataset with the copy is scanned from it, and nothing is stored
     real = recipes._dataset_table
 
     def with_a_category(paths, dataset_id):

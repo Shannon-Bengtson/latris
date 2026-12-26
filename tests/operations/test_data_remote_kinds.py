@@ -47,6 +47,10 @@ def both(first, second):
     return (first["tas"] - second["tas"]).mean("lon").to_dataframe().reset_index()
 
 
+def as_it_is(table):
+    return table
+
+
 def a_site(table: "pyarrow.dataset.Dataset", *, site):
     import pyarrow.dataset as ds
 
@@ -110,6 +114,21 @@ def _remote_object(root: Path, fingerprint: str) -> Path:
 
 def _tree(root: Path, manifest: str) -> list[str]:
     return [manifest, *(f.fingerprint for f in store.tree_files(root, manifest))]
+
+
+def _registered_without_a_copy(root: Path, name: str) -> None:
+    """Leave dataset *name* registered as it was before a table had a copy in the store (#438): neither
+    field, committed. The copy's object stays in the store, named by nothing."""
+    from latris.repo.yaml_io import dump_model, load_model
+    from latris.schema import DatasetLibrary
+
+    file = ProjectPaths(root).data_datasets_yaml
+    library = load_model(DatasetLibrary, file)
+    for dataset in library.entries:
+        if dataset.name == name:
+            dataset.table_stored_as = dataset.table_fingerprint = None
+    dump_model(library, file)
+    auto_commit(root, subject=f"Dataset {name} as registered before its table had a copy", paths=[file])
 
 
 def _recipe(root: Path, steps: list[dict], outputs: list[str], name: str = "warm", **datasets_: str) -> None:
@@ -266,9 +285,11 @@ def test_under_a_limit_a_grid_still_being_read_keeps_every_file_and_the_results_
 def test_under_a_limit_the_copy_a_lazily_read_table_is_scanned_from_is_kept_while_the_run_lasts(
     root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A dataset asked for as a pyarrow dataset is scanned from a Parquet copy in the store, made once a
-    run. Nobody pushed that copy as such, but the remote can hold the same bytes (a step that returned the
-    table unchanged stored them): then it could go, and the run names it as still in use."""
+    """A dataset registered before its table had a copy in the store (#438), asked for as a pyarrow dataset,
+    is scanned from a Parquet copy made once a run. Nobody pushed that copy as such, but the remote can hold
+    the same bytes (a step that returned the table unchanged stored them): then it could go, and the run
+    names it as still in use."""
+    _registered_without_a_copy(root, "readings")
     _recipe(root, [{"name": name, "run": "steps/grid.py:a_site", "inputs": {"table": "readings"},
                     "params": {"site": site}} for site, name in enumerate(["first", "second", "third"])],
             ["first", "second", "third"], readings="readings")
@@ -298,6 +319,58 @@ def test_under_a_limit_the_copy_a_lazily_read_table_is_scanned_from_is_kept_whil
     copy = [fp for fp in stored if fp not in {run.stored_as for run in there.runs}]
     assert len(copy) == 1  # made once, not again for each step that scans it
     assert not store.has(clone, copy[0])  # the remote holds it, so it went once the run ended
+
+
+def test_under_a_limit_the_copy_a_dataset_was_registered_with_is_fetched_once_and_kept_while_the_run_lasts(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The copy of a dataset's table made when it was registered (#438) is one of the objects the project
+    needs: a push carries it, a step that asks for the dataset lazily has it fetched, and the limit never
+    removes it while the run scans it. No table is put in the store for the run."""
+    _recipe(root, [{"name": name, "run": "steps/grid.py:a_site", "inputs": {"table": "readings"},
+                    "params": {"site": site}} for site, name in enumerate(["first", "second", "third"])],
+            ["first", "second", "third"], readings="readings")
+    here, _ = recipes.run("warm", root=root)
+    assert here.succeeded, here.runs[-1].error
+    copy = datasets.get_dataset("readings", root=root).table_stored_as
+    assert copy is not None and copy in data_remote.needed_objects(root)
+    assert data_remote.push(root=root).ok
+    clone = _clone(root, tmp_path / "clone")
+    assert not store.has(clone, copy)
+    monkeypatch.setenv("LATRIS_STORE_LIMIT", "1")  # everything that may go, goes
+    held: list[list[bool]] = []
+    real_step = recipes._run_step
+
+    def step_seen(running: data_kinds.Running, step, *args: object, **kw: object):
+        record = real_step(running, step, *args, **kw)
+        assert list(data_kinds.TABLE.in_use(running)) == [copy]
+        held.append([store.has(clone, fp) for fp in data_kinds.TABLE.in_use(running)])
+        return record
+
+    monkeypatch.setattr(recipes, "_run_step", step_seen)
+    stored: list[str] = []
+    real_store = data_kinds._to_store
+    monkeypatch.setattr(data_kinds, "_to_store", lambda *a: stored.append(real_store(*a)) or stored[-1])
+    there, _ = recipes.run("warm", fresh=True, root=clone)
+    assert there.succeeded, there.runs[-1].error
+    assert there.outputs == here.outputs
+    assert [run.inputs for run in there.runs] == [run.inputs for run in here.runs]
+    assert held == [[True], [True], [True]]  # there after each step
+    assert there.fetched.count(copy) == 1  # fetched once, though three steps scan it
+    assert set(stored) == {run.stored_as for run in there.runs}  # the outputs alone: no table stored to scan
+    assert not store.has(clone, copy)  # the remote holds it, so it went once the run ended
+
+
+def test_a_step_that_reads_a_dataset_whole_does_not_have_its_copy_fetched(root: Path, tmp_path: Path) -> None:
+    _recipe(root, [{"name": "more", "run": "steps/grid.py:as_it_is", "inputs": {"table": "readings"}}], ["more"],
+            readings="readings")
+    registered = datasets.get_dataset("readings", root=root)
+    assert data_remote.push(root=root).ok
+    clone = _clone(root, tmp_path / "clone")
+    there, _ = recipes.run("warm", root=clone)
+    assert there.succeeded, there.runs[-1].error
+    assert registered.table_stored_as is not None
+    assert there.fetched == [registered.fingerprint]  # its bytes, and not the copy only a scan reads
 
 
 def test_a_copy_that_went_missing_is_stored_again_for_the_next_step_that_scans_it(

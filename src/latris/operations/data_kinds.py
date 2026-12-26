@@ -97,6 +97,7 @@ class Running:
     live: dict[str, Any] = field(default_factory=dict)  # step name → the lazy output it returned, never stored
     state: dict[str, Any] = field(default_factory=dict)  # kind's name → what that kind keeps for this run
     registered: dict[str, Any] = field(default_factory=dict)  # dataset's local name → its registration
+    lazily: set[str] = field(default_factory=set)  # the sources the step being prepared asks for as a scan
     again: Callable[[str], StepRun] | None = None  # calls a reused lazy step's function again, recording nothing
     opened: contextlib.ExitStack = field(default_factory=contextlib.ExitStack)  # what is open while the run lasts
 
@@ -369,17 +370,21 @@ def summarise(table: pd.DataFrame) -> list[ColumnSummary]:
 class _Tables:
     read: dict[str, tuple[Any, str]] = field(default_factory=dict)  # dataset's local name → table, fingerprint
     stored: dict[str, str] = field(default_factory=dict)  # dataset's local name → its table's object in the store
+    scanned: dict[str, str] = field(default_factory=dict)  # dataset's local name → its registration's copy, scanned
 
 
 class TableKind(Kind):
     """A table: pandas to a step, Parquet in the store, fingerprinted by ``_table_identity``.
 
     Asked for as a pyarrow dataset, it is handed lazily: a scan over its object in the store. A step's
-    output is in the store already. A dataset's object is the bytes it was registered with, not a Parquet
-    table, so its table is read through the loader and put in the store first, once a run, and the scan
-    is over that copy (scanning the dataset's own object is #438). That copy isn't one of the step's own
-    files: pyarrow's scan of it raises no event, so the scan isn't stopped, but the step opening the copy
-    itself is."""
+    output is in the store already. A dataset's own object is the bytes it was registered with, not a
+    Parquet table; registering it also put a Parquet copy of its table in the store and recorded the
+    table's fingerprint (``_table_copy.py``; ``Dataset.table_stored_as``, ``table_fingerprint``), so the
+    scan is over that copy and the fingerprint is the registration's: no table is read to prepare it. A
+    dataset registered before that has neither (and so has one whose copy is neither here nor on the
+    remote): its table is read through the loader and put in the store first, once a run, and the scan is
+    over that. Either copy isn't one of the step's own files: pyarrow's scan of it raises no event, so the
+    scan isn't stopped, but the step opening the copy itself is."""
 
     name = "table"
     said = "a table"
@@ -399,14 +404,37 @@ class TableKind(Kind):
             read[source] = (table, table_fingerprint(table))
         return read[source]
 
+    def _copy(self, running: Running, source: str) -> tuple[str, str] | None:
+        """The copy of the dataset's table its registration names, and the table's fingerprint: None when
+        it names none, and when the copy isn't in the store (the runner asked the remote for it first)."""
+        dataset = running.dataset(source)
+        if dataset.table_stored_as is None or dataset.table_fingerprint is None:
+            return None
+        if not store.has(running.paths.root, dataset.table_stored_as):
+            return None
+        return dataset.table_stored_as, dataset.table_fingerprint
+
     def dataset_fingerprint(self, running: Running, source: str) -> str:
+        # For a step that asks lazily, the registration's, when the copy it will scan is here: the same
+        # fingerprint, without reading the table to find it. Any other step is handed the table whole, so
+        # the table is read here as it always was (and a dataset that can't be read has no fingerprint).
+        copy = self._copy(running, source) if source in running.lazily else None
+        if copy is not None and source not in self._state(running).read:
+            return copy[1]
         return str(self._dataset(running, source)[1])
 
     def hand_dataset(self, running: Running, source: str, asked: Any) -> tuple[Any, str]:
-        table, fingerprint = self._dataset(running, source)
         if not asks_for_scan(asked):
+            table, fingerprint = self._dataset(running, source)
             return table.copy(deep=True), fingerprint  # the step's own, to change as it likes
-        stored = self._state(running).stored
+        state = self._state(running)
+        copy = self._copy(running, source)
+        if copy is not None:
+            state.scanned[source] = copy[0]
+            return _scan(running.paths.root, copy[0]), copy[1]
+        state.scanned.pop(source, None)  # no copy of the registration's is here (any more) to read from
+        table, fingerprint = self._dataset(running, source)
+        stored = state.stored
         # Stored once a run; again if it was removed meanwhile to make room (it can go only when the
         # project's remote happens to hold the same bytes).
         if source not in stored or not store.has(running.paths.root, stored[source]):
@@ -420,10 +448,16 @@ class TableKind(Kind):
         return _from_store(running.paths.root, record.stored_as), record.output
 
     def dataset_stored(self, running: Running, source: str) -> Iterable[Stored]:
-        return (Stored(running.dataset(source).fingerprint),)  # the bytes as they were registered
+        # The bytes as they were registered; and for a step that asks for the dataset lazily, the copy of
+        # its table that it scans (a step that doesn't ask has no use for it, so it isn't fetched for one).
+        dataset = running.dataset(source)
+        scans = dataset.table_stored_as is not None and source in running.lazily
+        return (Stored(dataset.fingerprint), *((Stored(dataset.table_stored_as),) if scans else ()))
 
     def in_use(self, running: Running) -> Iterable[str]:
-        return tuple(self._state(running).stored.values())  # the copies a lazily handed dataset is scanned from
+        # The copies a lazily handed dataset is scanned from: the registration's, or the one this run made.
+        state = self._state(running)
+        return (*state.scanned.values(), *state.stored.values())
 
     def dataset_files(self, running: Running, source: str) -> Iterable[Path]:
         with contextlib.suppress(store.StoreError):  # the bytes as they were registered
