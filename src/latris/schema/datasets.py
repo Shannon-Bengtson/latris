@@ -18,6 +18,7 @@ from latris.schema._base import SchemaModel
 from latris.schema.common import AIActor, HumanActor, Provenanced, now_utc
 from latris.schema.fingerprint import Fingerprint
 from latris.schema.grids import GridInfo
+from latris.schema.shapes import ShapesInfo
 
 
 class _Base(SchemaModel):
@@ -40,9 +41,12 @@ class ColumnSpec(_Base):
     description: str | None = None
 
 
-DatasetKind = Literal["table", "grid"]  # what the bytes hold; shapes come later (#371)
-# How the bytes are read: into a table (CSV, TSV), or into a grid (a NetCDF file, a Zarr folder).
-DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr"]
+DatasetKind = Literal["table", "grid", "shapes"]  # what the bytes hold
+# How the bytes are read: into a table (CSV, TSV), into a grid (a NetCDF file, a Zarr folder), or into shapes
+# (a GeoPackage, GeoJSON, GeoParquet, or a shapefile as a .zip of its parts).
+DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr", "gpkg", "geojson", "geoparquet", "shapefile"]
+# Each kind as a sentence names it: "dataset X holds a grid", "step Y made shapes".
+KIND_SAID: dict[str, str] = {"table": "a table", "grid": "a grid", "shapes": "shapes"}
 
 
 class DatasetBytes(_Base):
@@ -69,8 +73,11 @@ class Dataset(Provenanced):
     when it has one.
 
     A dataset of ``kind`` ``grid`` (a NetCDF file or a Zarr folder) says what it holds in ``grid``, and has no
-    rows or columns. A folder's ``fingerprint`` names its tree in the store (a manifest listing each file's
-    fingerprint; ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
+    rows or columns. A dataset of ``kind`` ``shapes`` says what it holds in ``shapes``, its features and its
+    attribute columns among it, and has no rows or columns either: ``rows``, ``columns`` and ``schema_info``
+    are a table's, so what reads them never takes another kind of data for a table. A folder's
+    ``fingerprint`` names its tree in the store (a manifest listing each file's fingerprint;
+    ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
 
     id: str
     name: str
@@ -88,6 +95,7 @@ class Dataset(Provenanced):
     rows: int | None = None
     columns: list[ColumnSpec] = Field(default_factory=list)
     grid: GridInfo | None = None
+    shapes: ShapesInfo | None = None
     files: int | None = None
     license: str | None = None
     author: HumanActor | AIActor | None = None

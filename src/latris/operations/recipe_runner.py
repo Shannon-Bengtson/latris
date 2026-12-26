@@ -456,7 +456,7 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
             for argument, source in step.inputs.items():
                 try:
                     if project.kind_of(source).name != "table":
-                        tables[argument] = (None, f"{source!r} is a {project.kind_of(source).name}, which a "
+                        tables[argument] = (None, f"{source!r} is {project.kind_of(source).said}, which a "
                                                   "table's view doesn't show")
                     else:
                         tables[argument] = (project.table(source)[0], None)

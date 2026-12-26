@@ -32,6 +32,7 @@ from pydantic import Field
 
 from latris.operations import _grid_identity as identity
 from latris.schema._base import SchemaModel
+from latris.schema.datasets import KIND_SAID
 from latris.schema.grids import GridVariableSummary
 
 if TYPE_CHECKING:
@@ -334,12 +335,13 @@ def _shown(summary: Any, fingerprint: str) -> GridShown:
 
 
 def _newest(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, str | None]:
+    from latris.operations import step_view
+
     own = [r for r in runs if r.step_id == step.id]
-    done = [r for r in own if r.succeeded and r.stored_as and r.output]
+    done = [r for r in own if r.succeeded and r.stored_as and r.output and r.output_type == "grid"]
     last = own[-1] if own else None
-    if last is not None and last.succeeded and last.output_type == "table":
-        raise ValueError(f"step {step.name!r} of recipe {recipe.name!r} makes a table, not a grid: "
-                         f"latris data view {recipe.name} {step.name}")
+    if last is not None and last.succeeded:
+        step_view.shown_elsewhere(recipe, step, last, "grid")
     if last is not None and last.succeeded and last.lazy:
         raise ValueError(
             f"step {step.name!r} of recipe {recipe.name!r} returned a lazy grid that was never computed, so there "
@@ -377,7 +379,7 @@ def _input(
         if kind == "dataset":
             dataset = dataset_ops.get_dataset(recipe.datasets[source], root=paths.root)
             if dataset.kind != "grid" or dataset.grid is None:
-                return gone(f"dataset {source!r} is a table")
+                return gone(f"dataset {source!r} is {KIND_SAID[dataset.kind]}")
             if dataset.grid.fingerprint != fingerprint:
                 return gone(f"dataset {source!r} has changed since this run, so the grid the step read isn't "
                             "there to compare; run the recipe again")
@@ -392,7 +394,7 @@ def _input(
         if record.lazy or record.stored_as is None:
             return gone(f"step {source!r} handed on a lazy grid that was never computed, so it isn't stored")
         if record.output_type != "grid" or record.grid is None:
-            return gone(f"step {source!r} made a table")
+            return gone(f"step {source!r} made {KIND_SAID[record.output_type or 'table']}")
         grid, _ = opened.enter_context(_grids.from_store(paths.root, record.stored_as))
         return GridInput(argument=argument, source=source, kind=kind, fingerprint=fingerprint,
                          grid=_shown(record.grid, fingerprint)), grid
@@ -429,9 +431,8 @@ def view_grid(
     wanted = step_view._step(found, step)
     runs = recipes.list_runs(root=paths.root)
     run, failed_since = _newest(runs, found, wanted)
-    if run.output_type != "grid" or run.grid is None:
-        raise ValueError(f"step {wanted.name!r} of recipe {found.name!r} makes a table, not a grid: "
-                         f"latris data view {found.name} {wanted.name}")
+    step_view.shown_elsewhere(found, wanted, run, "grid")
+    assert run.grid is not None
     _grids.require_grid_libraries()
     with contextlib.ExitStack() as opened:
         try:

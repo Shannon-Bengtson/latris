@@ -184,6 +184,8 @@ def section_datasets(rep: ReportContext) -> None:
             for d in rep.datasets:
                 cols = len(d.columns) if d.columns else "?"
                 rows = d.rows if d.rows is not None else "?"
+                if d.shapes is not None:  # which have features and attributes, said under ``shapes``
+                    rows, cols = f"{d.shapes.features} features", f"{len(d.shapes.columns)} attributes"
                 rep.out.append(
                     f"| {md_escape(d.name)} | {md_escape(d.location)} | {rows} | {cols} | `{d.fingerprint[:19]}…` | "
                     f"{md_escape(d.description)} |"
