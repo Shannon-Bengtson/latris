@@ -137,7 +137,7 @@ def test_update_maturity(client: TestClient) -> None:
     created = _record(client)
     resp = client.post("/api/maturity/review", json={"target": created["id"]})
     assert resp.status_code == 200
-    assert resp.json()["result"] == {"target": created["id"], "level": "checked"} and resp.json()["commit_sha"]
+    assert resp.json()["result"] == {"target": created["id"], "attribute": None, "level": "checked"} and resp.json()["commit_sha"]
     data = client.get(f"/api/findings/{created['id']}").json()
     assert data["maturity"] == "checked"
     assert data["checked"]["author"]["name"]  # the person the server runs as

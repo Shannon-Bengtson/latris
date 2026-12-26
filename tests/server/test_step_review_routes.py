@@ -43,7 +43,7 @@ def _step(root: Path):
 def test_a_step_is_reviewed_through_the_route_saying_how(client: TestClient, project: Path) -> None:
     done = client.post("/api/maturity/review", json={"target": "wet/filled", "how": "code"})
     assert done.status_code == 200, done.text
-    assert done.json()["result"] == {"target": "wet/filled", "level": "checked"} and done.json()["commit_sha"]
+    assert done.json()["result"] == {"target": "wet/filled", "attribute": None, "level": "checked"} and done.json()["commit_sha"]
     review = _step(project).checked
     assert review is not None and review.how == "code" and review.definition and review.run_id is None
 

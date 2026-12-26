@@ -8,7 +8,7 @@ sign-off that stands.
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from latris.operations.spec import Arg, Done, OpContext, Opt, operation
 from latris.schema import Maturity
@@ -26,6 +26,8 @@ class MatureTarget(BaseModel):
 
 class MaturityMoved(BaseModel):
     """The thing named (and the value of it, where one was) and the rung it is on now."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)  # every field is sent
 
     target: str
     attribute: str | None = None
