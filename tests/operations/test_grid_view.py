@@ -39,6 +39,10 @@ def blend(field, other):
 
 def as_table(field):
     return field["tas"].mean(["lat", "lon"]).to_dataframe().reset_index()
+
+
+def beside_table(field, means):
+    return field.load() + 0.0 * len(means)
 '''
 
 
@@ -64,7 +68,7 @@ def _base(base: Path) -> Path:
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "grid.py").write_text(STEPS, encoding="utf-8")
-    recipes.create_recipe("heat", datasets={"tas": "tas"}, outputs=["spiked", "turned", "short", "blended", "table"],
+    recipes.create_recipe("heat", datasets={"tas": "tas"}, outputs=["spiked", "turned", "short", "blended", "table", "weighed"],
                           root=root, steps=[
         {"name": "spiked", "run": "steps/grid.py:spike", "inputs": {"field": "tas"},
          "params": {"at_time": "2001-01-04", "at_lat": 15.0, "at_lon": 225.0, "by": 50.0}},
@@ -73,6 +77,7 @@ def _base(base: Path) -> Path:
         {"name": "short", "run": "steps/grid.py:monthly", "inputs": {"field": "spiked"}},
         {"name": "blended", "run": "steps/grid.py:blend", "inputs": {"field": "tas", "other": "spiked"}},
         {"name": "table", "run": "steps/grid.py:as_table", "inputs": {"field": "tas"}},
+        {"name": "weighed", "run": "steps/grid.py:beside_table", "inputs": {"field": "tas", "means": "table"}},
     ])
     outcome, _ = recipes.run("heat", root=root)
     assert outcome.succeeded, [r.error for r in outcome.runs]
@@ -158,6 +163,27 @@ def test_grids_that_do_not_share_their_coordinates_are_not_called_a_change(root:
     assert view.inputs[0].kind == "step" and view.inputs[0].grid is not None
     two = grid_view.view_grid("heat", "blended", root=root)
     assert two.comparison == "side_by_side" and "reads 2 grids" in two.explanation and len(two.inputs) == 2
+
+
+def test_two_grids_stay_side_by_side_when_one_can_no_longer_be_shown(root: Path, tmp_path: Path) -> None:
+    changed = field()
+    changed["tas"][0, 0, 0] += 1.0
+    changed.to_netcdf(tmp_path / "tas.nc", engine="h5netcdf")
+    datasets.add_dataset(tmp_path / "tas.nc", name="tas", root=root)
+    view = grid_view.view_grid("heat", "blended", root=root)
+    # It read tas and spiked: a change against spiked alone would be against one of two, as if it read one.
+    assert view.comparison == "side_by_side" and view.change is None
+    assert "Besides other, the step read field" in view.explanation
+    assert "dataset 'tas' has changed since this run" in view.explanation
+    shown = {i.argument: i for i in view.inputs}
+    assert shown["field"].grid is None and shown["other"].grid is not None
+
+
+def test_a_table_beside_a_grid_does_not_stand_in_the_way_of_the_change(root: Path) -> None:
+    view = grid_view.view_grid("heat", "weighed", root=root)
+    assert view.comparison == "change" and view.change is not None and view.change.against == "field"
+    assert view.change.level == "identical"
+    assert "Not shown: means: step 'table' made a table" in view.explanation
 
 
 def test_a_table_step_and_a_step_that_is_not_there_are_said(root: Path) -> None:
