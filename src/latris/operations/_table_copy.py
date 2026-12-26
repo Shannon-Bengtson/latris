@@ -129,11 +129,16 @@ def make(root: Path, file_path: Path, fmt: DatasetFormat) -> TableCopy | None:
 def from_table(root: Path, read: pd.DataFrame) -> tuple[str, str] | None:
     """Put a table read whole (as the loader's reader gave it) in the store as Parquet, and return the
     copy's object and the table's fingerprint; None, with nothing stored, when the table has no fingerprint
-    or doesn't read back from Parquet as the table it was."""
+    or doesn't read back from Parquet as the table it was, and without pyarrow (which a registration never
+    needed: no copy, and the dataset registers as it did)."""
     import io
 
     import pandas as pd
-    import pyarrow as pa
+
+    try:
+        import pyarrow as pa
+    except ImportError:
+        return None
 
     try:
         table = as_table(read)

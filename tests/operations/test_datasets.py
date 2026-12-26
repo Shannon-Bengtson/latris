@@ -249,6 +249,72 @@ class TestTableCopy:
         assert [h.fingerprint for h in second.history] == [was[0]]  # the earlier bytes, as before
         assert store.has(project, was[0]) and store.has(project, was[1])  # nothing is taken from the store
 
+    @pytest.mark.parametrize("columns", [
+        {"site": [f"site {i % 7}" for i in range(50)], "count": list(range(50))},  # copied a batch at a time
+        {"code": [str(i) if i % 5 else f"x{i}" for i in range(50)]},  # copied from the whole table
+    ], ids=["in batches", "from the whole table"])
+    def test_without_pyarrow_a_table_registers_as_it_did_and_has_no_copy(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """Registering a table never needed pyarrow (pandas alone reads a CSV file). Without it there is no
+        copy, and the dataset registers as before; registered again where pyarrow is, it gets one."""
+        import builtins
+
+        from latris.operations._tables import infer_column_specs
+
+        file = _csv(tmp_path, "plain.csv", columns)
+        before = store.status(project).objects
+        real = builtins.__import__
+        refused: list[str] = []
+
+        def without_pyarrow(name, globals=None, *args, **kwargs):
+            # Latris's own imports of pyarrow fail, as where it isn't installed. (A pandas that was imported
+            # with pyarrow there keeps using it, so the module can't simply be taken away under it.)
+            if name.split(".")[0] == "pyarrow" and str((globals or {}).get("__name__", "")).startswith("latris"):
+                refused.append(name)
+                raise ModuleNotFoundError("No module named 'pyarrow'")
+            return real(name, globals, *args, **kwargs)
+
+        with monkeypatch.context() as without:
+            without.setattr(builtins, "__import__", without_pyarrow)
+            dataset, sha = ds_ops.add_dataset(file, root=project)
+        assert refused  # registering did ask for it
+        assert sha is not None
+        assert dataset.table_stored_as is None and dataset.table_fingerprint is None
+        assert store.status(project).objects == before + 1  # its bytes alone
+        loaded = data_access.load("plain", project).table
+        assert dataset.rows == len(loaded) == 50 and dataset.columns == infer_column_specs(loaded)
+        assert "table_" not in ProjectPaths(project).data_datasets_yaml.read_text(encoding="utf-8")
+
+        again, sha = ds_ops.add_dataset(file, root=project)
+        assert sha is not None and again.table_stored_as is not None and again.history == []
+
+    def test_a_copy_that_holds_another_table_is_replaced_when_the_file_is_registered_again(
+            self, project, sample_csv) -> None:
+        """A copy made where the file reads as another table (another pandas) is what a run refuses to read
+        beside the table read whole; registering the same file again replaces it with the table as it reads
+        here, in a commit that isn't a new version."""
+        from latris.operations import _table_copy
+        from latris.repo.yaml_io import dump_model, load_model
+        from latris.schema import DatasetLibrary
+
+        first, _ = ds_ops.add_dataset(sample_csv, root=project)
+        table = data_access.load("sample", project).table
+        decimals = [name for name in table.columns if table[name].dtype == "float64"]
+        elsewhere = _table_copy.from_table(project, table.astype({decimals[0]: "float32"}))
+        assert elsewhere is not None and elsewhere[1] != first.table_fingerprint
+        file = ProjectPaths(project).data_datasets_yaml
+        library = load_model(DatasetLibrary, file)
+        library.entries[0].table_stored_as, library.entries[0].table_fingerprint = elsewhere
+        library.entries[0].checked = Check(author=HumanActor(name="Ada"))
+        dump_model(library, file)
+        before = _commit_count(project)
+
+        again, sha = ds_ops.add_dataset(sample_csv, root=project)
+        assert sha is not None and _commit_count(project) == before + 1
+        assert (again.table_stored_as, again.table_fingerprint) == (first.table_stored_as, first.table_fingerprint)
+        assert again.history == [] and again.checked is not None  # the same bytes: not a new version
+        assert ds_ops.add_dataset(sample_csv, root=project) == (again, None)
+
     def test_a_dataset_registered_before_gets_its_copy_when_registered_again(self, project, sample_csv) -> None:
         from latris.repo.yaml_io import dump_model, load_model
         from latris.schema import DatasetLibrary

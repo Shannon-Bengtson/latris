@@ -470,27 +470,59 @@ def test_a_dataset_registered_before_the_copy_is_handed_lazily_as_it_was(
     assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
 
 
-def test_one_run_never_gives_a_dataset_two_fingerprints(root: Path, monkeypatch) -> None:
+def _copy_made_elsewhere(root: Path) -> str:
+    """Leave the dataset registered with a copy of its table as another pandas would have read the file (its
+    decimals in single precision), committed: the registration a project brings from a machine whose pandas
+    reads the file's types differently. Returns that copy's fingerprint."""
+    file = ProjectPaths(root).data_datasets_yaml
+    library = load_model(DatasetLibrary, file)
+    [dataset] = library.entries
+    read_here = dataset.table_fingerprint
+    table = data_access.load("readings", root).table
+    made = _table_copy.from_table(root, table.astype({"level": "float32"}))
+    assert made is not None and made[1] != read_here
+    dataset.table_stored_as, dataset.table_fingerprint = made
+    dump_model(library, file)
+    auto_commit(root, subject="The dataset as registered where its file reads otherwise", paths=[file])
+    return made[1]
+
+
+_WHOLE = {"name": "sites", "run": "steps/river.py:site_names", "inputs": {"table": "readings"}}
+_LAZILY = {"name": "year", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
+           "params": {"year": 2007}}
+
+
+@pytest.mark.parametrize("order", [("sites", "year"), ("year", "sites")])
+def test_one_run_never_gives_a_dataset_two_fingerprints(root: Path, tmp_path: Path, order: tuple[str, str]) -> None:
     """A step handed the dataset whole records the fingerprint of the table read here; a lazy step records
-    the registration's. Were the two ever to differ (a pandas that reads the file's types another way), the
-    lazy step fails and says so, rather than one run recording both."""
-    real = recipes._dataset_table
-
-    def read_otherwise(paths, dataset):
-        table = real(paths, dataset)
-        table["level"] = table["level"].astype("float32")
-        return table
-
-    monkeypatch.setattr(data_kinds, "_dataset_table", read_otherwise)
-    _recipe(root, "both", [
-        {"name": "sites", "run": "steps/river.py:site_names", "inputs": {"table": "readings"}},
-        {"name": "year", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
-         "params": {"year": 2007}},
-    ], ["sites", "year"])
+    the registration's. Where the two differ (the copy was made under a pandas that reads the file's types
+    another way), the second of the two steps fails, whichever comes first, rather than one run recording
+    both; and doing what it says (registering the same file again, here) replaces the copy, after which the
+    run succeeds with one fingerprint."""
+    here = datasets.get_dataset("readings", root=root).table_fingerprint
+    elsewhere = _copy_made_elsewhere(root)
+    steps = {"sites": _WHOLE, "year": _LAZILY}
+    _recipe(root, "both", [steps[name] for name in order], ["sites", "year"])
     outcome, _ = recipes.run("both", root=root)
-    sites, year = outcome.runs
-    assert sites.succeeded, sites.error
-    assert not year.succeeded and "another fingerprint" in (year.error or "") and "register its file again" in year.error
+    first, second = outcome.runs
+    assert (first.step, second.step) == order
+    assert first.succeeded, first.error
+    assert first.inputs["table"] == (here if order[0] == "sites" else elsewhere)
+    error = second.error or ""
+    assert not second.succeeded and "another fingerprint" in error
+    assert "register its file again, here (latris data add <the file> --name readings)" in error
+
+    file = tmp_path / "readings.csv"
+    _readings().to_csv(file, index=False)  # the same bytes
+    before = datasets.get_dataset("readings", root=root)
+    again, sha = datasets.add_dataset(file, name="readings", root=root)
+    assert sha is not None and again.table_fingerprint == here != elsewhere
+    assert again.table_stored_as != before.table_stored_as
+    assert (again.fingerprint, again.history) == (before.fingerprint, [])  # the same bytes: not a new version
+    assert datasets.add_dataset(file, name="readings", root=root) == (again, None)  # once more changes nothing
+
+    runs = _run(root, "both")
+    assert runs["sites"].inputs["table"] == runs["year"].inputs["table"] == here
 
 
 def test_a_dataset_whose_copy_is_not_here_is_handed_lazily_from_its_bytes(root: Path) -> None:

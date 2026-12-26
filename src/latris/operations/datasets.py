@@ -121,7 +121,9 @@ def add_dataset(
     name already registered is a new version of that dataset: the bytes get a new fingerprint, the earlier
     ones go to its ``history``, and a person's check of it is cleared, as what was checked is no longer what
     is there. The same bytes again change nothing (no commit: ``None``), unless the dataset had no copy of
-    its table and gets one now: that alone is committed, and it is not a new version.
+    its table and gets one now, or its copy holds another table than the file reads as here (it was made
+    under a pandas that reads the file's types differently) and is replaced: that alone is committed, and
+    it is not a new version.
     Nothing is written in the project's folders but the registration.
     """
     paths, library = _load_datasets(root)
@@ -145,17 +147,24 @@ def add_dataset(
 
     if existing is not None:
         if existing.fingerprint == fingerprint and existing.format == fmt:
-            if existing.table_stored_as is not None or facts["table_stored_as"] is None:
+            was = existing.table_fingerprint
+            if facts["table_stored_as"] is None or facts["table_fingerprint"] == was:
                 return existing, None
-            # The same bytes, registered before a table had a copy in the store: it has one now. Nothing
-            # else about the dataset changes, so a person's check of it stands.
+            # The same bytes, registered before a table had a copy in the store: it has one now. Or its
+            # copy was made where the file reads as another table (another pandas can read a file's types
+            # differently), which a run that reads the dataset both whole and lazily refuses: the copy is
+            # now the table as it reads here. Nothing else about the dataset changes, so a person's check
+            # of it stands.
             existing.table_stored_as = facts["table_stored_as"]
             existing.table_fingerprint = facts["table_fingerprint"]
             dump_model(library, paths.data_datasets_yaml)
+            subject = (f'Kept a copy of the table of dataset "{dataset_name}" to read in part' if was is None
+                       else f'Replaced the copy of the table of dataset "{dataset_name}" with the table read here')
             sha = auto_commit(
                 paths.root,
-                subject=f'Kept a copy of the table of dataset "{dataset_name}" to read in part',
-                body=f"id: {existing.id}\nfingerprint: {fingerprint}\ntable: {existing.table_fingerprint}",
+                subject=subject,
+                body=f"id: {existing.id}\nfingerprint: {fingerprint}\ntable: {existing.table_fingerprint}"
+                     + ("" if was is None else f"\nwas: {was}"),
                 paths=[paths.data_datasets_yaml],
             )
             return existing, sha

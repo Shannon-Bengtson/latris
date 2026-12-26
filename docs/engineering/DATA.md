@@ -173,7 +173,17 @@ whole table, as it always was, and its copy is that table, stored with its finge
 to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
 that reads as mixed values) has no copy, and a step that asks for it lazily is served as below. A
 dataset registered before the copy existed has neither field and is read as it always was;
-registering the same bytes again gives it the copy, and nothing else about it changes.
+registering the same bytes again gives it the copy, and nothing else about it changes. Where pyarrow
+isn't installed (it comes with the `data` extra; reading a CSV file needs pandas alone) a table is
+registered without a copy, the same way.
+
+**One run, one fingerprint for a dataset.** The registration's fingerprint is the table's as it read
+where the copy was made, and a step handed the dataset whole records the table as it reads here.
+They are the same table unless the two machines' pandas read the file's types differently. Where
+they differ, a run in which one step reads the dataset whole and another lazily fails at the second
+of them and says so, rather than record both. Registering the same file again there replaces the
+copy with the table as it reads there, in a commit that isn't a new version, and the run then
+succeeds.
 
 A dataset made elsewhere (a notebook, a GIS, an existing pipeline) is registered the same way, with
 what produced it. Its lineage is **claimed**: Latris has the person's word, not a record. This is the

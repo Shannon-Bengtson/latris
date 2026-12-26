@@ -398,11 +398,27 @@ class TableKind(Kind):
         return running.state.setdefault(self.name, _Tables())  # type: ignore[no-any-return]
 
     def _dataset(self, running: Running, source: str) -> tuple[Any, str]:
-        read = self._state(running).read
+        state = self._state(running)
+        read = state.read
         if source not in read:
             table = _dataset_table(running.paths, running.dataset(source))  # as the run has it registered
             read[source] = (table, table_fingerprint(table))
+        if source in state.scanned:  # a lazy step of this run recorded the registration's fingerprint
+            self._one_fingerprint(running, source, read[source][1], running.dataset(source).table_fingerprint)
         return read[source]
+
+    @staticmethod
+    def _one_fingerprint(running: Running, source: str, read: str, copy: str | None) -> None:
+        """Refuse a dataset whose table, read whole in this run, isn't the table its registration's copy
+        was made from (another pandas can read a file's types differently): one run never gives one dataset
+        two fingerprints. Registering the same file again where it is refused replaces the copy with the
+        table as it reads there (``datasets.add_dataset``)."""
+        if copy is not None and read != copy:
+            name = running.dataset(source).name
+            raise ValueError(f"dataset {name!r} reads here as a table with another fingerprint ({read}) than "
+                             f"its registration records for the copy a lazy step scans ({copy}): register "
+                             f"its file again, here (latris data add <the file> --name {name}), which "
+                             "replaces that copy with the table as it reads here")
 
     def _copy(self, running: Running, source: str) -> tuple[str, str] | None:
         """The copy of the dataset's table its registration names, and the table's fingerprint: None when
@@ -431,13 +447,8 @@ class TableKind(Kind):
         copy = self._copy(running, source)
         if copy is not None:
             read = state.read.get(source)
-            if read is not None and read[1] != copy[1]:
-                # The table was read whole earlier in this run, and isn't the table the copy was made from
-                # (another pandas can read a file's types differently): one run never gives one dataset
-                # two fingerprints.
-                raise ValueError(f"dataset {running.dataset(source).name!r} reads here as a table with another "
-                                 f"fingerprint ({read[1]}) than its registration records for the copy a lazy "
-                                 f"step scans ({copy[1]}): register its file again, here")
+            if read is not None:  # read whole earlier in this run
+                self._one_fingerprint(running, source, read[1], copy[1])
             state.scanned[source] = copy[0]
             return _scan(running.paths.root, copy[0]), copy[1]
         state.scanned.pop(source, None)  # no copy of the registration's is here (any more) to read from
