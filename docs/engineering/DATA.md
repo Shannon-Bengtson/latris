@@ -786,6 +786,11 @@ keeps one shape. It reads the newest successful run's record and the grids that 
 - **The difference** is given where the step reads one grid that shares the output's dimensions and
   coordinates: the comparison above, with the largest changes and where they are. A step that reads several
   grids, or one of another shape, has what it read listed beside its output, and it isn't called a change.
+  Several grids are side by side whether or not each can still be shown: one that can't (its dataset was
+  registered again, its stored object is gone) is named with why, never dropped so that the other is called
+  the one it read. An input known to be another kind of data, a table or shapes, doesn't count: known from the
+  record of the step that made it, or from a dataset of that kind not registered again since the run (one
+  registered again may have held a grid when the run read it).
 - **The view opens on the largest change**: with no place chosen (`--at`), the slice is of the time, and the
   series at the cell, where the largest change is, so a change to one cell isn't averaged away unseen.
 

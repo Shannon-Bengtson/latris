@@ -1249,7 +1249,9 @@ step"), reading the run's record and the stored grids and running no step (`GET
   variable, `where` (each dimension's coordinate value), `before`, `after` and `difference` (`--listed` is
   how many, 10 unless given). Otherwise what the step read is listed beside the output and it isn't called a
   change (`comparison` is `side_by_side` or `output_only`, and `explanation` says why: it reads several
-  grids, the grids don't share their coordinates, or what it read was a lazy grid nobody kept).
+  grids, whether or not each can still be shown, the grids don't share their coordinates, or what it read
+  was a lazy grid nobody kept). An input known to be a table or shapes (a step's record says so, or a dataset
+  of that kind not registered again since the run) doesn't count as a grid read.
 
 `--at NAME=VALUE` (repeatable) says where: the slice is taken at that place along the dimension and the
 series at that cell, at the coordinate value nearest the one given (`--at time=2001-01-02 --at lat=-30`; a
