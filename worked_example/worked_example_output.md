@@ -12898,6 +12898,17 @@ effect of Exercise on Heart health can't be estimated without bias under this
 DAG. Measure one of: Income.
 ```
 
+_A result that is out of date can't be signed off: a sign-off about it couldn't stand while the DAG it relied on differs, so Latris refuses and says to run the analysis again._
+
+### `latris mature approve analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y --role Lead analyst`
+
+```
+error: result analysis-run_01KE78EWRZ6MV2JFKCDENY9V1Y is out of date: the model 
+or the data it was computed from has changed since it was run, so a sign-off 
+about it couldn't stand. Run the analysis again and sign off the new result 
+(`latris results list` shows which results are out of date).
+```
+
 
 ## Multi-Criteria Decision Analysis
 

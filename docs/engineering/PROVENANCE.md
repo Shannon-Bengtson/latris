@@ -230,7 +230,7 @@ thing's sign-off must lapse when something it was computed from does.
 |---|---|---|
 | the model | **computed** | Everything the model says: the map and every file under `views/` (model types, values, mappings, saved scenarios), without the provenance fields; and, for each factor bound to data, its binding with everything the bound column is made from (as for a binding, below). Data no factor is bound to is not part of it. |
 | a version | **computed** | The same, as that version has it. |
-| a result | **computed** | Its record, while the result is not out of date: the model it was computed from and each input it read are what they were (`analysis_results.is_stale`). While it is out of date no sign-off about it stands, one given in that time included. |
+| a result | **computed** | Its record, while the result is not out of date: the model it was computed from and each input it read are what they were (`analysis_results.is_stale`). While it is out of date no sign-off about it stands, and a new one is refused (`mature approve`, `signoff add`): run the analysis again and sign off the new result. |
 | a binding of data to a factor | **computed** | The binding, and everything its column is made from: the step that makes the output and every step upstream of it, each by its definition and by what it reads, and the datasets they start from by their fingerprints (`_bindings.upstream`). This is the acceptance of an output for a factor (DATA.md → "Trust"). The binding's check is of the statement a person made, and follows the binding alone. |
 | a factor | **made** | What it says. A link to or from it is not part of it. |
 | a link | **made** | What it says. A change to the factor at either end is not a change to the link. |

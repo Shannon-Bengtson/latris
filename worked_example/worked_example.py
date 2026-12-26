@@ -3562,6 +3562,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["edge", "add", "Income", "Heart health"])
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours"], expect_fail=True)
+    ex.note("A result that is out of date can't be signed off: a sign-off about it couldn't stand while the DAG "
+            "it relied on differs, so Latris refuses and says to run the analysis again.")
+    ex.run(["mature", "approve", _run.group(1) if _run else "missing", "--role", "Lead analyst"], expect_fail=True)
     os.chdir(ex.root)
 
     # ── 11g. Multi-criteria decision analysis ─────────────────────────

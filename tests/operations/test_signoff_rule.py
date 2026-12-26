@@ -253,11 +253,14 @@ def test_a_signoff_about_a_result_does_not_stand_while_the_result_is_out_of_date
 
     assert "given for an earlier state" in markdown.render(ProjectPaths(root), pack="audit", ai=False)
 
-    # Signed off while it is out of date: on record, and not standing.
-    maturity.approve(run_id, role="Lead", root=root)
+    # Signing it off while it is out of date is refused, in both commands, and nothing is written (#522).
+    for sign in (lambda: maturity.approve(run_id, role="Lead", root=root),
+                 lambda: provenance.record_signoff(target_id=run_id, role="Lead", root=root)):
+        with pytest.raises(ValueError, match="out of date.*Run the analysis again"):
+            sign()
     assert maturity.rung(run_id, root=root) == "checked"
     assert maturity.Ladder(ProjectPaths(root)).standing(run) == []
-    assert len(maturity.Ladder(ProjectPaths(root)).about(run_id)) == 2
+    assert len(maturity.Ladder(ProjectPaths(root)).about(run_id)) == 1
 
     # The model back as it was: the result is what the model gives again, and the first sign-off stands.
     for file, was in values.items():

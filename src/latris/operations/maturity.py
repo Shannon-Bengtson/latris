@@ -439,6 +439,39 @@ def rung(target: str, *, root: Path | None = None) -> Maturity:
     return Ladder(paths).rung(things[0])
 
 
+def refuse_out_of_date(thing: Any, paths: ProjectPaths) -> None:
+    """Refuse to sign off a result that is out of date (``analysis_results.is_stale``): the model or the data
+    it was computed from has changed since it was run, so it has no state a sign-off can cover
+    (``Ladder.fingerprint``) and one given now would never stand (Shannon-Bengtson/latris#522)."""
+    if type(thing).__name__ != "AnalysisRun":
+        return
+    from latris.operations import analysis_results  # it imports the formalisms, which import this
+
+    if analysis_results.is_stale(thing, paths):
+        raise ValueError(
+            f"result {thing.id} is out of date: the model or the data it was computed from has changed since "
+            "it was run, so a sign-off about it couldn't stand. Run the analysis again and sign off the new "
+            "result (`latris results list` shows which results are out of date)."
+        )
+
+
+def refuse_out_of_date_target(target_id: str | None, paths: ProjectPaths) -> None:
+    """:func:`refuse_out_of_date` for a target named by its ID (``None``: the project, never refused)."""
+    if target_id is None:
+        return
+    from latris.schema.targets import kind_of_id
+
+    kind = kind_of_id(target_id)
+    if kind is None:
+        return
+    try:
+        things, _, _ = _open(Address(kind.name, target_id), paths)
+    except (ValueError, OSError):
+        return
+    if things:
+        refuse_out_of_date(things[0], paths)
+
+
 def signoff_fingerprint(target_id: str | None, paths: ProjectPaths) -> str:
     """The fingerprint a sign-off about ``target_id`` records now: of the thing, or of the whole model for
     the project (``None``) and for a version. Empty for a target whose state can't be read here."""
@@ -534,11 +567,11 @@ def approve(
     """Sign ``target`` off: write a ``Signoff`` about it, with the fingerprint of what it covers.
 
     The sign-off is the only thing written: the rung is read from it, so it can't be said twice. It
-    stands until what it covers changes or it is withdrawn (``propose``). A sign-off about a result that is
-    out of date is recorded and doesn't stand (``Ladder.fingerprint``); what this should answer or refuse
-    then is Shannon-Bengtson/latris#522, and until it is settled the answer is as it always was."""
+    stands until what it covers changes or it is withdrawn (``propose``). A result that is out of date
+    can't be signed off (:func:`refuse_out_of_date`): a sign-off given then could never stand."""
     paths = require_project(root)
     resolved_id, things, _, _ = _resolve_open(target, paths)
+    refuse_out_of_date(things[0], paths)
     actor = reviewer if reviewer is not None else _author(paths.root)
 
     signoff = _entries.new_signoff(
