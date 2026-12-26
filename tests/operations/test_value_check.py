@@ -18,16 +18,16 @@ from typer.testing import CliRunner
 
 from latris.cli.app import app as cli
 from latris.operations import argument_map, bn, maturity, mcda, provenance_view, sd
-from latris.operations.view_attributes import set_view_attribute
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
+from latris.operations.view_attributes import set_view_attribute
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model, load_raw
 from latris.schema import Substrate
-from latris.schema.attributes import FloatSet, PolarityEntry, PolaritySet
 from latris.schema.argument_map import ArgumentClaimSet
+from latris.schema.attributes import FloatSet, PolarityEntry, PolaritySet
 from latris.schema.bn import CPTSet
 from latris.schema.mcda import MCDAScoreSet
 from latris.schema.sd import SDConstantSet
