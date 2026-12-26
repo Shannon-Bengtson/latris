@@ -931,7 +931,8 @@ this is for first, who describes a step rather than writing it. The model is sho
 templates and what the recipe can read, with their columns; it answers with a template and its settings, or a
 function and its file. Latris reads the code without running it, holds the step to the recipe check and keeps
 it as a draft that is `ai-proposed` and points at the AI call, with no run: nothing runs until a person tries
-it, and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
+it (`latris data step try <draft>`, which runs that draft in place, so the step kept still says the AI wrote it
+and which call), and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
 says why. It runs no project code, so it has a route.
 
 ### Combining steps

@@ -996,6 +996,7 @@ Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each st
 ```bash
 latris data step try <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
 latris data step try <recipe> <step> --replace <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--key COLUMN…] [--template <template>|--run <file>:<function>]
+latris data step try <draft>         # try a draft already here (one `data step propose` wrote) as it is, in place
 latris data step keep <draft>        # add it to the recipe as it was tried, and commit it
 latris data step discard <draft>     # remove it (and a template's file copied in for it, unless edited or used elsewhere)
 latris data step drafts [--recipe <recipe>]   # the drafts on this machine
@@ -1017,7 +1018,12 @@ is discarded when what it was tried against changes (the recipe, the code of the
 reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
 the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
 `ai-proposed`, and stays so whoever keeps it. A draft `data step propose` wrote (below) has no run until it is
-tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route of the server's own, as
+tried, and `keep` is refused for it, saying how to try it: `data step try <draft>`, the draft's ID alone, runs
+that draft in place. The same draft gets the run and no second one is made, so its step keeps its `origin`
+and `source_id` (the AI call) and the step kept is `ai-proposed` with that call; `--sample` and `--listed` may
+be given, and any option that would change the step is refused (try a new one instead). A draft tried before
+is run again the same way; one whose recipe, code or data changed since is discarded, a combined draft is
+tried with `data step combine`, and one whose code was sent to a host's runner is tried there. `try` and `keep` have no route of the server's own, as
 `data run` has none (trying runs a project's own code, and keeping goes with it); `GET /api/data/drafts` lists
 drafts (`?recipe=`) and `DELETE /api/data/drafts/{draft}` discards one. A server whose host supplies a runner
 also has `POST /api/data/recipes/{recipe}/steps/{name}/try`, whose body can carry the step's code as text
@@ -1038,7 +1044,7 @@ that is there). `--input` fixes what some of its data arguments read; the model 
 held to the recipe check and kept as a draft that nothing has run (`draft.tried` is false): its step is
 `ai-proposed` and its `source_id` is the AI call, in `ai/interactions.jsonl` (the answer's `interaction_id`,
 with the `model` and its `rationale`; `code` says where the step's code came from). Read the code, then try
-it with `data step try` (the run it gives is in the message); `data step keep` refuses a draft nobody has
+it with `data step try <draft>` (the message gives the command); `data step keep` refuses a draft nobody has
 tried, and `data step discard` removes it with the file the model wrote, unless it was edited since. An
 answer that can't be used (no template and no code, code that isn't Python or lacks the function, wiring the
 recipe check refuses) leaves no draft and no file, exits 2 with the reason, and the call is recorded as

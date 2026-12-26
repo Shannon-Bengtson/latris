@@ -97,8 +97,10 @@ def draft_shown(draft: Any, ctx: OpContext) -> DraftShown:
 
 
 class StepTryInput(BaseModel):
-    recipe: str = Arg(help="Recipe name or ID.")
-    name: str = Arg(help="The step's name: a new one, or the name of the step --replace names.")
+    recipe: str = Arg(help="Recipe name or ID; or a draft's ID alone, to try that draft as it is (one `data step "
+                      "propose` wrote, say).")
+    name: str | None = Arg(None, help="The step's name: a new one, or the name of the step --replace names. "
+                           "Left out when a draft's ID is given.")
     replace: str | None = Opt(None, "--replace", help="Try a new version of this step of the recipe (name or ID): "
                               "its settings, inputs, key or code as given here, the rest as they are.")
     template: str | None = Opt(None, "--template", help="A template Latris ships: its file is copied into "
@@ -119,7 +121,8 @@ class StepTryInput(BaseModel):
            fails_when=lambda r: 0 if r.draft.succeeded else 1,
            examples=[{"recipe": EXAMPLE_RECIPE, "name": "by_team", "template": EXAMPLE_TEMPLATE,
                       "inputs": ["table=roster"], "settings": ["by=[team]"]},
-                     {"recipe": EXAMPLE_RECIPE, "name": "capped", "replace": "capped", "settings": ["most=40"]}])
+                     {"recipe": EXAMPLE_RECIPE, "name": "capped", "replace": "capped", "settings": ["most=40"]},
+                     {"recipe": EXAMPLE_DRAFT}])
 def step_try(inp: StepTryInput, ctx: OpContext) -> Done[DraftTried]:
     """Try a step and see what it does before it joins the recipe: a new one (the options of `data step add`),
     or a new version of one of the recipe's steps (--replace, with new settings, inputs, key or code).
@@ -129,10 +132,26 @@ def step_try(inp: StepTryInput, ctx: OpContext) -> Done[DraftTried]:
     still matches, and run for it otherwise. Nothing of a try is recorded in data/runs.jsonl or committed,
     and no report shows a draft: it stays on this machine until `data step keep` adds it to the recipe or
     `data step discard` removes it, and it is discarded when the recipe, the code or the data it was tried
-    against changes. A step an AI agent tries is ai-proposed. Exits non-zero when the step raised or a check
-    failed."""
+    against changes. A step an AI agent tries is ai-proposed.
+
+    Given a draft's ID alone, it tries that draft as it is, in place: the draft gets the run and no second
+    one is made. A draft an AI wrote (`data step propose`) is tried this way, so its step stays ai-proposed
+    and keeps the AI call it came from when it is kept. The other options are then refused, bar --sample and
+    --listed: to change the draft, try a new one. Exits non-zero when the step raised or a check failed."""
     from latris.operations import recipe_drafts, recipe_edit
 
+    if inp.name is None:
+        given = [f"--{flag}" for flag, value in (("replace", inp.replace), ("template", inp.template),
+                                                 ("run", inp.run), ("input", inp.inputs), ("set", inp.settings),
+                                                 ("key", inp.key), ("rationale", inp.rationale))
+                 if value not in (None, [])]
+        if given:
+            raise ValueError(f"a draft is tried as it is, so {', '.join(given)} can't be given with its ID: to "
+                             "change it, try a new step (latris data step try RECIPE NAME …) and discard this one")
+        tried = recipe_drafts.try_draft(inp.recipe, ai=_ai(ctx), sample=inp.sample, listed=inp.listed,
+                                        root=ctx.root)
+        return Done(DraftTried(draft=draft_shown(tried.draft, ctx), view=tried.view, reused=tried.reused,
+                               ran=tried.ran), None)
     tried = recipe_drafts.try_step(
         inp.recipe, inp.name, replace=inp.replace, template=inp.template, run=inp.run,
         inputs=recipe_edit.parse_pairs(inp.inputs, "input"), params=recipe_edit.parse_settings(inp.settings),
@@ -178,7 +197,7 @@ def step_propose(inp: StepProposeInput, ctx: OpContext) -> Done[StepProposed]:
     function under data/steps/ that follows the step contract (data inputs as ordinary parameters, settings
     keyword-only, a docstring a person can read). The answer is held to the recipe check, as `data step add`
     is, and kept as a draft that is ai-proposed and points at the AI call (recorded in ai/interactions.jsonl).
-    Nothing runs: try it with `data step try`, then keep or discard it. With --combine (repeatable, in order),
+    Nothing runs: try it with `data step try <draft>`, then keep or discard it. With --combine (repeatable, in order),
     the step replaces those consecutive steps: it takes the last one's name, the model is shown each one's code
     and settings, and `data step combine` tries it and says whether its output is identical. An answer that
     can't be used leaves no draft and no file, and says why."""

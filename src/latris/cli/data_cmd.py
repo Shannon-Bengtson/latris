@@ -773,10 +773,9 @@ def _proposed(p: Any, sha: str | None) -> None:
         console.print(f"  why: {escape(p.rationale)}")
     console.print(f"  [dim]written by {escape(p.model)}, call {p.interaction_id} (ai/interactions.jsonl)[/dim]")
     console.print()
-    verb = f"combine {escape(d.recipe)} {escape(' '.join(d.combines))}" if d.combines else \
-        f"try {escape(d.recipe)} {escape(d.step.name)}"
-    how = f"latris data step {verb} --run {escape(d.step.run)}"
-    console.print(f"Nothing has run it. Read its code, then try it: [bold]{how} …[/bold] · or discard it: "
+    how = (f"latris data step combine {escape(d.recipe)} {escape(' '.join(d.combines))} --run {escape(d.step.run)} …"
+           if d.combines else f"latris data step try {d.id}")
+    console.print(f"Nothing has run it. Read its code, then try it: [bold]{how}[/bold] · or discard it: "
                   f"latris data step discard {d.id}")
 
 

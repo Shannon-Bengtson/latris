@@ -77,7 +77,7 @@ You can also describe a step and have the AI write it, as a draft:
 latris data step propose weekly dry_days --description "Keep the days with no rain" --input table=rain
 ```
 
-The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
+The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `latris data step try <draft>` (the answer gives the command: the draft's ID alone tries that draft as it is), then keep or discard it; a draft nobody has tried can't be kept. The step you keep stays marked AI-proposed, with the AI call that wrote it. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
 
 When a recipe has grown by many small steps (several hand edits one after another, say), you can replace a run of them with one step, and be sure the data comes out the same:
 
