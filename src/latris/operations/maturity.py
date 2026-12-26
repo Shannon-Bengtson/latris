@@ -613,9 +613,15 @@ def _open_value(address: Address, paths: ProjectPaths) -> tuple[list[dict], Call
 
 
 def _held_here(address: Address, paths: ProjectPaths) -> list[str]:
-    """The values the factor or link holds in this project, each as an entry names it (``sd:constant``)."""
+    """The values the factor or link holds in this project, each as an entry names it (``sd:constant``;
+    a value kept outside any model type's files by its own name, ``polarity``)."""
+    from latris.schema.model_types import MODEL_TYPE_REGISTRY
+
     assert address.target_id is not None
     held: list[str] = []
+    shared = {name for spec in MODEL_TYPE_REGISTRY.values() for name in spec.model_attributes}
+    for file in sorted(paths.attributes_dir.glob("*.yaml")) if paths.attributes_dir.is_dir() else []:
+        held += [r["attribute"] for r in _rows(load_raw(file), address.target_id) if r.get("attribute") in shared]
     for file in sorted(paths.parameters_dir.glob("*.yaml")) if paths.parameters_dir.is_dir() else []:
         model_type = file.stem.partition("-")[0]
         held += [f"{model_type}:{r['attribute']}" for r in _rows(load_raw(file), address.target_id)

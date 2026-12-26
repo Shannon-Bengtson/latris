@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from latris.cli.app import app as cli
 from latris.operations import argument_map, bn, maturity, mcda, provenance_view, sd
+from latris.operations.view_attributes import set_view_attribute
 from latris.operations.edges import add_edge
 from latris.operations.init import init_project
 from latris.operations.nodes import add_node
@@ -25,6 +26,7 @@ from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model, load_raw
 from latris.schema import Substrate
+from latris.schema.attributes import FloatSet, PolarityEntry, PolaritySet
 from latris.schema.argument_map import ArgumentClaimSet
 from latris.schema.bn import CPTSet
 from latris.schema.mcda import MCDAScoreSet
@@ -228,3 +230,70 @@ def test_a_value_stored_in_entries_that_came_about_differently_says_so(root: Pat
     maturity.mark_checked("Option", attribute="mcda:score", root=root)
     assert len(_stored(root, "mcda", "score", MCDAScoreSet, "Option")) == 2
     assert provenance_view.block("Option", attribute="mcda:score", root=root).rung == "checked"
+
+
+# ── A link's values ──────────────────────────────────────────────────────
+
+
+def _link(root: Path):
+    return load_model(Substrate, ProjectPaths(root).conceptual_yaml).edges[0]
+
+
+def _link_value(root: Path, model_type: str, value: str, cls):
+    held = load_model(cls, ProjectPaths(root).view_attribute_path(model_type, value))
+    return next(e for e in held.entries if e.target_id == _link(root).id)
+
+
+@pytest.fixture
+def signed(root: Path) -> Path:
+    """The project, its one link (Rain → Wet grass) given a polarity and a weight."""
+    set_view_attribute("Rain -> Wet grass", "cld", "polarity", "+", root=root)
+    set_view_attribute("Rain -> Wet grass", "fcm", "weight", "0.5", root=root)
+    return root
+
+
+@pytest.mark.parametrize(
+    ("attribute", "model_type", "cls"),
+    [("polarity", "cld", PolaritySet), ("cld:polarity", "cld", PolaritySet),
+     ("weight", "fcm", FloatSet), ("fcm:weight", "fcm", FloatSet)],
+)
+def test_a_links_value_is_checked_and_put_back_alone(signed: Path, attribute: str, model_type: str, cls) -> None:
+    """A link's polarity and weight, named with their model type or (as a model type's own attribute) without."""
+    value = attribute.rpartition(":")[2]
+    other = ("fcm", "weight", FloatSet) if value == "polarity" else ("cld", "polarity", PolaritySet)
+    assert maturity.mark_checked("Rain -> Wet grass", attribute=attribute, root=signed)[0] == "checked"
+
+    assert _link_value(signed, model_type, value, cls).checked is not None
+    assert _link_value(signed, *other).checked is None, "the link's other value is as it was"
+    assert _link(signed).checked is None, "the link's own check is unchanged"
+    assert maturity.rung("Rain -> Wet grass", root=signed) == "proposed"
+    assert provenance_view.block("Rain -> Wet grass", attribute=attribute, root=signed).rung == "checked"
+    assert provenance_view.block("Rain -> Wet grass", root=signed).rung == "proposed"
+
+    assert maturity.propose("Rain -> Wet grass", attribute=attribute, root=signed)[0] == "proposed"
+    assert _link_value(signed, model_type, value, cls).checked is None
+    assert provenance_view.block("Rain -> Wet grass", attribute=attribute, root=signed).rung == "proposed"
+
+
+def test_checking_a_link_leaves_its_polarity_unchecked(signed: Path) -> None:
+    maturity.mark_checked("Rain -> Wet grass", root=signed)
+    assert _link_value(signed, "cld", "polarity", PolaritySet).checked is None
+    block = provenance_view.block("Rain -> Wet grass", attribute="polarity", root=signed)
+    assert (block.rung, block.checked) == ("proposed", "")
+
+
+def test_a_polarity_kept_outside_a_model_types_files_is_a_value_too(root: Path) -> None:
+    """The project-wide polarity file holds the same kind of entry: it is found, checked, and named among
+    the values a link holds when another is asked for."""
+    paths = ProjectPaths(root)
+    dump_model(PolaritySet(entries=[PolarityEntry(target_id=_link(root).id, value="+")]), paths.polarity_yaml)
+    with pytest.raises(ValueError, match=r"holds no 'fcm:weight' yet.*The values it holds here: polarity\."):
+        maturity.mark_checked("Rain -> Wet grass", attribute="fcm:weight", root=root)
+    assert maturity.mark_checked("Rain -> Wet grass", attribute="polarity", root=root)[0] == "checked"
+    assert load_model(PolaritySet, paths.polarity_yaml).entries[0].checked is not None
+    assert _link(root).checked is None
+
+
+def test_the_refusal_names_a_links_values(signed: Path) -> None:
+    with pytest.raises(ValueError, match=r"The values it holds here: cld:polarity, fcm:weight\."):
+        maturity.mark_checked("Rain -> Wet grass", attribute="markov:transition", root=signed)
