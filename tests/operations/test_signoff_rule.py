@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from latris.operations import (
     analysis_results,
@@ -21,10 +22,12 @@ from latris.operations import (
     maturity,
     model_tests,
     provenance,
+    reader,
     recipe_edit,
     sd_scenarios,
     thresholds,
 )
+from latris.operations import project as project_ops
 from latris.operations import provenance_view as pv
 from latris.operations.analysis_runs import record_run
 from latris.operations.datasets import add_dataset
@@ -38,9 +41,10 @@ from latris.operations.targets import Address
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model, load_raw
-from latris.schema import LineageNode
+from latris.schema import LineageNode, ProjectFoundation
 from latris.schema.ids import new_id
 from latris.schema.model_tests import ModelTestRegister
+from latris.schema.project import DEFAULT_PROBABILITY_SCALE
 from latris.schema.sd import SDScenario, SDScenarioSet
 from latris.schema.targets import TARGET_KINDS
 from tests.operations import test_bindings as bound
@@ -303,13 +307,14 @@ def _as_it_was_hashed(root: Path) -> str:
     return maturity._digest(content)
 
 
-def test_an_earlier_signoff_about_the_project_or_a_version_stands_only_where_no_factor_is_bound(built_once) -> None:
+def test_an_earlier_signoff_about_the_project_or_a_version_is_read_as_given_for_an_earlier_state(built_once) -> None:
+    """A sign-off given before the project's own text was covered (#520) was of the map and the views alone:
+    it is read as given for an earlier state, in a project with no bindings too, once."""
     root = built_once(bound._build)
     paths = ProjectPaths(root)
     create_milestone("First draft", root=root)  # a project's version is recorded with its first milestone
     version = load_model(LineageNode, paths.lineage_node_yaml)
-    # With no bindings a sign-off covers what it always did, so one given earlier still stands.
-    assert maturity.project_fingerprint(paths) == _as_it_was_hashed(root)
+    assert maturity.project_fingerprint(paths) != _as_it_was_hashed(root)
 
     earlier = provenance.new_signoff(paths, target_id=None, role="Lead", statement="Model",
                                      fingerprint=_as_it_was_hashed(root))
@@ -317,15 +322,117 @@ def test_an_earlier_signoff_about_the_project_or_a_version_stands_only_where_no_
     of_the_version = provenance.new_signoff(paths, target_id=version.id, role="Lead", statement="Version",
                                             fingerprint=_as_it_was_hashed(root))
     provenance.append(paths, of_the_version)
-    assert maturity.Ladder(paths).project_rung() == "signed-off"
-    assert maturity.Ladder(paths).rung(version) == "signed-off"
 
-    bound._bind(root)  # binding changes nothing under ``views/``: the earlier fingerprint is still what it was
-    assert earlier.fingerprint == _as_it_was_hashed(root)
     assert maturity.Ladder(paths).project_rung() == "proposed"
     assert _lapsed(root, None)
     assert maturity.Ladder(paths).rung(version) != "signed-off"
     assert _lapsed(root, version.id)
+
+
+# ── The project's own text and its decision thresholds (the founder, 2026-12-26; #520) ─────────────────
+
+
+def _threshold_moved(root: Path) -> None:
+    paths = ProjectPaths(root)
+    foundation = load_model(ProjectFoundation, paths.project_yaml)
+    moved = foundation.decision_thresholds[0].model_copy(update={"value": 7.5})
+    dump_model(foundation.model_copy(update={"decision_thresholds": [moved]}), paths.project_yaml)
+    git.add(root, [paths.project_yaml])
+    git.commit(root, "The threshold moved")
+
+
+# Each is a change to the project's own text; the fixture has one threshold, on Exercise.
+PROJECT_TEXT_CHANGES = {
+    "the question": lambda root: project_ops.set_question(root, "Does exercise protect the heart in old age?"),
+    "the boundary": lambda root: project_ops.set_foundation_field("boundary", "Adults over 60.", root=root),
+    "the background": lambda root: project_ops.set_foundation_field("background", "A cohort.", root=root),
+    "the audience": lambda root: project_ops.set_foundation_field("audience", "Clinicians.", root=root),
+    "the probability-word scale": lambda root: project_ops.set_foundation_field(
+        "probability_scale", next(s for s in reader.SCALES if s != DEFAULT_PROBABILITY_SCALE), root=root),
+    "the model types chosen": lambda root: project_ops.select_model_types(["dag"], root=root),
+    "a threshold added": lambda root: thresholds.add_threshold("Heart health", "below", 2, root=root),
+    "a threshold's number": _threshold_moved,
+    "a threshold removed": lambda root: thresholds.remove_threshold(
+        load_model(ProjectFoundation, ProjectPaths(root).project_yaml).decision_thresholds[0].id, root=root),
+}
+
+# Each changes what a sign-off about the whole model doesn't cover.
+NOT_PROJECT_TEXT = {
+    "the project's name": lambda root: project_ops.set_foundation_field("name", "Hearts", root=root),
+    "a threshold checked": lambda root: maturity.mark_checked(
+        load_model(ProjectFoundation, ProjectPaths(root).project_yaml).decision_thresholds[0].id, root=root),
+    "a finding": lambda root: record_new_finding("Exercise matters.", "structure", "cld", root=root),
+    "a source": lambda root: add_reference("smith2025", "A study", authors=["Smith, B"], year=2025, root=root),
+}
+
+
+def _signed_off_with_a_threshold(base: Path) -> Path:
+    root = bound._build(base)
+    thresholds.add_threshold("Exercise", "above", 3, root=root)
+    provenance.record_signoff(role="Lead", root=root)
+    assert maturity.Ladder(ProjectPaths(root)).project_rung() == "signed-off"
+    return root
+
+
+@pytest.mark.parametrize("change", sorted(PROJECT_TEXT_CHANGES))
+def test_a_signoff_about_the_project_lapses_when_its_own_text_or_a_threshold_changes(built_once, change: str) -> None:
+    root = built_once(_signed_off_with_a_threshold)
+    PROJECT_TEXT_CHANGES[change](root)
+    assert maturity.Ladder(ProjectPaths(root)).project_rung() == "proposed", change
+    assert _lapsed(root, None), change
+
+
+@pytest.mark.parametrize("change", sorted(NOT_PROJECT_TEXT))
+def test_a_signoff_about_the_project_stands_when_what_it_does_not_cover_changes(built_once, change: str) -> None:
+    root = built_once(_signed_off_with_a_threshold)
+    NOT_PROJECT_TEXT[change](root)
+    assert maturity.Ladder(ProjectPaths(root)).project_rung() == "signed-off", change
+    assert not _lapsed(root, None), change
+
+
+def test_a_signoff_about_the_project_stands_when_a_test_is_added_or_changed(built_once) -> None:
+    """Tests are not covered: a sign-off records how they stood (``Signoff.tests``), and adding one makes
+    the model better checked, not different."""
+    root, _ = built_once(_every_kind)
+    paths = ProjectPaths(root)
+    provenance.record_signoff(role="Lead", root=root)
+    assert maturity.Ladder(paths).project_rung() == "signed-off"
+
+    register = load_model(ModelTestRegister, paths.tests_yaml)
+    changed = register.tests[0].model_copy(update={"statement": "Workload stays below ninety"})
+    other = register.tests[0].model_copy(update={"id": new_id("test"), "statement": "Workload stays below eighty"})
+    dump_model(ModelTestRegister(tests=[changed, *register.tests[1:], other]), paths.tests_yaml)
+    git.add(root, [paths.tests_yaml])
+    git.commit(root, "A test changed and another added")
+
+    assert maturity.Ladder(paths).project_rung() == "signed-off"
+    assert not _lapsed(root, None)
+
+
+def test_a_field_left_at_its_default_moves_no_fingerprint(built_once) -> None:
+    """Writing out a field at its default (as a later schema might, or a person by hand) is no change."""
+    root = built_once(_signed_off_with_a_threshold)
+    paths = ProjectPaths(root)
+    before = maturity.project_fingerprint(paths)
+    raw = load_raw(paths.project_yaml)
+    raw["probability_scale"] = DEFAULT_PROBABILITY_SCALE
+    raw["audience"] = ""
+    paths.project_yaml.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    assert maturity.project_fingerprint(paths) == before
+
+
+def test_the_project_fingerprint_at_a_commit_reads_the_project_text_there(built_once) -> None:
+    root = built_once(_signed_off_with_a_threshold)
+    paths = ProjectPaths(root)
+    then = git.head_sha(root)
+    here = maturity.project_fingerprint(paths)
+    assert maturity.project_fingerprint(paths, ref=then) == here
+
+    project_ops.set_foundation_field("boundary", "Adults over 60.", root=root)
+
+    assert maturity.project_fingerprint(paths, ref=then) == here
+    assert maturity.project_fingerprint(paths) != here
+    assert maturity.project_fingerprint(paths, ref=git.head_sha(root)) == maturity.project_fingerprint(paths)
 
 
 def test_the_project_fingerprint_at_a_commit_reads_the_bound_data_there(built_once) -> None:
