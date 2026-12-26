@@ -467,6 +467,16 @@ def _parameterised_nodes(paths) -> set[str]:
     return set(eq.get_roles(root=paths.root))
 
 
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which equation model values a quantity holds, by its role: an input or a parameter its value, a
+    computed quantity or an output its formula (set or still to set). A factor with no role holds neither."""
+    from latris.operations import equation_model as eq
+    from latris.schema.equation_model import FORMULA_ROLES, VALUE_ROLES
+
+    role = eq.get_roles(root=paths.root).get(factor_id)
+    return frozenset({"value"} if role in VALUE_ROLES else {"formula"} if role in FORMULA_ROLES else ())
+
+
 def _parameter_sources(paths) -> dict[str, bool]:
     """The quantities whose value or formula names a source, and whether a person has verified it."""
     from latris.operations import equation_model as eq
@@ -702,6 +712,7 @@ register(Formalism(
     source_label="Equations",
     parameterised_nodes=_parameterised_nodes,
     parameter_sources=_parameter_sources,
+    held_values=_held_values,
     links_from_values=True,
     predictor="latris.operations.predictors.equation_model",
     scenario_store="latris.operations.equation_model_scenarios",
