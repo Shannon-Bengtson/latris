@@ -331,9 +331,13 @@ def record_signoff(
     root: Path | None = None,
 ) -> tuple[Signoff, str]:  # ``scope`` is stored as the sign-off's statement, ``notes`` as its rationale
     """Record a sign-off about the model, or about one thing in it. It carries the fingerprint of what
-    it covers, so it stands only while that is unchanged (``operations/maturity.py``)."""
+    it covers, so it stands only while that is unchanged (``operations/maturity.py``). A result that is out
+    of date is refused (``maturity.refuse_out_of_date``)."""
+    from latris.operations.maturity import refuse_out_of_date_target
+
     paths = require_project(root)
     target_id = resolve_id(target_id, paths)
+    refuse_out_of_date_target(target_id, paths)
     effective_scope = scope or ("Model" if target_id is None else name_of(target_id, paths))
     entry = new_signoff(paths, target_id=target_id, role=role, statement=effective_scope, rationale=notes)
     append(paths, entry)

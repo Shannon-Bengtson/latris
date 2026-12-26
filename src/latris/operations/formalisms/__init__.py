@@ -299,6 +299,12 @@ class Formalism:
     # (``operations/analysis.reading_type``). None by default: a type has to say an analysis means
     # something on its links.
     graph_analyses: tuple[str, ...] = ()
+    # How propagate, drivers and paths read its links: ``(edges, paths) -> (links, signs)``, the links the
+    # analysis walks and the signs they carry beyond the loop map's (``operations/analysis._links``). None:
+    # propagate and paths read the mechanism links (``graph_analysis.causal_edges``), drivers every link.
+    analysis_links: Callable[[list, Any], tuple[list, dict[str, str]]] | None = None
+    # What propagate's answer says about how to read its effects in this type, when something must be said.
+    propagate_note: str | None = None
 
     # ── diagram ──
     mermaid: Callable[[Any, list, list], str] | None = None  # (paths, entities, edges) → full source, or ""

@@ -1,5 +1,5 @@
 """Bindings: which data measures which factor (``latris data bind``, ``latris data binding …``,
-``/api/data/bindings``). Part of the ``data`` group: ``specs/data.py`` imports this module.
+``/api/data/bindings``). Part of the ``data`` group: ``specs/data/__init__.py`` imports this module.
 
 A binding is a target like any other: accepting it is a sign-off about it (``latris signoff add --role … --target
 <id>``), and ``latris provenance <id>`` reads back what is recorded about it.

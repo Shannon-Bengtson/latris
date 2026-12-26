@@ -228,7 +228,7 @@ def test_the_store_folder_is_touched_by_the_store_alone() -> None:
 def test_the_problem_kinds_are_the_ones_the_response_allows() -> None:
     from typing import get_args
 
-    from latris.operations.specs.data import StoreProblem
+    from latris.operations.specs.data.store import StoreProblem
 
     assert set(get_args(StoreProblem.model_fields["kind"].annotation)) == set(store.PROBLEM_KINDS)
 

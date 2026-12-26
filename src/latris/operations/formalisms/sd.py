@@ -858,8 +858,22 @@ def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
     return InputSlot(tid, label, SD_CELLS[role], value, units=current.units)
 
 
+def _analysis_links(edges: list[Any], paths: Any) -> tuple[list[Any], dict[str, str]]:
+    """The links the graph analyses walk in a stock-and-flow model: its information links and its flows,
+    each outflow read also as draining its stock, signed as the loops read them (``operations/feedback.py``)."""
+    from latris.operations.feedback import feedback_edges, link_polarity
+
+    return feedback_edges(edges, paths), link_polarity(edges, paths)
+
+
 register(Formalism(
     model_type="sd",
+    # The loops of the stocks, flows and information links, and propagate, drivers and paths read the same
+    # links (latris#512). The independence analyses read an acyclic graph of random variables: none here.
+    graph_analyses=("loops", "propagate", "drivers", "paths"),
+    analysis_links=_analysis_links,
+    propagate_note=("In a stock-and-flow model a flow changes a stock's rate of change, not its level at once: "
+                    "an effect on a stock says which way it starts to move."),
     # SD roles are one per factor (stock, flow, ...), so the outcome is kept with the SD settings.
     outcome_role="outcome",
     outcome_refusal="System dynamics keeps its outcome with its settings: `latris view role sd <factor> outcome`.",

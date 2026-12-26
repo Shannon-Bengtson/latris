@@ -348,7 +348,15 @@ A sign-off covers the thing as it was when given. Change the thing (rename
 a factor, edit a finding, change the model under a signed-off version) and
 the sign-off no longer stands: the record stays, the rung drops back, and
 the report says it was given for an earlier state. Renaming or retyping a
-factor or link also clears its check. A withdrawn sign-off stays on record
+factor or link also clears its check. A change to something else leaves a
+sign-off standing, except where the thing signed is computed: a sign-off
+about the whole model or a version also lapses when the data a factor is
+bound to changes (its binding, a step behind it, a dataset), and one about a
+result doesn't stand while the result is out of date. A result that is out
+of date can't be signed off: `mature approve` and `signoff add --target`
+refuse it and say to run the analysis again and sign off the new result.
+The rule and what each kind covers: [PROVENANCE.md](PROVENANCE.md) → "What
+a sign-off covers". A withdrawn sign-off stays on record
 with who withdrew it and when.
 
 `version milestone --maturity`, `version update --maturity` and `finding
@@ -1009,9 +1017,13 @@ is discarded when what it was tried against changes (the recipe, the code of the
 reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
 the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
 `ai-proposed`, and stays so whoever keeps it. A draft `data step propose` wrote (below) has no run until it is
-tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route, as `data run` has none (they
-run or commit a project's own code); `GET /api/data/drafts` lists drafts (`?recipe=`) and
-`DELETE /api/data/drafts/{draft}` discards one.
+tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route of the server's own, as
+`data run` has none (trying runs a project's own code, and keeping goes with it); `GET /api/data/drafts` lists
+drafts (`?recipe=`) and `DELETE /api/data/drafts/{draft}` discards one. A server whose host supplies a runner
+also has `POST /api/data/recipes/{recipe}/steps/{name}/try`, whose body can carry the step's code as text
+(`code`: `file` and `text`; written to the project only when the draft is kept), and
+`POST /api/data/drafts/{draft}/keep`, which answers as `data step keep` does
+([DATA.md](DATA.md) → "Where it runs").
 
 Having the AI write a step from a description ([AI_LAYER.md](AI_LAYER.md) → "Writing a data step"):
 
@@ -1249,7 +1261,9 @@ step"), reading the run's record and the stored grids and running no step (`GET
   variable, `where` (each dimension's coordinate value), `before`, `after` and `difference` (`--listed` is
   how many, 10 unless given). Otherwise what the step read is listed beside the output and it isn't called a
   change (`comparison` is `side_by_side` or `output_only`, and `explanation` says why: it reads several
-  grids, the grids don't share their coordinates, or what it read was a lazy grid nobody kept).
+  grids, whether or not each can still be shown, the grids don't share their coordinates, or what it read
+  was a lazy grid nobody kept). An input known to be a table or shapes (a step's record says so, or a dataset
+  of that kind not registered again since the run) doesn't count as a grid read.
 
 `--at NAME=VALUE` (repeatable) says where: the slice is taken at that place along the dimension and the
 series at that cell, at the coordinate value nearest the one given (`--at time=2001-01-02 --at lat=-30`; a

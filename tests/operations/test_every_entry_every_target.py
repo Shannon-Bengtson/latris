@@ -24,6 +24,7 @@ from latris.diff.semantic import diff_commits
 from latris.exporters import markdown
 from latris.exporters.report.context import md_escape
 from latris.operations import (
+    analysis_results,
     bindings,
     evidence,
     model_tests,
@@ -98,7 +99,6 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
     csv = base / "survey.csv"
     csv.write_text("hours,burnout\n40,2\n55,4\n", encoding="utf-8")
     dataset, _ = add_dataset(csv, name="Survey", description="Staff survey, 2023.", root=root)
-    run, _ = record_run(purpose="other", algorithm="hand count", library_version="1", root=root)
     scenario = SDScenario(id=new_id("scenario"), name="Night shifts", overrides=[
         SDOverride(target_id=workload.id, attribute="constant", value=60, units="hours")])
     dump_model(SDScenarioSet(scenarios=[scenario]), sd_scenarios.path(ProjectPaths(root)))
@@ -123,6 +123,9 @@ def _every_kind(base: Path) -> tuple[Path, dict[str, tuple[str | None, str | Non
     scores.write_text("burnout\n2\n4\n", encoding="utf-8")
     add_dataset(scores, name="Scores", description="Burnout scores.", root=root)
     binding, _ = bindings.bind("Burnout", "Scores", "burnout", root=root)
+    # Last, and of the model as it now is: a result that is out of date can't be signed off (#522).
+    run, _ = record_run(purpose="other", algorithm="hand count", library_version="1", target_view="cld",
+                        model_fingerprint=analysis_results.fingerprint(ProjectPaths(root), "cld"), root=root)
     things = {
         "project": (None, None),
         "factor": ("Workload", workload.id),

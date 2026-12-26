@@ -30,6 +30,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from latris.operations import pending_code
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.schema.fingerprint import fingerprint_from_hex
@@ -62,7 +63,7 @@ def settings_of(step: Step) -> dict[str, Any]:
 def _text_fingerprint(file: Path) -> str:
     """A code file's fingerprint: of its bytes with Windows line endings read as ``\\n``, so a checkout on
     another system is the same code."""
-    return fingerprint_from_hex(hashlib.sha256(file.read_bytes().replace(b"\r\n", b"\n")).hexdigest())
+    return fingerprint_from_hex(hashlib.sha256(pending_code.read_bytes(file).replace(b"\r\n", b"\n")).hexdigest())
 
 
 def _module_files(steps_dir: Path, dotted: str) -> list[tuple[Path, str]]:
@@ -74,12 +75,12 @@ def _module_files(steps_dir: Path, dotted: str) -> list[tuple[Path, str]]:
     for i in range(1, len(parts) + 1):
         base = steps_dir.joinpath(*parts[:i])
         name = ".".join(parts[:i])
-        if base.with_suffix(".py").is_file():
+        if pending_code.is_file(base.with_suffix(".py")):
             out.append((base.with_suffix(".py"), name))
             break  # a module, not a package: nothing can be inside it
         if not base.is_dir():
             return out if i > 1 else []
-        if (base / "__init__.py").is_file():
+        if pending_code.is_file(base / "__init__.py"):
             out.append((base / "__init__.py", name))
     return out
 
@@ -88,7 +89,7 @@ def _imported(file: Path, module: str | None, steps_dir: Path) -> list[tuple[Pat
     """The project files *file* imports, anywhere in it (inside a function too), read without running it.
     *module* is the name it is loaded as (None for a step's own file, which has no package)."""
     try:
-        tree = ast.parse(file.read_bytes(), filename=str(file))
+        tree = ast.parse(pending_code.read_bytes(file), filename=str(file))
     except (SyntaxError, ValueError):
         return []  # a file that can't be read can't run either; the run says why
     is_package = file.name == "__init__.py"
@@ -126,7 +127,7 @@ def code_files(paths: ProjectPaths, entry_files: Iterable[Path]) -> list[Path]:
     todo: list[tuple[Path, str | None]] = [(f.resolve(), None) for f in entry_files]
     while todo:
         file, module = todo.pop()
-        if file in seen or not file.is_file():
+        if file in seen or not pending_code.is_file(file):
             continue
         seen[file] = None
         todo.extend((f.resolve(), name) for f, name in _imported(file, module, steps_dir))

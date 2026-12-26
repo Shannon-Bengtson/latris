@@ -39,6 +39,14 @@ def blend(field, other):
 
 def as_table(field):
     return field["tas"].mean(["lat", "lon"]).to_dataframe().reset_index()
+
+
+def beside_table(field, means):
+    return field.load() + 0.0 * len(means)
+
+
+def three(field, other, third):
+    return (field + other + third) / 3
 '''
 
 
@@ -61,10 +69,14 @@ def _base(base: Path) -> Path:
     init_project(root, statement="How warm is it?")
     field().to_netcdf(base / "tas.nc", engine="h5netcdf")
     datasets.add_dataset(base / "tas.nc", name="tas", root=root)
+    (base / "means.csv").write_text("site,value\na,1\nb,2\n", encoding="utf-8")
+    datasets.add_dataset(base / "means.csv", name="means", root=root)
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "grid.py").write_text(STEPS, encoding="utf-8")
-    recipes.create_recipe("heat", datasets={"tas": "tas"}, outputs=["spiked", "turned", "short", "blended", "table"],
+    recipes.create_recipe("heat", datasets={"tas": "tas", "means": "means"},
+                          outputs=["spiked", "turned", "short", "blended", "table", "weighed", "listed", "twice",
+                                   "thrice"],
                           root=root, steps=[
         {"name": "spiked", "run": "steps/grid.py:spike", "inputs": {"field": "tas"},
          "params": {"at_time": "2001-01-04", "at_lat": 15.0, "at_lon": 225.0, "by": 50.0}},
@@ -73,6 +85,10 @@ def _base(base: Path) -> Path:
         {"name": "short", "run": "steps/grid.py:monthly", "inputs": {"field": "spiked"}},
         {"name": "blended", "run": "steps/grid.py:blend", "inputs": {"field": "tas", "other": "spiked"}},
         {"name": "table", "run": "steps/grid.py:as_table", "inputs": {"field": "tas"}},
+        {"name": "weighed", "run": "steps/grid.py:beside_table", "inputs": {"field": "tas", "means": "table"}},
+        {"name": "listed", "run": "steps/grid.py:beside_table", "inputs": {"field": "tas", "means": "means"}},
+        {"name": "twice", "run": "steps/grid.py:blend", "inputs": {"field": "tas", "other": "tas"}},
+        {"name": "thrice", "run": "steps/grid.py:three", "inputs": {"field": "tas", "other": "spiked", "third": "spiked"}},
     ])
     outcome, _ = recipes.run("heat", root=root)
     assert outcome.succeeded, [r.error for r in outcome.runs]
@@ -158,6 +174,56 @@ def test_grids_that_do_not_share_their_coordinates_are_not_called_a_change(root:
     assert view.inputs[0].kind == "step" and view.inputs[0].grid is not None
     two = grid_view.view_grid("heat", "blended", root=root)
     assert two.comparison == "side_by_side" and "reads 2 grids" in two.explanation and len(two.inputs) == 2
+
+
+def _register_tas_again(root: Path, folder: Path) -> None:
+    changed = field()
+    changed["tas"][0, 0, 0] += 1.0
+    changed.to_netcdf(folder / "tas.nc", engine="h5netcdf")
+    datasets.add_dataset(folder / "tas.nc", name="tas", root=root)
+
+
+def test_two_grids_stay_side_by_side_when_one_can_no_longer_be_shown(root: Path, tmp_path: Path) -> None:
+    _register_tas_again(root, tmp_path)
+    view = grid_view.view_grid("heat", "blended", root=root)
+    # It read tas and spiked: a change against spiked alone would be against one of two, as if it read one.
+    assert view.comparison == "side_by_side" and view.change is None
+    assert "The step read 2 inputs that are or may be grids" in view.explanation and "Shown: other." in view.explanation
+    assert "dataset 'tas' has changed since this run" in view.explanation
+    shown = {i.argument: i for i in view.inputs}
+    assert shown["field"].grid is None and shown["other"].grid is not None
+    # Three grids, one of them not shown: the count is of all three.
+    three_read = grid_view.view_grid("heat", "thrice", root=root)
+    assert three_read.comparison == "side_by_side" and three_read.change is None
+    assert "The step read 3 inputs that are or may be grids" in three_read.explanation
+    assert "Shown: other, third." in three_read.explanation
+
+
+def test_two_grids_neither_of_which_can_be_shown_are_still_not_one(root: Path, tmp_path: Path) -> None:
+    _register_tas_again(root, tmp_path)
+    view = grid_view.view_grid("heat", "twice", root=root)
+    assert view.comparison == "side_by_side" and view.change is None
+    assert "The step read 2 inputs that are or may be grids" in view.explanation and "Shown: none." in view.explanation
+    assert all(i.grid is None for i in view.inputs)
+
+
+def test_a_table_beside_a_grid_does_not_stand_in_the_way_of_the_change(root: Path) -> None:
+    view = grid_view.view_grid("heat", "weighed", root=root)
+    assert view.comparison == "change" and view.change is not None and view.change.against == "field"
+    assert view.change.level == "identical"
+    assert "Not shown: means: step 'table' made a table" in view.explanation
+    beside_dataset = grid_view.view_grid("heat", "listed", root=root)
+    assert beside_dataset.comparison == "change" and beside_dataset.change is not None
+    assert "Not shown: means: dataset 'means' is a table." in beside_dataset.explanation
+
+
+def test_a_dataset_registered_again_since_the_run_may_have_been_a_grid(root: Path, tmp_path: Path) -> None:
+    # What the run read under that name can't be known now, so it isn't taken to be a table.
+    (tmp_path / "means.csv").write_text("site,value\na,1\nb,3\n", encoding="utf-8")
+    datasets.add_dataset(tmp_path / "means.csv", name="means", root=root)
+    view = grid_view.view_grid("heat", "listed", root=root)
+    assert view.comparison == "side_by_side" and view.change is None
+    assert "dataset 'means' is a table (registered again since this run)" in view.explanation
 
 
 def test_a_table_step_and_a_step_that_is_not_there_are_said(root: Path) -> None:

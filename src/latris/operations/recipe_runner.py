@@ -37,7 +37,16 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
-from latris.operations import _actor, data_access, data_kinds, recipe_drafts, recipe_edit, recipes, step_identity
+from latris.operations import (
+    _actor,
+    data_access,
+    data_kinds,
+    pending_code,
+    recipe_drafts,
+    recipe_edit,
+    recipes,
+    step_identity,
+)
 from latris.operations import datasets as dataset_ops
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -124,10 +133,12 @@ def _ask(what: str, call: Callable[[], Any], model: type[T] | None = None) -> T:
 
 def _request(
     paths: ProjectPaths, recipe: Recipe, outputs: Sequence[str], *, draft: Step | None = None,
-    replaces: str | None = None,
+    replaces: str | None = None, sent: Mapping[str, str] | None = None,
 ) -> tuple[RunRequest, dict[str, Path]]:
     """The request to run *outputs* of *recipe* (with *draft* in it, when given), and the file that holds
-    each input's bytes, by fingerprint. Reads files; runs and imports nothing."""
+    each input's bytes, by fingerprint. Reads files; runs and imports nothing. *sent* is the code sent with
+    a try (each file's path from ``data/``): the caller holds it (``pending_code.holding``), so it is read
+    here in place of the project's file, and it is always uncommitted."""
     after = recipe if draft is None else recipe_drafts.with_draft(recipe, draft, replaces)
     steps = recipes.needed(after, outputs)
     entries: list[Path] = []
@@ -139,13 +150,13 @@ def _request(
     for file in step_identity.code_files(paths, entries):
         name = file.relative_to(data_dir).as_posix()
         try:
-            code[name] = file.read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+            code[name] = pending_code.read_bytes(file).replace(b"\r\n", b"\n").decode("utf-8")
         except UnicodeDecodeError:
             raise ValueError(f"data/{name} isn't written in UTF-8, so it can't be handed to the runner") from None
     commit = recipes._head(paths.root)
     root = paths.root.resolve()
-    uncommitted = [name for name in code
-                   if not commit or git.paths_uncommitted(paths.root, [(data_dir / name).relative_to(root).as_posix()])]
+    uncommitted = [name for name in code if not commit or name in (sent or {}) or git.paths_uncommitted(
+        paths.root, [(data_dir / name).relative_to(root).as_posix()])]
     inputs: dict[str, RunInput] = {}
     files: dict[str, Path] = {}
     for step in steps:
@@ -295,12 +306,17 @@ def start_try(
     runner: Runner, recipe_query: str, name: str, *, replace: str | None = None, template: str | None = None,
     run: str | None = None, inputs: Mapping[str, str] | None = None, params: Mapping[str, Any] | None = None,
     key: Sequence[str] | None = None, rationale: str | None = None, ai: bool = False,
-    sample: int | None = None, listed: int | None = None, root: Path | None = None,
+    sample: int | None = None, listed: int | None = None, code: Mapping[str, str] | None = None,
+    root: Path | None = None,
 ) -> SubmittedRun:
     """Hand a try of a draft step to *runner*, and note it: the step ``data step try`` would run, held to
     the same checks first. The tables asked for are the draft's and those of the steps it reads, which its
     view shows. A template's file is copied in as a try copies it, and taken out again if no draft comes of
-    it. Nothing runs here."""
+    it. Nothing runs here.
+
+    *code* is the step's code sent with the try: the path of the step's own file from ``data/`` and its
+    text. It is checked and handed to the runner as the file's text, and kept with the note and the draft;
+    the project's file is written only when the draft is kept (``recipe_drafts.keep_step``)."""
     from latris.operations import step_view
 
     sample = step_view.SAMPLE_ROWS if sample is None else sample
@@ -311,23 +327,34 @@ def start_try(
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     recipe_drafts._sweep(paths)
-    step = recipe_drafts._draft_step(paths, recipe, name, replace=replace, template=template, run=run,
-                                     inputs=inputs or {}, params=params or {}, key=key, rationale=rationale, ai=ai)
+    sent = pending_code.checked(paths, code or {})
+    if sent and template is not None:
+        raise ValueError("give the step's code once: a template Latris ships, or code of your own, not both")
+    with pending_code.holding(paths, sent):
+        step = recipe_drafts._draft_step(paths, recipe, name, replace=replace, template=template, run=run,
+                                         inputs=inputs or {}, params=params or {}, key=key, rationale=rationale,
+                                         ai=ai)
+    stray = [file for file in sent if file != step.file]
+    if stray:
+        raise ValueError(f"the code sent is for {stray[0]!r}, and the step runs {step.file!r}: send the text of "
+                         "the step's own file")
     replaces = None if replace is None else step.id
     copied: list[Path] = []
     try:
         if template is not None:
             copied = recipe_edit._template_file(paths, recipe_edit.get_template(template))[1]
         after = recipe_drafts.with_draft(recipe, step, replaces)
-        wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
-        if wrong:
-            raise recipes.RecipeError(after.name, wrong)
-        basis = recipe_drafts._basis(paths, recipe, step, replaces)
-        steps = {s.name for s in after.steps}
-        reads = [source for source in dict.fromkeys(step.inputs.values()) if source in steps]
-        request, files = _request(paths, recipe, [step.name, *reads], draft=step, replaces=replaces)
+        with pending_code.holding(paths, sent):
+            wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
+            if wrong:
+                raise recipes.RecipeError(after.name, wrong)
+            steps = {s.name for s in after.steps}
+            reads = [source for source in dict.fromkeys(step.inputs.values()) if source in steps]
+            request, files = _request(paths, recipe, [step.name, *reads], draft=step, replaces=replaces,
+                                      sent=sent)
+        basis = recipe_drafts._basis(paths, recipe, step, replaces, sent)
         return _submit(runner, paths, request, files, kind="try", basis=basis, sample=sample, listed=listed,
-                       copied=[f.relative_to(paths.data_dir).as_posix() for f in copied])
+                       copied=[f.relative_to(paths.data_dir).as_posix() for f in copied], code=sent)
     except BaseException:
         for file in copied:  # nothing is kept of a try that couldn't be handed over
             file.unlink(missing_ok=True)
@@ -428,7 +455,7 @@ def _try_stands(paths: ProjectPaths, run: SubmittedRun, results: RunResults) -> 
         raise _NoDraft(f"step {last.step!r}, which the draft reads, failed: {last.error}. Run the recipe to see it")
     try:
         current = recipe_drafts._basis(paths, recipes.get_recipe(request.recipe.id, paths.root), step,
-                                       request.replaces) == run.basis
+                                       request.replaces, run.code) == run.basis
     except (LookupError, ValueError, OSError):
         current = False
     if not current:
@@ -445,7 +472,8 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
     by_step = {record.step: record for record in records}
     last = records[-1]
     draft = DraftStep(id=new_id("draft"), recipe_id=request.recipe.id, recipe=request.recipe.name, step=step,
-                      replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied))
+                      replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied),
+                      code=dict(run.code))
     recipe_drafts._write(paths, draft)
     view: StepView | None = None
     if last.stored_as is not None and last.output_type == "table":  # a grid's try has no table view
