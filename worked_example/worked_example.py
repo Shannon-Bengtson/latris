@@ -1862,6 +1862,10 @@ def build_example(ex: WorkedExample) -> None:
             "--origin", "data-derived"])
     ex.run(["sd", "set-constant", "Emission Rate", "120", "--units", "tonne/year", "--origin", "data-derived"])
     ex.run(["sd", "set-constant", "Dispersal Rate", "2", "--units", "1/year", "--origin", "human-elicited"])
+    ex.note("A value carries a check of its own. Checking the constant leaves the factor that holds it as it "
+            "was, and the value's line says who checked it.")
+    ex.run(["mature", "review", "Dispersal Rate", "--attribute", "sd:constant"])
+    ex.run(["provenance", "Dispersal Rate", "--attribute", "sd:constant"])
     ex.run(["sd", "set-equation", "Emission", "emission_rate", "--units", "tonne/year"])
     ex.note(
         "Equations name variables by slugified label (PM2.5 Load → pm2_5_load). "

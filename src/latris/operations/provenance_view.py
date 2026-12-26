@@ -22,9 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations import provenance as _entries
 from latris.operations import step_review
-from latris.operations.maturity import Ladder, thing_at
+from latris.operations.maturity import Ladder, thing_at, value_standing
 from latris.operations.origins import resolve_origin_record
-from latris.operations.targets import name_of, names, resolve
+from latris.operations.targets import Address, name_of, names, resolve
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model_or_default
@@ -77,7 +77,9 @@ class Block(BaseModel):
     kind: str  # the kind of thing: "factor", "link", "project"
     name: str
     attribute: str | None = None  # set when the block is narrowed to one claim about the thing
-    origin: str | None = None  # the thing's own; None for the model as a whole
+    # The thing's own origin, check and rung; of the value alone where ``attribute`` names a value the
+    # thing holds (``sd:constant``). None for the model as a whole.
+    origin: str | None = None
     origin_words: str = ""
     checked: str = ""
     rung: str | None = None  # proposed, checked or signed-off; None where the ladder doesn't apply
@@ -251,7 +253,15 @@ class _Project:
         out = Block(
             target_id=target_id, kind=kind, name=name_of(target_id, self.paths, known=self.known), attribute=attribute
         )
-        if thing is not None:
+        value = value_standing(Address(kind, target_id, attribute), self.paths) if attribute else None
+        if value is not None:  # one value the thing holds: its own origin and check, not the thing's
+            out.origin = value.origin
+            out.origin_words = ORIGIN_WORDS[value.origin]
+            out.checked = check_words(value.checked)
+            out.rung = value.rung
+            out.rationale = value.rationale
+            out.produced_by = resolve_origin_record(value.source_id, root=self.paths.root)
+        elif thing is not None:
             out.origin = thing.origin
             out.origin_words = ORIGIN_WORDS[thing.origin]
             out.checked = check_words(thing.checked)

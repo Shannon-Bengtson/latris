@@ -12,6 +12,11 @@ sign-offs; a sign-off stands while what it covers is as it was when signed (``Si
 hasn't been withdrawn, so nothing says "signed off" after its sign-off lapsed. Every caller that sets
 or reads a rung goes through this module.
 
+A single value a factor or a link holds (a constant, a probability table, an assessment) is a thing of
+its own on the ladder, named by the factor or link and the value's ``attribute`` (``sd:constant``). Its
+check is stored with the value, so checking the value leaves the factor's check as it was, and the other
+way round (``value_standing``, and ``mark_checked`` and ``propose`` with ``attribute``).
+
 What a sign-off covers follows one rule (PROVENANCE.md → "What a sign-off covers"). A thing a person
 made is covered as it is, so a change somewhere else leaves its check and its sign-off standing. A thing
 that is computed (the project and a version as a whole, a result, a binding's accepted output) is covered
@@ -29,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -47,6 +53,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import (
     dump_model,
+    dump_raw,
     iter_jsonl,
     load_model,
     load_model_from_string,
@@ -70,6 +77,7 @@ from latris.schema import (
     Substrate,
 )
 from latris.schema.bindings import Binding
+from latris.schema.common import Check, ProvenanceOrigin
 from latris.schema.maturity import MATURITY_ORDER, RUNG_WORDS
 from latris.schema.recipes import Recipe, Step
 
@@ -491,6 +499,183 @@ def signoff_fingerprint(target_id: str | None, paths: ProjectPaths) -> str:
 
 
 # ---------------------------------------------------------------------------
+# A single value a factor or a link holds
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ValueStanding:
+    """How one value stands: where it came from, a person's check of it, and its rung."""
+
+    origin: ProvenanceOrigin  # "mixed" where the value is stored in several entries that came about differently
+    source_id: str | None
+    checked: Check | None
+    rationale: str
+    rung: Maturity
+
+
+def is_value(address: Address) -> bool:
+    """Whether ``address`` names a single value a factor or a link holds (``sd:constant``, ``polarity``),
+    which has a check of its own. A claim about the thing itself (its ``description``, its ``existence``)
+    is not one."""
+    from latris.schema.targets import target_kind
+
+    kind = target_kind(address.kind)
+    return address.attribute is not None and kind.holds_values and address.attribute not in kind.attributes
+
+
+def _value_files(paths: ProjectPaths, attribute: str) -> list[Path]:
+    """The files that can hold the value ``attribute`` names: its model type's value files when it is
+    written with the type (``sd:constant``), every value file otherwise (``polarity``)."""
+    from latris.schema.model_types import MODEL_TYPE_REGISTRY
+
+    model_type, sep, _ = attribute.partition(":")
+    typed = bool(sep) and model_type in MODEL_TYPE_REGISTRY
+    files: list[Path] = []
+    if not typed and paths.attributes_dir.is_dir():
+        files += sorted(paths.attributes_dir.glob("*.yaml"))
+    if paths.parameters_dir.is_dir():
+        files += sorted(paths.parameters_dir.glob(f"{model_type}-*.yaml" if typed else "*.yaml"))
+    return files
+
+
+def _rows(data: Any, target_id: str) -> list[dict]:
+    """The rows of a value file about ``target_id``. Every value file has one shape: an ``entries`` list
+    whose rows carry ``target_id`` and the ``attribute`` they hold (``operations/_cascade.py`` relies on
+    the same), so a value is found without knowing its model type's classes."""
+    entries = data.get("entries") if isinstance(data, dict) else None
+    return [r for r in entries or [] if isinstance(r, dict) and r.get("target_id") == target_id]
+
+
+def _parts(row: dict) -> list[dict]:
+    """The parts of a value's entry that carry a check of their own: the rows of a probability table, the
+    links of a noisy-OR. Each is a stored thing with the provenance fields, so it has an ``origin``."""
+    return [
+        part
+        for held in row.values() if isinstance(held, list)
+        for part in held if isinstance(part, dict) and "origin" in part
+    ]
+
+
+def _open_value(address: Address, paths: ProjectPaths) -> tuple[list[dict], Callable[[], list[Path]]]:
+    """The stored entries of the value ``address`` names, and how to write their files back (it returns
+    the files written). No entries: the factor or link holds no such value yet."""
+    assert address.target_id is not None and address.attribute is not None
+    name = address.attribute.rpartition(":")[2]
+    opened: list[tuple[Path, Any]] = []
+    found: list[dict] = []
+    for file in _value_files(paths, address.attribute):
+        data = load_raw(file)
+        mine = [r for r in _rows(data, address.target_id) if r.get("attribute") == name]
+        if mine:
+            opened.append((file, data))
+            found += mine
+
+    def save() -> list[Path]:
+        for file, data in opened:
+            dump_raw(data, file)
+        return [file for file, _ in opened]
+
+    return found, save
+
+
+def _held_here(address: Address, paths: ProjectPaths) -> list[str]:
+    """The values the factor or link holds in this project, each as an entry names it (``sd:constant``)."""
+    assert address.target_id is not None
+    held: list[str] = []
+    for file in sorted(paths.parameters_dir.glob("*.yaml")) if paths.parameters_dir.is_dir() else []:
+        model_type = file.stem.partition("-")[0]
+        held += [f"{model_type}:{r['attribute']}" for r in _rows(load_raw(file), address.target_id)
+                 if isinstance(r.get("attribute"), str)]
+    return sorted(set(held))
+
+
+def _counted(rows: list[dict]) -> list[dict]:
+    """What a value's check is read from: each part of an entry that carries a check of its own, and the
+    entry itself where it has none. A table whose rows are changed one at a time is then checked only
+    while every row is."""
+    return [unit for row in rows for unit in (_parts(row) or [row])]
+
+
+def value_standing(address: Address, paths: ProjectPaths) -> ValueStanding | None:
+    """How the value ``address`` names stands; None where it names no value, or one not set yet.
+
+    A value is proposed or checked. It is checked while every entry it is stored in is (a score on each
+    criterion; each row of a probability table), and the check shown is the latest of them. A sign-off is
+    about the factor or the link (PROVENANCE.md → "One ladder")."""
+    if address.target_id is None or not is_value(address) or _narrowed(address):
+        return None
+    rows, _ = _open_value(address, paths)
+    if not rows:
+        return None
+    checks = [Check.model_validate(u["checked"]) if u.get("checked") else None for u in _counted(rows)]
+    whole = [c for c in checks if c is not None]
+    checked = max(whole, key=lambda c: c.at) if len(whole) == len(checks) else None
+    origins: set[ProvenanceOrigin] = {r.get("origin", "human-direct") for r in rows}
+    sources = {r.get("source_id") for r in rows}
+    return ValueStanding(
+        origin=origins.pop() if len(origins) == 1 else "mixed",
+        source_id=sources.pop() if len(sources) == 1 else None,
+        checked=checked,
+        rationale=next((r["rationale"] for r in rows if r.get("rationale")), ""),
+        rung="checked" if checked is not None else "proposed",
+    )
+
+
+def _narrowed(address: Address) -> bool:
+    """Whether the attribute says more than which value (``event_tree:probability:pump=fails``)."""
+    from latris.schema.model_types import MODEL_TYPE_REGISTRY
+
+    assert address.attribute is not None
+    model_type, sep, rest = address.attribute.partition(":")
+    return bool(sep) and model_type in MODEL_TYPE_REGISTRY and ":" in rest
+
+
+def _resolve_value(
+    target: str, attribute: str, paths: ProjectPaths
+) -> tuple[Address, list[dict], Callable[[], list[Path]]]:
+    """The value ``target`` and ``attribute`` name, to change its check; refuses what isn't a value with
+    a check of its own, saying what is."""
+    from latris.schema.targets import target_kind
+
+    address = _resolve_address(target, paths, attribute=attribute)
+    if address.attribute is None:
+        raise ValueError("name the value to check with --attribute, or leave it out to check the thing itself")
+    words = target_kind(address.kind).words
+    if not is_value(address):
+        raise ValueError(
+            f"{address.attribute!r} isn't a value {words} holds, so it has no check of its own. Leave the "
+            "attribute out to check the thing itself"
+            + ("" if not target_kind(address.kind).holds_values
+               else ", or name a value it holds, written with its model type (sd:constant)") + "."
+        )
+    if _narrowed(address):
+        whole = ":".join(address.attribute.split(":")[:2])
+        raise ValueError(
+            f"a check of a value covers all of it: name it as {whole!r}, without what narrows it "
+            f"({address.attribute.split(':', 2)[2]!r})."
+        )
+    rows, save = _open_value(address, paths)
+    if not rows:
+        held = _held_here(address, paths)
+        raise ValueError(
+            f"{target} holds no {address.attribute!r} yet, so there is nothing to check. "
+            + (f"The values it holds here: {', '.join(held)}." if held else "It holds no value here yet.")
+        )
+    return address, rows, save
+
+
+def _set_value_check(
+    target: str, attribute: str, made: Check | None, paths: ProjectPaths
+) -> tuple[Address, list[Path]]:
+    address, rows, save = _resolve_value(target, attribute, paths)
+    for row in rows:
+        for unit in (row, *_parts(row)):  # each its own copy: one object written twice becomes a YAML alias
+            unit["checked"] = made.model_dump(mode="json") if made is not None else None
+    return address, save()
+
+
+# ---------------------------------------------------------------------------
 # The ladder, set
 # ---------------------------------------------------------------------------
 
@@ -506,10 +691,22 @@ def _withdraw(target_id: str, things: list[Any], paths: ProjectPaths) -> Path | 
     return _entries.withdraw_signoffs(paths, standing, "taken back to proposed")
 
 
-def propose(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
+def propose(target: str, *, attribute: str | None = None, root: Path | None = None) -> tuple[Maturity, str]:
     """Put ``target`` back to proposed: clear its check and withdraw any sign-off about it that stands.
-    Returns (rung, commit_sha)."""
+    Returns (rung, commit_sha).
+
+    With ``attribute``, one value it holds (``sd:constant``): that value's check is cleared and nothing
+    else, the factor's or link's own check and any sign-off about it included."""
     paths = require_project(root)
+    if attribute is not None and attribute.strip():
+        address, files = _set_value_check(target, attribute, None, paths)
+        sha = auto_commit(
+            paths.root,
+            subject=f"Back to proposed: {str(address.target_id)[:20]}… ({address.attribute})",
+            body=f"target: {address.target_id}\nattribute: {address.attribute}",
+            paths=files,
+        )
+        return "proposed", sha
     resolved_id, things, path, save = _resolve_open(target, paths)
     for thing in things:
         thing.checked = None
@@ -527,14 +724,34 @@ def propose(target: str, *, root: Path | None = None) -> tuple[Maturity, str]:
     return "proposed", sha
 
 
-def mark_checked(target: str, *, how: str | None = None, root: Path | None = None) -> tuple[Maturity, str]:
+def mark_checked(
+    target: str, *, attribute: str | None = None, how: str | None = None, root: Path | None = None
+) -> tuple[Maturity, str]:
     """Record that a person has checked ``target``: who and when. Returns (rung, commit_sha); the rung is
     ``signed-off`` when a sign-off about it already stands.
+
+    With ``attribute``, one value it holds (``sd:constant``, ``bn:cpt``) is checked and nothing else: the
+    check is stored with the value (on a probability table, on each of its rows too), and the factor's or
+    link's own check is left as it is. A value is proposed or checked; an attribute the thing can't have
+    is refused by the resolver, naming what it can, and a value not set yet by naming the ones that are.
 
     A step of a recipe is checked by reviewing its definition, and ``how`` says how that was done: ``code``
     (by reading it) or ``behaviour`` (by what a run of it did). The review records what it covered
     (``operations/step_review.py``). Nothing else takes ``how``."""
     paths = require_project(root)
+    if attribute is not None and attribute.strip():
+        if how is not None:
+            raise ValueError("`--how` says how a step of a recipe was reviewed; nothing else takes it")
+        check = _check(paths.root)
+        assert check is not None
+        address, files = _set_value_check(target, attribute, check, paths)
+        sha = auto_commit(
+            paths.root,
+            subject=f"Checked: {str(address.target_id)[:20]}… ({address.attribute})",
+            body=f"target: {address.target_id}\nattribute: {address.attribute}\nchecked by: {check.author.name}",
+            paths=files,
+        )
+        return "checked", sha
     resolved_id, things, path, save = _resolve_open(target, paths)
     if isinstance(things[0], Step):
         made: Any = step_review.make(paths, things[0], how, recipe=path.stem)
@@ -695,6 +912,7 @@ __all__ = [
     "Ladder",
     "RUNG_WORDS",
     "approve",
+    "ValueStanding",
     "at_least",
     "compute_badges",
     "describe",
@@ -707,4 +925,5 @@ __all__ = [
     "rungs",
     "set_rung",
     "signoff_fingerprint",
+    "value_standing",
 ]

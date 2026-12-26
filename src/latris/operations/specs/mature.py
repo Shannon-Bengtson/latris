@@ -15,31 +15,42 @@ from latris.schema import Maturity
 
 STEP = "review"
 TARGET_HELP = "Entity/edge/finding/mapping/milestone/lineage-node ID or label; a step of a recipe as <recipe>/<step>."
+ATTRIBUTE_HELP = ("One value the factor or link holds, in place of the factor or link itself, named as its model "
+                  "type names it (e.g. sd:constant, bn:cpt, polarity). The value's check is its own.")
 
 
 class MatureTarget(BaseModel):
     target: str = Arg(help=TARGET_HELP)
+    attribute: str | None = Opt(None, "--attribute", "-a", help=ATTRIBUTE_HELP)
 
 
 class MaturityMoved(BaseModel):
-    """The thing named and the rung it is on now."""
+    """The thing named (and the value of it, where one was) and the rung it is on now."""
 
     target: str
+    attribute: str | None = None
     level: Maturity
 
 
 @operation("mature.propose", cli="mature propose", route=("POST", "/api/maturity/propose"), step=STEP,
            mutates=True, output=MaturityMoved, examples=[{"target": "Workload"}])
 def propose(inp: MatureTarget, ctx: OpContext) -> Done[MaturityMoved]:
-    """Put the target back to proposed: clear its check, and withdraw a sign-off about it that stands."""
+    """Put the target back to proposed: clear its check, and withdraw a sign-off about it that stands.
+
+    With --attribute, one value the factor or link holds (sd:constant): only that value's check is cleared."""
     from latris.operations import maturity
 
-    level, sha = maturity.propose(inp.target, root=ctx.root)
-    return Done(MaturityMoved(target=inp.target, level=level), sha)
+    level, sha = maturity.propose(inp.target, attribute=inp.attribute, root=ctx.root)
+    return Done(MaturityMoved(target=inp.target, attribute=_named(inp.attribute), level=level), sha)
+
+
+def _named(attribute: str | None) -> str | None:
+    return attribute.strip() if attribute and attribute.strip() else None
 
 
 class MatureReviewInput(BaseModel):
     target: str = Arg(help=TARGET_HELP)
+    attribute: str | None = Opt(None, "--attribute", "-a", help=ATTRIBUTE_HELP)
     how: str | None = Opt(None, "--how", help="For a step of a recipe (<recipe>/<step>), how you reviewed it: "
                                                 "`code` (you read its code) or `behaviour` (you looked at what "
                                                 "a run of it did). Nothing else takes it.")
@@ -51,6 +62,10 @@ class MatureReviewInput(BaseModel):
 def review(inp: MatureReviewInput, ctx: OpContext) -> Done[MaturityMoved]:
     """Mark the target checked: you have looked at it and it is right as recorded.
 
+    With --attribute, one value the factor or link holds is checked in place of the factor or link itself
+    (latris mature review "Growth rate" --attribute sd:constant): the value carries its own check, so the
+    factor's is left as it is. `latris provenance <factor> --attribute <value>` shows it.
+
     A step of a recipe is named <recipe>/<step>, and its check is a review of its definition: its code,
     settings, docstring, checks and key. Say how you reviewed it with --how: code (you read it) or behaviour
     (you looked at what a run of it did, which needs a successful run of the step as it is now). A change
@@ -60,8 +75,8 @@ def review(inp: MatureReviewInput, ctx: OpContext) -> Done[MaturityMoved]:
     from latris.operations import maturity
 
     ctx.require_person("Marking something checked")
-    level, sha = maturity.mark_checked(inp.target, how=inp.how, root=ctx.root)
-    return Done(MaturityMoved(target=inp.target, level=level), sha)
+    level, sha = maturity.mark_checked(inp.target, attribute=inp.attribute, how=inp.how, root=ctx.root)
+    return Done(MaturityMoved(target=inp.target, attribute=_named(inp.attribute), level=level), sha)
 
 
 class MatureApproveInput(BaseModel):

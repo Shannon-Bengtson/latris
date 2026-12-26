@@ -204,6 +204,24 @@ report reads "proposed by *agent*, for *person*".
   value says nothing of the project.
 - **An entry stops at Checked**: a sign-off is an entry, and entries are
   never about entries.
+- **A single value is checked by itself.** A value a factor or a link holds
+  (`sd:constant`, `bn:cpt`, an argument map's assessment of a claim) carries
+  its own `origin` and `checked`, stored with the value. `mature review` and
+  `mature propose` with an `attribute` set and clear that check alone
+  (`maturity.mark_checked`, `propose`), and a block narrowed to the value
+  gives the value's origin, check and rung, not the factor's
+  (`maturity.value_standing`). The factor's check says nothing of its values,
+  and a value's nothing of the factor. Every value file has one shape (an
+  `entries` list whose rows carry `target_id` and `attribute`), so a value is
+  found by its address with no table of model types. Where an entry's parts
+  carry checks of their own (each row of a probability table, which is what
+  the network's analyses read), a check of the value is written on each, and
+  the value is checked only while every part is. A value is proposed or
+  checked: a sign-off is about the factor or the link, and signing off one
+  value is not built. A claim about the thing itself (`description`,
+  `existence`) is not a value and has no check of its own, and an attribute
+  that narrows a value further (`event_tree:probability:pump=fails`) is
+  refused: a check covers the whole value.
 
 ### What a sign-off covers
 
