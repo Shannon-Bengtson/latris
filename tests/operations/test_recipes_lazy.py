@@ -470,6 +470,29 @@ def test_a_dataset_registered_before_the_copy_is_handed_lazily_as_it_was(
     assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
 
 
+def test_one_run_never_gives_a_dataset_two_fingerprints(root: Path, monkeypatch) -> None:
+    """A step handed the dataset whole records the fingerprint of the table read here; a lazy step records
+    the registration's. Were the two ever to differ (a pandas that reads the file's types another way), the
+    lazy step fails and says so, rather than one run recording both."""
+    real = recipes._dataset_table
+
+    def read_otherwise(paths, dataset):
+        table = real(paths, dataset)
+        table["level"] = table["level"].astype("float32")
+        return table
+
+    monkeypatch.setattr(data_kinds, "_dataset_table", read_otherwise)
+    _recipe(root, "both", [
+        {"name": "sites", "run": "steps/river.py:site_names", "inputs": {"table": "readings"}},
+        {"name": "year", "run": "steps/river.py:one_year_lazily", "inputs": {"table": "readings"},
+         "params": {"year": 2007}},
+    ], ["sites", "year"])
+    outcome, _ = recipes.run("both", root=root)
+    sites, year = outcome.runs
+    assert sites.succeeded, sites.error
+    assert not year.succeeded and "another fingerprint" in (year.error or "") and "register its file again" in year.error
+
+
 def test_a_dataset_whose_copy_is_not_here_is_handed_lazily_from_its_bytes(root: Path) -> None:
     """The copy can be missing where the bytes are (a store that was trimmed, a remote that never had it):
     the step is served as a dataset without one is, with the same record."""

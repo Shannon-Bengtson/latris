@@ -430,6 +430,14 @@ class TableKind(Kind):
         state = self._state(running)
         copy = self._copy(running, source)
         if copy is not None:
+            read = state.read.get(source)
+            if read is not None and read[1] != copy[1]:
+                # The table was read whole earlier in this run, and isn't the table the copy was made from
+                # (another pandas can read a file's types differently): one run never gives one dataset
+                # two fingerprints.
+                raise ValueError(f"dataset {running.dataset(source).name!r} reads here as a table with another "
+                                 f"fingerprint ({read[1]}) than its registration records for the copy a lazy "
+                                 f"step scans ({copy[1]}): register its file again, here")
             state.scanned[source] = copy[0]
             return _scan(running.paths.root, copy[0]), copy[1]
         state.scanned.pop(source, None)  # no copy of the registration's is here (any more) to read from
