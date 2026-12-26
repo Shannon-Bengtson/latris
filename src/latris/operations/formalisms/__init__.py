@@ -42,6 +42,24 @@ if TYPE_CHECKING:
 
 Claims = Callable[[Any, str], list[str]]  # (paths, section) → claims; sections below
 CLAIM_SECTIONS = ("structure", "answer", "gaps", "implications", "sensitivity")
+# The interpretation section each of those sections' claims go in, where the two names differ.
+_INTERPRET_SECTION = {"answer": "answer_to_question", "gaps": "evidence_gaps", "structure": "structural_summary"}
+
+
+def live_reader(analyse: Callable[[Path], dict[str, Any]],
+                reader_claims: Callable[[dict[str, Any], dict[str, list[str]]], None]) -> Claims:
+    """A type's ``Formalism.reader_claims`` from its analysis run live: ``analyse(root)`` gives the payload a
+    recorded run of it would hold, and the result kind's own ``reader_claims`` words it. So a section someone
+    deciding reads says what the model shows in the same words its recorded result does, and a claim both
+    give is said once (``interpret.extract_claims``)."""
+    from collections import defaultdict
+
+    def claims(paths: Any, section: str) -> list[str]:
+        out: dict[str, list[str]] = defaultdict(list)
+        reader_claims(analyse(paths.root), out)
+        return list(out.get(_INTERPRET_SECTION.get(section, section), []))
+
+    return claims
 
 
 @dataclass(frozen=True)
@@ -200,6 +218,9 @@ class Formalism:
 
     # ── interpretation ──
     claims: Claims | None = None
+    # (paths, section) → its claims for a section someone deciding reads (``InterpretSectionSpec.reader_form``),
+    # every number worded through ``operations/reader.py``; unset: ``claims`` are already in a reader's words.
+    reader_claims: Claims | None = None
     centrality: bool = True  # do generic graph-centrality claims mean anything here?
     own_implications: bool = False  # implications come from ``claims`` instead of centrality
     sensitivity_fallback: str | None = None  # set: sensitivity comes only from ``claims`` (else this text)
@@ -270,6 +291,11 @@ class Formalism:
     # Its links carry a sign and it computes nothing else: a ``direction`` test reads the sign a change
     # carries along its links (``analysis.analyse_propagation``), since there is no output to compute.
     signs_propagate: bool = False
+    # The graph analyses of the map it accepts (names from ``GRAPH_ANALYSES``): each runs only inside a
+    # model type that accepts it, reading that type as its check does, never the whole map
+    # (``operations/analysis.reading_type``). None by default: a type has to say an analysis means
+    # something on its links.
+    graph_analyses: tuple[str, ...] = ()
 
     # ── diagram ──
     mermaid: Callable[[Any, list, list], str] | None = None  # (paths, entities, edges) → full source, or ""
@@ -287,6 +313,11 @@ class Formalism:
     cli: tuple[str, str] | None = None  # (module, command name), e.g. ("latris.cli.ft_cmd", "ft")
     routes: str | None = None  # module with a FastAPI ``router``
 
+
+# The graph analyses of the map (``latris analyse <name>``). None belongs to the map itself: a formalism
+# names the ones it accepts (``Formalism.graph_analyses``), and :func:`accepting` is the one place the
+# commands, their routes and their help read which model types those are.
+GRAPH_ANALYSES = ("loops", "propagate", "drivers", "paths", "d-sep", "blanket", "adjustment-sets")
 
 FORMALISMS: dict[str, Formalism] = {}
 ANALYSES: list[Analysis] = []
@@ -319,6 +350,10 @@ def register(f: Formalism) -> Formalism:
         raise ValueError(f"{f.model_type}: link_attribute and link_store go together")
     if f.link_attribute_step is not None and not is_place(f.link_attribute_step):
         raise ValueError(f"{f.model_type}: {f.link_attribute_step!r} is not a workflow place")
+    unknown = sorted(set(f.graph_analyses) - set(GRAPH_ANALYSES))
+    if unknown:
+        raise ValueError(f"{f.model_type}: no graph analysis {', '.join(unknown)} (they are "
+                         f"{', '.join(GRAPH_ANALYSES)})")
     _check_declared(list(f.results))
     _refuse_clash(list(f.results))
     FORMALISMS[f.model_type] = f
@@ -382,6 +417,14 @@ def whole_map_types() -> tuple[str, ...]:
     return tuple(f.model_type for f in FORMALISMS.values() if f.whole_map)
 
 
+def accepting(analysis: str) -> tuple[str, ...]:
+    """The model types that accept a graph analysis (one of ``GRAPH_ANALYSES``), in the order they
+    registered."""
+    if analysis not in GRAPH_ANALYSES:
+        raise KeyError(f"no graph analysis {analysis!r}")
+    return tuple(f.model_type for f in FORMALISMS.values() if analysis in f.graph_analyses)
+
+
 def attribute_home(attribute: str) -> str | None:
     """The model type whose links carry ``attribute`` (where its values are stored), e.g. polarity → cld."""
     return next((f.model_type for f in FORMALISMS.values() if f.link_attribute and f.link_attribute[0] == attribute),
@@ -430,9 +473,12 @@ def for_analysis(analysis: str) -> ResultKind | None:
     return next((r for r in result_kinds() if r.analysis == analysis), None)
 
 
-def claims(model_type: str, paths: Any, section: str) -> list[str]:
-    """This formalism's claims for one interpretation section ([] for types not registered here)."""
+def claims(model_type: str, paths: Any, section: str, *, for_reader: bool = False) -> list[str]:
+    """This formalism's claims for one interpretation section ([] for types not registered here); with
+    ``for_reader``, the ones worded for someone deciding, where the type has them (``Formalism.reader_claims``)."""
     f = get(model_type)
+    if f and for_reader and f.reader_claims:
+        return f.reader_claims(paths, section)
     return f.claims(paths, section) if f and f.claims else []
 
 

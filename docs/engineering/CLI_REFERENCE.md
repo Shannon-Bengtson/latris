@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data shapes`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -478,7 +478,9 @@ latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mappi
     # factor keeps its states, tables, role and values, and `mapping add` restores them. A probability table
     # conditioned on a factor left out (`cpt_parent_left_out`), or a system dynamics equation that names one
     # (`reference_left_out`), is reported by `check structure`, and nothing is computed until it is redone or
-    # the factor is put back.
+    # the factor is put back. So is a Markov transition into a state or along a link left out
+    # (`mk_transition_left_out`: remove the transition, or put the state or link back) and a fault-tree gate
+    # with an input event or its link left out (`ft_input_left_out`: put it back).
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
@@ -677,22 +679,28 @@ The routes take the same fields, flat: `POST /api/ranges` (`target`, `distributi
 ## Graph Analysis
 
 ```bash
-latris analyse loops
-latris analyse propagate <variable>
-latris analyse d-sep <x> <y> [--given <z> ...]
-latris analyse blanket <variable>
-latris analyse paths <from-variable> <to-variable>
-latris analyse adjustment-sets <treatment> <outcome>   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
-    # these take no model type and read the whole map, whatever was left out of a type (`mapping
-    # leave-out`); `analyse loops` says which types each loop lies in, and a loop with a link left out of
-    # a type doesn't lie in it. `analyse estimate` reads the DAG without what was left out of it
+latris analyse loops [--type T]
+latris analyse propagate <variable> [--type T]
+latris analyse d-sep <x> <y> [--given <z> ...] [--type T]
+latris analyse blanket <variable> [--type T]
+latris analyse paths <from-variable> <to-variable> [--type T]
+latris analyse adjustment-sets <treatment> <outcome> [--type T]   # every minimal backdoor set, any size; says so if the search stopped at its limit (--json: complete, searched_to)
+    # these six and `analyse drivers` (below) never read the map as such: each runs inside a model type
+    # that accepts it, and reads that type as its check does, without what was left out of it (`mapping
+    # leave-out`). Which types accept which is declared with the model types, and each command's
+    # --help names them. With no --type, the project's only model type that accepts the analysis is
+    # read; with several, the command refuses and names them; with none (or a --type that doesn't accept
+    # it, or isn't the project's), it refuses and says which model types accept it. Every answer says
+    # which type it read (--json: model_type). A factor that isn't part of that type can't be asked
+    # about. `analyse loops` also says which types each loop lies in, and a loop with a link left out
+    # of a type doesn't lie in it. `analyse estimate` reads the DAG without what was left out of it
 latris analyse network [--type T] [--no-record]
     # a row per factor: in- and out-degree, weighted degree (where the links carry weights), betweenness,
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
     # its community (greedy modularity). The result states each measure as computed: which follow
     # direction, that a sign is never read, how unconnected parts are treated. For a type that is the
     # whole map (cld, dag, fcm); recorded as <type>-network
-latris analyse drivers <variable> [--steps N]          # upstream: every factor with a chain of links to it, nearest first, and what each goes through
+latris analyse drivers <variable> [--steps N] [--type T]   # inside a model type, as the six above; upstream: every factor with a chain of links to it, nearest first, and what each goes through
 latris analyse shortest-path <from-variable> <to-variable>   # the shortest chain of directed links, and how many are that short
 latris analyse influence [--type T] [--power K] [--no-record]
     # which factors drive the map and which follow (structural analysis by a cross-impact matrix, MICMAC):
@@ -769,7 +777,7 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv|.nc|folder.zarr> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+latris data add <file.csv|.tsv|.nc|folder.zarr|.gpkg|.geojson|.geoparquet|shapefile.zip> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
                                          # the bytes to the data store, the registration committed
 latris data list                         # name, rows, columns, fingerprint, where from
 latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
@@ -805,6 +813,29 @@ manifest, `files` counts the files and `size` is their total. A time coordinate 
 the standard one (`360_day`, `noleap`) is not decoded: a step is handed its numbers with their `units` and
 `calendar`, and `not_found` says so. A grid can't be read where a table is (an analysis, a page of rows): the
 command says to turn it into a table in a recipe's step.
+
+A GeoPackage (`.gpkg`), a GeoJSON file (`.geojson`), a GeoParquet file (`.geoparquet`, or a `.parquet` file
+that says it holds geometry) or a shapefile with its parts in one `.zip` is registered as **shapes**
+(`kind: shapes`, `format: gpkg`, `geojson`, `geoparquet` or `shapefile`; it needs the `geo` extra,
+`pip install "latris[geo]"`, which brings geopandas, pyogrio and shapely). Like a grid it has no `rows` or
+`columns` (those are a table's, and stay null and empty); `shapes` says what it holds: `features`, `columns`
+(each attribute's `name` and `type`, typed as a table's fingerprint types a column; the geometry isn't one),
+`geometry_types` (how many of each: `Point`, `Polygon`, `MultiPolygon` and so on), `missing` and `empty`
+(features with no geometry, and with an empty one), `geometry_column`, the `coordinate_system` (an
+authority's code where it is exactly one, such as `EPSG:4326`, otherwise its definition as WKT; null when
+the file names none), `coordinate_system_name`, `geographic` (whether its coordinates are longitude and
+latitude), the `extent` (west, south, east, north, in the layer's own coordinates), `crosses_antimeridian`
+(the extent is taken across it, its west greater than its east, when the features lie on both sides and fit
+within half the globe that way), `layer` (a GeoPackage's layer name) and `not_found`: each thing the file
+doesn't say, in words (no coordinate system; a feature more than half the globe wide that isn't cut at the
+antimeridian), which `data add` prints. `shapes.fingerprint` is the shapes' own fingerprint: over the
+coordinate system, each feature's geometry as WKB and the attributes, in feature order: of what the file
+holds, not of its bytes ([DATA.md](DATA.md) → "The identity of data", which also says where two formats
+hold the same layer differently). A file holds one layer of shapes; one with
+several is refused, naming them, as are one part of a shapefile on its own, a `.zip` with no `.shp` in it
+and a Parquet file that isn't GeoParquet. **Nothing is reprojected**: the shapes are stored, handed to a step
+and described in the coordinate system the file gives. Shapes can't be read where a table is either: the
+command says to turn them into a table in a recipe's step.
 
 Every command and route that reads data (`analyse estimate` and `brief`, `bn learn`, `sd calibrate`,
 `markov fit-survival`, `toc impact`, `test add` with `--dataset`, the preview and statistics) reads it through one
@@ -901,6 +932,7 @@ latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its out
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]   # a step that made a grid: statistics, a slice, a series, what changed
+latris data shapes <recipe> <step> [--sample N] [--listed N] [--drawn N]   # a step that made shapes: the layer, its attributes, a drawing, what changed
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
@@ -964,7 +996,9 @@ those named, the rest stay as they are). It holds the recipe with the draft in i
 the step on its inputs without changing the recipe, and answers with its `view` (what `data view` shows of a
 step: its output, and what it changed) and its draft's `checks`; `--sample` and `--listed` are `data view`'s.
 The steps it reads are `reused` when an earlier run's stored output still matches their fingerprint, and
-`ran` for it otherwise. Nothing of a try is recorded in `data/runs.jsonl` or committed, and no report shows a
+`ran` for it otherwise. A draft that made a grid or shapes has no `view` (those have views of their own, of a
+step that is in its recipe): its `draft` says what it made instead, as a run's record does (`output_type`,
+and `grid` or `shapes`; `rows` for a table), and the command prints it. Nothing of a try is recorded in `data/runs.jsonl` or committed, and no report shows a
 draft: it is a file in `.graph-tooling/drafts/`, a folder that ignores itself, on this machine only. It exits
 1 when the step raised or a check failed. `data step keep` adds the draft as it was tried, held to the recipe
 check and committed with any template file copied in for it; it is refused for a draft that failed. A draft
@@ -1215,8 +1249,68 @@ series at that cell, at the coordinate value nearest the one given (`--at time=2
 position from 0 for a dimension without a coordinate). What it leaves open is the place of the largest
 change, so a change in one cell of a large grid is what the view opens on; with no change, the first place
 along each dimension and the middle cell. Statistics, counts and the largest changes are over every cell
-(`whole_grid`); only the slice and the series are cut down (`sampled`). A step that made a table is refused
-(`data view` shows it), and so is one whose grid was lazy and never computed, saying to mark it `--keep`.
+(`whole_grid`); only the slice and the series are cut down (`sampled`). A step that made a table or shapes
+is refused, naming the command that shows it (`data view`, `data shapes`), and so is one whose grid was lazy
+and never computed, saying to mark it `--keep`.
+
+**Shapes in a recipe.** A dataset of shapes reaches a step as a `geopandas.GeoDataFrame`, a copy of the
+step's own, in the coordinate system its file gives: Latris reprojects nothing, and a step that needs
+another system calls `to_crs` itself. A step that returns a `GeoDataFrame` made shapes: its record has
+`output_type: shapes`, `shapes` (`features`, `geometry_types`, `missing`, `empty`, `geometry_column`,
+`coordinate_system`, `coordinate_system_name`, `geographic`, `extent`, `crosses_antimeridian`, and
+`columns`: each attribute's statistics over every feature, as a table's columns have them), `output` (the
+shapes' own fingerprint) and `stored_as` (one object in the store, GeoParquet with its geometries as WKB).
+A `GeoSeries`, a `GeoDataFrame` whose geometry column was dropped or renamed and one with a second
+geometry column are refused, saying what to return; a step that returns the plain table
+(`pandas.DataFrame(frame)`) made a table. A built-in check holds a table to something and fails on shapes,
+saying so; a function check is handed the `GeoDataFrame`. An input annotated as a pyarrow dataset (a scan)
+can't be shapes. `data push` and `data pull` carry stored shapes as they do a table. A step that asks
+geopandas for an area, a length, a distance, a centroid or a buffer of shapes in longitude and latitude gets
+geopandas' warning that the answer is in degrees: run with the `latris` command, the warning is printed and
+the step runs. geopandas builds that warning by reading the source of every program file that is running
+(`inspect.stack()`), so where Latris is run from a program whose file is outside Python's own folders (a
+script that calls it, a test), that read is one the step may not make, and the step is stopped naming the
+file. Reprojected first (`to_crs`), there is no warning either way.
+
+`data shapes` shows the shapes a step made in its newest successful run ([DATA.md](DATA.md) → "Seeing each
+step"), reading the run's record and the stored shapes and running no step (`GET
+/api/data/recipes/{recipe}/steps/{step}/shapes`). It gives:
+
+- **the output**: its `fingerprint`; its `layer` (the record's description above, without the attributes);
+  its `attributes`, as `data view` gives a table (`rows`, each column's statistics over every feature, a
+  `sample` of rows, `--sample` being how many, 10 unless given, and the attribute table's own `fingerprint`,
+  which a step that changed only geometries leaves as it was); and its `drawing`;
+- **the drawing**: the `geometries` of the first features in the layer's order (`--drawn` is how many, 200
+  unless given, at most 5000), each with its `row`, its `key` (when features are matched), its `type` and
+  its `coordinates` as GeoJSON writes them (a geometry collection has `parts`), in the layer's own
+  coordinates. They are simplified to fit a screen, no outline moving further than `tolerance` (a
+  thousandth of the layer's longer side, in the layer's units; null when no point was left out and the
+  geometries are as stored): `points` of `points_stored` are kept, `simplified` says whether any were left
+  out, `shown` of `of` and `complete` say whether every feature is there, and `how` says all of it in words. It is for drawing, never for measuring: every count, statistic
+  and comparison is worked out from the stored shapes;
+- **the change**, when the step reads one set of shapes and something says which feature is which: the
+  step's key (`--key` on `data step add`), or else a column named `id` that both have and that names each
+  feature once (`key` says which was used). `features_before`, `features_after`, `features_matched`,
+  `features_added`, `features_removed` and `features_changed`; of the changed, `geometries_changed` (the
+  stored geometry differs at all, the test the fingerprint uses) and `attributes_changed`;
+  `geometry_changes`, the first of those (`--listed` is how many, 10 unless given), each with its `key` and
+  its geometry's type and number of points before and after; `coordinate_system_before` and
+  `coordinate_system_after`, which differ when the step changed the system (geometries are still compared
+  as stored, each in its own system: a reprojection gives every geometry that has coordinates other stored
+  ones, a system named over the same coordinates changes none, and neither count says that anything
+  moved); and `attributes`, the change in the
+  attribute table as `data view` gives a table's (rows added and removed with their keys, cells changed,
+  the largest changes, each column before and after). Otherwise what the step read is listed beside the
+  output and it isn't called a change (`comparison` is `side_by_side` or `output_only`, and `explanation`
+  says why: no key and no `id` column, an `id` that repeats, several sets of shapes (whether or not each
+  can still be shown), or what it read has changed since the run).
+
+Each `inputs` entry is a set of shapes the step read, shown as the output is, or says why it isn't shown
+(`unavailable`: a table or a grid, which have views of their own). The layer, the statistics and every
+count of the change are over every feature (`whole_layer`); only the rows shown and the drawing are cut
+down (`sampled`). A key the step declares that doesn't name each feature once is refused (exit 2), as
+`data view` refuses a table's. A step that made a table or a grid is refused, naming the command that
+shows it.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is

@@ -12,6 +12,7 @@ from latris.operations import edges as edge_ops
 from latris.operations import nodes as node_ops
 from latris.operations import view_attributes as va
 from latris.operations.init import init_project
+from latris.operations.project import select_model_types
 
 runner = CliRunner()
 
@@ -21,6 +22,7 @@ def project(tmp_path: Path, git_identity, monkeypatch):
     """Project with a triangle: A →(+) B →(+) C →(−) A (balancing loop)."""
     root = tmp_path / "demo"
     init_project(root, statement="Test")
+    select_model_types(["cld"], root=root)  # an analysis runs inside a model type
     a, _ = node_ops.add_node("Emissions", kind="variable", root=root)
     b, _ = node_ops.add_node("Pollution", kind="variable", root=root)
     c, _ = node_ops.add_node("Regulation", kind="variable", root=root)
@@ -39,6 +41,7 @@ def dag_project(tmp_path: Path, git_identity, monkeypatch):
     """Acyclic project: Z → X → Y, Z → Y (confounder Z)."""
     root = tmp_path / "dag"
     init_project(root, statement="Causal test")
+    select_model_types(["dag"], root=root)
     z, _ = node_ops.add_node("Confounder", kind="variable", root=root)
     x, _ = node_ops.add_node("Exposure", kind="variable", root=root)
     y, _ = node_ops.add_node("Outcome", kind="variable", root=root)

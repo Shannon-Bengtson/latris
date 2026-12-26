@@ -123,17 +123,21 @@ step's run goes through the runner with `_Running.record` off, so it is appended
 `.graph-tooling/drafts/` (a folder that ignores itself) and are discarded when their `basis` changes. `data step
 propose` (`operations/step_proposals.py`, the read-only `ProposeStep` prompt) has the AI write a draft that has
 no run (`DraftStep.run` is None): it parses the model's code with `ast`, never imports it, so it has a route;
-`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. **The runner never tests for a kind of data** (a table, a grid): each kind has one place, a `Kind` in
+`keep_step` refuses a draft nobody has tried. `operations/step_combine.py` (`data step combine`) tries one step in place of consecutive steps as a draft that carries a `Combination` (the steps it replaces and the last one's output fingerprint); `keep_step` keeps it only when the fingerprints are identical, removing those steps. **The runner never tests for a kind of data** (a table, a grid, shapes): each kind has one place, a `Kind` in
 `operations/data_kinds.py`, which says how an input of that kind is opened, handed over and fingerprinted, which files
 a step may read because of it, which stored objects it needs here first (fetched from the remote when they aren't) and
 which it still reads from while the run lasts (never removed to make room), and how an output is recognised, fingerprinted, stored, described in its record, held to
 checks and verified before reuse. A new kind is one `Kind` registered there plus its name in `schema/` (`DatasetKind`,
 `DataType`); anything new the runner needs to know of a kind (sending it to a host's runner) is a method on
-`Kind`, never a branch in `recipes.py` (`tests/operations/test_data_kinds.py`). The run's state (`Running`, which
+`Kind`, never a branch in `recipes.py` (`tests/operations/test_data_kinds.py`). The same goes for words: a
+sentence that names a kind asks it (`Kind.said`, or `schema/datasets.py::KIND_SAID` where only the schema is
+in reach), a view that is asked for a step of another kind refuses with that kind's command
+(`step_view.shown_elsewhere`, from `Kind.view`), and a line that says what a dataset or a run holds is the
+kind's (`Kind.registered`, `Kind.recorded`). The run's state (`Running`, which
 `recipes._Running` names) and the table's Parquet helpers live there too. A data input annotated as a pyarrow dataset is handed lazily,
 as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it); the record is the same either way, so
 never record or fingerprint anything by how an input was handed. Each step's output is stored as its kind stores it (a table as
-Parquet, a grid as Zarr unless it was left uncomputed; DATA.md → "A kind of data") and a `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
+Parquet, a grid as Zarr unless it was left uncomputed, shapes as GeoParquet; DATA.md → "A kind of data") and a `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
 and its settings in `_SETTINGS`; a failed check makes the run's record `succeeded: false` and stops the
 run. `operations/_observe.py` is the one place that listens to Python's audit events: Python can't
@@ -177,15 +181,35 @@ table's so that `StepView` keeps one shape; it reads records and stored grids an
 route. A fingerprint that names a tree is listed by a function in `data_remote.TREES`, so push and pull carry
 the files its manifest lists.
 
+**Shapes** (the `geo` extra; DATA.md → "Shapes"). A dataset of kind `shapes` (a GeoPackage, GeoJSON,
+GeoParquet, a zipped shapefile) is read by `operations/_shapes.py` alone (`read`: one layer, as its file gives
+it), described by `describe` (what the file doesn't say goes in `not_found`; the extent's handling of the
+antimeridian is `_box`) and kept in the store as GeoParquet (`to_store`, read back before the record is
+written). Shapes' fingerprint is defined once, in `operations/_shapes_identity.py` (the coordinate system,
+each geometry as WKB, the attributes by the table's rules, in feature order): change it only with its `RULES`.
+**Nothing reprojects**: not the reader, the runner, the store or the view; a step does, in its own code, and
+a test holds the runner to handing shapes on in the system they came in (`tests/operations/test_shapes.py`).
+The runner tells shapes by what a step returned (`ShapesKind.made`: a `GeoDataFrame`), and a run's record
+describes them in `StepRun.shapes` (`ShapesSummary`), never in the table's `rows` and `columns`.
+`operations/shapes_view.py` is their view (`data shapes`), apart from the table's and the grid's so that each
+answer keeps one shape; it reads records and stored shapes and runs nothing, so it has a route. Its counts
+and its change are over every feature and worked out from the stored geometries; only the rows shown and the
+drawing (simplified, and labelled so) are a sample, and anything added to it says which
+(`whole_layer`, `sampled`). Nothing imports the libraries until shapes are read (a project without them
+says what to install); `dev` installs them, so the shapes tests run wherever the suite does.
+
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
 registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
 same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
-`Dataset.grid` saying what it holds) and never changes the bytes. Everything that
+`Dataset.grid` saying what it holds, and a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile is shapes,
+with `Dataset.shapes`) and never changes the bytes. `Dataset.rows` and `columns` are a table's: a grid and
+shapes say everything they hold under their own field (shapes' attribute columns are `Dataset.shapes.columns`),
+so what reads a dataset's columns (a binding, an analysis's inputs, suggested factors) reads a table's. Everything that
 reads data, an analysis, a test or a view, reads it through `operations/data_access.py` (`load`), which
 takes a dataset or a recipe's output (`<recipe>/<output>`) and returns the table and the fingerprint it
-read (a grid is refused there, saying to reduce it to a table in a step); never build a path to a data file. A result records what it read: a payload's `dataset` is
+read (a grid and shapes are refused there, saying to reduce them to a table in a step); never build a path to a data file. A result records what it read: a payload's `dataset` is
 `Loaded.described()`, and `record_result` turns it into the run's `input_fingerprints`, which
 `analysis_results.is_stale` compares. Design: `docs/engineering/DATA.md`.
 
@@ -286,7 +310,9 @@ declared, not branched on: a pack's `PackConfig.results_form` (the report's
 Results section; `exporters/report/scale.py` defines the project's scale in
 the appendix of a report that uses its words) and an interpretation section's
 `InterpretSectionSpec.reader_form` (its claims, and its prompt's
-`READER_FORM_NOTE`). Design:
+`READER_FORM_NOTE`). Such a section's claims from the model itself are worded too: its extractor
+takes `for_reader`, and a type's own are `Formalism.reader_claims` (usually `formalisms.live_reader`:
+its analysis run live, worded by its result kind's `reader_claims`). Design:
 `docs/engineering/REPORT-SURFACE.md` → "The reader's form".
 
 ## The report's structure

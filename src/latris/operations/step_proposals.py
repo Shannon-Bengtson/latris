@@ -54,22 +54,29 @@ class Proposed:
 
 def sources(paths: ProjectPaths, recipe: Recipe) -> list[str]:
     """One line for each thing the recipe's steps can read: each dataset and each step, with its columns and
-    their types where they are known (a dataset's from its table, a step's from its newest successful run).
-    Runs nothing; a table that can't be read is said to be so."""
+    their types where they are known (a dataset's from its table, a step's from its newest successful run),
+    or what its grid or its shapes hold, as its kind of data says it (``data_kinds.Kind.registered``,
+    ``recorded``). Runs nothing; a table that can't be read is said to be so."""
+    from latris.operations import data_kinds, datasets
+
     lines: list[str] = []
     for local, dataset_id in recipe.datasets.items():
         try:
-            table = recipes._dataset_table(paths, dataset_id)
-            columns = ", ".join(f"{c.name} ({c.type})" for c in recipes.summarise(table))
-            lines.append(f"- dataset {local}: {len(table)} rows; columns: {columns or 'none'}")
+            dataset = datasets.get_dataset(dataset_id, root=paths.root)
+            known = data_kinds.of(dataset.kind).registered(dataset)
+            if known is None:  # a table: its columns as a step is handed them, read from its bytes
+                table = recipes._dataset_table(paths, dataset_id)
+                columns = ", ".join(f"{c.name} ({c.type})" for c in recipes.summarise(table))
+                known = f"{len(table)} rows; columns: {columns or 'none'}"
+            lines.append(f"- dataset {local}: {known}")
         except Exception as exc:  # noqa: BLE001 - a dataset that can't be read: the model is told so
             lines.append(f"- dataset {local}: its table can't be read here ({type(exc).__name__})")
     newest = {r.step_id: r for r in recipes.list_runs(recipe=recipe.id, root=paths.root) if r.succeeded}
     for step in recipe.steps:
         run = newest.get(step.id)
         reads = ", ".join(f"{a}={s}" for a, s in step.inputs.items()) or "nothing"
-        known = (f"{run.rows} rows; columns: " + ", ".join(f"{c.name} ({c.type})" for c in run.columns)
-                 if run is not None else "not run yet, so its columns aren't known")
+        known = (data_kinds.of_record(run).recorded(run) if run is not None
+                 else "not run yet, so its columns aren't known")
         lines.append(f"- step {step.name} ({step.run}, reads {reads}): {known}")
     return lines
 

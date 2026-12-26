@@ -303,17 +303,21 @@ def set_level(target: str, level: str, *, root: Path | None = None) -> tuple[str
 def load_analysis(*, root: Path | None = None) -> tuple[ToCAnalysis, Any]:
     """Run :func:`analyse` on the project. Returns (analysis, substrate)."""
     from latris.operations.graph_analysis import causal_edges
+    from latris.operations.membership import without_left_out
     from latris.schema import AssumptionLog, ConfidenceSet, EvidenceLog, Substrate
 
     paths = require_project(root)
     substrate = load_model(Substrate, paths.conceptual_yaml)
+    # What a person left out of the theory of change is out of it: its factors, and the links to and from
+    # them (operations/membership.py). The labels still come from the whole map.
+    kept = without_left_out(paths, MODEL_TYPE, substrate)
     evidence = load_model(EvidenceLog, paths.evidence_yaml) if paths.evidence_yaml.exists() else None
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml) if paths.assumptions_yaml.exists() else None
     conf = load_model(ConfidenceSet, paths.confidence_yaml) if paths.confidence_yaml.exists() else None
     result = analyse(
-        [e.id for e in substrate.entities],
-        causal_edges(substrate.edges),
-        get_levels(root=paths.root),
+        [e.id for e in kept.entities],
+        causal_edges(kept.edges),
+        {k: v for k, v in get_levels(root=paths.root).items() if k in {e.id for e in kept.entities}},
         evidence=evidence.entries if evidence else [],
         assumption_targets=[a.target_id for a in assumptions.entries] if assumptions else [],
         confidence={c.target_id: c.value for c in conf.entries} if conf else {},

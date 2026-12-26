@@ -166,8 +166,12 @@ def _dag(root: Path) -> None:
 
     ids = {label: nodes.add_node(label, kind="variable", root=root)[0].id
            for label in ("Age", "Exercise", "Heart health")}
+    from latris.operations.mappings import map_to_view
+
     for src, dst in (("Age", "Exercise"), ("Age", "Heart health"), ("Exercise", "Heart health")):
-        edges.add_edge(ids[src], ids[dst], kind="causal", root=root)
+        ids[f"{src}->{dst}"] = edges.add_edge(ids[src], ids[dst], kind="causal", root=root)[0].id
+    for element in ids.values():  # the project's DAG: the d-separation, blanket and adjustment examples read it
+        map_to_view(element, "dag", root=root)
     rng = np.random.default_rng(7)
     age = rng.uniform(20, 80, 200)
     exercise = 10 - 0.1 * age + rng.normal(0, 1, 200)
@@ -243,6 +247,7 @@ def _recipe(root: Path) -> None:
          "key": ["row"]}])
     assert recipes.run(EXAMPLE_RECIPE, root=root)[0].succeeded  # a run to look at (`data view`)
     _grid_recipe(root)
+    _shapes_recipe(root)
     _draft(root)
 
 
@@ -272,6 +277,32 @@ def _grid_recipe(root: Path) -> None:
     recipes.create_recipe(EXAMPLE_GRID_RECIPE, datasets={"tas": "tas"}, outputs=[EXAMPLE_GRID_STEP], root=root,
                           steps=[{"name": EXAMPLE_GRID_STEP, "run": "steps/warm.py:warmer", "inputs": {"field": "tas"}}])
     assert recipes.run(EXAMPLE_GRID_RECIPE, root=root)[0].succeeded
+
+
+def _shapes_recipe(root: Path) -> None:
+    """A dataset of shapes and a recipe whose one step keeps the larger regions, run once: shapes to look at,
+    with a change to give (`data shapes`)."""
+    import tempfile
+
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    from latris.operations import datasets, recipes
+    from latris.operations.specs.data import EXAMPLE_SHAPES_RECIPE, EXAMPLE_SHAPES_STEP
+    from latris.repo.layout import ProjectPaths
+
+    layer = gpd.GeoDataFrame({"id": ["north", "south", "east"], "population": [1200, 300, 40]},
+                             geometry=[box(10.0, 50.0, 12.0, 52.0), box(10.0, 48.0, 12.0, 50.0),
+                                       box(12.0, 48.0, 13.0, 52.0)], crs="EPSG:4326")
+    with tempfile.TemporaryDirectory() as folder:
+        layer.to_file(Path(folder) / "areas.geojson", driver="GeoJSON", engine="pyogrio")
+        datasets.add_dataset(Path(folder) / "areas.geojson", name="areas", root=root)
+    (ProjectPaths(root).data_steps_dir / "regions.py").write_text(
+        "def larger(regions, *, least=0):\n    return regions[regions['population'] > least]\n", encoding="utf-8")
+    recipes.create_recipe(EXAMPLE_SHAPES_RECIPE, datasets={"areas": "areas"}, outputs=[EXAMPLE_SHAPES_STEP],
+                          root=root, steps=[{"name": EXAMPLE_SHAPES_STEP, "run": "steps/regions.py:larger",
+                                             "inputs": {"regions": "areas"}, "params": {"least": 100}}])
+    assert recipes.run(EXAMPLE_SHAPES_RECIPE, root=root)[0].succeeded
 
 
 def _draft(root: Path) -> None:
@@ -557,7 +588,7 @@ def _bn(root: Path) -> None:
     from latris.operations import nodes as node_ops
     from latris.operations.project import update_selected_models
 
-    update_selected_models(["cld", "sd", "bn"], root=root)
+    update_selected_models(["cld", "sd", "bn", "dag"], root=root)
     ids = {label: node_ops.add_node(label, kind="variable", root=root)[0].id for label in ("Rain", "Wet", "Season", "Flood")}
     for child in ("Wet", "Flood"):
         edge_ops.add_edge(ids["Rain"], ids[child], kind="causal", root=root)

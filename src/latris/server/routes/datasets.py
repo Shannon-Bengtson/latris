@@ -86,8 +86,9 @@ async def upload_dataset(
     name: str | None = Form(None),
     description: str = Form(""),
 ) -> Result[Dataset]:
-    """Register an uploaded file: a CSV or TSV (a table) or a NetCDF file (a grid, where the grid libraries
-    are installed; without them the answer says what to install). Its bytes go to the store. It is named
+    """Register an uploaded file: a CSV or TSV (a table), a NetCDF file (a grid) or a GeoPackage, GeoJSON or
+    GeoParquet file or a shapefile in a .zip (shapes); a grid and shapes where their libraries are installed
+    (without them the answer says what to install). Its bytes go to the store. It is named
     after the file the person chose (never the temporary copy), which is also where it came from; a second
     upload of the same file name gets a number, and one given the name of a dataset already registered is a
     new version of it."""

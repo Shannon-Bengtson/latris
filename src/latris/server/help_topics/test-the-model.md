@@ -132,7 +132,7 @@ A causal DAG says more than which factor causes which. Where no open path joins 
 - Columns are matched to factors by name; `--column-for "Exercise=exercise_hours"` gives one that is named differently.
 - `latris test implied` lists the independences your DAG implies and which of them have a test. `latris test add-implied --dataset survey --max 0.1 --rationale "..."` writes a test for each one that has none.
 - `--dependence rank` uses ranks, so it sees any dependence that only rises or only falls, not just a straight line.
-- A test the DAG doesn't imply is refused. `latris analyse d-sep` checks whether two factors are separated.
+- A test the DAG doesn't imply is refused. `latris analyse d-sep` checks whether two factors are separated. Both read the DAG without what you left out of it.
 - The run reports the partial correlation of the two factors given the others, its 95% interval and the number of rows.
 - `--max` is how large a partial correlation still counts as none. It is yours to set, with your reason; there is no default.
 - The default measure is linear: it can miss a dependence that isn't a straight line. A column needs numbers or exactly two values.

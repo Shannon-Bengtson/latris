@@ -1309,8 +1309,8 @@ def build_example(ex: WorkedExample) -> None:
         """)  # noqa: E501 — the spec is printed as written
     ex.transcript.append("```yaml" + chr(10) + build_spec + "```" + chr(10))
     ex.run(["build", "--spec", "-"], input=build_spec)
-    ex.run(["analyse", "loops"])
-    ex.run(["--json", "analyse", "loops"])
+    ex.run(["analyse", "loops", "--type", "cld"])
+    ex.run(["--json", "analyse", "loops", "--type", "cld"])
     ex.note(
         "Attaching a citation says only that it was attached. Reading the source and recording what it "
         "says is a separate step; links can be named \"From -> To\"."
@@ -2113,7 +2113,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["check", "structure", "--type", "sd"])
     ex.run(["sd", "simulate", "--saveper", "1", "--no-record"])
     ex.note("The diagram's own loop list now includes feedback through the stock.")
-    ex.run(["analyse", "loops"])
+    ex.run(["analyse", "loops", "--type", "cld"])
 
     # ── 7.16 SD options under uncertainty, worlds, seasons ────────────
     ex.section(
@@ -2495,8 +2495,12 @@ def build_example(ex: WorkedExample) -> None:
                "CLD loop analysis and DAG structural analysis — "
                "qualitative computation on the existing stable views.")
 
-    ex.run(["analyse", "loops"])
-    ex.run(["analyse", "propagate", "Vehicle Emissions"])
+    ex.note("A graph analysis runs inside a model type that accepts it, and reads that type as its check "
+            "does: without what was left out of it. This project has several such types, so each command "
+            "names one; with one it needs no `--type`, and with none it is refused.")
+    ex.run(["analyse", "loops"], expect_fail=True)
+    ex.run(["analyse", "loops", "--type", "cld"])
+    ex.run(["analyse", "propagate", "Vehicle Emissions", "--type", "cld"])
     ex.note("A causal loop diagram computes no numbers, but it can still be held to an expectation: a "
             "direction test moves one factor up or down and reads the sign its links carry to another. Where "
             "routes of both signs reach the factor, the diagram alone can't say, and the test says that.")
@@ -2504,11 +2508,11 @@ def build_example(ex: WorkedExample) -> None:
             "--change", "Vehicle Emissions=+", "--expect", "decreases",
             "--rationale", "More traffic fumes, worse air."])
     ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
-    ex.run(["analyse", "blanket", "Air Quality Index"])
-    ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health"])
+    ex.run(["analyse", "blanket", "Air Quality Index", "--type", "dag"])
+    ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health", "--type", "dag"])
     ex.run(["analyse", "d-sep", "Vehicle Emissions", "Respiratory Health",
-            "--given", "Air Quality Index"])
-    ex.run(["analyse", "paths", "Vehicle Emissions", "Respiratory Health"])
+            "--given", "Air Quality Index", "--type", "dag"])
+    ex.run(["analyse", "paths", "Vehicle Emissions", "Respiratory Health", "--type", "dag"])
     ex.note("Record what an analysis showed as a finding, so it reaches the report.")
     ex.run(["finding", "add", "Transport policy reaches respiratory health only through emissions and air quality.",
             "--category", "structure", "--target", "Transport Policy",
@@ -2566,7 +2570,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["analyse", "network", "--type", "fcm"])
     ex.note("Upstream: what drives a factor, nearest first (`analyse propagate` runs downstream), and the "
             "shortest chain of links between two factors.")
-    ex.run(["analyse", "drivers", "Respiratory Health", "--steps", "2"])
+    ex.run(["analyse", "drivers", "Respiratory Health", "--steps", "2", "--type", "cld"])
     ex.run(["analyse", "shortest-path", "Transport Policy", "Respiratory Health"])
     ex.run(["fcm", "infer"])
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
@@ -3348,6 +3352,74 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
     ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
     ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("Shapes are a kind of dataset as well (they need latris[geo]): regions, lines or points with "
+            "their attributes, from a GeoPackage, a GeoJSON or GeoParquet file, or a shapefile in a .zip. "
+            "Latris reads how many features there are and of which geometry types, the coordinate system, the "
+            "extent and the attribute columns, and lists what the file doesn't say. It reprojects nothing: the "
+            "shapes stay in the coordinate system the file gives.")
+    _ring = lambda w, s_, e, n: [[w, s_], [e, s_], [e, n], [w, n], [w, s_]]  # noqa: E731 - a box, as GeoJSON winds one
+    _districts = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"id": name, "population": people},
+         "geometry": {"type": "Polygon", "coordinates": [_ring(*box)]}}
+        for name, people, box in (("north", 52000, (150.0, -33.0, 151.0, -32.0)),
+                                  ("central", 184000, (150.0, -34.0, 151.0, -33.0)),
+                                  ("south", 38000, (150.0, -35.0, 151.0, -34.0)),
+                                  ("island", 400, (159.0, -31.6, 159.1, -31.5)))]}
+    _shapes_file = Path(_tempfile.gettempdir()) / "latris_demo_districts.geojson"
+    _shapes_file.write_text(json.dumps(_districts, indent=1) + "\n", encoding="utf-8", newline="")
+    ex.run(["data", "add", str(_shapes_file), "--name", "districts", "--description",
+            "Synthetic health districts: four outlines with their populations."])
+    ex.run(["data", "show", "districts"])
+    (est_root / "data" / "steps" / "places.py").write_text(
+        '"""Steps for the districts: plain functions on geopandas objects."""\n\n\n'
+        "def redrawn(regions, *, district, outline):\n"
+        '    """One district\'s outline replaced by a corrected one; everything else as it was."""\n'
+        "    from shapely.geometry import Polygon\n\n"
+        '    regions.loc[regions["id"] == district, "geometry"] = Polygon(outline)\n'
+        "    return regions\n\n\n"
+        "def between(regions, *, west, east):\n"
+        '    """The districts that lie wholly between two longitudes."""\n'
+        "    box = regions.bounds\n"
+        '    return regions[(box["minx"] >= west) & (box["maxx"] <= east)]\n\n\n'
+        "def people(regions):\n"
+        '    """The attribute table alone, without the outlines: what an analysis reads."""\n'
+        "    import pandas as pd\n\n"
+        '    return pd.DataFrame(regions.drop(columns="geometry"))\n',
+        encoding="utf-8", newline="")
+    ex.note("A step is handed shapes as a geopandas GeoDataFrame, its own copy to change, and makes shapes by "
+            "returning one. A step that returns an ordinary table has made a table, which is how shapes reach "
+            "an analysis.")
+    ex.run(["data", "recipe", "new", "places"])
+    ex.run(["data", "recipe", "add-dataset", "places", "districts"])
+    ex.run(["data", "step", "add", "places", "corrected", "--run", "steps/places.py:redrawn",
+            "--input", "regions=districts", "--set", "district=south",
+            "--set", "outline=[[150.0, -35.0], [151.2, -35.0], [151.2, -34.0], [150.0, -34.0]]", "--key", "id"])
+    ex.run(["data", "step", "add", "places", "mainland", "--run", "steps/places.py:between",
+            "--input", "regions=corrected", "--set", "west=149.0", "--set", "east=152.0"])
+    ex.run(["data", "step", "add", "places", "counted", "--run", "steps/places.py:people",
+            "--input", "regions=mainland"])
+    ex.run(["data", "recipe", "output", "places", "mainland"])
+    ex.run(["data", "recipe", "output", "places", "counted"])
+    ex.note("The run stores each set of shapes as GeoParquet in the data store, under the shapes' own "
+            "fingerprint: of the coordinate system, every geometry and the attributes, in feature order, and "
+            "not of a file's bytes.")
+    ex.run(["data", "run", "places"])
+    ex.note("The view of a step that made shapes: the layer, each attribute's statistics over every feature, a "
+            "drawing (the outlines, simplified where there are too many points for a screen, and labelled so; "
+            "--json holds them for an app to draw) and, against the shapes the step read, the features added, "
+            "removed and changed. Features are matched by the step's key. Whether an outline changed is told "
+            "from the stored geometry, never from the drawing.")
+    ex.run(["data", "shapes", "places", "corrected"])
+    ex.note("A step with no key is matched by a column named id, when what it read and its output both have "
+            "one that names each feature once.")
+    ex.run(["data", "shapes", "places", "mainland", "--sample", "2"])
+    ex.note("Each kind of data has a view of its own, and says so when asked for another's.")
+    ex.run(["data", "view", "places", "corrected"], expect_fail=True)
+    ex.note("Trying a draft step that makes shapes says what it made: its layer and its attributes.")
+    _out = ex.run(["data", "step", "try", "places", "western", "--run", "steps/places.py:between",
+                   "--input", "regions=corrected", "--set", "west=149.0", "--set", "east=151.1"])
+    _draft = re.search(r"draft (draft_\w+)", _out)
+    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
     ex.note("A recipe that grows by many small hand edits can be tidied: consecutive steps replaced by one, kept "
             "only when the data comes out identical. Here a second hand edit goes in before the first, then the "
             "two are combined. Both are set_cells on the same key, so no code is needed: Latris writes the one "

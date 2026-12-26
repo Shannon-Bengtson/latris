@@ -30,6 +30,11 @@ The convention every template follows:
   doesn't read the code can tell what it will do.
 - **A setting that is wrong or missing raises ``ValueError``** saying what to give. A required
   setting defaults to ``None`` so that leaving it out is answered that way too.
+- **Nothing is reprojected, and two inputs are never assumed to share a coordinate system.** A
+  template that combines shapes with a grid, or two sets of shapes, compares their coordinate systems
+  first and raises ``ValueError`` when they differ, naming both and saying to bring one into the
+  other's in a step of its own. Latris reprojects nothing on the way to a step either, so what a
+  template is handed is in the system its file or the step before gave it.
 
 The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cumulative_sum``,
 ``rolling``, ``fill_missing``) also share these rules:

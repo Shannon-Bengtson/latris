@@ -29,6 +29,8 @@ A polarity can carry its reason — the causal story for the sign ("more cars, m
 
 ## Structural analysis
 
+`latris analyse loops`, `propagate`, `drivers` and `paths` read a model's directed links. Each of these runs inside a model type that accepts it and reads that type as its check does, without what you left out of it; the answer says which type it read. In a model with one such type nothing more is needed; with several, name one with `--type`.
+
 **`latris analyse loops`** lists the feedback loops, each with its factors and links and its class: **R** (reinforcing: an even number of `-` links, none at all included), **B** (balancing: an odd number) or unknown (a link in it has no polarity, or `~`). It stops at 1,000 loops, since their number grows fast in a densely linked map, and says whether the list is complete.
 
 **`latris analyse propagate <factor>`** traces what a rise in that factor does downstream: for each factor it reaches, the net effect (`+`, `-` or ambiguous when routes disagree), how many routes carry a `+` and how many a `-`, and the effect along the shortest route, the first-order one before feedback brings it back round. Links with no polarity, or `~`, carry nothing.

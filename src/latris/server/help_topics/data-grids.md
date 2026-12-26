@@ -73,4 +73,4 @@ Both refuse a calendar other than the standard one rather than convert it, and t
 
 ## What isn't here yet
 
-Regridding and reprojection are steps you write. Polygons and other shapes aren't a kind of data yet. A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.
+Regridding and reprojection are steps you write. Polygons and other shapes are a kind of data of their own (see the Shapes topic). A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.

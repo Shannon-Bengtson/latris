@@ -201,7 +201,8 @@ holds it to an expectation.
   construction, so `magnitude` and `extreme-condition` are the useful kinds.
 - **A causal loop diagram** computes no outputs, so `direction` moves one
   factor up or down and reads the sign its links carry to another, as
-  `analyse propagate` does (`Formalism.signs_propagate`). Every route agreeing
+  `analyse propagate` does inside that model type, without what was left out
+  of it (`Formalism.signs_propagate`). Every route agreeing
   decides it; no route means unchanged; routes of both signs leave it
   inconclusive. No other behaviour kind applies.
 - **Types with no forward calculation** otherwise have no behaviour tests,
@@ -271,7 +272,9 @@ need no split:
 - **Implied independences** (`implied-independence`): two factors the
   structure implies are independent given others, held against a dataset, as
   DAGitty does (Textor et al. 2016). A test is refused unless the structure
-  implies it (d-separation); if it later stops doing so, or the dataset
+  implies it (d-separation on the test's model type as its check reads it,
+  so without what was left out of it, never on the whole map); if it later
+  stops doing so, or the dataset
   changes, the run is inconclusive. The measure is the partial correlation
   with a Fisher-z interval; it is linear by default and can miss a dependence
   that isn't a straight line (the outcome says so), while `--dependence rank`

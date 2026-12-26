@@ -325,6 +325,13 @@ def _build_fill_provenance_field(paths: ProjectPaths, inputs: dict[str, Any]) ->
                 + _format_block("Existing attributes", [f"{k} = {v!r}" for k, v in attrs.items()])
             )
             related_attrs.extend(attrs.keys())
+    elif target_kind == "step":
+        from latris.ai.context.steps import find_step
+
+        step = find_step(paths, target_id)
+        if step is not None:
+            target_id = step.step_id  # the step's ID, whichever way it was named
+            target_block = step.block
     else:
         target_block = "# Target\nProject-level field.\n\n"
 

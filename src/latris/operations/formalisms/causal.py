@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 from latris.operations.checks.problem import Problem
-from latris.operations.formalisms import ChatOp, Formalism, LinkStore, register
+from latris.operations.formalisms import GRAPH_ANALYSES, ChatOp, Formalism, LinkStore, register
 from latris.schema import FloatEntry, FloatSet, Polarity, PolarityEntry, PolaritySet
 
 
@@ -91,10 +91,16 @@ def _causal(model_type: str, **declared: Any) -> Formalism:
     )
 
 
-register(_causal("cld", loop_claims=True, polarity_labels=True, signs_propagate=True, source_label="Loop map",
+# What a map of directed links is read for whatever its links mean: its loops, what a change reaches, what
+# drives a factor, the paths between two. The DAG adds the three that read its links as a causal graph.
+_ALONG_LINKS = ("loops", "propagate", "drivers", "paths")
+
+register(_causal("cld", graph_analyses=_ALONG_LINKS, loop_claims=True, polarity_labels=True, signs_propagate=True,
+                 source_label="Loop map",
                  link_attribute=("polarity", "polarity (+/-)"), link_attribute_step="build.structure",
                  link_store=_POLARITY))
-register(_causal("dag", acyclicity_claims=True, implies_independences=True, diagram_direction="TB",
+register(_causal("dag", graph_analyses=GRAPH_ANALYSES, acyclicity_claims=True, implies_independences=True,
+                 diagram_direction="TB",
                  source_label="Causal DAG"))
 def _fcm_apply(block, _verified_by: str, root: Path) -> int:  # noqa: ANN001
     from latris.operations import fcm
@@ -116,7 +122,7 @@ def _fcm_export(paths, _labels: dict[str, str]):  # noqa: ANN001, ANN202
 
 
 register(_causal("fcm", spec_field="fcm", spec_check=lambda block, known, outcome: [], spec_apply=_fcm_apply,
-                 spec_export=_fcm_export, loop_claims=True,
+                 spec_export=_fcm_export, graph_analyses=_ALONG_LINKS, loop_claims=True,
                  chat_ops=(ChatOp("formalise.definitions", "set_fcm_settings", ("settings",),
                                   "The inference settings the map runs with: the transfer function and its "
                                   "steepness, whether a factor keeps its own previous level (memory), and when "

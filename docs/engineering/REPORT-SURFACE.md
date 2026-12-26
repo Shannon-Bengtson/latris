@@ -288,7 +288,13 @@ sections someone deciding reads (`InterpretSectionSpec.reader_form`: the answer,
 assessment, sensitivity, implications and key findings) take each result's `reader_claims` in place of
 its claims (`result_claims.claims_by_section(..., for_reader=True)`), so prose written against the
 technical claims shows as out of date like any whose claims changed; the other sections keep the
-technical claims. Their prompt is told to write from the claims as worded (AI_LAYER.md → "Interpret
+technical claims. The claims those sections work out from the model itself are worded the same way
+(`interpret.extract_claims` calls their extractors with `for_reader`): the graph measures name no measure
+and give no score (the factors the most chains of cause and effect run through, the factor with the most
+links, or each of those tied for it), evidence coverage is counted ("5 of the 12 links have a source"), and a type that declares
+`Formalism.reader_claims` gives its own measures in a reader's words, most of them as the reader's form of
+its analysis run live (`formalisms.live_reader`). Where that is the very sentence a recorded result's reader's
+claims make, the section says it once; so does a sentence two results make alike. Their prompt is told to write from the claims as worded (AI_LAYER.md → "Interpret
 prompts"). Where the technical form words a probability (a process trace's posterior), the word is on
 the project's scale too ("One scale per project", above).
 

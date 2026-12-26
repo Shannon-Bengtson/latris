@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
+from latris.schema.datasets import KIND_SAID
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -214,7 +215,8 @@ def load_source(source: Source, root: Path | ProjectPaths | None = None) -> Load
     if source.dataset is not None:
         dataset = source.dataset
         if dataset.kind != "table":
-            raise ValueError(f"dataset {dataset.name!r} is a {dataset.kind}, and what reads it here reads a table: "
+            raise ValueError(f"dataset {dataset.name!r} is {KIND_SAID[dataset.kind]}, and what reads it here reads "
+                             "a table: "
                              "add a step that turns it into a table to a recipe, and name that output "
                              "(<recipe>/<output>)")
         return Loaded(source, read_table(dataset_bytes(dataset, paths), dataset.format), dataset.fingerprint)
@@ -224,8 +226,8 @@ def load_source(source: Source, root: Path | ProjectPaths | None = None) -> Load
         raise ValueError(f"recipe output {source.name!r} has no successful run yet: "
                          f"`latris data run {source.recipe.name}` makes one")
     if run.output_type != "table":
-        raise ValueError(f"recipe output {source.name!r} is a {run.output_type}, and what reads it here reads a "
-                         "table: add a step that turns it into a table, and name that output")
+        raise ValueError(f"recipe output {source.name!r} is {KIND_SAID[run.output_type or 'table']}, and what "
+                         "reads it here reads a table: add a step that turns it into a table, and name that output")
     where = _checked(paths, run.stored_as, f"recipe output {source.name!r}", source.came_from)
     return Loaded(source, pd.read_parquet(where, engine="pyarrow"), run.output)
 

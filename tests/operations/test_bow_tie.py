@@ -401,6 +401,7 @@ def test_share_link_round_trip(built, tmp_path, git_identity):
 def test_report_diagram_claims(built):
     from latris.exporters.markdown import render
     from latris.exporters.mermaid import render as mermaid
+    from latris.operations import formalisms
     from latris.operations.interpret import extract_claims
     from latris.repo.layout import ProjectPaths
 
@@ -409,15 +410,29 @@ def test_report_diagram_claims(built):
     assert "Bow-tie: lines, barriers and frequencies" in md and "Bow-tie barrier analysis" in md
     src = mermaid(ProjectPaths(root), model_type="bow_tie")
     assert src.startswith("flowchart LR") and "<br/>degraded" in src and "stroke-dasharray" in src
-    answer = extract_claims("answer_to_question", "bow_tie", root=root)
+    # The type's own claims, as the modeller reads them.
+    paths = ProjectPaths(root)
+    answer = formalisms.claims("bow_tie", paths, "answer")
     assert any("no effective barrier" in c for c in answer) and any("per year" in c for c in answer)
-    impl = extract_claims("implications", "bow_tie", root=root)
+    impl = formalisms.claims("bow_tie", paths, "implications")
     assert any("degraded or not in place: Gas detection" in c for c in impl)
     assert any("nobody owns: Gas detection" in c for c in impl)
     assert any("Fire does not meet its target" in c and "0.1 or less" in c for c in answer)
-    sens = extract_claims("sensitivity", "bow_tie", root=root)
+    sens = formalisms.claims("bow_tie", paths, "sensitivity")
     assert sens[0].startswith("Barriers by how much they buy")
     assert any("With no credit for the prevention barriers" in c and "10 times as often" in c for c in sens)
+    # The interpretation's sections someone deciding reads say the same in a reader's words (#464).
+    answer = extract_claims("answer_to_question", "bow_tie", root=root)
+    assert any("Nothing effective stands in the way on the line from Loss of containment to Fire" in c
+               for c in answer)
+    assert any("Fire is expected about once in 100 years, against a target of once in 1,000 years" in c
+               for c in answer)
+    impl = extract_claims("implications", "bow_tie", root=root)
+    assert "Not fully in place yet: Gas detection." in impl and "Nobody is named as owning Gas detection." in impl
+    assert any("fail no more than about 10 in 100 times it is needed" in c for c in impl)
+    sens = extract_claims("sensitivity", "bow_tie", root=root)
+    assert not [c for c in sens if "RAW" in c]
+    assert any("Without the prevention barriers" in c and "10 times in 100 years" in c for c in sens)
     assert "Each threat's own contribution" in md and "With no credit for the prevention barriers" in md
     assert "**not met**" in md and "site-criteria" in md
 
