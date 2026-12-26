@@ -22,6 +22,12 @@ HALVED = "def halved(table, *, by=2):\n    table['hours'] = table['hours'] / by\
 EDITED = MINE.replace("clip(upper=limit(most))", "clip(upper=limit(most) - 1)")
 
 
+def _lf(found: bytes) -> bytes:
+    """A project file's bytes with Unix line ends: the project these tests build writes its step files as
+    text, so on Windows they end their lines with CR LF, and what is read back from one is its bytes."""
+    return found.replace(b"\r\n", b"\n")
+
+
 @pytest.fixture
 def root(tmp_path: Path, git_identity) -> Path:
     return build(tmp_path)
@@ -60,14 +66,14 @@ def _staged(root: Path) -> str:
 
 def test_held_text_is_read_in_place_of_the_file_and_only_while_it_is_held(paths: ProjectPaths) -> None:
     mine, new = paths.data_steps_dir / "mine.py", paths.data_steps_dir / "halve.py"
-    assert pending_code.read_text(mine) == MINE and not pending_code.is_file(new)
+    assert _lf(pending_code.read_bytes(mine)) == MINE.encode() and not pending_code.is_file(new)
     with pending_code.holding(paths, {"steps/mine.py": EDITED, "steps/halve.py": HALVED}):
         assert pending_code.read_text(mine) == EDITED and pending_code.read_bytes(new) == HALVED.encode()
         assert pending_code.is_file(new) and pending_code.under(paths.data_steps_dir) != []
         assert pending_code.read_text(paths.data_steps_dir / "helper.py").startswith("def limit")  # the rest as it is
         with pending_code.holding(paths, None):  # holding nothing changes nothing
             assert pending_code.read_text(mine) == EDITED
-    assert pending_code.read_text(mine) == MINE and not pending_code.is_file(new)
+    assert _lf(pending_code.read_bytes(mine)) == MINE.encode() and not pending_code.is_file(new)
     assert pending_code.under(paths.data_steps_dir) == [] and not new.exists()
 
 
@@ -103,7 +109,8 @@ def test_write_gives_back_what_restore_needs(paths: ProjectPaths) -> None:
     mine, new = paths.data_steps_dir / "mine.py", paths.data_steps_dir / "deep" / "halve.py"
     written, before = pending_code.write(paths, {"steps/mine.py": EDITED, "steps/deep/halve.py": HALVED})
     assert sorted(written) == sorted([mine, new]) and mine.read_text(encoding="utf-8") == EDITED
-    assert new.read_text(encoding="utf-8") == HALVED and before == {mine: MINE.encode(), new: None}
+    assert new.read_text(encoding="utf-8") == HALVED and before[new] is None
+    assert _lf(before[mine]) == MINE.encode() and set(before) == {mine, new}
     pending_code.restore(before)
     assert mine.read_text(encoding="utf-8") == MINE and not new.exists()
     # A write that can't finish restores what it had already written.
