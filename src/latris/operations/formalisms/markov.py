@@ -589,8 +589,27 @@ _PSA = _psa.result_kind(
     chart_kinds=("markov-ceac",))
 
 
+# What a Markov state holds of the type's values (``ModelTypeSpec.values``): its costs and utilities (its
+# reward) and its share of the starting cohort, and its leaving once a transition leaves it. A strategy holds
+# none; a transition, a hazard and a hazard's rate, shape and ratio are a link's, and a binding is of a factor.
+_HELD_BY_STATE = ("reward", "cost", "utility", "start")
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which Markov values a factor holds: a state its reward, cost, utility and start, and its leaving when a
+    transition leaves it (``Formalism.held_values``)."""
+    from latris.operations import markov
+
+    if markov.get_elements(root=paths.root).get(factor_id) != "state":
+        return frozenset()
+    m = markov.load(root=paths.root)
+    leaves = any(a == factor_id for a, _ in m.edges.values())
+    return frozenset((*_HELD_BY_STATE, *(("leaving",) if leaves else ())))
+
+
 register(Formalism(
     model_type="markov",
+    held_values=_held_values,
     predictor="latris.operations.predictors.markov",
     data_tester="latris.operations.markov_data_test",
     outcome_role=None,
