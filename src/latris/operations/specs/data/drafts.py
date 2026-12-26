@@ -199,7 +199,8 @@ class DraftInput(BaseModel):
     draft: str = Arg(help="The draft's ID (or its start: draft_ and at least four more characters).")
 
 
-# No route: keeping a draft commits code a try ran, and goes with trying it.
+# No route of its own: keeping a draft goes with trying one, which only a server whose host supplies a runner
+# does. That server has the route (`server/recipe_runner.py`: POST /api/data/drafts/{draft}/keep), which calls this.
 @operation("data.step.keep", cli="data step keep", route=None, step=STEP, mutates=True, output=StepShown,
            examples=[{"draft": EXAMPLE_DRAFT}])
 def step_keep(inp: DraftInput, ctx: OpContext) -> Done[StepShown]:

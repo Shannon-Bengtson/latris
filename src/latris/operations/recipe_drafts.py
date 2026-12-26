@@ -19,8 +19,14 @@ try, keep or discard removes it.
 keeps it: the kept step carries the draft's origin, and the commit (the person's, as every commit is) says
 ``Provenance: ai-proposed``.
 
-Trying and keeping run or commit a project's own code, so they are the command line's, as ``data run`` is
-(DATA.md → "Where it runs"); listing and discarding a draft run nothing.
+Trying runs a project's own code, so it is the command line's, as ``data run`` is (DATA.md → "Where it
+runs"); a server tries a draft only through a runner its host supplies (``operations/recipe_runner.py``), and
+only then has a route that keeps one. Keeping, listing and discarding a draft run nothing.
+
+**Code sent with a try.** A draft tried through a host's runner may carry the step's code as text
+(``DraftStep.code``). The project's file is written from it only by ``keep_step``; until then every reader
+of the step's code is given the text in place of the file (``operations/pending_code.py``), the draft's
+basis covers both the text and what the project holds in its place, and discarding the draft leaves nothing.
 """
 
 from __future__ import annotations
@@ -31,9 +37,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, recipe_edit, recipes, step_identity, step_view
+from latris.operations import _actor, pending_code, recipe_edit, recipes, step_identity, step_view
 from latris.operations._table_identity import table_fingerprint
 from latris.operations.errors import NotFoundError
+from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
@@ -142,10 +149,22 @@ def with_draft(recipe: Recipe, step: Step, replaces: str | None, drops: Sequence
     return Recipe.model_validate({**recipe.model_dump(), "steps": steps})
 
 
-def _basis(paths: ProjectPaths, recipe: Recipe, step: Step, replaces: str | None) -> str:
+def _basis(paths: ProjectPaths, recipe: Recipe, step: Step, replaces: str | None,
+           code: Mapping[str, str] | None = None) -> str:
     """The fingerprint of what a draft of *step* is tried against: the recipe as it is (without the draft),
     the code of the draft and of every step it needs (their files and what those import), and each dataset
-    they read. Nothing is run to work it out."""
+    they read. Nothing is run to work it out.
+
+    *code* is the step's code as it was sent with the try (``DraftStep.code``): it is read in place of the
+    files it names, and the basis then also covers what the project holds at each of those files (nothing,
+    for a new file), so a draft isn't kept over a file that changed after it was tried."""
+    if code:
+        with pending_code.holding(paths, code):
+            tried = _basis(paths, recipe, step, replaces)
+        held = {name: (step_identity._text_fingerprint(paths.data_dir / name)
+                       if (paths.data_dir / name).is_file() else None) for name in sorted(code)}
+        text = step_identity.canonical({"tried": tried, "in_place_of": held})
+        return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
     after = with_draft(recipe, step, replaces)
     needed = recipes.needed(after, [step.name])
     entries: list[Path] = []
@@ -175,7 +194,7 @@ def _current(paths: ProjectPaths, draft: DraftStep) -> bool:
     if draft.replaces is not None and draft.replaces not in {s.id for s in recipe.steps}:
         return False
     try:
-        if _basis(paths, recipe, draft.step, draft.replaces) != draft.basis:
+        if _basis(paths, recipe, draft.step, draft.replaces, draft.code) != draft.basis:
             return False
         combined = draft.combines  # the steps it replaces, compared as they were (``operations/step_combine.py``)
         if combined is None:
@@ -371,7 +390,27 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
         what = "replace" if draft.replaces else "add"
         subject = f"Recipe {recipe.name}: {what} step {draft.step.name} (tried as a draft)"
         replaced = ""
-    files = _template_files(paths, draft)
+    # Code sent with the try is written now, and not before: the project holds it from the commit that
+    # keeps the step. Anything that stops the keep puts the files back as they were.
+    written, before = pending_code.write(paths, draft.code)
+    if written:  # the recipe's file goes back with them, so the draft still stands against what it was tried on
+        before[paths.data_recipe(after.name)] = paths.data_recipe(after.name).read_bytes()
+    try:
+        sha = _commit_kept(paths, draft, recipe, after, proposed, subject, replaced, written)
+    except BaseException:
+        # Out of the index too: a commit that failed after staging must not leave the code for the next one.
+        git.unstage(paths.root, list(before))
+        pending_code.restore(before)
+        raise
+    paths.data_draft(draft.id).unlink(missing_ok=True)
+    return draft, draft.step, sha
+
+
+def _commit_kept(paths: ProjectPaths, draft: DraftStep, recipe: Recipe, after: Recipe, proposed: bool,
+                 subject: str, replaced: str, written: Sequence[Path]) -> str:
+    """Commit *after*, the recipe with *draft* kept in it, with the files that go with the step."""
+    assert draft.run is not None
+    files = sorted({*_template_files(paths, draft), *written})
     # The steps a combination takes out are removed as `data step remove` removes one: the evidence about each
     # goes with it, what was argued about it stays. An ordinary replacement keeps its step's ID, so nothing goes.
     removed = {s.id for s in recipe.steps} - {s.id for s in after.steps}
@@ -388,8 +427,7 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
                                 body=f"step: {draft.step.id}\nrun: {draft.step.run}\ndraft: {draft.id}\n"
                                      f"output: {draft.run.output}{replaced}",
                                 files=[*files, *tests])
-    paths.data_draft(draft.id).unlink(missing_ok=True)
-    return draft, draft.step, sha
+    return sha
 
 
 def _try_options(step: Step) -> str:

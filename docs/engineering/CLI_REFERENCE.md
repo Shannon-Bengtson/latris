@@ -1009,9 +1009,13 @@ is discarded when what it was tried against changes (the recipe, the code of the
 reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
 the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
 `ai-proposed`, and stays so whoever keeps it. A draft `data step propose` wrote (below) has no run until it is
-tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route, as `data run` has none (they
-run or commit a project's own code); `GET /api/data/drafts` lists drafts (`?recipe=`) and
-`DELETE /api/data/drafts/{draft}` discards one.
+tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route of the server's own, as
+`data run` has none (trying runs a project's own code, and keeping goes with it); `GET /api/data/drafts` lists
+drafts (`?recipe=`) and `DELETE /api/data/drafts/{draft}` discards one. A server whose host supplies a runner
+also has `POST /api/data/recipes/{recipe}/steps/{name}/try`, whose body can carry the step's code as text
+(`code`: `file` and `text`; written to the project only when the draft is kept), and
+`POST /api/data/drafts/{draft}/keep`, which answers as `data step keep` does
+([DATA.md](DATA.md) → "Where it runs").
 
 Having the AI write a step from a description ([AI_LAYER.md](AI_LAYER.md) → "Writing a data step"):
 
