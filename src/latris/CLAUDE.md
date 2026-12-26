@@ -56,8 +56,10 @@ All access to these concerns goes through exactly one file:
 2. Operation in `operations/` — returns `(model, commit_sha)`;
    ends with `auto_commit()`
 3. Its declaration in `operations/specs/<group>.py` (a `data` command's in
-   the module of its group in `operations/specs/data/`; a new group of data
-   commands is a new module there, imported by its `__init__`) — `@operation(name,
+   the module of its group in `operations/specs/data/`, bar the bindings and
+   the trace, in `specs/_data_bindings.py` and `_data_trace.py` beside it; a
+   new group of data commands is a new module there, imported by its
+   `__init__`) — `@operation(name,
    cli=, route=, step=, output=, mutates=, examples=)` over an inputs model
    (`Arg`/`Opt` give the CLI form; `RouteOnly` a field only the route takes), returning `Done(result, sha)` for a
    change. The CLI command and the route are built from it
