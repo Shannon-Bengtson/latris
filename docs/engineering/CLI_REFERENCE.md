@@ -480,7 +480,9 @@ latris mapping approve <factor-or-link> <model-type>      # an AI-proposed mappi
     # (`reference_left_out`), is reported by `check structure`, and nothing is computed until it is redone or
     # the factor is put back. So is a Markov transition into a state or along a link left out
     # (`mk_transition_left_out`: remove the transition, or put the state or link back) and a fault-tree gate
-    # with an input event or its link left out (`ft_input_left_out`: put it back).
+    # with an input event or its link left out (`ft_input_left_out`: put it back), and an equation model's
+    # formula that names a quantity left out of it or reads one along a link left out
+    # (`eq_reference_left_out`: change the formula, or put the quantity or link back).
 
 latris view project <model-type>
 latris view auto-project <model-type>   # every factor and link not left out
@@ -699,7 +701,7 @@ latris analyse network [--type T] [--no-record]
     # closeness, eigenvector centrality, how many factors and outcomes it reaches, its connected part and
     # its community (greedy modularity). The result states each measure as computed: which follow
     # direction, that a sign is never read, how unconnected parts are treated. For a type that is the
-    # whole map (cld, dag, fcm); recorded as <type>-network
+    # whole map (cld, dag, fcm), read without what was left out of that type; recorded as <type>-network
 latris analyse drivers <variable> [--steps N] [--type T]   # inside a model type, as the six above; upstream: every factor with a chain of links to it, nearest first, and what each goes through
 latris analyse shortest-path <from-variable> <to-variable>   # the shortest chain of directed links, and how many are that short
 latris analyse influence [--type T] [--power K] [--no-record]
@@ -708,7 +710,8 @@ latris analyse influence [--type T] [--power K] [--no-record]
     # chains of K links (the map's 0/1 matrix at power K, 50 at most), and its class from the two against the mean:
     # influential, relay, dependent, autonomous. No --power: the power is raised until the ranking is stable
     # (cap 20) and the result says when it never settled; a map without feedback counts every chain, of any
-    # length. For a type that is the whole map (cld, dag, fcm); recorded as <type>-influence
+    # length. For a type that is the whole map (cld, dag, fcm), read without what was left out of that
+    # type; recorded as <type>-influence
 latris analyse uncertainty [--type T] [--runs N] [--seed S] [--sampling lhs|random] [--target R]
     [--state S -e "Factor=state" ... (BN)] [--variable V ... (SD)] [--scenario NAME] [--set "name=value" (SD settings)]
     [--threshold "Output < value [units] [at T (SD)]" ...] [--option "name=value" ...] [--no-record]

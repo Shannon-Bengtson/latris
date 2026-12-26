@@ -80,10 +80,18 @@ extrapolation is shown as one, beside the number.
 
 `eq_no_output`, `eq_unclassified` (a factor linked into the model with no role; not reported when the
 project shares its map with a loop map, DAG or FCM, whose links those are), `eq_no_value`,
-`eq_no_formula`, `eq_formula_invalid`, `eq_unknown_reference`, `eq_name_collision`, `eq_circular`,
+`eq_no_formula`, `eq_formula_invalid`, `eq_unknown_reference`, `eq_reference_left_out` (a formula names a
+quantity left out of the equation model, or reads one along a link left out of it),
+`eq_name_collision`, `eq_circular`,
 `eq_units`, `eq_missing_link`, `eq_unused_link`, `eq_scenario_invalid` (a saved scenario changes a
 quantity that has no value any more, or gives it in units of another kind), `eq_range_invalid` (a value
 lies outside its own uncertainty range).
+
+What a person left out of the equation model (`latris mapping leave-out <factor> equation_model`) is not
+in it: a quantity left out is not computed, listed or sampled, though its role, value or formula are kept
+for when it is put back, and a link left out is not one of the model's. A formula that still needs either
+is reported as `eq_reference_left_out`, and nothing is computed until the formula is changed or the
+quantity or link is put back (ARCHITECTURE.md → "Mapping registry").
 
 A circular set of formulas is refused, not solved: simultaneous equations are out of scope. Only a
 formula that reads itself through other formulas is called circular; one that is merely waiting on a
