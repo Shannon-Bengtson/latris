@@ -668,6 +668,13 @@ fingerprints, and its kind opens it as it would in a project; a lazy grid one st
 the next there, and its record names the fingerprint of its run, as a run here records it. Every step of a handed-over run runs: a stored result is reused only where its
 fingerprint matches, and a fingerprint covers the environment, which only the runner knows.
 
+**A sandbox can learn which step is at work.** `run_request` returns only when the whole run has ended, so
+a caller that wants to say more than `running` gives it `on_step`: a function called with a step's name
+just before that step runs, once for each step the run reaches, in order (for a run that stops at a failed
+step, the names up to and including that step). That is what a runner's `state` answers as the step of a
+`running` run. It is told nothing about progress inside a step, and the run doesn't depend on it: a
+function that raises changes neither the run nor its records.
+
 **Nothing a runner returns is stored unchecked** (`recipe_runner.accept`). The first time the run's
 state is asked for after it finishes, under the project's write lock, every record is held to being the
 one a run of Latris's own would have written for the request, and every output asked for to having come
