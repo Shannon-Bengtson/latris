@@ -429,7 +429,7 @@ def _step_detail(d: Any) -> None:
         console.print(f"  why: {escape(d.rationale)}")
     if d.code.edit:
         console.print(d.code.edit.rstrip("\n"), markup=False, highlight=False)
-    if d.code.text:
+    if d.code.status != "missing":
         lines = len(d.code.text.splitlines())
         console.print(f"  the code: {lines} line{'' if lines == 1 else 's'} in {escape(d.code.file)} "
                       "(--json gives its text)")

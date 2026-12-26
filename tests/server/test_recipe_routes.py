@@ -453,6 +453,11 @@ def test_step_show_gives_the_text_of_the_steps_code(client: TestClient, root: Pa
     (steps / "roster.py").write_bytes(b"def keep(table):\n    return table  # caf\xe9\n")  # not UTF-8
     assert client.get("/api/data/recipes/long-hours/steps/long").json()["code"]["text"] == (
         "def keep(table):\n    return table  # caf\ufffd\n")
+    (steps / "roster.py").write_text("", encoding="utf-8")  # a file that is there and empty
+    empty = client.get("/api/data/recipes/long-hours/steps/long").json()["code"]
+    assert (empty["status"], empty["text"]) == ("own", "")
+    shown = " ".join(runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output.split())
+    assert "the code: 0 lines in data/steps/roster.py" in shown
     (steps / "roster.py").unlink()
     gone = client.get("/api/data/recipes/long-hours/steps/long").json()["code"]
     assert (gone["status"], gone["text"]) == ("missing", "")

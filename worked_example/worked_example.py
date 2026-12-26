@@ -3250,9 +3250,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
             "Decades, as in heart-by-age."])
     ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
-            "project's own; and how long the code is (its text, read from the file and never run, is in --json).")
+            "project's own; and how long the code is.")
     ex.run(["data", "step", "show", "heart-corrected", "corrected"])
     ex.run(["data", "step", "show", "heart-corrected", "means"])
+    ex.note("With --json the answer holds the code itself, as a client that shows a step to a person reads it: "
+            "`code.text` is the text of the step's file.")
+    ex.run(["--json", "data", "step", "show", "against-targets", "targeted"])
     ex.run(["data", "recipe", "check", "heart-corrected"])
     ex.run(["data", "run", "heart-corrected"])
     ex.run(["data", "view", "heart-corrected", "corrected"])
