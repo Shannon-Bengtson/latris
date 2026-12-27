@@ -13,10 +13,11 @@ import copy
 import functools
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from latris.operations.provenance_view import Block
 from latris.operations.spec import Arg, Done, OpContext, Opt, cli_form, operation
+from latris.operations.specs._formalism import AsGiven
 from latris.schema import Decision
 from latris.schema.model_tests import ModelTest, ModelTestRun, TestState
 
@@ -140,6 +141,59 @@ class TestTypeInput(BaseModel):
     model_type: str | None = Opt(None, "--model-type", "-m", help=TYPE_HELP)
 
 
+class ValueSchema(AsGiven):
+    """The JSON schema of an option's value, or of one of its forms (``anyOf``) or items: only what was given."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["string", "number", "integer", "boolean", "null", "array"] | None = None
+    enum: list[str] | None = None
+    items: ValueSchema | None = None
+
+
+class OptionSchema(AsGiven):
+    """One option in a kind's schema: its value's JSON schema, its title and description, and what it names
+    (``x-input``, from the values an analysis's options use), as `GET /api/analyses` gives an analysis's."""
+
+    model_config = ConfigDict(extra="forbid", serialize_by_alias=True, validate_by_name=True)
+
+    title: str
+    description: str
+    x_input: str | None = Field(None, alias="x-input")
+    type: Literal["string", "number", "integer", "boolean", "null", "array"] | None = None
+    enum: list[str] | None = None
+    items: ValueSchema | None = None
+    any_of: list[ValueSchema] | None = Field(None, alias="anyOf")
+    default: str | float | bool | list[str] | None = None
+
+
+class OptionsRequired(BaseModel):
+    required: list[str]
+
+
+class OneOfOptions(BaseModel):
+    """A set of options of which a test gives at least one."""
+
+    model_config = ConfigDict(serialize_by_alias=True, validate_by_name=True)
+
+    any_of: list[OptionsRequired] = Field(alias="anyOf")
+
+
+class OptionsSchema(AsGiven):
+    """A JSON schema of the options a test of a kind takes (``test_schema``), or of a change to one
+    (``edit_schema``): the options, the ones required, and the sets of which one is given."""
+
+    model_config = ConfigDict(extra="forbid", serialize_by_alias=True, validate_by_name=True)
+
+    title: str
+    description: str
+    type: Literal["object"]
+    properties: dict[str, OptionSchema]
+    required: list[str]
+    any_of: list[OptionsRequired] | None = Field(None, alias="anyOf")
+    all_of: list[OneOfOptions] | None = Field(None, alias="allOf")
+
+
 class TestKind(BaseModel):
     kind: str
     title: str
@@ -150,8 +204,8 @@ class TestKind(BaseModel):
     # JSON schemas of the options of `test add` a test of this kind takes and of `test edit` that apply to it,
     # each option with a title, a description and, where it names something, ``x-input`` (the values an
     # analysis's options use: ``schema/build_spec.py::ANALYSIS_OPTIONS``). None for a kind nobody writes.
-    test_schema: dict[str, Any] | None
-    edit_schema: dict[str, Any] | None
+    test_schema: OptionsSchema | None
+    edit_schema: OptionsSchema | None
 
 
 class TestKindsInput(TestTypeInput):

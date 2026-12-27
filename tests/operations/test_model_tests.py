@@ -199,7 +199,7 @@ def _survey(base: Path) -> Path:
     exercise = 10 - 0.1 * age + rng.normal(0, 1, 800)
     csv = base / "survey.csv"
     pd.DataFrame({"Age": age, "Exercise": exercise, "Heart health": 50 + 2 * exercise - 0.5 * age
-                  + rng.normal(0, 2, 800), "Noise": rng.normal(0, 1, 800)}).to_csv(csv, index=False)
+                  + rng.normal(0, 2, 800), "Noise": rng.normal(0, 1, 800)}).to_csv(csv, index=False, encoding="utf-8")
     add_dataset(csv, name="survey", root=root)
     return root
 
@@ -307,6 +307,23 @@ def test_a_test_with_only_what_its_schema_requires_is_accepted(kind: str, built_
         with pytest.raises(ValueError, match=f"a {kind} test doesn't take {flag}"):
             spec.add(spec.TestAddInput(kind=kind, rationale="Why it must.", model_type=model_type,
                                        **{**said, name: value}), ctx)
+
+
+def test_an_option_the_kind_does_not_take_is_refused_whatever_its_value(project: Path) -> None:
+    """Even a value the option would take anyway (11 points, seed 1): the option has no default of its own, so
+    giving it at all is refused. Only a value that says nothing (null, false, an empty list) passes unnoticed."""
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+
+    base = ["test", "add", "magnitude", "--observe", "Discharge", "--min", "5", "--rationale", "Gauged."]
+    for extra in (["--points", "11"], ["--seed", "1"], ["--log"], ["--given", "Depth"]):
+        stray = CliRunner().invoke(app, [*base, *extra])
+        assert stray.exit_code != 0, extra
+        assert f"a magnitude test doesn't take {extra[0]}" in " ".join(stray.output.split()), extra
+    assert model_tests.load(ProjectPaths(project)).tests == []
+    made = CliRunner().invoke(app, base)
+    assert made.exit_code == 0, made.output
 
 
 # ── running ──────────────────────────────────────────────────────────
