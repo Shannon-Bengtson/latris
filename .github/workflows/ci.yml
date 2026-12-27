@@ -23,8 +23,8 @@ on:
         type: string
         default: all
 
-# A newer push replaces the run of an older one on the same branch or pull request. A full-matrix run
-# (started by hand, or called by Publish) takes over half an hour and gets a group of its own, so a
+# A newer push replaces the run of an older one on the same branch or pull request. A run started by
+# hand, or called by Publish, takes over half an hour and gets a group of its own, so a
 # merge to main while it runs doesn't cancel it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'push' || github.run_id }}
@@ -33,22 +33,23 @@ concurrency:
 env:
   # Python warns wherever text is read or written with no encoding named, and pytest turns the warning
   # into a failure (pyproject.toml, filterwarnings). Such a line works on Linux and a Mac, where the
-  # default is UTF-8, and fails on Windows, where it is the machine's code page. A pull request runs
-  # Linux alone, so this is where the Windows fault is caught. It is set for every job: the tests, the
+  # default is UTF-8, and fails on Windows, where it is the machine's code page. A direct push to main
+  # runs Linux alone, so this is where the Windows fault is caught there. It is set for every job: the tests, the
   # worked example, and the wheel's smoke test (a script, so it asks for the failure itself, below).
   PYTHONWARNDEFAULTENCODING: "1"
 
 jobs:
-  # Routine push/PR runs a slim matrix (1 job) to save time; a run started by
-  # hand (workflow_dispatch) and the run Publish calls before a release use the
-  # full matrix: Linux on every supported Python, and macOS and Windows on the
-  # newest one. Failures that depend on both the system and the Python are rare,
-  # and a Mac minute is billed as ten (the matrix used to be 3 systems x 3
-  # Pythons). The routine job (and the coverage run) is on Python 3.14: there
-  # coverage.py measures branches with the interpreter's own monitoring
-  # (COVERAGE_CORE=sysmon), which takes the suite under coverage from ~10.5 to
-  # ~7.5 minutes. Older Pythons fall back to the slower tracer, so they run
-  # without coverage.
+  # A pull request, a run started by hand (workflow_dispatch) and the run
+  # Publish calls before a release use the full matrix: Linux on every
+  # supported Python, and macOS and Windows on the newest one. A pull request
+  # ran Linux alone until 2026-12-27; three faults only Windows has then
+  # reached main in one batch and stopped the next release. A direct push to
+  # main runs one job. Failures that depend on both the system and the Python
+  # are rare (the matrix used to be 3 systems x 3 Pythons). The coverage run
+  # is on Python 3.14: there coverage.py measures branches with the
+  # interpreter's own monitoring (COVERAGE_CORE=sysmon), which takes the suite
+  # under coverage from ~10.5 to ~7.5 minutes. Older Pythons fall back to the
+  # slower tracer, so they run without coverage.
   #
   # A push to main that is a merged pull request's commit runs nothing: the pull
   # request's run tested it, and the release tests what main holds on every
@@ -81,7 +82,7 @@ jobs:
         env:
           OS: ${{ inputs.os || 'all' }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" != "push" ]; then
             linux='{"os":"ubuntu-latest","python-version":"3.11"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"ubuntu-latest","python-version":"3.14"}'
             mac='{"os":"macos-latest","python-version":"3.14"}'
             # Windows is the slowest machine by far (54 minutes for the suite on 2026-12-24), so it runs

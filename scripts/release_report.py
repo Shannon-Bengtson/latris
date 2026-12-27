@@ -13,6 +13,8 @@ It reads the run's failed jobs and their logs, and:
   with ``bug``, ``priority`` and ``agent-ready``, naming the tests that failed and on which machines;
 - for the app or the examples, sends the app's repository a ``latris-release-failed`` event, and that
   repository opens its own issue. What failed there is not written here: this repository is public;
+- for a failure of the first job, which decides whether to release and which version (so before any
+  check), opens the issue here like the library's: every later run stops the same way until it is fixed;
 - for a failure after the checks (the upload, the follow-up requests), opens the issue here with
   ``priority`` and without ``agent-ready``: that takes an account or a release, which an agent has not.
 
@@ -64,8 +66,11 @@ def failures(log: str) -> list[str]:
 
 
 def side(job: str) -> str:
-    """Whose fault a failed job points at: ``library`` (the tests on this commit), ``app`` or
-    ``examples`` (the sibling check), or ``after`` (the upload and what follows it)."""
+    """Whose fault a failed job points at: ``start`` (the job that decides whether to release, before any
+    check), ``library`` (the tests on this commit), ``app`` or ``examples`` (the sibling check), or
+    ``after`` (the upload and what follows it)."""
+    if job.startswith("whether to release"):
+        return "start"
     if "latris-app against" in job:
         return "app"
     if "latris-examples against" in job:
@@ -112,6 +117,32 @@ def render_library(version: str, run_url: str, sha: str, jobs: list[dict], elsew
         f"Run: {run_url}",
         "",
         "This issue is rewritten if the next release fails the same way, and closes with the fix.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def render_start(run_url: str, jobs: list[dict]) -> str:
+    lines = [
+        "Publish stopped in its first job, which decides whether to release and which version. Nothing "
+        "was tested or published, and every run stops the same way until this is fixed, so nothing "
+        "merged since the last release reaches anyone.",
+        "",
+        "## What failed",
+        "",
+    ]
+    for job in jobs:
+        lines.append(f"- **{job['name']}**")
+        lines += [f"  - {item}" for item in job["failures"][:MOST] or ["(the log names no error; see the run)"]]
+    lines += [
+        "",
+        "## Done when",
+        "",
+        "The cause is fixed with a test that would have caught it (the job runs "
+        "`scripts/next_version.py`; its tests are `tests/test_next_version.py`). If the log shows GitHub "
+        "refusing a call that would pass when tried again, say so here and change nothing: the next "
+        "run is the retry. An agent never starts a release.",
+        "",
+        f"Run: {run_url}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -226,12 +257,16 @@ def report(repo: str, run: str, version: str, sha: str) -> int:
     library = [job for job in jobs if job["side"] == "library"]
     siblings = [job for job in jobs if job["side"] in ("app", "examples")]
     after = [job for job in jobs if job["side"] == "after"]
+    start = [job for job in jobs if job["side"] == "start"]
     failed = 0
     if library:
         elsewhere = sorted({"the app's tests" if job["side"] == "app" else "the examples' build" for job in siblings})
         write_issue(repo, f"The release of {version} stopped: tests fail on the commit",
                     render_library(version, run_url, sha, library, elsewhere),
                     [LABEL, "bug", "priority", "agent-ready"])
+    elif start:
+        write_issue(repo, "The release stopped before its checks: Publish couldn't decide what to release",
+                    render_start(run_url, start), [LABEL, "bug", "priority", "agent-ready"])
     elif after:
         write_issue(repo, f"The release of {version} failed after its checks",
                     render_after(version, run_url, after), [LABEL, "bug", "priority"])

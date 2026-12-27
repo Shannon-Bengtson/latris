@@ -58,8 +58,9 @@ that (sort what is written), and don't commit the noise.
 
 ## Every machine
 
-A pull request runs the suite on Linux alone; Windows and macOS run when CI is started by hand and
-before a release. The commonest way a change passed on Linux and failed on Windows was text
+A pull request into `main` runs the suite on every machine, as a release and a run started by hand
+do (a direct push to `main` runs Linux alone). Until 2026-12-27 a pull request ran Linux alone, and what
+only Windows fails was found by the next release. The commonest way a change passed on Linux and failed on Windows was text
 read or written with no encoding named: `path.read_text()`, `path.write_text(s)`, `open(path)`, or
 `subprocess.run(..., text=True)`. Linux and macOS read and write UTF-8 by default; Windows uses the
 machine's code page, and the first arrow or accent fails.
@@ -447,12 +448,12 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), when it is started by hand and before every release
+  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), on every pull request into `main`, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
-  scheduled: the release is the one run of every machine. A pull request runs Linux on 3.14 alone, and
+  scheduled. A direct push to `main` runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
-  `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A full-matrix run
-  starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
+  `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A run started by hand
+  or by Publish starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
   half an hour (macOS is now the slowest job) and isn't cancelled by a merge to `main` while it runs (a push
   only replaces the run of an older push to the same branch or pull request). The agents' pieces are
   combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
