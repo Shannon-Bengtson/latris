@@ -21,7 +21,7 @@ from typing import Any
 from latris.operations import contract as contract_ops
 from latris.operations import formalisms
 from latris.operations.predictors import MODEL, Candidate, Predictor, key
-from latris.operations.test_kinds import Kind, Measured, register
+from latris.operations.test_kinds import Kind, Measured, Options, register
 from latris.operations.units import with_units
 from latris.repo.layout import ProjectPaths
 from latris.schema.contract import ContractOutput
@@ -697,43 +697,67 @@ def _checks(prepare: Any) -> Any:
     return check
 
 
+# The options of ``test add`` every behaviour test reads (``Options``): the output it reads, and what it
+# changes before reading it.
+READS = ("cell", "metric", "state")
+CHANGES = ("change", "set_to", "do")
+SETUP = (*CHANGES, "from_scenario")
+
+
+def _written_with(*required: str, one_of: tuple[tuple[str, ...], ...] = (), optional: tuple[str, ...] = (),
+             edits: tuple[str, ...] = ()) -> Options:
+    named = {*required, *(x for group in one_of for x in group)}
+    rest = tuple(x for x in (*optional, *READS, *SETUP) if x not in named)
+    return Options(required=("observe", *required), one_of=one_of, optional=tuple(dict.fromkeys(rest)), edits=edits)
+
+
 DIRECTION = register(Kind(
     name="direction", step=STEP, title="Direction",
     holds="Changing an input moves an output up, down, or not at all.",
     unable=_unable_direction, prepare=_prepare_direction, run=_run_direction, words=_words_direction,
+    options=_written_with("expect", one_of=(CHANGES,), edits=("expect",)),
 ))
 MONOTONIC = register(Kind(
     name="monotonic", step=STEP, title="Monotonic",
     holds="Across a range of one input, an output only rises (or only falls).",
     unable=unable, prepare=_checks(_prepare_monotonic), run=_run_monotonic, words=_words_monotonic,
+    options=_written_with("expect", "across", optional=("points",), edits=("expect",)),
 ))
 MAGNITUDE = register(Kind(
     name="magnitude", step=STEP, title="Magnitude",
     holds="An output lies within stated bounds.",
     unable=unable, prepare=_prepare_magnitude, run=_run_magnitude, words=_words_magnitude,
+    options=_written_with(one_of=(("min", "max"),), edits=("min", "max", "clear")),
 ))
 RESPONSE_SIZE = register(Kind(
     name="response-size", step=STEP, title="Response size",
     holds="Changing an input changes an output by no more (or no less) than a stated factor.",
     unable=unable, prepare=_checks(_prepare_response), run=_run_response, words=_words_response,
+    options=_written_with(one_of=(("min", "max"), CHANGES), edits=("min", "max", "clear")),
 ))
+KNOWN = _written_with("equals", one_of=(CHANGES,), optional=("tolerance",), edits=("equals", "tolerance", "clear"))
 EXTREME_CONDITION = register(Kind(
     name="extreme-condition", step=STEP, title="Extreme condition",
     holds="With inputs at a limit, an output takes a known value.",
     unable=unable, prepare=_checks(_prepare_known), run=_run_known, words=_words_known,
+    options=KNOWN,
 ))
 LIMITING_CASE = register(Kind(
     name="limiting-case", step=STEP, title="Limiting case",
     holds="Under stated conditions, the model gives a result known from elsewhere.",
     unable=unable, prepare=_checks(_prepare_known), run=_run_known, words=_words_known,
+    options=KNOWN,
 ))
 CHOICE = register(Kind(
     name="choice", step=STEP, title="Choice",
     holds="The option the model chooses is the one named.",
     unable=unable, prepare=_checks(_prepare_choice), run=_run_choice, words=_words_choice,
+    options=_written_with("chooses", edits=("chooses",)),
 ))
 ORDERING = register(Kind(
     name="ordering", step=STEP, title="Ordering",
     holds="One output ranks above (or below) another.",
     unable=unable, prepare=_checks(_prepare_ordering), run=_run_ordering, words=_words_ordering,
+    options=_written_with(one_of=(("above", "below"),), optional=("than_cell", "than_state"),
+                     edits=("above", "below", "than_cell", "than_state")),
 ))

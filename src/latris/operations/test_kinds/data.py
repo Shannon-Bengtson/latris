@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from latris.operations import formalisms
-from latris.operations.test_kinds import Kind, Measured, register
+from latris.operations.test_kinds import Kind, Measured, Options, register
 from latris.operations.test_kinds.behaviour import _name, number
 from latris.operations.units import with_units
 from latris.repo.layout import ProjectPaths
@@ -433,9 +433,24 @@ def _words(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
     return setup, f"{what}: {name} better than a naive forecast's{rows}"
 
 
+def _needs_time(model_type: str) -> tuple[str, ...]:
+    """A model that runs over time is compared with a dataset at its time column; a case of one that doesn't is
+    a row (``TIMELESS``)."""
+    try:
+        tester = _tester(model_type)
+    except ValueError:
+        return ()
+    return () if getattr(tester, "TIMELESS", False) else ("time",)
+
+
 HELD_OUT_FIT = register(Kind(
     name="held-out-fit", step=STEP, title="Fit to held-out data",
     holds="An output matches observations the model was not fitted to, by a measure held to a threshold "
           "(or, with none, better than a naive forecast).",
     unable=unable, prepare=_check, run=_run, words=_words,
+    options=Options(
+        required=("observe", "dataset"),
+        optional=("cell", "state", "time", "column", "hold_out_after", "split", "fraction", "folds", "seed",
+                  "group_by", "where", "min_rows", "fit", "fit_column", "log_scale", "measure", "min", "max"),
+        edits=("min", "max", "clear"), required_in=_needs_time),
 ))

@@ -259,7 +259,10 @@ def test_agreement_from_the_command_line_and_over_http(system: Path) -> None:
     assert made.exit_code == 0, made.output
     stray = CliRunner().invoke(app, ["test", "add", "magnitude", "-m", "sd", "--observe", "PM2.5 Load", "--max", "1",
                                      "--with-state", "poor", "--rationale", "x"])
-    assert stray.exit_code != 0 and "describe the other model type" in stray.output
+    assert stray.exit_code != 0 and "a magnitude test doesn't take --with-state" in stray.output
+    alone = CliRunner().invoke(app, ["test", "add", "agreement", "-m", "sd", "--observe", "PM2.5 Load",
+                                     "--with-state", "poor", "--rationale", "x"])
+    assert alone.exit_code != 0 and "describe the other model type" in alone.output
 
     client = TestClient(create_app(project_root=system))
     resp = client.post("/api/tests", json={

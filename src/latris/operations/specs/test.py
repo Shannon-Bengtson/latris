@@ -9,6 +9,8 @@ The commands work on tests of every kind, so they sit at the Test stage; a test'
 
 from __future__ import annotations
 
+import copy
+import functools
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -145,12 +147,22 @@ class TestKind(BaseModel):
     step_name: str
     holds: str
     unable: str | None  # why the model type can't have one; None when it can (or no type was named)
+    # JSON schemas of the options of `test add` a test of this kind takes and of `test edit` that apply to it,
+    # each option with a title, a description and, where it names something, ``x-input`` (the values an
+    # analysis's options use: ``schema/build_spec.py::ANALYSIS_OPTIONS``). None for a kind nobody writes.
+    test_schema: dict[str, Any] | None
+    edit_schema: dict[str, Any] | None
+
+
+class TestKindsInput(TestTypeInput):
+    kind: str | None = Arg(None, help="One kind of test, e.g. direction (default: every kind).")
 
 
 @operation("test.kinds", cli="test kinds", route=("GET", "/api/tests/kinds"), step=STEP, output=list[TestKind],
-           examples=[{}])
-def kinds(inp: TestTypeInput, ctx: OpContext) -> list[TestKind]:
-    """The kinds of test, by step of the Test stage, and whether this model type can have each."""
+           examples=[{}, {"kind": "magnitude"}])
+def kinds(inp: TestKindsInput, ctx: OpContext) -> list[TestKind]:
+    """The kinds of test, by step of the Test stage, whether this model type can have each, and the options a test
+    of each takes (``test_schema``, ``edit_schema``)."""
     from latris.operations import test_kinds
     from latris.operations.project import active_model_type
     from latris.schema.workflow import step
@@ -160,7 +172,8 @@ def kinds(inp: TestTypeInput, ctx: OpContext) -> list[TestKind]:
     except ValueError:
         mt = None
     return [TestKind(kind=k.name, title=k.title, step=k.step, step_name=step(k.step).name, holds=str(k.holds),
-                     unable=k.unable(mt) if mt else None) for k in test_kinds.kinds()]
+                     unable=k.unable(mt) if mt else None, test_schema=test_schema(k, mt), edit_schema=edit_schema(k))
+            for k in ([test_kinds.kind(inp.kind)] if inp.kind else test_kinds.kinds())]
 
 
 class ImpliedIndependence(BaseModel):
@@ -501,6 +514,7 @@ def add(inp: TestAddInput, ctx: OpContext) -> Done[TestView]:
             inp.kind, inp.statement, observe={}, step=of_step, expect=inp.expect, minimum=inp.min, maximum=inp.max,
             equals=inp.equals, tolerance=inp.tolerance, source=inp.source, rationale=inp.rationale, root=ctx.root)
         return Done(_described(test.id, ctx), sha)
+    _refuse_what_the_kind_does_not_take(inp)
     observed = {"target": inp.observe, "cell": inp.cell, "metric": inp.metric, "state": inp.state}
     rank, than = _ranking(inp.above, inp.below, observed, inp.than_cell, inp.than_state)
     test, sha = model_tests.add_test(
@@ -557,6 +571,152 @@ class TestEditInput(TestCriterion):
     rationale: str | None = Opt(None, "--rationale", help="Why the model must behave this way.")
     clear: list[Literal["min", "max", "tolerance"]] = Opt([], "--clear", help="Drop one part of the criterion: "
                                                                               "min, max or tolerance.")
+
+
+# ── What each kind takes ─────────────────────────────────────────────────────────────────────────────
+# A kind lists the options a test of it is written with (``test_kinds.Options``); these are the ones every test
+# takes besides, and how each option reads in a form: its title, and what it names (``x-input``, from the values an
+# analysis's options use, ``schema/build_spec.py::ANALYSIS_OPTIONS``; none for a plain number, word or flag).
+
+ADD_REQUIRED = ("rationale",)
+ADD_COMMON = ("statement", "source", "model_type")
+EDIT_COMMON = ("statement", "rationale")
+CLEARS = ("min", "max", "tolerance")  # the parts of a criterion `test edit --clear` drops
+
+OPTION_FORMS: dict[str, tuple[str, str | None]] = {
+    "statement": ("Statement", None),
+    "rationale": ("Rationale", None),
+    "source": ("Source", None),
+    "model_type": ("Model type", None),
+    "observe": ("Output read", "factor"),
+    "cell": ("Which result", None),
+    "metric": ("Measure", "metric"),
+    "state": ("State", "state"),
+    "change": ("Move inputs", "assignments"),
+    "set_to": ("Set inputs", "assignments"),
+    "do": ("Make so", "assignments"),
+    "from_scenario": ("Start from scenario", "scenario"),
+    "across": ("Range of one input", None),
+    "points": ("Points of the range", None),
+    "expect": ("Expected", None),
+    "min": ("At least", None),
+    "max": ("At most", None),
+    "equals": ("Value", None),
+    "tolerance": ("Tolerance", None),
+    "above": ("Ranks above", "factor"),
+    "below": ("Ranks below", "factor"),
+    "than_cell": ("Which of its results", None),
+    "than_state": ("Its state", "state"),
+    "chooses": ("Option chosen", None),
+    "with_type": ("Other model type", None),
+    "with_observe": ("Output read there", "factor"),
+    "with_cell": ("Which result there", None),
+    "with_metric": ("Measure there", "metric"),
+    "with_state": ("State there", "state"),
+    "with_change": ("Move inputs there", "assignments"),
+    "with_set": ("Set inputs there", "assignments"),
+    "with_do": ("Make so there", "assignments"),
+    "dataset": ("Dataset", "dataset"),
+    "time": ("Time column", "column"),
+    "column": ("Column compared", "column"),
+    "hold_out_after": ("Hold out rows after", None),
+    "split": ("Split", None),
+    "fraction": ("Share held out", None),
+    "folds": ("Parts", None),
+    "seed": ("Seed", None),
+    "group_by": ("Group column", "column"),
+    "where": ("Only the rows where", None),
+    "min_rows": ("Fewest held-out rows", None),
+    "fit": ("Values to fit", "factors"),
+    "fit_column": ("Other outputs to fit", None),
+    "log_scale": ("Fit on the log scale", None),
+    "measure": ("Measure of fit", None),
+    "independent_of": ("Independent of", "factor"),
+    "given": ("Given", "factors"),
+    "dependence": ("Dependence", None),
+    "column_for": ("Column of a factor", None),
+    "treatment": ("Treatment", "factor"),
+    "refuter": ("Refuter", None),
+    "share": ("Share kept", None),
+    "control_column": ("Negative-control column", "column"),
+    "clear": ("Drop", None),
+}
+
+
+@functools.cache
+def _full(model: type[BaseModel]) -> dict[str, Any]:
+    return model.model_json_schema()
+
+
+def _properties(model: type[BaseModel], names: tuple[str, ...]) -> dict[str, Any]:
+    full = _full(model)
+    props: dict[str, Any] = {}
+    for name in names:
+        prop = copy.deepcopy({k: v for k, v in full["properties"][name].items() if k != "cli"})
+        title, named = OPTION_FORMS[name]
+        prop["title"] = title
+        if named:
+            prop["x-input"] = named
+        props[name] = prop
+    return props
+
+
+def _schema(title: str, description: str, model: type[BaseModel], names: tuple[str, ...], required: tuple[str, ...],
+            one_of: tuple[tuple[str, ...], ...] = ()) -> dict[str, Any]:
+    schema: dict[str, Any] = {"title": title, "description": description, "type": "object",
+                              "properties": _properties(model, names), "required": list(required)}
+    groups = [{"anyOf": [{"required": [x]} for x in group]} for group in one_of]
+    if len(groups) == 1:
+        schema |= groups[0]
+    elif groups:
+        schema["allOf"] = groups
+    return schema
+
+
+def add_options(k: Any) -> tuple[str, ...]:
+    """Every option of `test add` a test of kind *k* takes (none for a kind nobody writes)."""
+    if k.options is None:
+        return ()
+    return tuple(dict.fromkeys((*ADD_REQUIRED, *k.options.takes(), *ADD_COMMON)))
+
+
+def test_schema(k: Any, model_type: str | None = None) -> dict[str, Any] | None:
+    """The JSON schema of the options of `test add` a test of kind *k* takes; what it requires in *model_type*
+    when one is named."""
+    if k.options is None:
+        return None
+    required = tuple(dict.fromkeys((*k.options.required_for(model_type), *ADD_REQUIRED)))
+    said = " ".join(x for x in (str(k.holds), k.options.note) if x)
+    return _schema(f"A {k.name} test", said, TestAddInput, add_options(k), required, k.options.one_of)
+
+
+def edit_schema(k: Any) -> dict[str, Any] | None:
+    """The JSON schema of the options of `test edit` that apply to a test of kind *k*."""
+    if k.options is None:
+        return None
+    names = tuple(dict.fromkeys((*EDIT_COMMON, *k.options.edits)))
+    schema = _schema(f"A change to a {k.name} test", "A changed criterion is a different test: it reads as not run "
+                     "until it is run again.", TestEditInput, names, ())
+    if "clear" in schema["properties"]:
+        parts = [x for x in CLEARS if x in k.options.edits]
+        schema["properties"]["clear"]["items"] = {"enum": parts, "type": "string"}
+    return schema
+
+
+def _refuse_what_the_kind_does_not_take(inp: TestAddInput) -> None:
+    """An option given that a test of its kind doesn't take is refused, never dropped."""
+    from latris.operations import test_kinds
+
+    k = test_kinds.kind(inp.kind)
+    if k.options is None:
+        return  # nobody writes one: `add_test` says so
+    takes = {"kind", *add_options(k)}
+    extra = [name for name, field in TestAddInput.model_fields.items()
+             if name not in takes and getattr(inp, name) != field.default]
+    if extra:
+        flag = cli_form(TestAddInput.model_fields[extra[0]]).get("flags", [f"--{extra[0]}"])[0]
+        raise ValueError(f"a {k.name} test doesn't take {flag}: `latris test kinds --json` gives the options each "
+                         "kind of test takes (its test_schema)")
 
 
 @operation("test.edit", cli="test edit", route=("PATCH", "/api/tests/{test}"), step=STEP, mutates=True,

@@ -4092,6 +4092,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The kinds of test the model type can have. A behaviour test changes inputs, reads one output "
             "and holds it to what a person expects.")
     ex.run(["test", "kinds"])
+    ex.note("Each kind says which options a test of it takes, as a JSON schema an editor or a chat tool can build "
+            "a form from: the required ones, the ones of which it needs one (a magnitude test's lower or upper "
+            "bound), and what each names (`x-input`, as an analysis's options say it). `test add` refuses an "
+            "option the kind doesn't take.")
+    ex.run(["--json", "test", "kinds", "magnitude"])
     ex.note("Write the expectation down with the reason for it: a deeper channel carries more water.")
     ex.run(["test", "add", "direction", "--observe", "Discharge", "--change", "Flow depth=+20%",
             "--expect", "increases", "--rationale", "A deeper channel carries more water."])

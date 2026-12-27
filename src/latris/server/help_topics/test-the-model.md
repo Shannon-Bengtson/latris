@@ -50,7 +50,7 @@ They appear in the list as set by Latris. While the model is incomplete a check 
 
 ## Behaviour tests
 
-A behaviour test changes inputs, reads one output, and holds it to what you expect. It works for every model type that computes outputs from inputs: equation models, system dynamics, Bayesian networks, fuzzy cognitive maps, fault trees, bow-ties, event trees, decision trees, Markov models and MCDA. `latris test kinds` lists the kinds and says when a model type can't have one.
+A behaviour test changes inputs, reads one output, and holds it to what you expect. It works for every model type that computes outputs from inputs: equation models, system dynamics, Bayesian networks, fuzzy cognitive maps, fault trees, bow-ties, event trees, decision trees, Markov models and MCDA. `latris test kinds` lists the kinds, says when a model type can't have one, and gives the options each kind takes (`--json`); an option a kind doesn't take is refused, not ignored.
 
 - **Direction:** changing an input moves an output up, down, or not at all.
   `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "More contacts spread it faster."`
