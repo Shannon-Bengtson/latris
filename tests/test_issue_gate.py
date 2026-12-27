@@ -321,6 +321,12 @@ def test_candidates_offer_a_task_on_a_reviewed_piece_and_say_what_to_build_it_on
     take, skip = issue_gate.candidates(repo)
     assert [(i["number"], i["on"]) for i in take] == [(20, ["latris#12"])] and not skip
 
+    # the piece it waits on is merged, its issue still open for the rest: built from the default branch
+    monkeypatch.setattr(issue_gate.nightly_batch, "can_carry", lambda _found: {})
+    monkeypatch.setattr(issue_gate.nightly_batch, "pieces", lambda _owner: [{"issue": "latris#12", "state": "landed"}])
+    take, skip = issue_gate.candidates(repo)
+    assert [(i["number"], i["on"]) for i in take] == [(20, [])] and not skip
+
     def broken(_owner):
         raise RuntimeError("GitHub is down")
 

@@ -506,3 +506,79 @@ def test_the_reviewer_is_asked_for_every_place_a_fault_occurs():
     # A fault fixed where the review pointed and left elsewhere came back night after night (#356, #357).
     assert "naming in \"evidence\" every place it occurs" in pr_review.SYSTEM
     assert "every place it occurs is fixed" in pr_review.SECOND_ROUND
+
+
+def test_of_a_diff_too_large_the_source_is_sent_first_and_the_docs_left_out():
+    """The files came in the diff's own order, by name: a batch's docs filled the limit and its source
+    and schema files went unread (latris#524)."""
+    def one(name: str, lines: int) -> str:
+        return f"diff --git a/{name} b/{name}\n" + "+text\n" * lines
+
+    transcript, doc = one("worked_example/worked_example_output.md", 30), one("docs/engineering/DATA.md", 30)
+    source, test, late = one("src/latris/a.py", 30), one("tests/test_a.py", 30), one("src/latris/z.py", 30)
+    diff = doc + source + late + test + transcript
+    kept, left_out = pr_review.cut_diff(diff, limit=len(source) * 3 + 10)
+    assert kept == source + late + test
+    assert left_out == ["docs/engineering/DATA.md", "worked_example/worked_example_output.md"]
+    assert pr_review.cut_diff(diff)[1] == []  # all of it fits: nothing is left out
+    assert [pr_review._last_to_send(n) for n in ("scripts/a.py", ".github/workflows/ci.yml", "src/latris/tests/x.py",
+                                                 "llms.txt", "CLAUDE.md")] == [0, 0, 1, 2, 2]
+
+
+class _Answer:
+    def __init__(self, text: str):
+        self.text = text
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read(self) -> bytes:
+        return self.text.encode()
+
+
+def _provider(monkeypatch, *answers):
+    """A reviewer's API that gives each of ``answers`` in turn (an exception is raised); the waits asked for."""
+    left, waits = list(answers), []
+
+    def urlopen(_request, timeout):
+        answer = left.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return _Answer(answer)
+
+    monkeypatch.setattr(pr_review.urllib.request, "urlopen", urlopen)
+    ask = lambda: pr_review.ask_reviewer([], key="k", model="m", base_url="https://example.invalid", pause=waits.append)  # noqa: E731
+    return ask, waits, left
+
+
+def _refusal(code: int) -> Exception:
+    return pr_review.urllib.error.HTTPError("u", code, "no", None, None)  # type: ignore[arg-type]
+
+
+GOOD = json.dumps({"choices": [{"message": {"content": "{}"}}]})
+
+
+@pytest.mark.parametrize("first", [_refusal(429), _refusal(503), pr_review.urllib.error.URLError("reset")])
+def test_a_review_refused_for_now_is_asked_again(monkeypatch, first):
+    ask, waits, _ = _provider(monkeypatch, first, _refusal(429), GOOD)
+    assert ask() == "{}" and waits == list(pr_review.RETRY_AFTER)
+
+
+def test_a_review_still_refused_after_the_waits_is_missing(monkeypatch):
+    ask, waits, left = _provider(monkeypatch, _refusal(429), _refusal(429), _refusal(429), GOOD)
+    with pytest.raises(pr_review.ReviewUnavailable, match="rate limit"):
+        ask()
+    assert waits == list(pr_review.RETRY_AFTER) and left == [GOOD]
+
+
+@pytest.mark.parametrize(("refused", "says"), [
+    (_refusal(401), "key was refused"), (_refusal(402), "no credit"), (TimeoutError(), "could not be reached"),
+    (pr_review.urllib.error.URLError(TimeoutError()), "could not be reached")])
+def test_a_refusal_that_waiting_wont_change_isnt_asked_again(monkeypatch, refused, says):
+    ask, waits, left = _provider(monkeypatch, refused, GOOD)
+    with pytest.raises(pr_review.ReviewUnavailable, match=says):
+        ask()
+    assert waits == [] and left == [GOOD]

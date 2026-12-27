@@ -332,13 +332,16 @@ jobs:
     # A release that fails publishes nothing, and nothing else asks anyone to fix it. This opens the
     # issue (scripts/release_report.py): here for the library's own tests, labelled `priority` and
     # `agent-ready` so that evening's builders take it first; in the app's repository for the app
-    # and the examples. A failed `plan` is a run started wrongly, not a release that failed.
+    # and the examples. A failed `plan` counts when the run chose its own version on main: three
+    # mornings' releases stopped there in December 2026 and nothing said so. With a version typed in,
+    # or off main, it is a run started wrongly, and the person who started it is looking at it.
     name: open an issue when the release fails
     needs: [plan, ci, siblings, publish, follow-ups]
     if: >-
       ${{ always() && !cancelled()
           && (needs.ci.result == 'failure' || needs.siblings.result == 'failure'
-              || needs.publish.result == 'failure' || needs.follow-ups.result == 'failure') }}
+              || needs.publish.result == 'failure' || needs.follow-ups.result == 'failure'
+              || (needs.plan.result == 'failure' && github.ref == 'refs/heads/main' && !inputs.version)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

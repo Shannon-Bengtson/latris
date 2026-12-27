@@ -577,7 +577,13 @@ def candidates(repo: str, tier: str | None = None, notes: list[str] | None = Non
     closed_at: dict[tuple[str, int], str | None] = {}
 
     def is_open(where: str, number: int) -> bool:
-        return _is_open(states, where, number, closed_at)
+        """Whether a task still waits on this issue: open, and its piece not merged as it stands (a
+        ``landed`` piece: ``nightly_batch.land``)."""
+        if not _is_open(states, where, number, closed_at):
+            return False
+        return not (where.startswith(f"{owner}/") and any(
+            piece["state"] == "landed" and piece["issue"] == f"{where.split('/')[1]}#{number}"
+            for piece in open_pieces()))
 
     carry: dict | None = None
     found: list[dict] | None = None
@@ -622,7 +628,7 @@ def candidates(repo: str, tier: str | None = None, notes: list[str] | None = Non
             why = still_waiting(issue, repo, is_open, carries)
         if not why and tier:
             refs = waits_on(issue.get("body"), repo)
-            closed = [None if is_open(r, n) else closed_at.get((r, n), "") for r, n in refs]
+            closed = [None if is_open(r, n) else closed_at.get((r, n)) or "" for r, n in refs]
             why = tier_skip(issue, tier, free_since(timeline, closed), now)
         claim = claimed_by(timeline, owner, branches, now)
         if claim and not why:
