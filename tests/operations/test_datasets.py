@@ -307,12 +307,15 @@ class TestTableCopy:
         library.entries[0].table_stored_as, library.entries[0].table_fingerprint = elsewhere
         library.entries[0].checked = Check(author=HumanActor(name="Ada"))
         dump_model(library, file)
+        git.add_all(project)
+        git.commit(project, "The copy as made elsewhere, and a person's check")
         before = _commit_count(project)
 
         again, sha = ds_ops.add_dataset(sample_csv, root=project)
         assert sha is not None and _commit_count(project) == before + 1
         assert (again.table_stored_as, again.table_fingerprint) == (first.table_stored_as, first.table_fingerprint)
-        assert again.history == [] and again.checked is not None  # the same bytes: not a new version
+        assert again.history == []  # the same bytes: not a new version
+        assert again.checked is None  # but the registration names another copy than the one a person checked
         assert ds_ops.add_dataset(sample_csv, root=project) == (again, None)
 
     def test_a_dataset_registered_before_gets_its_copy_when_registered_again(self, project, sample_csv) -> None:
@@ -328,14 +331,45 @@ class TestTableCopy:
         library.entries[0].checked = Check(author=HumanActor(name="Ada"))
         dump_model(library, file)  # as an earlier Latris registered it, and a person has checked it
         assert "table_" not in file.read_text(encoding="utf-8")
+        git.add_all(project)
+        git.commit(project, "As registered before copies, and a person's check")
         before = _commit_count(project)
         assert ds_ops.get_dataset("sample", root=project).table_stored_as is None
 
         again, sha = ds_ops.add_dataset(sample_csv, root=project)
         assert sha is not None and _commit_count(project) == before + 1
         assert (again.table_stored_as, again.table_fingerprint) == (copy, table)
-        assert again.history == [] and again.checked is not None  # the same bytes: not a new version
+        assert again.history == []  # the same bytes: not a new version
+        assert again.checked is None  # but the registration says more than what a person checked
         assert ds_ops.add_dataset(sample_csv, root=project) == (again, None)  # and a third time changes nothing
+
+    def test_a_sign_off_given_before_copies_existed_stands_until_the_dataset_gets_one(self, project, sample_csv) -> None:
+        """A registration with no copy says what it said before the two fields existed (they are left out
+        of the file while unset), so a sign-off about the dataset given by an earlier Latris still stands;
+        registering the file again gives it the copy, which is a change to the registration, and the
+        sign-off then reads as given for an earlier state (PROVENANCE.md → "What a sign-off covers")."""
+        from latris.operations import maturity
+        from latris.repo.yaml_io import dump_model, load_model
+        from latris.schema import DatasetLibrary
+
+        paths = ProjectPaths(project)
+        first, _ = ds_ops.add_dataset(sample_csv, root=project)
+        library = load_model(DatasetLibrary, paths.data_datasets_yaml)
+        library.entries[0].table_stored_as = library.entries[0].table_fingerprint = None
+        dump_model(library, paths.data_datasets_yaml)  # as an earlier Latris registered it
+        earlier = ds_ops.get_dataset("sample", root=project)
+        said = earlier.model_dump(mode="json", exclude=set(maturity._PROVENANCE_FIELDS))
+        assert said.pop("table_stored_as") is None and said.pop("table_fingerprint") is None
+        assert maturity.fingerprint_of(earlier) == maturity._digest(said)  # as it was hashed before the fields
+        signed = maturity.signoff_fingerprint(first.id, paths)
+
+        again, _ = ds_ops.add_dataset(sample_csv, root=project)
+        assert again.table_stored_as is not None
+        assert maturity.signoff_fingerprint(first.id, paths) != signed
+        library = load_model(DatasetLibrary, paths.data_datasets_yaml)
+        library.entries[0].table_stored_as = library.entries[0].table_fingerprint = None
+        dump_model(library, paths.data_datasets_yaml)
+        assert maturity.signoff_fingerprint(first.id, paths) == signed  # put back exactly, it stands again
 
     @pytest.mark.parametrize("columns", [
         {"code": ["x"] * 30 + ["12"] + ["y"] * 19},        # text, one value of which reads as a number alone

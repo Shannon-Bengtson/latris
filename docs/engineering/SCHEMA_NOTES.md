@@ -929,8 +929,9 @@ Two top-level concerns have their own files. **Both are built.**
   A table can also name a Parquet copy of its table in the store
   (`table_stored_as`) and the table's fingerprint (`table_fingerprint`),
   both written when it is registered and left out of the file while
-  unset, so a registration without them reads and is written as before
-  (DATA.md → "Datasets").
+  unset, so a registration without them reads and is written as before, and
+  says what it said before: a sign-off about it stands until they are
+  set (DATA.md → "Datasets").
   Its `kind` is `table` (a CSV or TSV file), `grid` (a NetCDF file or
   a Zarr folder) or `shapes` (a GeoPackage, GeoJSON, GeoParquet or a
   zipped shapefile): a grid has no rows or columns, and `grid`

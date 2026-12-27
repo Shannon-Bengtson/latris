@@ -123,7 +123,8 @@ def add_dataset(
     is there. The same bytes again change nothing (no commit: ``None``), unless the dataset had no copy of
     its table and gets one now, or its copy holds another table than the file reads as here (it was made
     under a pandas that reads the file's types differently) and is replaced: that alone is committed, and
-    it is not a new version.
+    it is not a new version, though a person's check of the dataset is cleared, since the registration
+    they checked named no copy, or another.
     Nothing is written in the project's folders but the registration.
     """
     paths, library = _load_datasets(root)
@@ -153,10 +154,12 @@ def add_dataset(
             # The same bytes, registered before a table had a copy in the store: it has one now. Or its
             # copy was made where the file reads as another table (another pandas can read a file's types
             # differently), which a run that reads the dataset both whole and lazily refuses: the copy is
-            # now the table as it reads here. Nothing else about the dataset changes, so a person's check
-            # of it stands.
+            # now the table as it reads here. It is not a new version, but the registration no longer says
+            # what a person checked (PROVENANCE.md: a dataset's check covers its registration, every stored
+            # field), so their check is cleared, as for any other change to it.
             existing.table_stored_as = facts["table_stored_as"]
             existing.table_fingerprint = facts["table_fingerprint"]
+            existing.checked = None
             dump_model(library, paths.data_datasets_yaml)
             subject = (f'Kept a copy of the table of dataset "{dataset_name}" to read in part' if was is None
                        else f'Replaced the copy of the table of dataset "{dataset_name}" with the table read here')
