@@ -33,6 +33,14 @@ def difference(field):
     return out.rename({"tas": "tas_change"})
 
 
+def no_rows(field):
+    return field.isel(lat=slice(0, 0))
+
+
+def no_columns(field):
+    return field.isel(lon=slice(0, 0))
+
+
 def as_table(field):
     return field["tas"].mean(["lat", "lon"]).to_dataframe().reset_index()
 
@@ -72,11 +80,13 @@ def _base(base: Path) -> Path:
     steps = ProjectPaths(root).data_steps_dir
     steps.mkdir(parents=True)
     (steps / "maps.py").write_text(STEPS, encoding="utf-8")
-    recipes.create_recipe("heat", datasets={"tas": "tas"}, outputs=["warm", "change", "table"], root=root, steps=[
+    recipes.create_recipe("heat", datasets={"tas": "tas"}, outputs=["warm", "change", "table", "no-rows", "no-columns"], root=root, steps=[
         {"name": "passed", "run": "steps/maps.py:same", "inputs": {"field": "tas"}},
         {"name": "warm", "run": "steps/maps.py:warmer", "inputs": {"field": "passed"}},
         {"name": "change", "run": "steps/maps.py:difference", "inputs": {"field": "tas"}},
         {"name": "table", "run": "steps/maps.py:as_table", "inputs": {"field": "tas"}},
+        {"name": "no-rows", "run": "steps/maps.py:no_rows", "inputs": {"field": "tas"}},
+        {"name": "no-columns", "run": "steps/maps.py:no_columns", "inputs": {"field": "tas"}},
     ])
     recipes.create_recipe("places", datasets={"areas": "areas"}, outputs=["kept"], root=root, steps=[
         {"name": "kept", "run": "steps/maps.py:larger", "inputs": {"regions": "areas"}}])
@@ -169,6 +179,50 @@ def test_a_grid_with_two_dimensional_coordinates_gives_no_preview_and_says_why()
                 "lon": (("y", "x"), lon2, {"units": "degrees_east"})})
     preview = map_preview.grid_preview(curvilinear)
     assert preview.grid is None and "two-dimensional" in (preview.unavailable or "")
+
+
+@pytest.mark.parametrize("dim", ["lat", "lon", "time"])
+def test_a_grid_with_no_values_along_a_dimension_gives_no_preview_and_says_why(dim: str) -> None:
+    preview = map_preview.grid_preview(field().isel({dim: slice(0, 0)}))
+    assert preview.grid is None and preview.bounds is None and preview.range is None
+    assert preview.how == "no preview" and preview.name == "tas" and preview.units == "K"
+    assert f"is empty: it has no values along {dim}" in (preview.unavailable or "")
+    # Asking for a place along it is answered the same way, not with an error.
+    again = map_preview.grid_preview(field().isel({dim: slice(0, 0)}), at={"time": "2001-01-02"})
+    assert again.unavailable == preview.unavailable
+
+
+@pytest.mark.parametrize("dim", ["lat", "lon"])
+def test_a_cell_series_of_a_grid_with_no_cells_is_refused_saying_why(dim: str) -> None:
+    with pytest.raises(ValueError, match=f"No series by latitude and longitude.*no values along {dim}"):
+        map_preview.grid_series(field().isel({dim: slice(0, 0)}), latitude=0.0, longitude=0.0)
+
+
+def test_a_cell_series_of_a_grid_with_no_time_steps_is_an_empty_series() -> None:
+    series = map_preview.grid_series(field().isel(time=slice(0, 0)), latitude=14.0, longitude=-136.0)
+    assert series.points == [] and series.values == [] and not series.thinned
+    assert (series.cell_latitude, series.cell_longitude) == (15.0, -135.0)
+
+
+@pytest.mark.parametrize(("step", "dim"), [("no-rows", "lat"), ("no-columns", "lon")])
+def test_a_steps_empty_grid_gives_no_preview_through_the_routes(root: Path, step: str, dim: str) -> None:
+    from fastapi.testclient import TestClient
+
+    from latris.server.app import create_app
+
+    shown = map_preview.step_map("heat", step, root=root)
+    assert shown.preview.grid is None and shown.run_id is not None
+    assert f"no values along {dim}" in (shown.preview.unavailable or "")
+    client = TestClient(create_app(project_root=root))
+    answer = client.get(f"/api/data/recipes/heat/steps/{step}/map")
+    assert answer.status_code == 200, answer.text
+    preview = answer.json()["preview"]
+    assert preview["layer"] == "grid" and preview["grid"] is None and preview["how"] == "no preview"
+    assert f"is empty: it has no values along {dim}" in preview["unavailable"]
+    # A cell's series is refused as any other request that can't be met, not answered with a server error.
+    series = client.get(f"/api/data/recipes/heat/steps/{step}/map-series", params={"latitude": 0, "longitude": 0})
+    assert 400 <= series.status_code < 500, series.text
+    assert f"no values along {dim}" in series.text
 
 
 def test_a_lazy_output_never_computed_gives_no_preview_and_runs_nothing(root: Path) -> None:

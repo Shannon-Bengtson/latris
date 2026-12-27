@@ -929,7 +929,8 @@ places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_pre
 - **In latitude and longitude, longitudes from -180 to 180** (a grid stored from 0 to 360 comes out
   shifted; a feature wholly east of 180 is moved a turn west). A grid or shapes in another coordinate
   system, or a grid whose latitude and longitude are two-dimensional coordinates, gives no preview yet and
-  says why; nothing is reprojected to make one, as everywhere else ("Shapes").
+  says why; nothing is reprojected to make one, as everywhere else ("Shapes"). So does an empty grid, one
+  with no values along one of its dimensions: there is nothing to draw, and it says along which.
 - **A stated cap**: at most 400 values a side, 5000 features, and about a megabyte of JSON. A larger
   request is coarsened or simplified further (then the last features left out), never refused, and says so.
 - **From stored data only.** An output that wasn't kept (a lazy grid never computed) or isn't in this

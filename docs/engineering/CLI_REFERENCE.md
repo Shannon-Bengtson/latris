@@ -1360,7 +1360,8 @@ step. The answer names the step and the run, and its `preview` is one format for
 The cap is 400 values a side or 5000 features, and about a megabyte of JSON: a larger request is coarsened
 or simplified further (then the last features left out), never refused, and `how` says so. A grid or shapes
 not in latitude and longitude, or a grid whose latitude and longitude are two-dimensional coordinates, gives
-no preview (`unavailable` says why): nothing is reprojected. So does a step whose grid was lazy and never
+no preview (`unavailable` says why): nothing is reprojected. So does an empty grid (no values along one of
+its dimensions; `data map-series` refuses one with no cells), and a step whose grid was lazy and never
 computed (mark it keep and run the recipe), or whose output isn't in this machine's store (`data pull`). A
 step that made a table, or never ran, is refused.
 

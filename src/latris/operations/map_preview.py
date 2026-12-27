@@ -14,7 +14,7 @@ chooses the colours, so a colour control can be added later without changing the
 **Latitude and longitude only.** A preview is given in latitude and longitude, longitudes from −180 to 180
 (a grid stored from 0 to 360 comes out shifted). A grid or shapes in another coordinate system, or a grid
 whose coordinates are two-dimensional, gives no preview yet and says why (``MapPreview.unavailable``); the
-data itself is never reprojected.
+data itself is never reprojected. An empty grid (no values along one of its dimensions) gives none either.
 
 **A stated cap.** A grid preview has at most ``MOST_CELLS`` values along a side, shapes at most
 ``MOST_FEATURES`` features, and either at most ``MOST_BYTES`` of JSON. A larger request is coarsened or
@@ -313,6 +313,15 @@ def _not_lat_lon(grid: Any, variable: Any, found: dict[str, str]) -> str | None:
             "data is never reprojected to make one")
 
 
+def _empty(variable: Any, besides: tuple[str, ...] = ()) -> str | None:
+    """Why *variable* has nothing to draw: the dimensions it has no values along (*besides* aside), or None
+    when it has a value along each."""
+    none = [str(d) for d, n in variable.sizes.items() if n == 0 and str(d) not in besides]
+    if not none:
+        return None
+    return f"variable {variable.name!r} is empty: it has no values along {', '.join(none)}, so there is nothing to draw"
+
+
 def _block_means(values: Any, axis: int, size: int) -> Any:
     from latris.operations import grid_view
 
@@ -396,7 +405,8 @@ def grid_preview(
     ``MOST_BYTES`` of values, it is coarsened further and says so. *difference* says the values are a
     difference, so the scale suggested is diverging around zero; None tells it from the variable's name,
     ``long_name`` or ``standard_name`` (an anomaly, a difference, a change). Reads the slice a slab at a
-    time, never the whole grid. ``ValueError`` for a variable or a place that isn't the grid's."""
+    time, never the whole grid. A variable with no values along one of its dimensions gives no preview and
+    says so. ``ValueError`` for a variable or a place that isn't the grid's."""
     import numpy as np
 
     from latris.operations import _grids
@@ -416,6 +426,10 @@ def grid_preview(
         return MapPreview(layer="grid", name=name, units=units, cap=cap, how="no preview",
                           unavailable=f"No map preview: variable {name!r} holds {data.dtype}, not numbers.")
     lat, lon = found["latitude"], found["longitude"]
+    empty = _empty(data)
+    if empty is not None:
+        return MapPreview(layer="grid", name=name, units=units, cap=cap, how="no preview",
+                          unavailable=f"No map preview: {empty}.")
     fixed = _fixed(grid, data, at, (lat, lon))
     time = found.get("time")
     sliced = data.isel(fixed).transpose(lat, lon)
@@ -482,7 +496,8 @@ def grid_series(
 ) -> MapCellSeries:
     """The values over time of *variable* of *grid* (default: its first by name) at the cell nearest
     *latitude* and *longitude* (either from −180 to 180 or 0 to 360), every other dimension fixed where *at*
-    says or at the first. ``ValueError`` when the grid isn't in latitude and longitude or has no time."""
+    says or at the first. ``ValueError`` when the grid isn't in latitude and longitude, has no time, or has
+    no cells to choose from (no time steps gives an empty series)."""
     import numpy as np
 
     from latris.operations import _grid_identity as identity
@@ -499,6 +514,9 @@ def grid_series(
     lat, lon, time = found["latitude"], found["longitude"], found.get("time")
     if time is None or time not in data.dims:
         raise ValueError(f"variable {name!r} has no time dimension, so it has no series over time")
+    empty = _empty(data, besides=(time,))
+    if empty is not None:
+        raise ValueError(f"No series by latitude and longitude: {empty}")
     if not -90.0 <= latitude <= 90.0:
         raise ValueError(f"latitude is {latitude}: give one from -90 to 90")
     latitudes = np.asarray(grid[lat].values, dtype="float64")
