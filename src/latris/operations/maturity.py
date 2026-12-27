@@ -65,6 +65,7 @@ from latris.schema import (
     MaturityBadges,
     MilestoneLog,
     PredictionLog,
+    ProjectFoundation,
     Signoff,
     SignoffLog,
     Substrate,
@@ -93,6 +94,15 @@ _PROVENANCE_FIELDS = frozenset({"origin", "source_id", "source_type", "checked",
 
 # The key bound data is hashed under in ``project_fingerprint``: not a file's path, so it can't meet one.
 _BOUND_DATA = "bound data"
+
+# The key the project's own text is hashed under in ``project_fingerprint``, likewise not a path.
+_PROJECT_TEXT = "the project"
+# What of ``project.yaml`` a sign-off about the whole model doesn't cover (the founder, 2026-12-26, #520):
+# the project's name, which tells a reader nothing the model says, and the file's schema version, which a
+# migration changes and nobody writes. Everything else is covered: the question, background, boundary and
+# the rest of its text, the model types chosen, the decision thresholds and the probability-word scale.
+# A field added later is covered unless it is named here.
+_PROJECT_NOT_COVERED = frozenset({"name", "schema_version"})
 
 
 def _digest(content: Any) -> str:
@@ -127,15 +137,35 @@ def _without_provenance(value: Any) -> Any:
     return value
 
 
+def _project_text(paths: ProjectPaths, ref: str | None) -> dict[str, Any] | None:
+    """The project's own text as a sign-off about the whole model covers it: ``project.yaml`` as its model
+    reads it, without the fields it doesn't cover (``_PROJECT_NOT_COVERED``), the provenance fields, or
+    the fields that hold their defaults (so a field added to the schema later moves no fingerprint until
+    someone sets it). None when there is no readable ``project.yaml``."""
+    try:
+        if ref is None:
+            if not paths.project_yaml.exists():
+                return None
+            foundation = load_model(ProjectFoundation, paths.project_yaml)
+        else:
+            text = git.show_file(paths.root, ref, paths.project_yaml.relative_to(paths.root).as_posix())
+            foundation = load_model_from_string(ProjectFoundation, text)
+    except (git.GitError, ValueError):  # not there at that ref, or not a readable project file
+        return None
+    dumped = foundation.model_dump(mode="json", exclude=set(_PROJECT_NOT_COVERED), exclude_defaults=True)
+    return _without_provenance(dumped)
+
+
 def project_fingerprint(paths: ProjectPaths, *, ref: str | None = None) -> str:
     """Hash of what the model says: the map, and every file under ``views/`` (types, values, mappings),
-    each without its provenance blocks; and, where factors are bound to data, each binding with everything
-    its column is made from (the steps behind it by their definitions, the datasets they start from by
-    their fingerprints: what a sign-off about the binding covers). What a sign-off about the project, or
-    about a version, covered: the whole model is a computed thing, so it lapses when any of these changes.
+    each without its provenance blocks; the project's own text (``_project_text``: its question, boundary
+    and the rest, the model types chosen, its decision thresholds and its probability-word scale, not its
+    name); and, where factors are bound to data, each binding with everything its column is made from (the
+    steps behind it by their definitions, the datasets they start from by their fingerprints: what a
+    sign-off about the binding covers). What a sign-off about the project, or about a version, covers: the
+    whole model is a computed thing, so it lapses when any of these changes.
 
-    A project with no bindings hashes as it did before bound data was covered, so a sign-off given then
-    still stands there; where there are bindings it is read as given for an earlier state.
+    A sign-off given before the project's text was covered (#520) is read as given for an earlier state.
 
     With ``ref``, of the model as committed there (another version's branch), read without a checkout."""
     conceptual = paths.conceptual_yaml.relative_to(paths.root).as_posix()
@@ -156,6 +186,9 @@ def project_fingerprint(paths: ProjectPaths, *, ref: str | None = None) -> str:
              for b in _bindings.load(paths, ref=ref)}
     if bound:
         content[_BOUND_DATA] = bound
+    project = _project_text(paths, ref)
+    if project is not None:
+        content[_PROJECT_TEXT] = project
     return _digest(content)
 
 
@@ -201,9 +234,9 @@ class Ladder:
         """The state a sign-off about ``thing`` covers; the whole model for the project and for a version.
 
         A thing a person made is covered as it is. A computed thing is covered with what it was computed
-        from: the project and a version by everything the model says and the data its factors are bound
-        to, a binding by everything its column is made from, and a result by its record while the model
-        and the inputs it read are what they were. A result that is out of date
+        from: the project and a version by everything the model says, the project's own text and the
+        data its factors are bound to, a binding by everything its column is made from, and a result by
+        its record while the model and the inputs it read are what they were. A result that is out of date
         (``analysis_results.is_stale``) has no state a sign-off can cover: empty, which no sign-off
         matches, so one given before stops standing and one given now never stands."""
         if thing is None or isinstance(thing, LineageNode):
