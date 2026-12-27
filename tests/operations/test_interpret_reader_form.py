@@ -16,10 +16,11 @@ import pytest
 from latris.operations import interpret
 from latris.operations.interpret_registry import INTERPRET_SECTION_REGISTRY
 from latris.operations.library import list_library, new_project
+from latris.operations.replications import ExternalDataError
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
 from latris.schema import ProjectFoundation
-from tests.operations.reader_form_checks import check_words, figures
+from tests.operations.reader_form_checks import break_fetching, check_words, figures
 
 READER_SECTIONS = sorted(s for s, spec in INTERPRET_SECTION_REGISTRY.items() if spec.reader_form)
 
@@ -30,8 +31,13 @@ def test_the_five_sections_someone_deciding_reads() -> None:
 
 
 def _library(base: Path, model: str) -> Path:
+    """A project started from a library model. A model whose data are fetched rather than shipped is skipped
+    where the fetch fails (TESTING.md → "Hermetic")."""
     root = base / model
-    new_project(model, root)
+    try:
+        new_project(model, root)
+    except ExternalDataError as e:
+        pytest.skip(f"{model}'s data can't be fetched here: {e}")
     return root
 
 
@@ -149,6 +155,18 @@ def test_every_claim_of_the_reader_sections_reads_for_a_reader(model: str, tmp_p
                 check_words(c, sorted(names), f"{model} {model_type} {section}")
             said = [c for c in claims if not c.startswith("  - ")]
             assert len(said) == len(set(said)), f"{model} {model_type} {section}: a claim said twice: {claims}"
+
+
+def test_a_model_whose_data_cant_be_fetched_is_skipped(tmp_path: Path, git_identity,
+                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LATRIS_AI_MOCK", "1")
+    break_fetching(monkeypatch, tmp_path / "cache")
+    with pytest.raises(pytest.skip.Exception, match="flexsurv-bc's data can't be fetched"):
+        test_every_claim_of_the_reader_sections_reads_for_a_reader("flexsurv-bc", tmp_path / "bc", git_identity,
+                                                                   monkeypatch)
+    # A model that ships its data still runs where nothing can be fetched.
+    test_every_claim_of_the_reader_sections_reads_for_a_reader("ishigami", tmp_path / "ishigami", git_identity,
+                                                               monkeypatch)
 
 
 # ── an event tree: its frequencies said once, in a reader's words ─────
