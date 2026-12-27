@@ -106,6 +106,10 @@ SHARED = ("llms.txt", "worked_example/worked_example.py", "worked_example/worked
           "gui/src/api/generated/", "tests/latris_mcp/tool_lists/", "tests/latris_present/explorer_fixtures/",
           "changelog/", "methods/reference/", "examples/gallery/", "library/models/")
 PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
+# The trailers the batch writes on a piece's commit (the nightly-batch skill; tidy_branches.py reads them too).
+PIECE_BRANCH = re.compile(r"^Piece-branch:\s*(\S+)\s*$", re.MULTILINE)
+PIECE_HEAD = re.compile(r"^Piece-head:\s*([0-9a-f]{40})\s*$", re.MULTILINE)  # in full: a prefix proves nothing
+SETTLED = ("closed", "landed")  # a piece in either holds no file, counts for nothing and carries on nothing
 
 
 def section(body: str | None, name: str) -> str:
@@ -250,7 +254,8 @@ def status(issue: dict, comments: list[dict], heads_now: dict[str, tuple[str, st
     """Where a piece stands, from its issue, the issue's comments (oldest first) and the head of its
     branch in each repo that has one: ``closed`` (its issue is closed: merged, or given up; the branch
     can go), ``building`` (no hand-over yet), ``sent-back`` (the batch sent it back after its newest
-    hand-over), ``changed`` (pushed to since its hand-over, or a branch added or gone) or ``ready``.
+    hand-over), ``changed`` (pushed to since its hand-over, or a branch added or gone) or ``ready``
+    (``land`` then makes a ready piece that is already merged ``landed``).
     Also ``founder`` (the founder commented since the hand-over), ``busy`` (a builder marked it as being
     worked on within ``LOCK``, and hasn't handed over or sent it back since), and what its hand-over says
     it is built on (``on``, ``from``); ``stack`` then judges a ready piece against those."""
@@ -302,9 +307,42 @@ def status(issue: dict, comments: list[dict], heads_now: dict[str, tuple[str, st
     return out
 
 
+def merged_heads(commits: list[dict]) -> dict[str, str]:
+    """Each branch a ``Piece-branch:`` trailer names in these commits of a default branch (newest first),
+    with the head the newest commit naming it says went in (its ``Piece-head:``), or "" when that commit
+    names more than one branch or head, so which head is whose can't be told."""
+    found: dict[str, str] = {}
+    for commit in commits:
+        message = (commit.get("commit") or {}).get("message") or ""
+        names, heads = PIECE_BRANCH.findall(message), PIECE_HEAD.findall(message)
+        for name in names:
+            found.setdefault(name, heads[0] if len(names) == 1 and len(heads) == 1 else "")
+    return found
+
+
+def land(found: list[dict], merged) -> list[dict]:  # noqa: ANN001
+    """Make ``landed`` each ready piece that is merged as it stands: every branch it has is still at the
+    head its repository's default branch took (``merged(repo, since)`` gives ``merged_heads`` of that
+    branch's commits since a time). Its issue is open because its hand-over said ``Part of``: until its
+    builder pushes the rest (it is then ``changed``, a piece again) it holds no file, isn't counted
+    against ``LIMIT``, and what waits on it is built from the default branch. Before this (2026-12-27) a
+    merged piece held its files and the tasks that wait on it until a person closed the issue."""
+    ready = [piece for piece in found if piece["state"] == "ready" and piece["heads"]]
+    read: dict[str, dict[str, str]] = {}
+    for piece in ready:
+        for repo in piece["heads"]:
+            if repo not in read:
+                since = min((p["handover"] or {}).get("at") or "" for p in ready if repo in p["heads"])
+                read[repo] = merged(repo, since)
+        if all(read[repo].get(branch) == sha for repo, (branch, sha) in piece["heads"].items()):
+            piece["state"] = "landed"
+            piece["why"] = "merged as it was handed over; its issue stays open for what is left of it"
+    return found
+
+
 def stack(found: list[dict]) -> list[dict]:
     """Judge each ready piece against the pieces it is built on, and count its layer. A piece it names
-    that is closed (merged) or has no branch left is settled. One still open must stand as it did:
+    that is closed or landed (merged) or has no branch left is settled. One still open must stand as it did:
     handed over anew since → ``base-moved``; sent back, pushed to, commented on by the founder, or
     itself not ready → ``held``. Pieces are judged bases first, so a held piece holds what is on it."""
     by_issue = {piece["issue"]: piece for piece in found}
@@ -318,7 +356,7 @@ def stack(found: list[dict]) -> list[dict]:
             return
         for ref, shas in sorted(piece["on"].items()):
             base = by_issue.get(ref)
-            if base is None or base["state"] == "closed":
+            if base is None or base["state"] in SETTLED:
                 continue
             judge(base)
             piece["layer"] = max(piece["layer"], base["layer"] + 1)
@@ -373,7 +411,7 @@ def overlaps(repo: str, files: list[str], found: list[dict], skip: set[str] | fr
     now = now or dt.datetime.now(dt.UTC)
     out = []
     for piece in found:
-        if piece["state"] == "closed" or piece["issue"] in skip:
+        if piece["state"] in SETTLED or piece["issue"] in skip:
             continue
         held = holds(piece, repo)
         common = [path for path in files if path in held]
@@ -438,7 +476,7 @@ def rework_lines(piece: dict, found: list[dict]) -> list[str]:
     for ref in piece.get("stale_shares", []):
         lines.append(f"{ref} holds files of this one but is stale (no commit or mark for {STALE.days} days): "
                      "it holds nothing")
-    unread = [(p["issue"], p["unread"]) for p in found if p.get("unread") and p["state"] != "closed"
+    unread = [(p["issue"], p["unread"]) for p in found if p.get("unread") and p["state"] not in SETTLED
               and (p is piece or any(s["issue"] == p["issue"] for s in piece["shares"]) or not piece["shares"])]
     for ref, repos in unread:
         lines.append(f"{ref}: its changes couldn't be read in {', '.join(repos)}, so only the files its task "
@@ -534,7 +572,7 @@ def read_files(found: list[dict], owner: str = OWNER, reader=None) -> list[dict]
     when the newest of them was made (``committed``)."""
     reader = reader or (lambda repo, sha: _changes(owner, repo, sha))
     for piece in found:
-        if piece["state"] == "closed" or "files" in piece:
+        if piece["state"] in SETTLED or "files" in piece:
             continue
         piece["files"], piece["unread"], piece["ahead"], made = {}, [], {}, []
         for repo, (_, sha) in sorted(piece["heads"].items()):
@@ -548,13 +586,23 @@ def read_files(found: list[dict], owner: str = OWNER, reader=None) -> list[dict]
     return found
 
 
+def _merged(owner: str, repo: str, since: str) -> dict[str, str]:
+    """``merged_heads`` of a repository's default branch since a time; nothing when it can't be read (no
+    piece is then taken for merged)."""
+    try:
+        return merged_heads(_pages(f"repos/{owner}/{repo}/commits?per_page=100" + (f"&since={since}" if since else "")))
+    except Exception:  # noqa: BLE001  (RateLimited is a SystemExit, and still ends the run)
+        return {}
+
+
 def pieces(owner: str = OWNER) -> list[dict]:
     """Every piece with a branch in any of the four repos, by its issue.
 
     Each builder runs this several times and every agent shares one hourly limit, so what it asks of
     GitHub grows with the open pieces only: the branches and the open issues are each listed once per
     repo, and only an open piece's comments are read. A finished piece keeps its branch until it is
-    tidied; it is listed as ``closed``, without its title, labels or text."""
+    tidied; it is listed as ``closed``, without its title, labels or text. A default branch's commits are
+    read only where a ready piece has a branch, and only since the oldest such hand-over (``land``)."""
     heads: dict[str, dict[str, tuple[str, str]]] = {}  # branch: {repo: (branch, sha)}
     for repo in REPOS:
         for ref in _pages(f"repos/{owner}/{repo}/git/matching-refs/heads/agent"):
@@ -578,7 +626,7 @@ def pieces(owner: str = OWNER) -> list[dict]:
                       "body": issue.get("body") or "", "updated": issue.get("updated_at") or "",
                       "labels": [label["name"] for label in issue.get("labels", [])]})
         out.append(piece)
-    return stack(out)
+    return stack(land(out, lambda repo, since: _merged(owner, repo, since)))
 
 
 def _contains(owner: str, repo: str, old: str, new: str) -> bool:
@@ -593,13 +641,13 @@ def _contains(owner: str, repo: str, old: str, new: str) -> bool:
 def built_on(owner: str, waits: list[str], heads: dict[str, tuple[str, str]], named: list[str],
              start: dict[str, str], found: list[dict], contains=_contains) -> tuple[dict, dict, list[str]]:
     """What a hand-over must say its piece is built on: ``(on, from, problems)``. The pieces are the ones
-    the task waits on (``waits``, as ``latris#358``) that are still open and handed over, and any named
+    the task waits on (``waits``, as ``latris#358``) that are still open, handed over and not yet merged, and any named
     with ``--on``. In each repository
     the piece's own work starts from that piece's head, or, with several in one repository, from the
     commit given with ``--from`` that holds them all. A problem is a branch that doesn't hold what it
     is said to be built on; nothing is written while there is one."""
     by_issue = {piece["issue"]: piece for piece in found}
-    refs = [ref for ref in waits if ref in by_issue and by_issue[ref]["state"] != "closed"
+    refs = [ref for ref in waits if ref in by_issue and by_issue[ref]["state"] not in SETTLED
             and by_issue[ref]["handover"]]
     on: dict[str, dict[str, str]] = {}
     problems: list[str] = []
@@ -635,8 +683,9 @@ def built_on(owner: str, waits: list[str], heads: dict[str, tuple[str, str]], na
 
 
 def waiting(found: list[dict]) -> int:
-    """Pieces whose issue is still open: what the builders count against ``LIMIT``."""
-    return sum(1 for piece in found if piece["state"] != "closed")
+    """Pieces whose issue is still open and that aren't merged as they stand: what the builders count
+    against ``LIMIT``."""
+    return sum(1 for piece in found if piece["state"] not in SETTLED)
 
 
 def _comment(owner: str, repo: str, number: int, body: str) -> str:

@@ -126,3 +126,11 @@ def test_an_unpinned_action_is_caught():
 def test_a_token_right_for_every_job_is_caught():
     text = _text().replace("\nconcurrency:", "\npermissions:\n  id-token: write\n\nconcurrency:", 1)
     assert any("every job" in p for p in problems(text))
+
+
+def test_a_first_job_that_fails_is_reported_when_the_run_chose_its_own_version():
+    """Not when a person typed the version or started it off main: they are looking at that run."""
+    report = YAML(typ="safe").load(_text())["jobs"]["report"]
+    condition = " ".join(str(report["if"]).split())
+    assert "needs.plan.result == 'failure' && github.ref == 'refs/heads/main' && !inputs.version" in condition
+    assert "plan" in report["needs"]
