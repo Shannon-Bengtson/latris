@@ -179,6 +179,8 @@ def test_a_lazy_output_never_computed_gives_no_preview_and_runs_nothing(root: Pa
     assert shown.preview.grid is None
     assert "lazy grid that was never computed" in (shown.preview.unavailable or "")
     assert "run the recipe" in (shown.preview.unavailable or "")
+    # The run is still named when its output can't be drawn.
+    assert shown.run_id is not None and shown.ran_at is not None
     # A step's code never runs, and no run is recorded.
     assert (ProjectPaths(root).root / "data" / "runs.jsonl").read_bytes() == before
     assert map_preview.step_map("heat", "warm", root=root).preview.grid is not None

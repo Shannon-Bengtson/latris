@@ -222,9 +222,10 @@ class MapCellSeries(_Shown):
 
 
 class StepMap(_Shown):
-    """The map preview of what a step made in its newest successful run (``run_id``; None when it never
-    stored anything to draw, which ``preview.unavailable`` then says). ``failed_since`` is the error of a
-    newer run that failed."""
+    """The map preview of what a step made in its newest successful run. ``run_id`` and ``ran_at`` always
+    name that run, also when its output can't be drawn (a lazy output never computed, one not in this
+    machine's store), which ``preview.unavailable`` then says. ``failed_since`` is the error of a newer run
+    that failed."""
 
     recipe: str
     step: str
