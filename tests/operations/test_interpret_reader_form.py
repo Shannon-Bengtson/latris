@@ -15,7 +15,7 @@ import pytest
 
 from latris.operations import interpret
 from latris.operations.interpret_registry import INTERPRET_SECTION_REGISTRY
-from latris.operations.library import list_library, new_project
+from latris.operations.library import get_entry, list_library, new_project
 from latris.operations.replications import ExternalDataError
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import load_model
@@ -37,6 +37,8 @@ def _library(base: Path, model: str) -> Path:
     try:
         new_project(model, root)
     except ExternalDataError as e:
+        if not get_entry(model).downloads:
+            raise  # a model that ships its data has nothing to fetch, so this is a failure
         pytest.skip(f"{model}'s data can't be fetched here: {e}")
     return root
 
@@ -164,9 +166,21 @@ def test_a_model_whose_data_cant_be_fetched_is_skipped(tmp_path: Path, git_ident
     with pytest.raises(pytest.skip.Exception, match="flexsurv-bc's data can't be fetched"):
         test_every_claim_of_the_reader_sections_reads_for_a_reader("flexsurv-bc", tmp_path / "bc", git_identity,
                                                                    monkeypatch)
-    # A model that ships its data still runs where nothing can be fetched.
-    test_every_claim_of_the_reader_sections_reads_for_a_reader("ishigami", tmp_path / "ishigami", git_identity,
-                                                               monkeypatch)
+    # A model that ships its data still runs where nothing can be fetched: a skip of it fails this test.
+    try:
+        test_every_claim_of_the_reader_sections_reads_for_a_reader("ishigami", tmp_path / "ishigami", git_identity,
+                                                                   monkeypatch)
+    except pytest.skip.Exception as e:
+        pytest.fail(f"ishigami was skipped where nothing can be fetched: {e}")
+
+
+def test_a_model_that_ships_its_data_fails_rather_than_skips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refused(model: str, root: Path) -> None:
+        raise ExternalDataError("couldn't fetch anything (refused by the test)")
+
+    monkeypatch.setattr(f"{__name__}.new_project", refused)
+    with pytest.raises(ExternalDataError):
+        _library(tmp_path, "ishigami")
 
 
 # ── an event tree: its frequencies said once, in a reader's words ─────

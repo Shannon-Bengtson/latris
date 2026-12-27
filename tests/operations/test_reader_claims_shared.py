@@ -72,12 +72,14 @@ class Library(NamedTuple):
 def _from_library(model: str, root: Path) -> str | None:
     """Start a project from a library model. A model whose data are fetched rather than shipped can't be
     started where the fetch fails: then the reason, for its tests to skip with (TESTING.md → "Hermetic")."""
-    from latris.operations.library import new_project
+    from latris.operations.library import get_entry, new_project
     from latris.operations.replications import ExternalDataError
 
     try:
         new_project(model, root)
     except ExternalDataError as e:
+        if not get_entry(model).downloads:
+            raise  # a model that ships its data has nothing to fetch, so this is a failure
         return f"{model}'s data can't be fetched here: {e}"
     return None
 
@@ -167,6 +169,18 @@ def test_where_the_breast_cancer_data_cant_be_fetched_only_its_cases_skip(
     with pytest.raises(pytest.skip.Exception, match="flexsurv-bc's data can't be fetched"):
         lib.of("markov-survival")
     assert lib.of("sd-gsa")
+
+
+def test_a_model_that_ships_its_data_fails_rather_than_skips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.operations.replications import ExternalDataError
+
+    def refused(model: str, root: Path) -> None:
+        raise ExternalDataError("couldn't fetch anything (refused by the test)")
+
+    monkeypatch.setattr("latris.operations.library.new_project", refused)
+    with pytest.raises(ExternalDataError):
+        _from_library("ishigami", tmp_path / "ishigami")
+    assert "flexsurv-bc's data can't be fetched here" in (_from_library("flexsurv-bc", tmp_path / "bc") or "")
 
 
 # ── on the examples (the risk, decision and Markov types, and the system's Bayesian network) ──
