@@ -15,7 +15,7 @@ same option, by its name.
 
 from __future__ import annotations
 
-from latris.operations.test_kinds import Kind, Measured, register
+from latris.operations.test_kinds import Kind, Measured, Options, register
 from latris.operations.test_kinds import behaviour as b
 from latris.repo.layout import ProjectPaths
 from latris.schema.model_tests import Criterion, ModelTest, Setup
@@ -63,6 +63,8 @@ PUBLISHED_VALUE = register(Kind(
     name="published-value", step=STEP, title="Published value",
     holds="An output is within a stated tolerance of a value a source reports.",
     unable=b.unable, prepare=_check, run=_run, words=_words, cites=True,
+    options=Options(required=("observe", "equals", "tolerance", "source"), optional=(*b.READS, *b.SETUP),
+                    edits=("equals", "tolerance")),
 ))
 
 
@@ -223,4 +225,13 @@ AGREEMENT = register(Kind(
     holds="Two model types of the project say the same: two outputs move the same way, take the same value, "
           "or (two choices) are the same option.",
     unable=b.unable, prepare=_check_agreement, run=_run_agreement, words=_words_agreement,
+    # Whether it also needs a tolerance, or a change on each side, depends on what each side reads (two choices
+    # need neither), so neither is required here; the test is refused when it can't hold as written.
+    options=Options(required=("observe", "with_type"),
+                    note="What must agree depends on what each side reads: two choices need nothing more; two "
+                         "numbers in the same units take the same value within a tolerance, or move the same way "
+                         "when an input is changed on each side.",
+                    optional=(*b.READS, *b.SETUP, "with_observe", "with_cell", "with_metric", "with_state",
+                              "with_change", "with_set", "with_do", "tolerance"),
+                    edits=("tolerance", "clear")),
 ))

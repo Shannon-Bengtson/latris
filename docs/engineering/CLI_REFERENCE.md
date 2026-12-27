@@ -1766,7 +1766,7 @@ stage never blocks, and `test run` exits 0 whatever the outcomes. Design:
 [MODEL_TESTING.md](MODEL_TESTING.md).
 
 ```bash
-latris test kinds [-m TYPE]                       # the kinds of test, and whether this model type can have each
+latris test kinds [<kind>] [-m TYPE]              # the kinds of test (or one), whether this model type can have each, and the options each takes
 latris test add direction --observe <factor> [--metric M] [--state S] [--cell C]
                           --change "factor=+20%" … [--set "factor=value" …] [--do "factor=state" …]
                           --expect increases|decreases|unchanged --rationale "..." ["statement"] [-m TYPE]
@@ -1831,6 +1831,19 @@ several parameters. `--metric` says which number of a time series to read
 and `--state` which state's probability when the output is a distribution.
 Bounds are in the model's own units. The statement is written for you when
 left out.
+
+**Which options a kind takes.** `test kinds --json` (`GET /api/tests/kinds`;
+`test kinds <kind>` gives one)
+gives each kind a person writes `test_schema`, a JSON schema of the options of
+`test add` a test of it takes (which are required, and of which it needs one),
+and `edit_schema`, the same for `test edit`: each option with a title, a
+description and, where it names something, `x-input` (`factor`, `assignments`,
+`dataset`, `column` …, the values an analysis's options use in
+`GET /api/analyses`). With `-m TYPE` the schema says what that model type
+requires too (a test against data of a system dynamics model names the time
+column). A kind nobody writes has neither (`null`). `test add` refuses an
+option the kind doesn't take, naming the option and the kind, rather than
+ignoring it.
 
 **A test of a step** (`--step <recipe>/<step>`) holds a step of a recipe to a
 known answer, with the kinds `direction`, `monotonic`, `magnitude`,

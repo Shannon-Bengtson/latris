@@ -193,7 +193,7 @@ def test_from_the_command_line_and_over_http(members: Path) -> None:
     assert made.exit_code == 0, made.output
     stray = CliRunner().invoke(app, ["test", "add", "magnitude", "--observe", "Members", "--max", "500",
                                      "--time", "month", "--rationale", WHY])
-    assert stray.exit_code != 0 and "name the dataset with --dataset" in " ".join(stray.output.split())
+    assert stray.exit_code != 0 and "a magnitude test doesn't take --time" in " ".join(stray.output.split())
     bad = CliRunner().invoke(app, ["test", "add", "held-out-fit", "--observe", "Members", "--dataset", "members",
                                    "--time", "month", "--fit-column", "Members", "--rationale", WHY])
     assert bad.exit_code != 0 and "Variable=column" in bad.output
