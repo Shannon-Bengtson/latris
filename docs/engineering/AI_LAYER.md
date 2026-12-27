@@ -606,8 +606,11 @@ operation checks it and makes it a draft step (docs/engineering/DATA.md →
   (`<name>_2.py` and on when that is taken: a proposal never writes over a
   file). The step is held to the recipe check, as every change is, and kept
   as a draft whose step is `ai-proposed` with `source_id` the call's
-  interaction. The draft has no run: `data step try` runs it, and `data step
-  keep` refuses a draft nobody has tried, saying how to try it. Discarding
+  interaction. The draft has no run: `data step try <draft>` runs it in place,
+  so the same draft gets the run and its step stays `ai-proposed` with the
+  call's `source_id`; `data step keep` then keeps a step that says which call
+  wrote it, committed with `Provenance: ai-proposed`. `keep` refuses a draft
+  nobody has tried, saying how to try it. Discarding
   the draft takes out a file the proposal wrote unless it has been edited
   since.
 - **An answer that can't be used** (neither a template nor code, a template
