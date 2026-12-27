@@ -174,7 +174,8 @@ class CodeShown(_Shown):
     """Where a step's code came from. ``status``: ``unmodified`` (a template's file as Latris ships it),
     ``edited`` (``edit`` is the difference from the template), ``other-version`` (the file is of another
     version of the template than this Latris ships), ``own`` (no template) or ``missing`` (no file).
-    ``sentence`` says it in words."""
+    ``sentence`` says it in words. ``text`` is the file's text as it is now, empty when the file is
+    missing: read, never imported or run."""
 
     file: str
     template: str | None
@@ -182,6 +183,7 @@ class CodeShown(_Shown):
     status: Literal["unmodified", "edited", "other-version", "own", "missing"]
     sentence: str
     edit: str
+    text: str
 
 
 class StepDetail(_Shown):
@@ -198,8 +200,9 @@ class StepDetail(_Shown):
 @operation("data.step.show", cli="data step show", route=("GET", f"{STEPS}/{{step}}"), step=STEP,
            output=StepDetail, examples=[{"recipe": EXAMPLE_RECIPE, "step": "sorted"}])
 def step_show(inp: StepInput, ctx: OpContext) -> StepDetail:
-    """Show a step: what it reads, its settings, who wrote it, and where its code came from ("from template
-    lag, version 1, unmodified", or "edited from", with the edit). Reads files; runs nothing."""
+    """Show a step: what it reads, its settings, who wrote it, where its code came from ("from template
+    lag, version 1, unmodified", or "edited from", with the edit), and the code itself: the text of its
+    file. Reads files; runs nothing."""
     from latris.operations import recipe_edit
 
     recipe, step, code = recipe_edit.show_step(inp.recipe, inp.step, root=ctx.root)
@@ -210,4 +213,5 @@ def step_show(inp: StepInput, ctx: OpContext) -> StepDetail:
 def _code_shown(step: Any, code: Any) -> CodeShown:
     """Where *step*'s code came from (``recipe_edit.code_origin``), as the answer gives it."""
     return CodeShown(file=f"data/{step.file}", template=code.template, version=code.version,
-                     status=code.status, sentence=code.sentence, edit=code.edit)  # type: ignore[arg-type]
+                     status=code.status, sentence=code.sentence, edit=code.edit,  # type: ignore[arg-type]
+                     text=code.text)

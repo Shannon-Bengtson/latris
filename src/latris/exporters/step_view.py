@@ -143,6 +143,12 @@ def to_html(view: StepView) -> str:
     if view.failed_since:
         parts.append('<p class="warn">A newer run of this step failed, so this is the run before it. The error: '
                      f"{escape(view.failed_since)}</p>")
+    if view.checks:
+        parts.append("<h2>Checks on this run's output</h2><ul>" + "".join(
+            f"<li><code>{escape(c.check)}</code>"
+            + (f" ({escape(', '.join(f'{k}={v}' for k, v in c.params.items()))})" if c.params else "")
+            + (": passed" if c.passed else f": failed. {escape('; '.join(c.problems))}") + "</li>"
+            for c in view.checks) + "</ul>")
     parts.append(f'<p class="note">{_tag(False)} is worked out from every row of the table. {_tag(True)} is some '
                  "rows to look at, and nothing is worked out from them.</p>")
     if view.change is not None:

@@ -93,3 +93,22 @@ def test_an_input_that_cannot_be_shown_says_why_and_a_later_failure_is_said() ->
 def test_a_value_as_the_page_writes_it() -> None:
     assert [number(v) for v in (None, True, 3, 0.1 + 0.2, 1234567.891, "inf", "text")] == [
         "—", "true", "3", "0.3", "1.23457e+06", "inf", "text"]
+
+
+def test_the_page_lists_the_runs_check_results_escaped() -> None:
+    from latris.schema.recipes import CheckResult
+
+    plain = to_html(_view(BEFORE, AFTER, ["id"]))
+    assert "Checks on this run" not in plain  # a step that lists no check has no such part
+    view = _view(BEFORE, AFTER, ["id"]).model_copy(update={"checks": [
+        CheckResult(check="in-range", params={"column": "value", "minimum": 0}, passed=True),
+        CheckResult(check="steps/c.py:<b>few</b>", passed=False, problems=["5 rows < 6", "too & few"]),
+    ]})
+    html = to_html(view)
+    parser = _Tags()
+    parser.feed(html)
+    assert parser.open == []
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "Checks on this run's output" in text
+    assert "in-range (column=value, minimum=0): passed" in text.replace(" (", " (").replace("  ", " ")
+    assert "&lt;b&gt;few&lt;/b&gt;" in html and "5 rows &lt; 6; too &amp; few" in html
