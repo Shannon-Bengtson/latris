@@ -249,7 +249,7 @@ def test_a_handover_is_refused_unless_the_branch_holds_what_it_is_built_on():
 
 
 def _github(monkeypatch, branches: dict[str, dict[str, str]], issues: dict[str, list[dict]],
-            comments: dict[str, list[dict]]) -> list[str]:
+            comments: dict[str, list[dict]], commits: dict[str, list[dict]] | None = None) -> list[str]:
     """A GitHub that answers what ``pieces`` may ask, and the list of what it was asked."""
     asked: list[str] = []
 
@@ -261,6 +261,8 @@ def _github(monkeypatch, branches: dict[str, dict[str, str]], issues: dict[str, 
                     for name, sha in branches.get(repo, {}).items()]
         if rest.startswith("issues?state=open"):
             return issues.get(repo, [])
+        if rest.startswith("commits?"):
+            return (commits or {}).get(repo, [])
         return comments[f"{repo}#{rest.split('/')[1]}"]  # a finished piece's comments: a KeyError
 
     monkeypatch.setattr(nb, "_pages", pages)
@@ -282,6 +284,55 @@ def test_pieces_are_read_from_one_listing_of_the_branches_and_the_open_issues(mo
     assert (done["issue"], done["state"]) == ("latris#3", "closed")
     assert done["url"] == f"https://github.com/{OWNER}/latris/issues/3"
     assert nb.waiting([done, piece]) == 1
+
+
+def _took(branch: str, head: str, *more: str) -> dict:
+    """A default branch's commit as the batch writes one for a piece."""
+    trailers = "".join(f"\n{line}" for line in (f"Piece-branch: {branch}", f"Piece-head: {head}", *more))
+    return {"commit": {"message": f"A piece\n\nPart of #7{trailers}"}}
+
+
+def test_a_merged_piece_whose_issue_stays_open_is_landed_and_holds_nothing(monkeypatch):
+    """Its hand-over said ``Part of``, so the issue stays open and the branch is never tidied: until a
+    person closed it, it held its files, the tasks that wait on it and a place under the limit."""
+    task = "## Where to look\n\n`src/latris/a.py`\n"
+    issue = {"state": "open", "number": 7, "title": "Seven", "body": task, "labels": []}
+    branches = {"latris": {"agent/app-issue-7": "a" * 40}, "latris-app": {"agent/app-issue-7": "b" * 40}}
+    world = (branches, {"latris-app": [issue]}, {"latris-app#7": [said(HANDOVER)]})
+    both = {"latris": [_took("agent/app-issue-7", "a" * 40)], "latris-app": [_took("agent/app-issue-7", "b" * 40)]}
+    asked = _github(monkeypatch, *world, both)
+    (piece,) = nb.pieces(OWNER)
+    assert piece["state"] == "landed" and "merged" in piece["why"]
+    assert [path for path in asked if "/commits?" in path] == [  # one listing a repo, since the hand-over
+        f"repos/{OWNER}/{repo}/commits?per_page=100&since=2026-12-14T10:00:00Z" for repo in ("latris", "latris-app")]
+    assert nb.waiting([piece]) == 0 and nb.can_carry([piece]) == {}
+    piece["files"] = {"latris": ["src/latris/a.py"]}
+    assert nb.overlaps("latris", ["src/latris/a.py"], [piece]) == []
+    assert nb.overlaps("latris-app", ["src/latris/a.py"], [piece]) == []  # nor by what its task names
+    # a piece built on it is settled, as on a closed one; a later hand-over is built from the default branch
+    top = {"issue": "latris#9", "state": "ready", "on": {"latris-app#7": {"latris": "0" * 40}}, "layer": 1,
+           "founder": False, "why": ""}
+    assert nb.stack([piece, top])[1]["state"] == "ready" and top["layer"] == 1
+    assert nb.built_on(OWNER, ["latris-app#7"], HEADS, [], {}, [piece]) == ({}, {}, [])
+
+    # merged in one repository only, at another head, or by a commit that names two pieces: still ready
+    for commits in ({"latris": both["latris"]},
+                    {**both, "latris-app": [_took("agent/app-issue-7", "c" * 40)]},
+                    {**both, "latris-app": [_took("agent/app-issue-7", "b" * 40, "Piece-branch: agent/app-issue-8")]},
+                    {}):
+        _github(monkeypatch, *world, commits)
+        assert nb.pieces(OWNER)[0]["state"] == "ready"
+    # the newest commit naming the branch decides
+    _github(monkeypatch, *world, {**both, "latris": [_took("agent/app-issue-7", "a" * 40),
+                                                     _took("agent/app-issue-7", "9" * 40)]})
+    assert nb.pieces(OWNER)[0]["state"] == "landed"
+    # its builder pushes the rest: a piece again, holding its files
+    _github(monkeypatch, {**branches, "latris": {"agent/app-issue-7": "d" * 40}}, *world[1:], both)
+    (again,) = nb.pieces(OWNER)
+    assert again["state"] == "changed" and nb.waiting([again]) == 1
+    # a default branch that can't be read lands nothing
+    monkeypatch.setattr(nb, "_pages", lambda path: 1 / 0)
+    assert nb._merged(OWNER, "latris", "") == {}
 
 
 def test_finished_pieces_cost_no_calls(monkeypatch):

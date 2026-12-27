@@ -573,7 +573,13 @@ significant choice, a changed meaning or a weakened test, at most one per
 pair of pieces and three per batch. Each is a commit of its own after the
 pieces' (trailer `Batch-fix:`), so each piece's commit stays as it was
 reviewed, and is listed under `## Fixes I made`; the batch tells both
-pieces' issues. Anything else **sends the later piece back** to its
+pieces' issues. The same goes for a second-review finding that is right and
+is a sentence or two of documentation a piece left wrong (Markdown, a help
+topic, `llms.txt`): the batch corrects it to what the code and the other
+docs already say, as such a commit, within the three, and tells the piece's
+issue, where it used to send the whole piece back for it (the founder,
+2026-12-27). Never when the right wording is a choice, or the finding is
+about code. Anything else **sends the later piece back** to its
 builder with the reason (`nightly_batch.py send-back`), and the batch is
 built without it. A sent-back piece, or one the founder commented on, is
 its builder's again until it hands over anew.
@@ -618,7 +624,12 @@ freeing its empty branch (`clear` marks a task that is clear as being
 worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
 pieces that hold the same files and which goes first (the one the other's
 `## Waits on` names, otherwise the queue's order); only that one is reworked
-now. A piece with no commit of its own and no mark (hand-over, send-back,
+now. A piece that is merged while its issue stays open (its hand-over said
+`Part of`) is `landed`: every branch it has is still at the head the default
+branch took (the batch's `Piece-head:` trailer). It holds no file, isn't
+counted against `nightly_batch.LIMIT`, and a task that waits on it is offered
+and built from the default branch; when its builder pushes the rest it is a
+piece again. A piece with no commit of its own and no mark (hand-over, send-back,
 working) for `nightly_batch.STALE` holds nothing, and is listed as stale; one
 with neither goes by its issue's last change.
 
@@ -676,8 +687,11 @@ comment of numbered findings, each with a severity and its evidence. The
 pull request then carries one label: `review-passed` (nothing serious
 open), `review-disputed` (a blocker or major finding stands) or
 `review-missing` (the reviewer couldn't be reached: no key, no credit, the
-API down). A missing review blocks nothing. A review takes around ten
-minutes.
+API down; a call refused for the rate limit or answered with a server error
+is tried twice more first, minutes apart). A missing review blocks nothing.
+A review takes around ten minutes. Of a diff too large to send whole, source
+is sent first, then tests, then documentation, and the review names what it
+didn't read.
 
 **A piece is reviewed before the batch takes it.** `/review` on an issue
 (in latris, latris-site or latris-examples) reviews the piece handed over on
@@ -728,7 +742,9 @@ holds); not in
 latris-app, whose reviews run on that private repository's monthly Actions
 minutes: there the founder asks when they want one. The next night's batch
 answers the findings, as above, before it replaces that pull request: a
-finding about a piece that is right sends the piece back to its builder, one
+finding about a piece that is right sends the piece back to its builder
+(unless it is a sentence of documentation the batch may correct itself: "The
+nightly batch"), one
 about the batch's own conflict resolution is fixed in the rebuild, and one
 that a small fix of its is wrong sends back the pieces it reconciled. A comment
 saying the review didn't run needs no reply.
@@ -830,13 +846,17 @@ failing test and the machines it failed on; the scheduled backlog agents take
 commit, it tells the app's repository, which opens its own issue: what failed
 there is not written in this public one. A failure after the checks (the
 upload, the follow-up requests) opens the issue with `priority` and without
-`agent-ready`, since finishing it takes an account. The full test matrix
+`agent-ready`, since finishing it takes an account. A failure of the first
+job, which decides whether to release and which version, opens it like the
+library's when the run chose its own version on `main`: every later run would
+stop the same way. The full test matrix
 (Linux on each supported Python, macOS and Windows on the newest, Windows as
-three jobs that each run a third of the tests) runs only
-in a release and when CI is started by hand (`gh workflow run ci.yml --ref
-<branch>`, with `-f os=windows` or another to try one system alone); a pull
-request runs one machine, and a merged pull request's commit on `main` runs
-nothing.
+three jobs that each run a third of the tests) runs on every pull request
+into `main` (since 2026-12-27: a fault only Windows has is found before the
+merge, not by the next release), in a release, and when CI is started by hand
+(`gh workflow run ci.yml --ref <branch>`, with `-f os=windows` or another to
+try one system alone); a direct push to `main` runs one machine, and a merged
+pull request's commit on `main` runs nothing.
 
 **Releasing is the founder's call, and merging is how they make it.** With
 `AUTO_RELEASE` on, what is merged to `main` is on PyPI the next morning and
