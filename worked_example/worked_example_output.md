@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.32.0",
+  "latris_version": "0.33.0",
   "workflow": {
     "stages": [
       {
@@ -1082,7 +1082,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - Who did what: Latris recognises an AI agent from its shell (Claude Code sets `CLAUDECODE`; other agents set `AI_AGENT`). Then everything you create (nodes, links, values, evidence, assumptions, questions, findings) is recorded as AI-proposed and names you, `--by` / `--verified-by` default to `ai`, and every commit carries a `Recorded-by-agent:` line. Commits stay in the person's git name — they're responsible for the project. If your shell doesn't say you're an agent, `export LATRIS_AGENT=<your name>` first.
 - Approvals are the person's. `mature approve`, `mature review`, `signoff add`, `mapping approve`, closing an entry (`challenge close`, `question close`, ...), and a check or prose `--by human`, ask an agent for `--confirmed-by-person`. Pass it only when the person has looked at the thing themselves and asked you to record their decision — e.g. they read the model in the chat and said "approve the Workload → Burnout link", or "I checked smith2021 — it supports that". The commit then says you recorded it on their instruction. Don't pass it to approve your own work or to clear `gate communicate`; tell the person what's waiting for their review instead.
 - What is recorded about a thing: `latris provenance "<factor>"` (or `"From -> To"`, a source's key, a dataset's or saved scenario's name, a result's or finding's ID, `--model`) prints one block: how it came to be, whether a person has checked it, why, and the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. `latris provenance` alone is the register of every entry (`--kind question --open` narrows it). Every kind of entry has the same verbs and options: `latris <kind> add "..." [--target <thing>] [--attribute <attribute>] [--rationale "..."]`, then `list`, `show <id>`, `edit <id>`, `close <id> --rationale "..."` and `remove <id>` (kinds: `assumption`, `decision`, `exclusion`, `question`, `challenge`, `signoff`, `evidence`; `evidence add <thing> <attribute> <bibkey>` names its claim and source, or `--dataset <name> --column <column>` a dataset in the project as the evidence; a citation has no `close`, a sign-off no `edit`). A reason is always `--rationale`. Closing an entry is the person's call; you can `remove` an entry an AI proposed and nobody has checked, to correct a mistake.
-- Test the model before anyone relies on it: `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "..."` records what the model must do and why (`magnitude` holds an output within `--min`/`--max`; `monotonic --across "Factor=low..high" --expect increases`; `response-size --change ... --max 2` bounds the factor an output changes by; `extreme-condition` and `limiting-case` take `--set ... --equals V [--tolerance 1%]`; `ordering --observe A --above B`; `choice --observe model --chooses "<option>"` holds an MCDA, decision tree or Markov model to the option it must choose; on a causal loop diagram `direction --change "Factor=+"` (or `=-`) reads the sign the links carry and is inconclusive when routes disagree; `--from-scenario "<name>"` starts any of these from a saved scenario; `published-value --observe A --equals V --tolerance 1% --source <bibkey>` holds an output to a value a source reports and cites it on the test (`--source` works on any kind); `agreement --observe A --change ... --with-type <other type> --with-observe B --with-set ...` holds two model types of one project to move the same way (or, with `--tolerance`, to take the same value; or, when each side reads a choice such as `--cell decision_tree:best`, to choose the same option); `held-out-fit --observe A --dataset D --time COL --hold-out-after T --fit <constant>` (system dynamics) fits on the rows up to T inside the test and holds the model to the later rows by RMSE (or `--measure mae|bias|r2`) against a naive forecast, with your threshold as `--max`/`--min` (`--split holdout|k-fold|leave-one-out|grouped` holds rows out other ways, `--min-rows N` sets how many it needs, `--measure coverage --min 0.8` tests the model's 90% interval; a Bayesian network is scored on a dataset of cases by `log-loss`, `brier` or `accuracy`; a Markov strategy's "share in" a state is held to a Kaplan–Meier curve with `--time`, `--column <event>`, `--where "arm=drug"`); `implied-independence --observe A --independent-of B --given C --dataset D --max 0.1` (causal DAG) holds two factors the DAG implies independent given others to a partial correlation no larger than your threshold in a dataset, and is refused when the DAG doesn't imply it (`latris test implied` lists the ones it implies; `test implied --add --dataset D --max 0.1 --rationale "..."` writes a test for each; `--dependence rank` sees a dependence that isn't a straight line); `refutation --observe <outcome> --treatment <factor> --refuter placebo|negative-control|random-common-cause|subset --dataset D` (causal DAG) estimates an effect again where it should vanish or should not move; `--set "Factor=value"` and `--do "Factor=state"` set an input; `latris test kinds` lists the kinds and which model types can have them). A step of a recipe is tested the same way, against a case with a known answer: `latris test add limiting-case --step <recipe>/<step> --input 'ARG=[{rows}]'|ARG=<file in the project>|ARG=dataset:<name> [--dates ARG=column] --column <output column> [--where "column=value"] [--statistic min|max|mean|median|sum|std|max-abs|count|missing|distinct] --equals V [--tolerance X] --rationale "..."` (the kinds `direction`, `monotonic`, `magnitude`, `extreme-condition` and `limiting-case`; `--set "setting=value"`, `--change "input.column=+20%"` and `--across "setting=low..high"` move what the step is given); it reads as not run once the step's code or settings change, a step added from a template comes with the template's own tests, and step tests run from the command line only. `latris test run` runs them and records each outcome with the model it ran on; a test reads as not run once the model changes (`test run --stale`). `test run` also adds the checks Latris makes itself (units, probabilities summing to one, an SD model's step size, each recorded result coming out the same when run again, each sampled result holding with another seed and twice the samples), listed as set by Latris. A failure raises a question about the test; fix the model, or the person accepts it with `test waive <id> --rationale "..."`. Tests you write are AI-proposed until a person confirms them (`test confirm`), and confirming and waiving are the person's. `test list`, `test show <id>`, `test edit <id>` (a changed criterion is a different test: not run, and unconfirmed), `test retire <id> --rationale`. A build spec's `tests:` block carries them; a build runs them. The `testing` checkpoint asks the person about failures and the tests you wrote. The report's Model testing section shows every test, every failure, what was not tested and the range of each input the tests exercised. `latris predict` returns a `testing` block (counts, failed tests on a returned output, inputs outside the tested range). A claim about the world to check later is a test against outcomes: `latris prediction add "..." --horizon "by 2027-Q1" [--observe <output> --low X --high X | --value X | --probability 0.7] [--due YYYY-MM-DD]`; when the outcome is known, `latris prediction resolve <id> --observed X` (an interval decides confirmed or refuted) or `--confirmed`/`--refuted`/`--superseded --notes`; `latris prediction list` shows what is overdue and the Brier score of the resolved probability claims.
+- Test the model before anyone relies on it: `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "..."` records what the model must do and why (`magnitude` holds an output within `--min`/`--max`; `monotonic --across "Factor=low..high" --expect increases`; `response-size --change ... --max 2` bounds the factor an output changes by; `extreme-condition` and `limiting-case` take `--set ... --equals V [--tolerance 1%]`; `ordering --observe A --above B`; `choice --observe model --chooses "<option>"` holds an MCDA, decision tree or Markov model to the option it must choose; on a causal loop diagram `direction --change "Factor=+"` (or `=-`) reads the sign the links carry and is inconclusive when routes disagree; `--from-scenario "<name>"` starts any of these from a saved scenario; `published-value --observe A --equals V --tolerance 1% --source <bibkey>` holds an output to a value a source reports and cites it on the test (`--source` works on any kind); `agreement --observe A --change ... --with-type <other type> --with-observe B --with-set ...` holds two model types of one project to move the same way (or, with `--tolerance`, to take the same value; or, when each side reads a choice such as `--cell decision_tree:best`, to choose the same option); `held-out-fit --observe A --dataset D --time COL --hold-out-after T --fit <constant>` (system dynamics) fits on the rows up to T inside the test and holds the model to the later rows by RMSE (or `--measure mae|bias|r2`) against a naive forecast, with your threshold as `--max`/`--min` (`--split holdout|k-fold|leave-one-out|grouped` holds rows out other ways, `--min-rows N` sets how many it needs, `--measure coverage --min 0.8` tests the model's 90% interval; a Bayesian network is scored on a dataset of cases by `log-loss`, `brier` or `accuracy`; a Markov strategy's "share in" a state is held to a Kaplan–Meier curve with `--time`, `--column <event>`, `--where "arm=drug"`); `implied-independence --observe A --independent-of B --given C --dataset D --max 0.1` (causal DAG) holds two factors the DAG implies independent given others to a partial correlation no larger than your threshold in a dataset, and is refused when the DAG doesn't imply it (`latris test implied` lists the ones it implies; `test implied --add --dataset D --max 0.1 --rationale "..."` writes a test for each; `--dependence rank` sees a dependence that isn't a straight line); `refutation --observe <outcome> --treatment <factor> --refuter placebo|negative-control|random-common-cause|subset --dataset D` (causal DAG) estimates an effect again where it should vanish or should not move; `--set "Factor=value"` and `--do "Factor=state"` set an input; `latris test kinds` lists the kinds, which model types can have them and, with `--json`, the options a test of each takes; an option a kind doesn't take is refused). A step of a recipe is tested the same way, against a case with a known answer: `latris test add limiting-case --step <recipe>/<step> --input 'ARG=[{rows}]'|ARG=<file in the project>|ARG=dataset:<name> [--dates ARG=column] --column <output column> [--where "column=value"] [--statistic min|max|mean|median|sum|std|max-abs|count|missing|distinct] --equals V [--tolerance X] --rationale "..."` (the kinds `direction`, `monotonic`, `magnitude`, `extreme-condition` and `limiting-case`; `--set "setting=value"`, `--change "input.column=+20%"` and `--across "setting=low..high"` move what the step is given); it reads as not run once the step's code or settings change, a step added from a template comes with the template's own tests, and step tests run from the command line only. `latris test run` runs them and records each outcome with the model it ran on; a test reads as not run once the model changes (`test run --stale`). `test run` also adds the checks Latris makes itself (units, probabilities summing to one, an SD model's step size, each recorded result coming out the same when run again, each sampled result holding with another seed and twice the samples), listed as set by Latris. A failure raises a question about the test; fix the model, or the person accepts it with `test waive <id> --rationale "..."`. Tests you write are AI-proposed until a person confirms them (`test confirm`), and confirming and waiving are the person's. `test list`, `test show <id>`, `test edit <id>` (a changed criterion is a different test: not run, and unconfirmed), `test retire <id> --rationale`. A build spec's `tests:` block carries them; a build runs them. The `testing` checkpoint asks the person about failures and the tests you wrote. The report's Model testing section shows every test, every failure, what was not tested and the range of each input the tests exercised. `latris predict` returns a `testing` block (counts, failed tests on a returned output, inputs outside the tested range). A claim about the world to check later is a test against outcomes: `latris prediction add "..." --horizon "by 2027-Q1" [--observe <output> --low X --high X | --value X | --probability 0.7] [--due YYYY-MM-DD]`; when the outcome is known, `latris prediction resolve <id> --observed X` (an interval decides confirmed or refuted) or `--confirmed`/`--refuted`/`--superseded --notes`; `latris prediction list` shows what is overdue and the Brier score of the resolved probability claims.
 - Start from the library: `latris replicate list` lists textbook models rebuilt in Latris (every model type), each with its source and the results it must reproduce; `latris init <folder> --from <id>` makes one a project of your own, analyses run, with the results its source reports as its first tests (`latris test list`; if one says the result it reads is out of date after you change the model, run that analysis again, then `latris test run`). Good for showing someone what a model type does before building theirs. In such a project, `latris replicate changed` says what the library model says differently now (after an upgrade); `--ask` raises a question about each difference and changes nothing else.
 - Build a whole model in one step: `latris build --spec model.yaml` (YAML or JSON; `-` reads stdin) adds factors, links with polarity and reasons, sources, citations, assumptions (with target and rationale), questions, proposed findings, challenges, interpretation prose and the outcome as one commit, after checking the whole spec — `latris build --help` lists every key. Mark the outcome with `outcome:` (or `latris view role cld "<factor>" outcome`) so it isn't suggested as an intervention point.
 - Bring in or hand over a model in another tool's format: `latris import links.csv --format links-csv` reads a link list (CSV columns `from`, `to`, `polarity`, `weight`, `kind`, `confidence`, `rationale`, `description`; `source` and `target` are read as `from` and `to`) as one commit, recorded as imported; `latris export model --format links-csv` writes one and lists what it leaves out. `matrix-csv` (an adjacency matrix: `+`, `-`, a weight from -1 to 1, or `x` in each cell) and `graphml` work the same way. `latris export formats` lists the formats.
@@ -7971,7 +7971,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.32.0. Nothing was recorded.
+latris 0.33.0. Nothing was recorded.
 ```
 
 
@@ -9199,7 +9199,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.32.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.33.0.
 Nothing was recorded.
 ```
 
@@ -9958,7 +9958,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.32.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.33.0. 
 Nothing was recorded.
 ```
 
@@ -10382,7 +10382,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.32.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.33.0. 
 Nothing was recorded.
 ```
 
@@ -13451,7 +13451,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.32.0. Nothing was recorded.
+0.33.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -14974,7 +14974,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.32.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.33.0. 
 Nothing was recorded.
 ```
 
@@ -15469,7 +15469,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.32.0. Nothing was recorded.
+0.33.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -16790,6 +16790,14 @@ a causal DAG. The model types that have them: dag
 markov, sd
 ```
 
+_Each kind says which options a test of it takes, as a JSON schema an editor or a chat tool can build a form from: the required ones, the ones of which it needs one (a magnitude test's lower or upper bound), and what each names (`x-input`, as an analysis's options say it). `test add` refuses an option the kind doesn't take._
+
+### `latris --json test kinds magnitude`
+
+```
+{"result": [{"kind": "magnitude", "title": "Magnitude", "step": "test.behaviour", "step_name": "Behaviour tests", "holds": "An output lies within stated bounds.", "unable": null, "test_schema": {"title": "A magnitude test", "description": "An output lies within stated bounds.", "type": "object", "properties": {"rationale": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Why the model, or the step, must behave this way.", "title": "Rationale"}, "observe": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "The output the test reads: a factor's label or ID (a test of a step reads --column instead).", "title": "Output read", "x-input": "factor"}, "min": {"anyOf": [{"type": "number"}, {"type": "null"}], "default": null, "description": "magnitude: the lower bound, in the model's units. response-size: the least factor the output changes by.", "title": "At least"}, "max": {"anyOf": [{"type": "number"}, {"type": "null"}], "default": null, "description": "magnitude: the upper bound. response-size: the greatest factor (2 is doubling). implied-independence: how large a partial correlation still counts as none.", "title": "At most"}, "cell": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Which of the factor's results, when it has several.", "title": "Which result"}, "metric": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "What number of a time series: final (default), peak, peak-time, min, mean, total or at:T.", "title": "Measure", "x-input": "metric"}, "state": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Which state's probability, when the output is a distribution.", "title": "State", "x-input": "state"}, "change": {"default": [], "description": "Move an input by an amount: 'factor=+20%' or 'factor=-5' (a causal loop diagram: 'factor=+' or 'factor=-', up or down). Repeat for more.", "items": {"type": "string"}, "title": "Move inputs", "type": "array", "x-input": "assignments"}, "set_to": {"default": [], "description": "Set an input to a value, or observe a state: 'factor=0.5', 'factor=yes'. Repeat for more.", "items": {"type": "string"}, "title": "Set inputs", "type": "array", "x-input": "assignments"}, "do": {"default": [], "description": "Make a state so (an intervention, not an observation): 'factor=yes'.", "items": {"type": "string"}, "title": "Make so", "type": "array", "x-input": "assignments"}, "from_scenario": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Start from a saved scenario: its values are in place before the test's own changes.", "title": "Start from scenario", "x-input": "scenario"}, "statement": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "What the test says, in a sentence (written for you when left out).", "title": "Statement"}, "source": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "The reference the criterion comes from (its key, from `latris ref add`): cited on the test. published-value needs one.", "title": "Source"}, "model_type": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Which model type the test is of (default: the project's first).", "title": "Model type"}}, "required": ["observe", "rationale"], "anyOf": [{"required": ["min"]}, {"required": ["max"]}]}, "edit_schema": {"title": "A change to a magnitude test", "description": "A changed criterion is a different test: it reads as not run until it is run again.", "type": "object", "properties": {"statement": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "What the test says, in a sentence.", "title": "Statement"}, "rationale": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "description": "Why the model must behave this way.", "title": "Rationale"}, "min": {"anyOf": [{"type": "number"}, {"type": "null"}], "default": null, "description": "magnitude: the lower bound, in the model's units. response-size: the least factor the output changes by.", "title": "At least"}, "max": {"anyOf": [{"type": "number"}, {"type": "null"}], "default": null, "description": "magnitude: the upper bound. response-size: the greatest factor (2 is doubling). implied-independence: how large a partial correlation still counts as none.", "title": "At most"}, "clear": {"default": [], "description": "Drop one part of the criterion: min, max or tolerance.", "items": {"enum": ["min", "max"], "type": "string"}, "title": "Drop", "type": "array"}}, "required": []}}]}
+```
+
 _Write the expectation down with the reason for it: a deeper channel carries more water._
 
 ### `latris test add direction --observe Discharge --change Flow depth=+20% --expect increases --rationale A deeper channel carries more water.`
@@ -17280,7 +17288,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.32.0. Nothing was recorded.
+latris 0.33.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -17297,7 +17305,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 8 tests: 8 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.32.0. Nothing was recorded.
+latris 0.33.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -17347,7 +17355,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.32.0
+commit d97ec7948d · written with latris 0.33.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -17375,13 +17383,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.32.0. Nothing was recorded.
+signed-off, written with latris 0.33.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.32.0", "written_with": "0.32.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "8 tests: 8 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 8}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.33.0", "written_with": "0.33.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -17406,7 +17414,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.32.0
+commit 67ffce1e9a · written with latris 0.33.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -17422,7 +17430,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 8 tests: 8 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.32.0. Nothing was recorded.
+signed-off, written with latris 0.33.0. Nothing was recorded.
 ```
 
 
