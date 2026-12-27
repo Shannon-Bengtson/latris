@@ -1,7 +1,7 @@
 """The weekly mutation report (``scripts/mutation_report.py``): mutmut is started with the encoding
 warning on, which the test suite refuses to run without, and a mutmut run that failed and judged none of
-the mutants asked for is a failure, not an empty report, nor a report of what earlier runs left on file.
-Hermetic: mutmut is a stand-in."""
+the mutants asked for (it exited non-zero, or the timeout stopped it) is a failure, not an empty report,
+nor a report of what earlier runs left on file. Hermetic: mutmut is a stand-in."""
 
 from __future__ import annotations
 
@@ -25,8 +25,9 @@ class _Mutmut:
     """mutmut's answers: ``run`` exits with ``code``; ``results`` lists ``statuses``, one mutant each, once
     the run is over, and ``before`` (what earlier runs left on file; nothing by default) until then."""
 
-    def __init__(self, code: int, statuses: list[str], before: list[str] | None = None):
-        self.code, self.statuses, self.before = code, statuses, before or []
+    def __init__(self, code: int, statuses: list[str], before: list[str] | None = None, *,
+                 timeout: bool = False):
+        self.code, self.statuses, self.before, self.timeout = code, statuses, before or [], timeout
         self.ran = False
         self.calls: list[tuple[list[str], dict[str, str]]] = []
 
@@ -35,6 +36,9 @@ class _Mutmut:
         self.calls.append((args, env))
         if args[0] == "run":
             self.ran = True
+            if self.timeout:  # what subprocess.run raises once the run's timeout is up
+                raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"), output=b"mutmut said: still going\n",
+                                                stderr=None)
             return subprocess.CompletedProcess(cmd, self.code, stdout="mutmut said: the tests failed\n",
                                                stderr="")
         if args[0] == "results":
@@ -83,7 +87,7 @@ def test_a_failed_run_that_judged_some_mutants_still_reports_them(monkeypatch, c
     out = capsys.readouterr().out
     assert "2 of 2 changes to the code were caught" in out
     assert "Not judged: 1 not checked." in out
-    assert "mutmut stopped with exit code 1 after judging 1 of these in this run" in out
+    assert "mutmut stopped (exit code 1) after judging 1 of these in this run" in out
 
 
 # What mutmut leaves when its first run of the tests fails after an earlier run judged the same mutants:
@@ -119,6 +123,27 @@ def test_another_modules_judged_mutants_do_not_hide_a_failed_run(monkeypatch, ca
     # A failed run of one module isn't hidden by another module's earlier results on file.
     fake = _Mutmut(1, ["killed", "survived"])
     assert _main(monkeypatch, fake, "latris.operations._ft_engine*") == 1
+
+
+# A run stopped by the timeout (subprocess.TimeoutExpired) is a failed run too: when it judged nothing new,
+# the report would be empty, or only what earlier runs left on file, and exit 0 (#532).
+@pytest.mark.parametrize("before", [[], ["not checked"] * 3, _EARLIER])
+def test_a_run_stopped_by_the_timeout_before_judging_anything_is_a_failure(monkeypatch, capsys, before):
+    fake = _Mutmut(0, before, before=before, timeout=True)
+    assert _main(monkeypatch, fake, "--timeout", "5", "latris.operations._bn_canonical*") == 1
+    out, err = capsys.readouterr()
+    assert "mutmut said: still going" in err
+    assert "mutmut could not run: it stopped (the timeout at 5s)" in err
+    assert "No mutants were judged" not in out
+    assert "changes to the code were caught" not in out
+
+
+def test_a_run_stopped_by_the_timeout_after_judging_some_reports_them(monkeypatch, capsys):
+    fake = _Mutmut(0, ["killed", "survived", "not checked"], before=["not checked"] * 3, timeout=True)
+    assert _main(monkeypatch, fake, "--timeout", "5", "latris.operations._bn_canonical*") == 0
+    out = capsys.readouterr().out
+    assert "1 of 2 changes to the code were caught" in out
+    assert "mutmut stopped (the timeout at 5s) after judging 2 of these in this run" in out
 
 
 @pytest.mark.parametrize("statuses", [["not checked"], []])

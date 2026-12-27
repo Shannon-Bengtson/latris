@@ -9,7 +9,8 @@ argument to ``None``) and runs the tests that reach the changed function. A chan
 This script runs mutmut with the settings in ``pyproject.toml`` (``[tool.mutmut]``: which modules are
 changed, which tests judge them) and writes the result as Markdown: the score per module and each
 survivor's diff. It runs from ``.github/workflows/mutation.yml`` (weekly, and on demand) and exits 1
-only when mutmut itself could not run: it failed, and judged none of the mutants asked for in this run.
+only when mutmut itself could not run: it failed or was stopped by ``--timeout``, and judged none of the
+mutants asked for in this run.
 Survivors are information, like the health report's measurements: read them, and where one shows a
 missing check, write the test (or open an issue).
 
@@ -49,6 +50,13 @@ def mutmut(*args: str, timeout: int | None = None) -> subprocess.CompletedProces
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONWARNDEFAULTENCODING": "1"}
     return subprocess.run([sys.executable, "-m", "mutmut", *args], cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env)
+
+
+def _tail(text: str | bytes | None, n: int = 4000) -> str:
+    """The end of what mutmut printed (a stopped run's output can come back as bytes, or not at all)."""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="replace")
+    return (text or "")[-n:]
 
 
 def results() -> dict[str, str]:
@@ -143,27 +151,32 @@ def main() -> int:
         import fnmatch
         return {n: s for n, s in found.items() if not args.mutants or any(fnmatch.fnmatch(n, g) for g in args.mutants)}
 
-    note, run, before = "", None, {}
+    note, before = "", {}
+    failed, output = None, ""  # how this run failed, if it did, and what mutmut said
     if not args.report_only:
         before = asked_for(results())  # what earlier runs left on file, to tell this run's work from theirs
         run_args = ["run", *([f"--max-children={args.max_children}"] if args.max_children else []), *args.mutants]
         try:
             run = mutmut(*run_args, timeout=args.timeout)
-        except subprocess.TimeoutExpired:
-            note = (f"\nThe run was stopped at {args.timeout}s: these are the mutants judged by then. "
-                    "Run it again to carry on from there, or narrow it to one module.\n")
+            if run.returncode != 0:
+                failed, output = f"exit code {run.returncode}", _tail(run.stdout) + _tail(run.stderr)
+        except subprocess.TimeoutExpired as stopped:
+            failed, output = f"the timeout at {args.timeout}s", _tail(stopped.stdout) + _tail(stopped.stderr)
 
     found = asked_for(results())  # a report of what was asked for, not of everything mutmut has on file
-    if run is not None and run.returncode != 0:
-        # mutmut exits non-zero when its first, unchanged run of the tests fails, and leaves on file what
-        # earlier runs judged, so a failed run is told by this run having judged nothing new.
+    if failed:
+        # mutmut exits non-zero when its first, unchanged run of the tests fails, and a run stopped by the
+        # timeout may not have judged anything yet; either leaves on file what earlier runs judged, so a
+        # failed run is told by this run having judged nothing new.
         new = {n for n, s in judged(found).items() if before.get(n) != s}
         if not new:
-            sys.stderr.write((run.stdout or "")[-4000:] + (run.stderr or "")[-4000:])
-            print("\nmutmut could not run: the tests must pass on the unchanged code first", file=sys.stderr)
+            sys.stderr.write(output)
+            print(f"\nmutmut could not run: it stopped ({failed}) before it judged any mutant. When the "
+                  "tests fail on the unchanged code, they must pass first; when it was the timeout, raise "
+                  "--timeout or narrow the run to one module", file=sys.stderr)
             return 1
-        note += (f"\nmutmut stopped with exit code {run.returncode} after judging {len(new)} of these in this "
-                 "run; the rest are from earlier runs.\n")
+        note += (f"\nmutmut stopped ({failed}) after judging {len(new)} of these in this run; the rest are "
+                 "from earlier runs. Run it again to carry on from there, or narrow it to one module.\n")
     report = write_up(found, title=args.title, max_diffs=args.max_diffs) + note
     print(report)
     if args.out:
