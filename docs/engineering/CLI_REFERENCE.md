@@ -993,7 +993,9 @@ commit carries `Provenance: ai-proposed`. None runs a step: each has a route (`G
 `file`, the `template` it is a copy of, the `version`, a `status` (`unmodified`, `edited` with the `edit`
 as a diff from the template's text, `other-version` when the file is of another version of the template
 than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
-version 1, unmodified"); line endings don't count as an edit. A hand edit is a step too: `set_cells`,
+version 1, unmodified"), and the `text` of the file as it is now (empty when the file is missing; its
+line ends are `\n` whatever the file's are), read and never imported or run; line endings don't count as
+an edit. A hand edit is a step too: `set_cells`,
 `add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
 
 Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each step": a draft step):
@@ -1224,6 +1226,9 @@ step"). It reads the run's record and the stored tables and runs no step. It giv
 - otherwise the inputs and the output **side by side**, rows not matched, and it is not called a change:
   the step has no key, it reads several tables, or its key can't match the input's rows (the input lacks a
   key column, holds it as another type, or has more than one row with one key). `explanation` says which.
+- **the checks** (`checks`): what each check the step lists found on that run's output, as the run's
+  record has it (`check`, `params`, `passed`, `problems`); none for a step that lists no check. A check
+  that fails makes its run a failed one, so the results beside a `failed_since` are those of the run shown.
 
 Counts, statistics and the lists of changes are worked out over every row; only the rows shown are a
 sample, and they are labelled so (`sample.sampled`, and `whole_table` and `sampled` name the parts of the

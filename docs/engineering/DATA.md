@@ -915,6 +915,8 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 
 - **The change is against one input.** A step that reads several tables has them side by side with its
   output.
+- **The run's check results are part of the view** (`checks`, the record's own list): what each check
+  the step lists found on the output shown. They are read from the record; no check is run again.
 - **A key must identify a row of the output**, since that is what a step's `key` says: a key that names
   more than one is refused, with the duplicated keys named. A key that can't match the *input's* rows (no
   such column there, another type, more than one row with one key, as before a step that removes
