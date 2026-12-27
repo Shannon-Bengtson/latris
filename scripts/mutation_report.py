@@ -9,9 +9,9 @@ argument to ``None``) and runs the tests that reach the changed function. A chan
 This script runs mutmut with the settings in ``pyproject.toml`` (``[tool.mutmut]``: which modules are
 changed, which tests judge them) and writes the result as Markdown: the score per module and each
 survivor's diff. It runs from ``.github/workflows/mutation.yml`` (weekly, and on demand) and exits 1
-only when mutmut itself could not run: it failed, and judged none of the mutants asked for. Survivors are
-information, like the health report's measurements: read them, and where one shows a missing check, write
-the test (or open an issue).
+only when mutmut itself could not run: it failed, and judged none of the mutants asked for in this run.
+Survivors are information, like the health report's measurements: read them, and where one shows a
+missing check, write the test (or open an issue).
 
     python scripts/mutation_report.py                                   # every configured module
     python scripts/mutation_report.py "latris.operations._ft_engine*"   # one module's mutants
@@ -138,8 +138,14 @@ def main() -> int:
     ap.add_argument("--report-only", action="store_true", help="write up the last run without running again")
     args = ap.parse_args()
 
-    note, run = "", None
+    def asked_for(found: dict[str, str]) -> dict[str, str]:
+        """What mutmut has on file, narrowed to the mutants asked for (all of them, with no glob)."""
+        import fnmatch
+        return {n: s for n, s in found.items() if not args.mutants or any(fnmatch.fnmatch(n, g) for g in args.mutants)}
+
+    note, run, before = "", None, {}
     if not args.report_only:
+        before = asked_for(results())  # what earlier runs left on file, to tell this run's work from theirs
         run_args = ["run", *([f"--max-children={args.max_children}"] if args.max_children else []), *args.mutants]
         try:
             run = mutmut(*run_args, timeout=args.timeout)
@@ -147,16 +153,17 @@ def main() -> int:
             note = (f"\nThe run was stopped at {args.timeout}s: these are the mutants judged by then. "
                     "Run it again to carry on from there, or narrow it to one module.\n")
 
-    found = results()
-    if args.mutants:  # a report of what was asked for, not of everything mutmut has on file
-        import fnmatch
-        found = {n: s for n, s in found.items() if any(fnmatch.fnmatch(n, g) for g in args.mutants)}
-    # mutmut exits non-zero when its first, unchanged run of the tests fails. It still lists every mutant
-    # then, each as not checked, so the failure is told by none of them having been judged.
-    if run is not None and run.returncode != 0 and not judged(found):
-        sys.stderr.write((run.stdout or "")[-4000:] + (run.stderr or "")[-4000:])
-        print("\nmutmut could not run: the tests must pass on the unchanged code first", file=sys.stderr)
-        return 1
+    found = asked_for(results())  # a report of what was asked for, not of everything mutmut has on file
+    if run is not None and run.returncode != 0:
+        # mutmut exits non-zero when its first, unchanged run of the tests fails, and leaves on file what
+        # earlier runs judged, so a failed run is told by this run having judged nothing new.
+        new = {n for n, s in judged(found).items() if before.get(n) != s}
+        if not new:
+            sys.stderr.write((run.stdout or "")[-4000:] + (run.stderr or "")[-4000:])
+            print("\nmutmut could not run: the tests must pass on the unchanged code first", file=sys.stderr)
+            return 1
+        note += (f"\nmutmut stopped with exit code {run.returncode} after judging {len(new)} of these in this "
+                 "run; the rest are from earlier runs.\n")
     report = write_up(found, title=args.title, max_diffs=args.max_diffs) + note
     print(report)
     if args.out:

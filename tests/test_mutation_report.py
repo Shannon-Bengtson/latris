@@ -1,6 +1,7 @@
 """The weekly mutation report (``scripts/mutation_report.py``): mutmut is started with the encoding
 warning on, which the test suite refuses to run without, and a mutmut run that failed and judged none of
-the mutants asked for is a failure, not an empty report. Hermetic: mutmut is a stand-in."""
+the mutants asked for is a failure, not an empty report, nor a report of what earlier runs left on file.
+Hermetic: mutmut is a stand-in."""
 
 from __future__ import annotations
 
@@ -21,20 +22,24 @@ _MUTANT = "latris.operations._bn_canonical.x_expand_noisy_or__mutmut_{}"
 
 
 class _Mutmut:
-    """mutmut's answers: ``run`` exits with ``code``; ``results`` lists ``statuses``, one mutant each."""
+    """mutmut's answers: ``run`` exits with ``code``; ``results`` lists ``statuses``, one mutant each, once
+    the run is over, and ``before`` (what earlier runs left on file; nothing by default) until then."""
 
-    def __init__(self, code: int, statuses: list[str]):
-        self.code, self.statuses = code, statuses
+    def __init__(self, code: int, statuses: list[str], before: list[str] | None = None):
+        self.code, self.statuses, self.before = code, statuses, before or []
+        self.ran = False
         self.calls: list[tuple[list[str], dict[str, str]]] = []
 
     def __call__(self, cmd, *, env, **kwargs):
         args = cmd[3:]  # python -m mutmut ...
         self.calls.append((args, env))
         if args[0] == "run":
+            self.ran = True
             return subprocess.CompletedProcess(cmd, self.code, stdout="mutmut said: the tests failed\n",
                                                stderr="")
         if args[0] == "results":
-            out = "".join(f"    {_MUTANT.format(i)}: {s}\n" for i, s in enumerate(self.statuses, 1))
+            statuses = self.statuses if self.ran else self.before
+            out = "".join(f"    {_MUTANT.format(i)}: {s}\n" for i, s in enumerate(statuses, 1))
             return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
@@ -53,7 +58,7 @@ def test_mutmut_is_started_with_the_encoding_warning_on(monkeypatch, capsys):
     assert fake.calls, "mutmut was never started"
     for args, env in fake.calls:
         assert env.get("PYTHONWARNDEFAULTENCODING") == "1", args
-    assert fake.calls[0][0] == ["run", "latris.operations._bn_canonical*"]
+    assert ["run", "latris.operations._bn_canonical*"] in [args for args, _ in fake.calls]
     assert "1 of 2 changes to the code were caught" in capsys.readouterr().out
 
 
@@ -73,11 +78,41 @@ def test_a_failed_run_with_nothing_on_file_is_a_failure(monkeypatch, capsys):
 
 
 def test_a_failed_run_that_judged_some_mutants_still_reports_them(monkeypatch, capsys):
-    fake = _Mutmut(1, ["killed", "killed", "not checked"])
+    fake = _Mutmut(1, ["killed", "killed", "not checked"], before=["killed", "not checked", "not checked"])
     assert _main(monkeypatch, fake, "latris.operations._bn_canonical*") == 0
     out = capsys.readouterr().out
     assert "2 of 2 changes to the code were caught" in out
     assert "Not judged: 1 not checked." in out
+    assert "mutmut stopped with exit code 1 after judging 1 of these in this run" in out
+
+
+# What mutmut leaves when its first run of the tests fails after an earlier run judged the same mutants:
+# mutmut exits 1 and the earlier results are still on file (seen with mutmut 3.10.0).
+_EARLIER = ["killed", "survived", "not checked"]
+
+
+def test_a_failed_run_is_not_hidden_by_earlier_results_of_the_same_module(monkeypatch, capsys):
+    fake = _Mutmut(1, _EARLIER, before=_EARLIER)
+    assert _main(monkeypatch, fake, "latris.operations._bn_canonical*") == 1
+    out, err = capsys.readouterr()
+    assert "mutmut could not run" in err
+    assert "changes to the code were caught" not in out
+
+
+def test_a_failed_run_of_every_module_is_not_hidden_by_earlier_results(monkeypatch, capsys):
+    fake = _Mutmut(1, _EARLIER, before=_EARLIER)
+    assert _main(monkeypatch, fake) == 1
+    assert fake.calls[1][0] == ["run"]
+    assert "mutmut could not run" in capsys.readouterr().err
+
+
+def test_a_finished_run_reports_earlier_results_too(monkeypatch, capsys):
+    # mutmut keeps what it judged between runs and judges only the rest: a run that ends well reports both.
+    fake = _Mutmut(0, ["killed", "survived", "killed"], before=_EARLIER)
+    assert _main(monkeypatch, fake, "latris.operations._bn_canonical*") == 0
+    out = capsys.readouterr().out
+    assert "2 of 3 changes to the code were caught" in out
+    assert "mutmut stopped" not in out
 
 
 def test_another_modules_judged_mutants_do_not_hide_a_failed_run(monkeypatch, capsys):

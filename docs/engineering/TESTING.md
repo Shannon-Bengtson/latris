@@ -466,9 +466,10 @@ These runs look at what a push doesn't:
   `<` to `<=`, a `+` to `-`, an argument to `None`) and runs the tests that reach each change. A change
   the tests pass with is a *survivor*: behaviour no test holds in place. The report (the run's summary
   page, kept as an artifact for 90 days) gives the share caught per module and each survivor's diff. It
-  never fails on a survivor, only if mutmut can't run: when mutmut fails and none of the mutants asked
-  for was judged (its first, unchanged run of the tests failed), the script prints mutmut's output and
-  exits 1, so the run is red rather than an empty report. The script starts mutmut with
+  never fails on a survivor, only if mutmut can't run: when mutmut fails and judged none of the mutants
+  asked for in that run (its first, unchanged run of the tests failed; what earlier runs judged is still on
+  file, and doesn't count), the script prints mutmut's output and exits 1, so the run is red rather than
+  an empty or stale report. The script starts mutmut with
   `PYTHONWARNDEFAULTENCODING=1`, which the suite asks for ("Every machine") and can't add itself to a
   run inside mutmut's process. The modules changed and the tests that judge them
   are in `pyproject.toml` (`[tool.mutmut]`): pure kernels with quick tests, because every mutant runs
