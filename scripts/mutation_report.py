@@ -9,8 +9,9 @@ argument to ``None``) and runs the tests that reach the changed function. A chan
 This script runs mutmut with the settings in ``pyproject.toml`` (``[tool.mutmut]``: which modules are
 changed, which tests judge them) and writes the result as Markdown: the score per module and each
 survivor's diff. It runs from ``.github/workflows/mutation.yml`` (weekly, and on demand) and exits 1
-only when mutmut itself could not run. Survivors are information, like the health report's
-measurements: read them, and where one shows a missing check, write the test (or open an issue).
+only when mutmut itself could not run: it failed, and judged none of the mutants asked for. Survivors are
+information, like the health report's measurements: read them, and where one shows a missing check, write
+the test (or open an issue).
 
     python scripts/mutation_report.py                                   # every configured module
     python scripts/mutation_report.py "latris.operations._ft_engine*"   # one module's mutants
@@ -42,7 +43,10 @@ MISSED = ("survived", "no tests")
 
 
 def mutmut(*args: str, timeout: int | None = None) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    # mutmut runs the tests inside its own process, which the test suite can't start again with the
+    # encoding warning switched on (tests/conftest.py refuses to run without it; TESTING.md -> "Every
+    # machine"), so mutmut is started with it.
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONWARNDEFAULTENCODING": "1"}
     return subprocess.run([sys.executable, "-m", "mutmut", *args], cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
@@ -50,6 +54,11 @@ def mutmut(*args: str, timeout: int | None = None) -> subprocess.CompletedProces
 def results() -> dict[str, str]:
     out = mutmut("results", "--all", "true").stdout
     return {m["name"]: m["status"].strip() for m in map(_RESULT.match, out.splitlines()) if m}
+
+
+def judged(found: dict[str, str]) -> dict[str, str]:
+    """The mutants the tests have been run against: caught or not, leaving out those never checked."""
+    return {n: s for n, s in found.items() if s in CAUGHT + MISSED}
 
 
 def where(name: str) -> tuple[str, str]:
@@ -67,14 +76,14 @@ def diff(name: str) -> str:
 
 
 def write_up(found: dict[str, str], *, title: str, max_diffs: int) -> str:
-    judged = {n: s for n, s in found.items() if s in CAUGHT + MISSED}
+    done = judged(found)
     lines = [f"# {title}", ""]
-    if not judged:
+    if not done:
         return "\n".join([*lines, "No mutants were judged: nothing matched, or the run didn't finish.", ""])
-    caught = sum(s in CAUGHT for s in judged.values())
+    caught = sum(s in CAUGHT for s in done.values())
     lines += [
-        f"**{caught} of {len(judged)} changes to the code were caught by the tests "
-        f"({100 * caught / len(judged):.1f}%); {len(judged) - caught} were not.**",
+        f"**{caught} of {len(done)} changes to the code were caught by the tests "
+        f"({100 * caught / len(done):.1f}%); {len(done) - caught} were not.**",
         "",
         "A change that isn't caught is behaviour no test holds in place. Some are harmless (the change "
         "leaves the result the same); the rest are missing checks.",
@@ -83,7 +92,7 @@ def write_up(found: dict[str, str], *, title: str, max_diffs: int) -> str:
         "|---|---|---|---|---|",
     ]
     by_module: dict[str, Counter[str]] = defaultdict(Counter)
-    for name, status in judged.items():
+    for name, status in done.items():
         by_module[where(name)[0]]["caught" if status in CAUGHT else "missed"] += 1
     for module in sorted(by_module):
         c, m = by_module[module]["caught"], by_module[module]["missed"]
@@ -92,7 +101,7 @@ def write_up(found: dict[str, str], *, title: str, max_diffs: int) -> str:
     if other:
         lines += ["", "Not judged: " + ", ".join(f"{n} {status}" for status, n in sorted(other.items())) + "."]
 
-    missed = sorted(n for n, s in judged.items() if s in MISSED)
+    missed = sorted(n for n, s in done.items() if s in MISSED)
     if missed:
         lines += ["", "## Not caught", "",
                   "By function. Reproduce one with `python -m mutmut show <name>`; `python -m mutmut apply "
@@ -129,7 +138,7 @@ def main() -> int:
     ap.add_argument("--report-only", action="store_true", help="write up the last run without running again")
     args = ap.parse_args()
 
-    note = ""
+    note, run = "", None
     if not args.report_only:
         run_args = ["run", *([f"--max-children={args.max_children}"] if args.max_children else []), *args.mutants]
         try:
@@ -137,17 +146,17 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             note = (f"\nThe run was stopped at {args.timeout}s: these are the mutants judged by then. "
                     "Run it again to carry on from there, or narrow it to one module.\n")
-        else:
-            # mutmut exits non-zero when its first, unchanged run of the tests fails: nothing to report.
-            if run.returncode != 0 and not results():
-                sys.stderr.write((run.stdout or "")[-4000:] + (run.stderr or "")[-4000:])
-                print("mutmut could not run: the tests must pass on the unchanged code first", file=sys.stderr)
-                return 1
 
     found = results()
     if args.mutants:  # a report of what was asked for, not of everything mutmut has on file
         import fnmatch
         found = {n: s for n, s in found.items() if any(fnmatch.fnmatch(n, g) for g in args.mutants)}
+    # mutmut exits non-zero when its first, unchanged run of the tests fails. It still lists every mutant
+    # then, each as not checked, so the failure is told by none of them having been judged.
+    if run is not None and run.returncode != 0 and not judged(found):
+        sys.stderr.write((run.stdout or "")[-4000:] + (run.stderr or "")[-4000:])
+        print("\nmutmut could not run: the tests must pass on the unchanged code first", file=sys.stderr)
+        return 1
     report = write_up(found, title=args.title, max_diffs=args.max_diffs) + note
     print(report)
     if args.out:
