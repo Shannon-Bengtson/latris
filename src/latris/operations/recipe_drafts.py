@@ -17,7 +17,9 @@ try, keep or discard removes it.
 
 **Who proposed it.** A step tried while an AI agent drives is ``ai-proposed``, and stays so when a person
 keeps it: the kept step carries the draft's origin, and the commit (the person's, as every commit is) says
-``Provenance: ai-proposed``.
+``Provenance: ai-proposed``. A draft an AI wrote (``operations/step_proposals.py``) is tried in place
+(``try_draft``, ``data step try <draft>``): it gets the run, and its step keeps its origin and the call's
+``source_id``, so the step kept says which call wrote it.
 
 Trying runs a project's own code, so it is the command line's, as ``data run`` is (DATA.md → "Where it
 runs"); a server tries a draft only through a runner its host supplies (``operations/recipe_runner.py``), and
@@ -45,6 +47,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import new_id
+from latris.schema.common import now_utc
 from latris.schema.recipes import DraftStep, Recipe, Step, valid_name
 
 if TYPE_CHECKING:
@@ -294,10 +297,52 @@ def try_step(
     return tried
 
 
+def try_draft(
+    query: str, *, ai: bool = False, sample: int = step_view.SAMPLE_ROWS, listed: int = step_view.LISTED,
+    root: Path | None = None,
+) -> Tried:
+    """Run a draft that is already on this machine, in place: the same draft gets the run, and no second one
+    is made. This is how a draft an AI wrote (``data step propose``), which nothing has run, is tried: its step
+    stays ``ai-proposed`` with the call's ``source_id``, so the step that is kept still says who wrote it. A
+    draft tried before is run again the same way.
+
+    Refused, and the draft discarded, when what it was written or tried against has changed since, as
+    ``keep_step`` refuses one. A combined draft is tried with ``data step combine``, which also says whether
+    its output is identical to the steps' it replaces; a draft whose code was sent with a try through a
+    host's runner is tried there again."""
+    for what, value in (("sample", sample), ("listed", listed)):
+        if not 0 <= value <= step_view.MOST:
+            raise ValueError(f"{what} is {value}: give a number from 0 to {step_view.MOST}")
+    paths = require_project(root)
+    if not query.startswith("draft_"):
+        raise ValueError(f"{query!r} isn't a draft's ID: give a draft's ID alone (draft_…, as `latris data step "
+                         "drafts` lists them) to try that draft, or a recipe and a step's name to try a new one")
+    draft = find_draft(paths, query)
+    if not _current(paths, draft):
+        _remove(paths, draft)
+        raise ValueError(f"draft {draft.id} ({draft.step.name} in {draft.recipe}) was written against a recipe, "
+                         "code or data that has changed since, so it is discarded: propose or try it again")
+    combined = draft.combines
+    if combined is not None:
+        raise ValueError(f"draft {draft.id} replaces steps {', '.join(combined.names)}: try it with latris data "
+                         f"step combine {draft.recipe} {' '.join(combined.names)} --run {draft.step.run}, which "
+                         "also says whether its output is identical to theirs")
+    if draft.code:
+        raise ValueError(f"draft {draft.id} was tried with code sent to a host's runner, which this project "
+                         "doesn't hold yet: try it there again, or keep or discard it")
+    recipe = recipes.get_recipe(draft.recipe_id, paths.root)
+    step = draft.step
+    if ai and step.origin != "ai-proposed":  # an agent running a person's draft: as `try_step` marks it
+        step = step.model_copy(update={"origin": "ai-proposed"})
+    return _try(paths, recipe, step, draft.replaces, [], sample=sample, listed=listed, draft=draft)
+
+
 def _try(
     paths: ProjectPaths, recipe: Recipe, step: Step, replaces: str | None, copied: list[Path], *,
-    sample: int, listed: int,
+    sample: int, listed: int, draft: DraftStep | None = None,
 ) -> Tried:
+    """Run *step* as a draft. With *draft*, it is that draft's run: the draft keeps its ID, the files copied
+    in for it and its step's provenance, and gets the run, its basis and the time of the try."""
     after = with_draft(recipe, step, replaces)
     wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
     if wrong:
@@ -332,9 +377,13 @@ def _try(
     # Worked out once the try has run: a dataset the run fetched from the remote is read as it now is here,
     # so the draft isn't taken for one tried against data that has since changed.
     basis = _basis(paths, recipe, step, replaces)
-    draft = DraftStep(id=new_id("draft"), recipe_id=recipe.id, recipe=recipe.name, step=step, replaces=replaces,
-                      basis=basis, run=result,
-                      copied=[f.relative_to(paths.data_dir).as_posix() for f in copied])
+    if draft is not None:
+        draft = draft.model_copy(update={"step": step, "recipe": recipe.name, "basis": basis, "run": result,
+                                         "tried_at": now_utc()})
+    else:
+        draft = DraftStep(id=new_id("draft"), recipe_id=recipe.id, recipe=recipe.name, step=step,
+                          replaces=replaces, basis=basis, run=result,
+                          copied=[f.relative_to(paths.data_dir).as_posix() for f in copied])
     _write(paths, draft)
     view = None
     if result.stored_as is not None and result.output_type == "table":
@@ -367,8 +416,7 @@ def keep_step(query: str, *, ai: bool = False, root: Path | None = None) -> tupl
     if draft.run is None:
         how = (f"latris data step combine {draft.recipe} {' '.join(combined.names)} --run {draft.step.run}"
                if combined is not None else
-               f"latris data step try {draft.recipe} {draft.step.name} --run {draft.step.run} "
-               + _try_options(draft.step))
+               f"latris data step try {draft.id}")
         raise ValueError(f"draft {draft.id} ({draft.step.name}) hasn't been tried: nothing has run it. Try it "
                          f"first ({how}), or discard it")
     if not draft.run.succeeded:
@@ -428,15 +476,6 @@ def _commit_kept(paths: ProjectPaths, draft: DraftStep, recipe: Recipe, after: R
                                      f"output: {draft.run.output}{replaced}",
                                 files=[*files, *tests])
     return sha
-
-
-def _try_options(step: Step) -> str:
-    """The ``--input`` and ``--set`` options that give a try *step*'s wiring and settings."""
-    import json
-    import shlex
-
-    return " ".join([*(f"--input {shlex.quote(f'{a}={s}')}" for a, s in step.inputs.items()),
-                     *(f"--set {shlex.quote(f'{k}={json.dumps(v)}')}" for k, v in step.params.items())])
 
 
 def _template_files(paths: ProjectPaths, draft: DraftStep) -> list[Path]:

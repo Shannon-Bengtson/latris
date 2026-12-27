@@ -3315,7 +3315,12 @@ def build_example(ex: WorkedExample) -> None:
                    "Keep only the age bands of fifty and over", "--input", "table=rounded"])
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
-    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("Trying it by its ID runs that draft as it is, in place: it gets its run and no second draft is made, "
+            "so the step that is kept still says the AI wrote it and which call did (its origin and source), "
+            "and the commit says Provenance: ai-proposed.")
+    ex.run(["data", "step", "try", _draft.group(1) if _draft else "missing", "--sample", "3", "--listed", "3"])
+    ex.run(["data", "step", "drafts"])
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
     ex.note("Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is "
             "registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system "
             "from the file where it follows the CF conventions, and lists what the file doesn't say rather than "
