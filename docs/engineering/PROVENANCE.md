@@ -247,7 +247,10 @@ thing's sign-off must lapse when something it was computed from does.
 For a made thing, "what it says" is every stored field but the provenance
 fields that say where it came from and who checked it (`origin`,
 `source_id`, `checked`): checking a thing, or recording where it came from,
-lapses nothing. Its `rationale` is part of what it says.
+lapses nothing. Its `rationale` is part of what it says. A field its file
+leaves out while it is unset (`OMIT_WHEN_DEFAULT` on its schema class) is
+not part of what it says until it is set, so adding such a field to the
+schema lapses no sign-off given before.
 
 A check (`checked`) is a person's own look at a thing as it is recorded, so
 it follows that thing alone, on a computed thing too: a result's check is of

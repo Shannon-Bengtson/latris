@@ -799,9 +799,14 @@ latris data remove <name>                # the registration and the evidence abo
 (`data/datasets.yaml`): the bytes' `fingerprint`, `size` and `retrieved_at`, where they came from
 (`location`: `--location` as given, or else the file's path in the project, or its name when it is outside),
 the reference it is cited by (`--reference`, stored as `reference_id`), its `kind` (`table`) and `format`
-(`csv` or `tsv`), and its columns. A name already registered with changed bytes is a new version: a new
-fingerprint, the earlier bytes kept in `history`, and a person's check cleared. The same bytes again change
-nothing (no commit; `--json` gives `commit_sha: null`). The app uploads a file instead
+(`csv` or `tsv`), and its columns. A table is also put in the store as a Parquet copy that a step asking
+for it lazily reads in part, named on the registration with the table's fingerprint (`table_stored_as`,
+`table_fingerprint`; DATA.md → "Datasets" says which tables get one). A name already registered with changed
+bytes is a new version: a new fingerprint, the earlier bytes kept in `history`, and a person's check cleared.
+The same bytes again change nothing (no commit; `--json` gives `commit_sha: null`), unless the dataset was
+registered before copies were made (it then gets its copy), or its copy holds another table than the file
+reads as here (made under a pandas that reads the file's types differently; it is replaced): either is a commit
+that isn't a new version and clears a person's check of the dataset, since its registration changed. Without pyarrow installed a table is registered with no copy. The app uploads a file instead
 (`POST /api/datasets/upload`, which records the uploaded file's name as `location`); a page of rows
 (`GET /api/datasets/{dataset}/preview`), a column's statistics (`GET /api/datasets/{dataset}/stats/{column}`)
 and a column's role and description (`PATCH /api/datasets/{dataset}/columns/{column}`) are read from the

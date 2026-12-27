@@ -83,7 +83,8 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   machine with little disk can't hold. So a run asks for the objects each step reads just before the
   step runs (`operations/data_remote.ensure`): the bytes of a registered dataset when the run first reads
   it, and the output of an earlier step. Which objects those are is each kind of data's to say ("A kind
-  of data", below): one object for a table or a NetCDF file; for a grid's folder its manifest and then
+  of data", below): one object for a table or a NetCDF file, and for a table dataset a step asks for
+  lazily also the Parquet copy of its table ("Datasets", below); for a grid's folder its manifest and then
   every file the manifest names, so the whole folder is here before it is opened. One the local store
   lacks comes from the remote, checked
   against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
@@ -149,6 +150,42 @@ was retrieved, its licence and citation, and its metadata. The metadata follows 
 exist: Frictionless Table Schema for tables (columns, types, units, missing-value markers); the CF
 conventions for grids (dimensions, units, calendar), read from the file where it follows them;
 extent and coordinate system as STAC writes them for anything spatial.
+
+A table (a CSV or TSV file) is kept in the store twice: the bytes it was registered with, and a Parquet
+copy of its table, made when it is registered and named on the registration with the table's
+fingerprint (`table_stored_as`, `table_fingerprint`; `operations/_table_copy.py`). The copy is what a
+step that asks for the dataset lazily scans (below, "A large table, lazily"), and it is one of the
+objects the project needs, so `data push`, `data pull` and `data store status` carry it. It is made a
+batch of rows at a time and fingerprinted from the copy itself, so registering a table doesn't hold
+the whole of it (the next paragraph says when it does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
+alone.
+
+**The copy is the table the loader reads, or it isn't made.** Everything else reads a dataset's bytes
+whole through the one loader, where a column's type is settled from all of its values; a batch's type
+comes from its own values alone. So the file is read twice, first only to see what each column is in
+each batch, and the copy is made only where that settles the type the whole read gives: whole numbers
+throughout; whole numbers and decimals (decimals, unless a value is too large for a decimal to hold a
+whole number exactly); true and false throughout; text throughout, no value of which would read as a
+number or as true or false on its own. Batches with no value at all fit a column of decimals or of
+text. Anything else (numbers in one batch and text in another, text with a number-like value,
+integers too large for the table's type, a file with no rows) and the dataset is registered from the
+whole table, as it always was, and its copy is that table, stored with its fingerprint: nothing has
+to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
+that reads as mixed values) has no copy, and a step that asks for it lazily is served as below. A
+dataset registered before the copy existed has neither field and is read as it always was;
+registering the same bytes again gives it the copy. That is not a new version, but it is a change to
+the registration, so a person's check of the dataset is cleared and a sign-off about it reads as given
+for an earlier state (PROVENANCE.md → "What a sign-off covers"). Where pyarrow
+isn't installed (it comes with the `data` extra; reading a CSV file needs pandas alone) a table is
+registered without a copy, the same way.
+
+**One run, one fingerprint for a dataset.** The registration's fingerprint is the table's as it read
+where the copy was made, and a step handed the dataset whole records the table as it reads here.
+They are the same table unless the two machines' pandas read the file's types differently. Where
+they differ, a run in which one step reads the dataset whole and another lazily fails at the second
+of them and says so, rather than record both. Registering the same file again there replaces the
+copy with the table as it reads there, in a commit that isn't a new version (a person's check of the
+dataset is cleared, as when it first gets a copy), and the run then succeeds.
 
 A dataset made elsewhere (a notebook, a GIS, an existing pipeline) is registered the same way, with
 what produced it. Its lineage is **claimed**: Latris has the person's word, not a record. This is the
@@ -370,6 +407,13 @@ attributes; shapes' geometries and attributes, in feature order. Anything else g
 only: it can pass between steps, but can't be a recipe's output, be bound to a factor, or have a view
 beyond a summary.
 
+**A table's fingerprint** is defined once (`operations/_table_identity.py`). A step's record gives a
+dataset it read the fingerprint of the dataset's table, not of the file it was registered from. That
+fingerprint is worked out from the table when a step is handed it whole, and read from the dataset's
+registration (`table_fingerprint`) when a step asks for it lazily and scans the copy: the same rules,
+applied a column of a row group at a time when the dataset was registered
+(`table_fingerprint_batched`), and so the same fingerprint.
+
 Two results are compared at two levels, and a report says which was reached: **identical** (the
 fingerprints match) or **equivalent** (the same structure, values within a stated tolerance). A replay
 on another machine is expected to reach equivalent; identical is reported when it happens, never
@@ -548,13 +592,17 @@ def one_year(table: ds.Dataset, *, year):
   (above, "What a step read").
 - **The object is checked first**, like any read from the store: its bytes are re-hashed against
   their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
-- **A dataset** is in the store as the bytes it was registered with (a CSV or TSV file), not as a
-  Parquet table, so when a step asks for one lazily the runner reads it whole through the one
-  loader, puts its table in the store as Parquet, once a run, and scans that copy. That copy isn't
-  one of the step's own files (above): the scan reads it through pyarrow, which the runner doesn't
-  see, but a step that opens the copy itself is stopped like any other store object. So laziness
-  saves the most on what a step reads from another step; scanning a dataset without reading it
-  whole first is [#438](https://github.com/Shannon-Bengtson/latris/issues/438).
+- **A dataset** is in the store as the bytes it was registered with (a CSV or TSV file), which
+  can't be read in part, and as a Parquet copy of its table, made when it was registered (above,
+  "Datasets"). A step that asks for the dataset lazily scans that copy, and its input's fingerprint
+  is the one on the registration: the runner reads no table to prepare it, and only such a step has
+  the copy fetched from the remote. The copy is kept while the run scans it, whatever the store's
+  limit. A dataset whose registration names no copy (registered before copies were made, or a table
+  with no fingerprint), or whose copy is neither here nor on the remote, is read whole
+  through the one loader, its table put in the store as Parquet once a run, and that is scanned.
+  Either copy isn't one of the step's own files (above): the scan reads it through pyarrow, which
+  the runner doesn't see, but a step that opens the copy itself is stopped like any other store
+  object.
 - **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
   stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
   already used (`operations/data_kinds.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
