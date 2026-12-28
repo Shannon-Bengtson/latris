@@ -10,7 +10,7 @@ See ``docs/engineering/SCHEMA_NOTES.md → "First-class data and analysis object
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
@@ -42,9 +42,9 @@ class ColumnSpec(_Base):
 
 
 DatasetKind = Literal["table", "grid", "shapes"]  # what the bytes hold
-# How the bytes are read: into a table (CSV, TSV), into a grid (a NetCDF file, a Zarr folder), or into shapes
-# (a GeoPackage, GeoJSON, GeoParquet, or a shapefile as a .zip of its parts).
-DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr", "gpkg", "geojson", "geoparquet", "shapefile"]
+# How the bytes are read: into a table (CSV, TSV, a Parquet file), into a grid (a NetCDF file, a Zarr folder),
+# or into shapes (a GeoPackage, GeoJSON, GeoParquet, or a shapefile as a .zip of its parts).
+DatasetFormat = Literal["csv", "tsv", "parquet", "netcdf", "zarr", "gpkg", "geojson", "geoparquet", "shapefile"]
 # Each kind as a sentence names it: "dataset X holds a grid", "step Y made shapes".
 KIND_SAID: dict[str, str] = {"table": "a table", "grid": "a grid", "shapes": "shapes"}
 
@@ -77,7 +77,18 @@ class Dataset(Provenanced):
     attribute columns among it, and has no rows or columns either: ``rows``, ``columns`` and ``schema_info``
     are a table's, so what reads them never takes another kind of data for a table. A folder's
     ``fingerprint`` names its tree in the store (a manifest listing each file's fingerprint;
-    ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
+    ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total.
+
+    A table's registration can also name a copy of its table in the store: ``table_stored_as`` is the
+    object, a Parquet file a step that asks for the dataset lazily scans, and ``table_fingerprint`` the
+    table's fingerprint (``operations/_table_identity.py``), which is what a run records for the dataset as
+    an input. Both are written when the bytes are registered, both or neither, and they are of the current
+    bytes only: a dataset registered before they existed has neither and is read whole as it always was.
+    A table registered from a Parquet file (``format`` ``parquet``) has no copy: the file can be read in part
+    itself, so its ``table_stored_as`` is its own ``fingerprint``, the object it was registered with."""
+
+    # Left out of the file while unset, so a registration with no copy is written as it always was.
+    OMIT_WHEN_DEFAULT: ClassVar[tuple[str, ...]] = ("table_stored_as", "table_fingerprint")
 
     id: str
     name: str
@@ -97,6 +108,8 @@ class Dataset(Provenanced):
     grid: GridInfo | None = None
     shapes: ShapesInfo | None = None
     files: int | None = None
+    table_stored_as: Fingerprint | None = None
+    table_fingerprint: Fingerprint | None = None
     license: str | None = None
     author: HumanActor | AIActor | None = None
 

@@ -1,5 +1,5 @@
 """The trace from a factor back to its data (``latris data trace``, ``/api/data/trace``). Part of the
-``data`` group: ``specs/data.py`` imports this module. What it reads and says is ``operations/data_trace.py``.
+``data`` group: ``specs/data/__init__.py`` imports this module. What it reads and says is ``operations/data_trace.py``.
 """
 
 from __future__ import annotations

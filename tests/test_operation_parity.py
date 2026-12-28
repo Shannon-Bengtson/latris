@@ -642,7 +642,8 @@ NO_ROUTE = {
     "data.pull": "the machine reads objects from a place the remote names; over the API that is #403's question",
     "data.step.try": "runs the project's own step code, as data.run does (and, as for it, a host's runner is "
                      "the one way a server tries a step)",
-    "data.step.keep": "commits the step a try ran; it goes with trying one",
+    "data.step.keep": "it goes with trying one: a server has the route that keeps a draft only when its host "
+                      "supplies a runner (server/recipe_runner.py), and that route calls this operation",
     "data.step.combine": "runs the project's own step code, as data.step.try does",
     "data.run": "runs the project's own step code, which is the command line's; a server has a route that runs "
                 "a recipe only when its host supplies a runner, and that route hands the run to it "

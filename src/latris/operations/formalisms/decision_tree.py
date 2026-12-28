@@ -484,8 +484,22 @@ _PSA = _psa.result_kind(
     charts=lambda p: [("mc-strip", {})] if p.get("outputs") else [], chart_kinds=("mc-strip",))
 
 
+# A decision-tree node → the values it holds (``ModelTypeSpec.values``): a terminal node its payoff, a chance
+# node the uncertainty it resolves and its branches' probabilities as a set; a decision node holds none. A
+# branch, its probability and its value are a link's, and a binding is of a factor.
+_HELD_BY_ROLE = {"terminal": ("payoff",), "chance": ("chance", "probabilities")}
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which decision-tree values a factor holds, by its node type (``Formalism.held_values``)."""
+    from latris.operations import decision_tree as dt
+
+    return frozenset(_HELD_BY_ROLE.get(dt.get_elements(root=paths.root).get(factor_id, ""), ()))
+
+
 register(Formalism(
     model_type="decision_tree",
+    held_values=_held_values,
     predictor="latris.operations.predictors.decision_tree",
     outcome_role=None,
     outcome_refusal=("A decision tree's result is the best choice and its expected value, not one outcome factor: "

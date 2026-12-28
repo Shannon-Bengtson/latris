@@ -270,7 +270,7 @@ def test_a_try_refused_before_it_runs_leaves_no_copied_file(root: Path, name: st
 def test_a_draft_whose_recipe_is_gone_is_discarded_and_shown(root: Path) -> None:
     """Review of #365, finding 4: discarding a draft whose recipe file was removed answers with the draft."""
     from latris.operations.spec import OpContext
-    from latris.operations.specs.data import DraftInput, step_discard
+    from latris.operations.specs.data.drafts import DraftInput, step_discard
 
     tried = recipe_drafts.try_step("weekly", "capped", run="steps/mine.py:capped", inputs={"table": "long"},
                                    params={"most": 50}, root=root)

@@ -359,9 +359,11 @@ def _newest(runs: list[StepRun], recipe: Recipe, step: Step) -> tuple[StepRun, s
 
 def _input(
     paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], argument: str, source: str | None, fingerprint: str,
-    opened: Any,
-) -> tuple[GridInput, Any | None]:
-    """What the run read under *argument*, as it was then; the grid itself when it is one and is there."""
+    opened: Any, ran_at: datetime,
+) -> tuple[GridInput, Any | None, bool]:
+    """What the run read under *argument*, as it was then; the grid itself when it is one and is there; and
+    whether what it read may have been a grid (False only when it is known to be another kind of data, a
+    table or shapes: a step's record says so, or a dataset registered no later than the run *ran_at* is)."""
     from latris.operations import _grids
     from latris.operations import datasets as dataset_ops
     from latris.repo import store
@@ -369,35 +371,43 @@ def _input(
     names = {s.name for s in recipe.steps}
     if source is None or (source not in recipe.datasets and source not in names):
         return GridInput(argument=argument, source=source or "", kind="step", fingerprint=fingerprint,
-                         unavailable=f"the recipe no longer says where {argument!r} comes from"), None
+                         unavailable=f"the recipe no longer says where {argument!r} comes from"), None, True
     kind: Literal["dataset", "step"] = "dataset" if source in recipe.datasets else "step"
 
-    def gone(why: str) -> tuple[GridInput, None]:
-        return GridInput(argument=argument, source=source, kind=kind, fingerprint=fingerprint, unavailable=why), None
+    def gone(why: str, may_be_grid: bool = True) -> tuple[GridInput, None, bool]:
+        return (GridInput(argument=argument, source=source, kind=kind, fingerprint=fingerprint, unavailable=why),
+                None, may_be_grid)
 
     try:
         if kind == "dataset":
             dataset = dataset_ops.get_dataset(recipe.datasets[source], root=paths.root)
-            if dataset.kind != "grid" or dataset.grid is None:
-                return gone(f"dataset {source!r} is {KIND_SAID[dataset.kind]}")
+            if dataset.kind != "grid":
+                # Registered again since the run, it may have held a grid when the run read it.
+                return gone(f"dataset {source!r} is {KIND_SAID[dataset.kind]}"
+                            + (" (registered again since this run)" if dataset.retrieved_at > ran_at else ""),
+                            dataset.retrieved_at > ran_at)
+            if dataset.grid is None:
+                return gone(f"dataset {source!r} says nothing of the grid it holds")
             if dataset.grid.fingerprint != fingerprint:
                 return gone(f"dataset {source!r} has changed since this run, so the grid the step read isn't "
                             "there to compare; run the recipe again")
             grid, _ = opened.enter_context(_grids.from_store(paths.root, dataset.fingerprint, fmt=dataset.format))
             return GridInput(argument=argument, source=source, kind=kind, fingerprint=fingerprint,
-                             grid=_shown(_grids.summarise(grid), fingerprint)), grid
+                             grid=_shown(_grids.summarise(grid), fingerprint)), grid, True
         made = [r for r in runs if r.recipe_id == recipe.id and r.step == source and r.succeeded
                 and fingerprint in (r.output, r.fingerprint if r.lazy else None)]
         if not made:
             return gone(f"no record of step {source!r} producing what this run read")
         record = made[-1]
         if record.lazy or record.stored_as is None:
-            return gone(f"step {source!r} handed on a lazy grid that was never computed, so it isn't stored")
+            return gone(f"step {source!r} handed on a lazy grid that was never computed, so it isn't stored",
+                        record.output_type in (None, "grid"))
         if record.output_type != "grid" or record.grid is None:
-            return gone(f"step {source!r} made {KIND_SAID[record.output_type or 'table']}")
+            return gone(f"step {source!r} made {KIND_SAID[record.output_type or 'table']}",
+                        record.output_type == "grid")
         grid, _ = opened.enter_context(_grids.from_store(paths.root, record.stored_as))
         return GridInput(argument=argument, source=source, kind=kind, fingerprint=fingerprint,
-                         grid=_shown(record.grid, fingerprint)), grid
+                         grid=_shown(record.grid, fingerprint)), grid, True
     except (store.StoreError, OSError, ValueError, LookupError) as exc:
         return gone(f"{source!r} can't be read ({exc})")
 
@@ -451,12 +461,17 @@ def view_grid(
 
         inputs: list[GridInput] = []
         grids: dict[str, Any] = {}
+        unseen: list[str] = []  # can't be shown, and may have been grids
         for argument, fingerprint in run.inputs.items():
-            shown, grid = _input(paths, found, runs, argument, wanted.inputs.get(argument), fingerprint, opened)
+            shown, grid, may_be_grid = _input(paths, found, runs, argument, wanted.inputs.get(argument),
+                                              fingerprint, opened, run.started_at)
             inputs.append(shown)
             if grid is not None:
                 grids[argument] = grid
-        comparison, explanation, change = _compare(wanted.name, inputs, grids, output, run.output or "", listed)
+            elif may_be_grid:
+                unseen.append(argument)
+        comparison, explanation, change = _compare(wanted.name, inputs, grids, unseen, output, run.output or "",
+                                                   listed)
         shown_variable, slice_at, series_at = _places(output, variable or None, names, change, fixed)
         return GridView(
             recipe=found.name, step=wanted.name, step_id=wanted.id, run_id=run.id, ran_at=run.started_at,
@@ -486,17 +501,26 @@ def _places(output: Any, variable: str | None, names: list[str], change: GridCha
     return shown, {**{d: 0 for d in dims}, **opens_at, **fixed}, {**middle, **opens_at, **fixed}
 
 
-def _compare(step: str, inputs: list[GridInput], grids: dict[str, Any], output: Any, fingerprint: str,
-             listed: int) -> tuple[Comparison, str, GridChange | None]:
-    """Which comparison the view makes, why in words, and the change when it is one."""
+def _compare(step: str, inputs: list[GridInput], grids: dict[str, Any], unseen: list[str], output: Any,
+             fingerprint: str, listed: int) -> tuple[Comparison, str, GridChange | None]:
+    """Which comparison the view makes, why in words, and the change when it is one. *unseen* names the
+    arguments that can't be shown and may have been grids. A change is worked out only for a step that read
+    one grid, whether or not the others can be shown."""
     if not inputs:
         return "output_only", "The step reads nothing, so there is nothing to set its output against.", None
     hidden = "; ".join(f"{i.argument}: {i.unavailable}" for i in inputs if i.grid is None)
-    if not grids:
+    read = len(grids) + len(unseen)
+    if not grids and read <= 1:
         return "output_only", f"No grid the step read can be shown ({hidden}).", None
-    if len(grids) > 1:
-        return ("side_by_side", f"The step reads {len(grids)} grids, and a change is worked out against one: what "
-                "it read is listed beside its output, cells not matched.", None)
+    if read > 1 and not unseen:
+        return ("side_by_side", f"The step reads {read} grids, and a change is worked out against one: what "
+                "it read is listed beside its output, cells not matched."
+                + (f" Not shown: {hidden}." if hidden else ""), None)
+    if read > 1:
+        shown = ", ".join(grids) or "none"
+        return ("side_by_side", f"The step read {read} inputs that are or may be grids, and a change is worked out "
+                f"for a step that read one grid, so what it read is listed beside its output, cells not matched. "
+                f"Shown: {shown}. Not shown: {hidden}.", None)
     argument, grid = next(iter(grids.items()))
     before = next(i for i in inputs if i.argument == argument)
     said = identity.compare(grid, output, listed=listed, fingerprints=(before.fingerprint, fingerprint))

@@ -35,7 +35,7 @@ has the rename and the placement rules for the stage's steps).
 | Name and position | **Test**, after Analyse and before Interpret |
 | What is in it | Tests against expectations, data, other results and later outcomes. Well-formedness stays in Checks. Sensitivity and uncertainty analysis stay in Analyse; tests read their results |
 | Gating | The stage never blocks. The report always shows it, including "No tests recorded" |
-| AI | An AI may propose and run tests. A person confirms them, and is asked what they expect before results are shown |
+| AI | An AI may propose and run tests. A person confirms them, and is asked what they expect before results are shown. Without an agent, the `ProposeTests` prompt proposes them from the model alone, never its results (AI_LAYER.md → "Proposing tests") |
 | Held-out data | Enforced: fitting never sees held-out rows, and every evaluation of them is counted |
 | Thresholds | The person's. Latris ships none; a data test with no threshold defaults to "beats the naive baseline" and says so |
 | The prediction register | In the stage, as tests against outcomes, with optional scoring |
@@ -105,6 +105,7 @@ the model failed to run). A test's state adds **waived** and **not run**
 | A failed or inconclusive run opens a `computed` question about the test (`concerns: test_outcome`), answered by Latris when it passes or is waived | A failure reaches the interpretation's open questions the way every other open question does | `test_a_failure_raises_a_question_that_is_answered_when_the_test_passes` |
 | Only a person confirms or waives. An AI agent is refused unless the person looked and asked it to record that (`--confirmed-by-person`) | An expectation written after seeing the result proves little, and an agent sees everything | `test_an_ai_agent_proposes_and_runs_tests_and_cannot_confirm_or_waive` |
 | Each kind sits in a step of the Test stage, and says what it needs of a model type through fields on `Formalism`, never by branching on a type's name | Adding a model type adds its tests by declaration | `test_every_kind_sits_in_a_step_of_the_test_stage` |
+| Each kind a person writes declares the options of `test add` a test of it takes, required and optional, and those of `test edit` that apply to it (`test_kinds.Options`); `test kinds` gives them as `test_schema` and `edit_schema`, JSON schemas in the shape of an analysis's options (`x-input`), and `test add` refuses any other option, naming it and the kind. A kind nobody writes declares none | A form, a chat tool or a check is generated per kind from one declaration, and an option given to a kind that has no use for it is never silently dropped | `test_every_kind_a_person_writes_declares_its_options_and_one_nobody_writes_none`, `test_a_test_with_only_what_its_schema_requires_is_accepted` |
 
 The report states facts read from the history, not claims: whether the
 criterion was committed before the first run, whether it was edited after a

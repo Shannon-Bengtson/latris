@@ -55,7 +55,7 @@ Most templates work on a table, their one data argument `table`. Two work on gri
 
 A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code. The two grid templates don't bring tests of their own yet, since a step test can't yet be handed a grid.
 
-`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
+`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit. It says how long the code is, and with `--json` gives the code itself: the text of the step's file, which is read and never run.
 
 ### Trying a step first
 
@@ -71,13 +71,15 @@ latris data step drafts                 # the drafts waiting
 
 `data step try` runs the step on its inputs without changing the recipe, and shows what `data view` shows of a step (its output and what it changed) and whether its checks held. The steps it reads are reused when their stored results still match, and run for it otherwise. Nothing of a try is recorded or committed, and no report shows a draft: it stays on this machine until you keep it or discard it. `data step keep` adds the step exactly as it was tried and commits it. A draft is thrown away when what it was tried against changes (the recipe, the code of a step it uses, or a dataset), so what you keep is what you saw. A step an AI agent tries is marked AI-proposed, and stays so when a person keeps it.
 
+Where Latris is hosted for you and runs your steps in a sandbox, you can try a step with code you edit in the app: the code is tried as you wrote it, and it becomes part of the project only when you keep the draft. Discarding the draft leaves the project as it was.
+
 You can also describe a step and have the AI write it, as a draft:
 
 ```bash
 latris data step propose weekly dry_days --description "Keep the days with no rain" --input table=rain
 ```
 
-The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
+The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `latris data step try <draft>` (the answer gives the command: the draft's ID alone tries that draft as it is), then keep or discard it; a draft nobody has tried can't be kept. The step you keep stays marked AI-proposed, with the AI call that wrote it. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
 
 When a recipe has grown by many small steps (several hand edits one after another, say), you can replace a run of them with one step, and be sure the data comes out the same:
 
@@ -159,7 +161,7 @@ This is what was seen, not everything the step read. Reads made through compiled
 
 `latris data view <recipe> <step>` shows what a step did the last time it ran successfully. You don't need to read its code to use it. If the step has failed since, the view is of the run before the failure and says so.
 
-It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at.
+It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at. If the step lists checks, it shows how each came out on that run.
 
 If the step has a `key` (the columns that identify a row, such as `id`, or `station` and `day`), it also shows what the step changed: how many rows it added and removed, how many cells it changed in each column, each column's statistics before and after, and the largest changes, each with the key of its row. A change to one cell in a million rows is at the top of that list.
 
@@ -183,7 +185,7 @@ def one_year(table: ds.Dataset, *, year):
     return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
 ```
 
-Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is read whole once a run to make the table the step scans, so the saving is greatest on what a step reads from another step.
+Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset can be read this way too: when you register a CSV or TSV file, Latris also keeps a copy of its table that can be read in part, and a step that asks lazily reads from that copy. A table registered from a Parquet file needs no copy: the step reads from the file you registered, as it is. Converting it to pandas is then your step's own code: by default pyarrow turns a whole-number column with gaps into decimals and a date column into Python dates, where a step handed the table whole gets whole numbers and datetimes. A dataset registered before Latris kept such copies is read whole once a run instead; register the same file again to give it one. A table with a column Latris can't give one type (numbers in some rows and text in others, say) has no such copy.
 
 A check that compares the output with a lazy input, such as `rows-unchanged` or `no-new-missing`, compares with the whole table, as it would had the step been handed everything. Latris counts its rows and missing values from the store a part at a time, and only when such a check asks, since that reads every row.
 
@@ -214,6 +216,8 @@ A **binding** says, once, which data measures a factor: `latris data bind "Heart
 Once a factor is bound, the analyses and tests that read that data read its column without being told: effect estimation (`latris analyse estimate`), system dynamics calibration (`latris sd calibrate`), learning a Bayesian network's tables (`latris bn learn`) and the tests against data (`latris test add held-out-fit`, `implied-independence`, `refutation`). Each says in its answer and its record which bindings it read. A column you name yourself (`--column`) still wins, and a binding says nothing about other data: bind the factor to the output you analyse.
 
 Latris checks what it can when you bind. The output must have run, so its columns are known, and must have the column. Where the model gives the factor units, the column's units must convert to them; units that can't (kilograms for a factor in people) are refused, naming both. Units that convert but differ (tonnes for a factor in kilotonnes) are accepted, and the column is still read as it is, never converted: rescale it in a step if the analysis needs the factor's own units.
+
+A column can measure one of the values a factor holds rather than the factor itself: `--attribute sd:constant` names it, written with its model type. The factor must hold that model type's values: a factor the project's system dynamics model doesn't hold (it has no role there and isn't one of its inputs or outputs) can't be bound for `sd:constant`, and neither can a stock, which holds `sd:initial_value`. Other model types say the same of their own values: a Bayesian network factor holds its probabilities as `bn:cpt` or as `bn:noisy_or`, never both, a factor of a fuzzy cognitive map can be held or started at a level (`fcm:clamp`, `fcm:initial`) but holds no `weight`, which is a link's, a fault tree's basic event holds `fault_tree:probability`, not a gate, and an MCDA option its scores, not a weight. The refusal says what the factor does hold, or that no model type holds it yet.
 
 A factor has one binding. To bind it to another column or another output, bind it again: `latris data bind` on a bound factor changes its binding and says that it did. It is the same binding, with the same ID, so the decisions, assumptions, challenges and evidence recorded about it stay with it. It is no longer checked, and a sign-off that accepted it no longer stands, because both were about the column it read before: look at what is recorded about it, and accept it again if the new column deserves it. Binding a factor to what it is already bound to, in the same units, changes nothing and says so.
 

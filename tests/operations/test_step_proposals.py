@@ -156,12 +156,74 @@ def test_a_draft_nothing_has_tried_cant_be_kept_and_says_how_to_try_it(root: Pat
     draft = step_proposals.propose_step("weekly", "busy", "x", root=root).draft
     with pytest.raises(ValueError, match="hasn't been tried") as caught:
         recipe_drafts.keep_step(draft.id, root=root)
-    assert "latris data step try weekly busy --run steps/busy.py:busy --input table=roster --set above=45" \
-        in str(caught.value)
-    # Tried as it says, the step runs and can be kept.
-    tried = recipe_drafts.try_step("weekly", "busy", run="steps/busy.py:busy", inputs={"table": "roster"},
-                                   params={"above": 45}, root=root)
-    assert tried.draft.run is not None and tried.draft.run.rows == 2
+    assert f"latris data step try {draft.id})" in str(caught.value)
+
+
+def test_a_proposed_draft_is_tried_in_place_and_kept_as_the_ai_s(root: Path) -> None:
+    """#456: trying the AI's draft runs that draft, so the step kept is ai-proposed with the call's source_id."""
+    _answer(function="busy", code=CODE, inputs=["table=roster"], settings=["above=45"], key=["id"])
+    proposed = step_proposals.propose_step("weekly", "busy", "Keep the long hours.", root=root)
+    draft = proposed.draft
+    tried = recipe_drafts.try_draft(draft.id, root=root)  # a person tries it (ai=False)
+    assert tried.draft.id == draft.id and tried.draft.run is not None and tried.draft.run.succeeded
+    assert tried.draft.run.rows == 2 and tried.view is not None
+    assert tried.draft.step == draft.step  # origin, source_id and the rest as the AI wrote them
+    assert tried.draft.copied == draft.copied and tried.draft.written == draft.written
+    assert [d.id for d in recipe_drafts.list_drafts(root=root)] == [draft.id]  # one draft throughout
+    assert recipes.list_runs(root=root) == []  # a try records nothing
+    _, step, sha = recipe_drafts.keep_step(draft.id, root=root)
+    assert step.origin == "ai-proposed" and step.source_id == proposed.interaction_id
+    kept = recipe_edit._step(recipes.get_recipe("weekly", root), "busy")
+    assert kept.origin == "ai-proposed" and kept.source_id == proposed.interaction_id
+    message = git.run_git(["log", "-1", "--format=%B", sha], cwd=root).stdout
+    assert "Provenance: ai-proposed" in message
+    assert recipe_drafts.list_drafts(root=root) == []
+    committed = git.run_git(["ls-files", "data/steps/busy.py"], cwd=root).stdout
+    assert committed.strip() == "data/steps/busy.py"  # the AI's code is committed with the step
+
+
+def test_a_template_draft_tried_in_place_keeps_its_copy_and_a_failed_try_can_be_tried_again(root: Path) -> None:
+    _answer(template="sort_rows", settings=["by=[nowhere]"], inputs=["table=roster"])
+    draft = step_proposals.propose_step("weekly", "sorted", "Sort it.", root=root).draft
+    tried = recipe_drafts.try_draft(draft.id[:10], root=root)  # by a prefix of its ID, as keep and discard take
+    assert tried.draft.id == draft.id and not tried.draft.run.succeeded  # no column 'nowhere': the run says why
+    assert (ProjectPaths(root).data_steps_dir / "sort_rows.py").is_file()  # a failed try leaves the draft whole
+    with pytest.raises(ValueError, match="failed when it was tried"):
+        recipe_drafts.keep_step(draft.id, root=root)
+    again = recipe_drafts.try_draft(draft.id, root=root)
+    assert again.draft.id == draft.id and [d.id for d in recipe_drafts.list_drafts(root=root)] == [draft.id]
+
+
+def test_a_draft_tried_by_an_agent_is_ai_proposed_and_one_whose_basis_changed_is_discarded(root: Path) -> None:
+    recipe_edit.add_step("weekly", "long", template="sort_rows", inputs={"table": "roster"},
+                         params={"by": ["hours"]}, root=root)
+    person = recipe_drafts.try_step("weekly", "long", replace="long", params={"by": ["team"]}, root=root).draft
+    assert person.step.origin != "ai-proposed"
+    by_agent = recipe_drafts.try_draft(person.id, ai=True, root=root).draft
+    assert by_agent.id == person.id and by_agent.step.origin == "ai-proposed"
+    # The recipe changes: the draft no longer stands, and trying it discards it.
+    recipe_edit.add_step("weekly", "other", template="sort_rows", inputs={"table": "roster"},
+                         params={"by": ["id"]}, root=root)
+    with pytest.raises(ValueError, match="has changed since, so it is discarded"):
+        recipe_drafts.try_draft(person.id, root=root)
+    assert recipe_drafts.list_drafts(root=root) == []
+
+
+def test_trying_a_draft_refuses_what_isn_t_a_draft_and_a_combined_draft(root: Path) -> None:
+    with pytest.raises(ValueError, match="isn't a draft's ID"):
+        recipe_drafts.try_draft("weekly", root=root)
+    from latris.operations.errors import NotFoundError
+
+    with pytest.raises(NotFoundError, match="no draft step"):
+        recipe_drafts.try_draft("draft_01J0000000000000000000NONE", root=root)
+    for name in ("first", "second"):
+        recipe_edit.add_step("weekly", name, template="sort_rows",
+                             inputs={"table": "roster" if name == "first" else "first"},
+                             params={"by": ["hours"]}, root=root)
+    _answer(template="sort_rows", settings=["by=[hours]"], inputs=["table=roster"])
+    combined = step_proposals.propose_step("weekly", "second", None, combine=["first", "second"], root=root).draft
+    with pytest.raises(ValueError, match="latris data step combine weekly first second --run"):
+        recipe_drafts.try_draft(combined.id, root=root)
 
 
 def test_a_taken_name_is_refused_before_any_call(root: Path) -> None:

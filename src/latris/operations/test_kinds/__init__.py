@@ -29,6 +29,42 @@ class Measured:
 
 
 @dataclass(frozen=True)
+class Options:
+    """The options of ``latris test add`` a test of one kind takes, and of ``latris test edit``, by the field
+    names of the command's inputs (``operations/specs/test.py``: ``TestAddInput``, ``TestEditInput``). What a
+    form or a tool for the kind is built from (``latris test kinds``' ``test_schema`` and ``edit_schema``), and
+    what ``test add`` holds a test to: an option a kind doesn't list is refused, never ignored.
+
+    The options every test takes (its rationale, statement, source and model type; at ``edit``, its statement
+    and rationale) are added to every kind's by ``specs/test.py``, and are not listed here.
+    """
+
+    required: tuple[str, ...] = ()
+    # Each a set of options of which a test gives at least one (a magnitude test's lower or upper bound).
+    one_of: tuple[tuple[str, ...], ...] = ()
+    optional: tuple[str, ...] = ()
+    edits: tuple[str, ...] = ()  # of ``test edit``: the parts of the criterion it may change (``clear`` among them)
+    # model type → the options a test of it also needs there (a test against data of a model that runs over
+    # time names the dataset's time column). Each is listed above as well, as optional.
+    required_in: Callable[[str], tuple[str, ...]] | None = None
+    # What else a test of it needs that depends on what it reads, not on which options are given, in a sentence:
+    # the schema's description says it.
+    note: str | None = None
+
+    def takes(self) -> tuple[str, ...]:
+        """Every option of ``test add`` the kind lists, required first."""
+        seen: dict[str, None] = dict.fromkeys(self.required)
+        for group in self.one_of:
+            seen.update(dict.fromkeys(group))
+        seen.update(dict.fromkeys(self.optional))
+        return tuple(seen)
+
+    def required_for(self, model_type: str | None) -> tuple[str, ...]:
+        more = self.required_in(model_type) if model_type and self.required_in else ()
+        return (*self.required, *(x for x in more if x not in self.required))
+
+
+@dataclass(frozen=True)
 class Kind:
     """One kind of test."""
 
@@ -58,6 +94,9 @@ class Kind:
     # What a run of it read besides the model, as text: a change to it makes the run one of an earlier
     # state (the recorded results a ``reproduces`` test re-ran).
     also_reads: Callable[[ModelTest, ProjectPaths], str] | None = None
+    # The options a test of it is written with (``Options``). A kind nobody writes (``automatic``,
+    # ``comes_with``) has none; every other one declares them (``tests/operations/test_model_tests.py``).
+    options: Options | None = None
 
     def __post_init__(self) -> None:
         require_step(self.step, "test")
@@ -102,4 +141,4 @@ def kind(name: str) -> Kind:
     return found
 
 
-__all__ = ["Kind", "Measured", "kind", "kinds", "register"]
+__all__ = ["Kind", "Measured", "Options", "kind", "kinds", "register"]

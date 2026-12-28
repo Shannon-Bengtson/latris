@@ -33,7 +33,9 @@ dataset::
     def one_year(table: pyarrow.dataset.Dataset, *, year): ...
 
 It is then handed a scan over the input's Parquet object in the store, and only the columns and row groups
-its selections and filters need are read (``_asked``, ``data_kinds.TableKind``). An input with any other annotation,
+its selections and filters need are read (``_asked``, ``data_kinds.TableKind``); for a registered dataset
+that object is the Parquet copy of its table made when it was registered (``_asks`` says which sources a
+step asks for lazily, so that only such a step has the copy fetched). An input with any other annotation,
 or none, is a pandas table. What a run records is the same either way.
 
 **Checks.** A step lists conditions held on every run's output (DATA.md → "Checks and tests"): built-in
@@ -72,7 +74,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, _observe, data_kinds, data_remote, step_checks, step_identity
+from latris.operations import (
+    _actor,
+    _observe,
+    data_kinds,
+    data_remote,
+    pending_code,
+    step_checks,
+    step_identity,
+)
 from latris.operations.commit import auto_commit
 from latris.operations.data_kinds import (  # noqa: F401 - the names other modules read here
     ROW_GROUP_ROWS,
@@ -339,11 +349,11 @@ def _step_file(paths: ProjectPaths, step: Step) -> Path:
 def _read_contract(paths: ProjectPaths, step: Step) -> Contract:
     """The contract of the step's function, read from its file's text. ``ValueError`` says what to change."""
     file = _step_file(paths, step)
-    if not file.is_file():
+    if not pending_code.is_file(file):
         raise ValueError(f"step {step.name!r}: there is no file data/{step.file}; write the step there, "
                          "or correct its run")
-    try:
-        tree = ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+    try:  # the text sent with a try stands in for the file until the draft is kept (``pending_code``)
+        tree = ast.parse(pending_code.read_text(file), filename=str(file))
     except (SyntaxError, UnicodeDecodeError) as exc:
         where = f" (line {exc.lineno})" if isinstance(exc, SyntaxError) and exc.lineno else ""
         raise ValueError(f"step {step.name!r}: data/{step.file} isn't valid Python{where}: "
@@ -525,12 +535,12 @@ def _shadowing(paths: ProjectPaths) -> list[Problem]:
     A helper named like a module that is installed or already loaded can't be told from it: the step would
     get the other module, or other code would get the helper. Neither is run; the file is renamed."""
     steps_dir = paths.data_steps_dir.resolve()
-    if not steps_dir.is_dir():
-        return []
     # What an import could name there: a file, or a folder holding Python files at any depth (a folder
-    # needs no __init__.py to be imported).
-    names = {p.stem for p in steps_dir.glob("*.py")}
-    names |= {p.relative_to(steps_dir).parts[0] for p in steps_dir.glob("*/**/*.py")}
+    # needs no __init__.py to be imported); and a file sent with a try, which isn't written yet.
+    names = {Path(p.relative_to(steps_dir).parts[0]).stem for p in pending_code.under(steps_dir)}
+    if steps_dir.is_dir():
+        names |= {p.stem for p in steps_dir.glob("*.py")}
+        names |= {p.relative_to(steps_dir).parts[0] for p in steps_dir.glob("*/**/*.py")}
     return [
         Problem(None, "step_file", f"data/steps/ has a file or folder named {name}, the name of a module Python "
                                    "already has here: an import of it couldn't tell the two apart; rename it "
@@ -769,6 +779,17 @@ def _identity(running: _Running, step: Step, known: Mapping[str, Any] | None = N
             "fingerprint": step_identity.fingerprint(step, inputs, known["code"], running.environment)}
 
 
+def _asks(running: _Running, step: Step, function: Callable[..., Any]) -> dict[str, Any]:
+    """What each of the step's parameters is annotated as (``_asked``), having told the run which of the
+    step's sources it asks for lazily: a kind names the stored things an input needs by how it is asked for
+    (a dataset's table is scanned from a copy that a step reading it whole has no use for). Called before
+    the step's inputs are fingerprinted or fetched."""
+    asked = _asked(function)
+    running.lazily = {source for argument, source in step.inputs.items()
+                      if data_kinds.asks_for_scan(asked.get(argument))}
+    return asked
+
+
 def _fingerprint_of(running: _Running, source: str) -> str:
     """The fingerprint of what *source* gives a step, without reading a stored output to find it."""
     if source in running.made:
@@ -914,6 +935,7 @@ def _run_step(
     known = identity or _code_and_environment(running, step)
     record.update(known)
     try:
+        asked = _asks(running, step, function)
         if identity is None:  # an input couldn't be read: this raises, and the record says why
             record.update(_identity(running, step, known))
         # Everything in the store the step reads is here before any of it is opened: fetched from the
@@ -922,7 +944,6 @@ def _run_step(
         reads = _have(running, _needs(running, step))
         data_remote.make_room(running.paths.root, keep=[*reads, *_in_use(running)])
         tables: dict[str, Any] = {}
-        asked = _asked(function)
         for argument, source in step.inputs.items():
             tables[argument], record["inputs"][argument] = running.hand(source, asked.get(argument))
         # Taken before the step has its inputs: it may change them.
@@ -1044,6 +1065,7 @@ def run(
         running.again = calling_again(running, functions, check_functions)
         for step in steps:
             try:
+                _asks(running, step, functions[step.name])
                 identity: dict[str, Any] | None = _identity(running, step)
             except Exception:  # noqa: BLE001 - an input that can't be read: the step's run says why
                 identity = None

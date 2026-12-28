@@ -12,11 +12,13 @@ Data mode is where you register the datasets a project starts from and look at t
 
 `latris data add survey.csv` (or an upload in the app) puts the file's bytes in the project's data store, outside git, and commits its registration: the bytes' fingerprint (`sha256:` and their hash), their size, when they were retrieved, where they came from, the reference they are cited by when they have one, and the columns read from them. `--location` says where the file came from (a URL, an archive), and `--reference` the reference it is cited by. Nothing under `data/` holds the data itself.
 
-Registering a changed file under a name already registered is a new version of that dataset: it gets a new fingerprint, the earlier one is kept in its history, and a person's check of it is cleared, since what was checked is no longer what is there. The same bytes again change nothing. Results computed from the earlier bytes read as out of date.
+A table that is already a Parquet file (`latris data add survey.parquet`) is registered as it is, with the column types it has, so there is no need to convert it to CSV first. It has to be one file holding one table: a column that holds lists or records, and a folder of Parquet parts, are refused with the reason.
+
+Registering a changed file under a name already registered is a new version of that dataset: it gets a new fingerprint, the earlier one is kept in its history, and a person's check of it is cleared, since what was checked is no longer what is there. The same bytes again change nothing, with one exception: a table registered before Latris kept a copy of each table to read in part gets its copy then, which also clears a person's check of it. Results computed from the earlier bytes read as out of date.
 
 ## Main tasks
 
-- Register a CSV or TSV file (a table), a NetCDF file or a Zarr folder (a grid; see the Gridded Data topic), or a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile (shapes; see the Shapes topic).
+- Register a CSV, TSV or Parquet file (a table), a NetCDF file or a Zarr folder (a grid; see the Gridded Data topic), or a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile (shapes; see the Shapes topic).
 - Preview rows and columns, and a column's statistics.
 - Assign column roles and descriptions.
 - Prepare the data with a recipe, and name the recipe's output wherever an analysis or a test names a dataset: `<recipe>/<output>`, for example `--dataset weekly/filled`.

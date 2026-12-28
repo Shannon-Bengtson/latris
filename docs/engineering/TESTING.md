@@ -58,8 +58,9 @@ that (sort what is written), and don't commit the noise.
 
 ## Every machine
 
-A pull request runs the suite on Linux alone; Windows and macOS run when CI is started by hand and
-before a release. The commonest way a change passed on Linux and failed on Windows was text
+A pull request into `main` runs the suite on every machine, as a release and a run started by hand
+do (a direct push to `main` runs Linux alone). Until 2026-12-27 a pull request ran Linux alone, and what
+only Windows fails was found by the next release. The commonest way a change passed on Linux and failed on Windows was text
 read or written with no encoding named: `path.read_text()`, `path.write_text(s)`, `open(path)`, or
 `subprocess.run(..., text=True)`. Linux and macOS read and write UTF-8 by default; Windows uses the
 machine's code page, and the first arrow or accent fails.
@@ -158,6 +159,7 @@ what to do.
 | `tests/server/test_one_vocabulary.py` | One vocabulary in the API: no request model names a reason, a target or an attribute another way, and the shared entry routes take the shared names. The request models that still use an older name are listed; the list only shrinks. |
 | `tests/operations/test_import_changes_nothing.py` | An import changes nothing: every example model, built by one person with everything checked, exported as a build spec and opened in an AI agent's session under another name, says the same of each thing as before (origin, who checked it and when, who wrote an entry), and each check says which model it was made in. An agent's own build of the same spec keeps no check. Every `checked=` in a model type's spec code comes from `spec_checked`. |
 | `tests/operations/test_imports.py` | The import record: a library load writes one, a plain build writes none; a changed source is found item by item, raises one question each as Latris's own, changes nothing else and is asked about once. |
+| `tests/operations/test_signoff_rule.py` | Sign-offs follow one rule (PROVENANCE.md → "What a sign-off covers"): the doc's table names every registered kind of target and says, as `schema/targets.py` does, whether it is made or computed; a made thing's check and sign-off stand when a neighbour of every kind changes around it; a computed thing's sign-off lapses when something it was computed from changes, and a computed kind with no such case fails. |
 | `tests/operations/test_every_entry_every_target.py` | Every entry on every target: for each kind of entry and each kind of target, the entry is added by the name a person types, resolves, is in the thing's block and the register, is beside the thing in the report, shows in the diff naming it, and is kept or removed with it. The kinds the report has no place for are listed with why; the list only shrinks. |
 | `tests/operations/test_one_ladder.py` | One ladder: no stored model keeps a rung or an approval flag (the exceptions are listed with what they say instead); only a person checks; only `operations/maturity.py` works out a rung; a person's citation check is the check, and any other change of verdict clears it. |
 | `tests/schema/test_one_block.py` | One block and one name: a stored schema model that declares `origin`, `source_id`, `checked` or `rationale` inherits `Provenanced` (the exceptions are listed there with their reasons; the list only shrinks), and the names the block replaced (`authored_by`, `reason`, `informants`, `maturity`, …) stay out of the schema. |
@@ -446,12 +448,12 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), when it is started by hand and before every release
+  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), on every pull request into `main`, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
-  scheduled: the release is the one run of every machine. A pull request runs Linux on 3.14 alone, and
+  scheduled. A direct push to `main` runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
-  `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A full-matrix run
-  starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
+  `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A run started by hand
+  or by Publish starts mypy from cold, so its cache can't hide a type error past the next release. It takes about
   half an hour (macOS is now the slowest job) and isn't cancelled by a merge to `main` while it runs (a push
   only replaces the run of an older push to the same branch or pull request). The agents' pieces are
   combined and tested together once a night, by the nightly batch (CLAUDE.md → "The nightly batch"),
@@ -464,7 +466,12 @@ These runs look at what a push doesn't:
   `<` to `<=`, a `+` to `-`, an argument to `None`) and runs the tests that reach each change. A change
   the tests pass with is a *survivor*: behaviour no test holds in place. The report (the run's summary
   page, kept as an artifact for 90 days) gives the share caught per module and each survivor's diff. It
-  never fails on a survivor, only if mutmut can't run. The modules changed and the tests that judge them
+  never fails on a survivor, only if mutmut can't run: when mutmut fails or is stopped by the script's
+  `--timeout`, and judged none of the mutants asked for in that run (its first, unchanged run of the
+  tests failed, or the time ran out first; what earlier runs judged is still on file, and doesn't count), the script prints mutmut's output and exits 1, so the run is red rather than
+  an empty or stale report. The script starts mutmut with
+  `PYTHONWARNDEFAULTENCODING=1`, which the suite asks for ("Every machine") and can't add itself to a
+  run inside mutmut's process. The modules changed and the tests that judge them
   are in `pyproject.toml` (`[tool.mutmut]`): pure kernels with quick tests, because every mutant runs
   the tests that reach it. To look at another module, add it there with its tests and run the workflow
   by hand (it takes globs on mutant names), or locally: `pip install mutmut==3.10.0`, then

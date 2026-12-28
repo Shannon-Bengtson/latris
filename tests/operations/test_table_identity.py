@@ -14,7 +14,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from latris.operations._table_identity import TableTypeError, as_table, column_type, table_fingerprint
+from latris.operations._table_identity import (
+    TableTypeError,
+    as_table,
+    column_type,
+    table_fingerprint,
+    table_fingerprint_batched,
+)
 
 
 def _text(value: str) -> bytes:
@@ -192,3 +198,75 @@ def test_a_column_of_python_objects_has_no_fingerprint() -> None:
         table_fingerprint(pd.DataFrame({"x": pd.Series([1, "a"], dtype=object)}))
     with pytest.raises(TableTypeError, match="column 'z'"):
         table_fingerprint(pd.DataFrame({"z": pd.Series([1 + 2j])}))
+
+
+# ── A batch at a time (#438) ───────────────────────────────────────────────────────────────────────────
+
+
+def _of_every_type(rows: int = 240) -> pd.DataFrame:
+    rng = np.random.default_rng(438)
+    at = np.arange(rows)
+    table = pd.DataFrame({
+        "text": [None if i % 7 == 0 else f"reading {i} ü" for i in at],
+        "whole": at.astype("int64"),
+        "small": (at % 200).astype("uint8"),
+        "decimal": np.where(at % 5 == 0, np.nan, rng.normal(size=rows)),
+        "truth": at % 2 == 0,
+        "nullable": pd.array([None if i % 3 == 0 else i for i in at], dtype="Int64"),
+        "day": pd.Timestamp("2020-01-01") + pd.to_timedelta(at, unit="D"),
+        "instant": (pd.Timestamp("2020-01-01") + pd.to_timedelta(at * 1500, unit="ms")).tz_localize("Europe/Paris"),
+        "waited": pd.to_timedelta(at, unit="s"),
+        "group": pd.Categorical([["a", "b", None][i % 3] for i in at]),
+        "never": pd.Series([pd.NaT] * rows),
+    })
+    table.loc[:99, "day"] = pd.NaT  # a first batch with no date in it at all
+    return table
+
+
+def _in_batches(table: pd.DataFrame, size: int):
+    return lambda name: (table[name].iloc[start:start + size] for start in range(0, len(table), size))
+
+
+@pytest.mark.parametrize("size", [1, 7, 100, 240, 1000])
+def test_a_table_fingerprinted_a_batch_at_a_time_has_the_fingerprint_of_the_whole(size: int) -> None:
+    table = _of_every_type()
+    whole = table_fingerprint(table)
+    assert table_fingerprint_batched(list(table.columns), len(table), _in_batches(table, size)) == whole
+
+
+def test_a_dates_unit_is_the_whole_columns_however_it_is_batched() -> None:
+    """The coarsest unit that holds every value is the column's, not a batch's: one value at a millisecond
+    in the last batch means every batch is counted in milliseconds."""
+    table = pd.DataFrame({"at": pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03", "2020-01-04 00:00:00.250"],
+                                               format="ISO8601")})
+    assert table_fingerprint_batched(["at"], 4, _in_batches(table, 2)) == table_fingerprint(table)
+    seconds = table.iloc[:2]
+    assert table_fingerprint_batched(["at"], 2, _in_batches(seconds, 1)) == table_fingerprint(seconds)
+
+
+def test_a_change_in_any_batch_gives_another_fingerprint() -> None:
+    table = _of_every_type()
+    whole = table_fingerprint(table)
+    for name, row, value in [("whole", 239, -1), ("text", 101, "other"), ("truth", 0, False), ("decimal", 121, 0.5)]:
+        changed = table.copy()
+        changed.loc[row, name] = value
+        assert table_fingerprint_batched(list(changed.columns), len(changed), _in_batches(changed, 50)) != whole
+
+
+def test_batches_that_are_not_one_table_are_refused() -> None:
+    table = _of_every_type()
+    names = list(table.columns)
+    with pytest.raises(TableTypeError, match="has 240 rows where the table has 241"):
+        table_fingerprint_batched(names, 241, _in_batches(table, 50))
+    with pytest.raises(TableTypeError, match="given in no batch"):
+        table_fingerprint_batched(names, 0, lambda name: iter(()))
+
+    def a_type_that_changes(name: str):
+        yield table[name].iloc[:100]
+        yield table[name].iloc[100:].astype("float64") if name == "whole" else table[name].iloc[100:]
+
+    with pytest.raises(TableTypeError, match="'whole' is int64 in some of its rows and float64 in others"):
+        table_fingerprint_batched(names, 240, a_type_that_changes)
+    objects = pd.DataFrame({"mixed": ["a", 1, "b", 2]})
+    with pytest.raises(TableTypeError, match="among Python objects"):
+        table_fingerprint_batched(["mixed"], 4, _in_batches(objects, 2))

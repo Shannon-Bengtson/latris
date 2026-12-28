@@ -53,7 +53,10 @@ hand-over or a send-back ends it). Yours needs you when:
 - it is **changed** with no one at it for a day (an earlier run stopped part-way): finish it.
 
 A piece that is **held** needs nothing from you: the piece it is built on was sent back or the
-founder commented on it, and it stands again once that piece is handed over anew. Nor does a
+founder commented on it, and it stands again once that piece is handed over anew. Nor does one
+that is **landed**: it is merged as you handed it over, and its issue is open only for what your
+hand-over left for later (it holds no file and isn't counted against the limit; if the rest is now
+yours to build, push it to the same branch and it is a piece again). Nor does a
 comment from the batch saying it made a small fix against another piece (CLAUDE.md → "The nightly
 batch"): the fix is the batch's own commit, your piece stays as you handed it over, and the comment
 is there so you know how it met the other one.

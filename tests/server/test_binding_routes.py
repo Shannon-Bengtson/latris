@@ -95,6 +95,8 @@ def test_binding_a_bound_factor_through_the_route_changes_its_binding_and_says_s
     ({"factor": "Rainfall", "dataset": "wet/filled", "column": "snow"}, 422, "has no column 'snow'"),
     ({"factor": "Rainfall", "dataset": "wet/filled"}, 422, "column"),
     ({"factor": "Rainfall", "dataset": "wet/filled", "column": "rain", "unit": "mm"}, 422, "unit"),
+    ({"factor": "Rainfall", "dataset": "wet/filled", "column": "rain", "attribute": "sd:constant"}, 422,
+     "Rainfall holds no 'sd:constant'"),  # latris#479: a value the factor doesn't hold
 ])
 def test_a_binding_the_route_cannot_make_is_refused_in_words_and_nothing_is_written(
     client: TestClient, project: Path, sent: dict[str, str], status: int, said: str,

@@ -23,7 +23,7 @@ from __future__ import annotations
 from typing import Any
 
 from latris.operations import formalisms
-from latris.operations.test_kinds import Kind, Measured, register
+from latris.operations.test_kinds import Kind, Measured, Options, register
 from latris.operations.test_kinds.behaviour import number
 from latris.repo.layout import ProjectPaths
 from latris.schema.model_tests import ModelTest, Observation, Refutation
@@ -191,4 +191,8 @@ REFUTATION = register(Kind(
           "answer: it vanishes under a placebo treatment or a negative-control outcome, and does not move "
           "under a random common cause or on a subset of the rows.",
     unable=unable, prepare=_check, run=_run, words=_words, structural=True,
+    # --max under a refuter the estimate must vanish under, --tolerance under one it must not move under.
+    options=Options(required=("observe", "dataset", "treatment", "refuter"),
+                    optional=("given", "column_for", "seed", "share", "control_column", "max", "tolerance"),
+                    edits=("max", "tolerance", "clear")),
 ))

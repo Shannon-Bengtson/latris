@@ -15,7 +15,9 @@ themselves:
 - ``POST /api/data/recipes/{recipe}/run``: run a recipe, as ``latris data run`` does;
 - ``POST /api/data/recipes/{recipe}/steps/{name}/try``: try a draft step, as ``latris data step try`` does;
 - ``GET /api/data/runs/{run_id}``: where the run stands and, once it has finished, what it made;
-- ``POST /api/data/runs/{run_id}/cancel``: stop it.
+- ``POST /api/data/runs/{run_id}/cancel``: stop it;
+- ``POST /api/data/drafts/{draft}/keep``: keep a tried draft step, as ``latris data step keep`` does. Keeping
+  runs nothing: it is here because only a server with a runner can try a draft, so only it has one to keep.
 
 The first two answer at once with the run's id. The third takes a finished run's results the first time it
 is asked after the run ends: they are checked before anything is stored
@@ -28,17 +30,19 @@ import contextlib
 from typing import Literal
 
 from fastapi import APIRouter, FastAPI, Request
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from latris.operations import recipe_edit, recipe_runner, write_lock
+from latris.operations import pending_code, recipe_edit, recipe_runner, write_lock
 from latris.operations.recipe_runner import Runner
-from latris.operations.spec import OpContext
-from latris.operations.specs.data import DraftTried, RecipeRun, draft_shown
+from latris.operations.spec import OPERATIONS, OpContext, to_json, unpack
+from latris.operations.specs.data.drafts import DraftTried, draft_shown
+from latris.operations.specs.data.recipes import RecipeRun, StepShown
 from latris.operations.step_view import LISTED, MOST, SAMPLE_ROWS, StepView
 from latris.schema.hosted_runs import RunStateName, SubmittedRun
 from latris.server.deps import Root
-from latris.server.routes._envelope import Response
+from latris.server.routes._envelope import Response, Result
 
 PLACE = "data"
 
@@ -71,8 +75,20 @@ class RunBody(BaseModel):
     output: str | None = Field(None, description="Run only what this output needs (default: every output).")
 
 
+class StepCode(BaseModel):
+    """A step's code sent with a try: ``file`` is the step's own file, as its path from ``data/``
+    (``steps/clean.py``), and ``text`` what the file is to hold."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    file: str
+    text: str = Field(max_length=pending_code.MOST)
+
+
 class TryBody(BaseModel):
-    """The options of `data step try`, under the same names."""
+    """The options of `data step try`, under the same names; and ``code``, which only a try through a
+    host's runner takes: the text of the step's own file, new or edited. It is tried as sent and written
+    to the project only when the draft is kept."""
 
     replace: str | None = None
     template: str | None = None
@@ -81,6 +97,7 @@ class TryBody(BaseModel):
     settings: list[str] = Field(default_factory=list, description="KEY=VALUE, each read as YAML reads a value.")
     key: list[str] | None = None
     rationale: str | None = None
+    code: StepCode | None = None
     sample: int = Field(SAMPLE_ROWS, ge=0, le=MOST)
     listed: int = Field(LISTED, ge=0, le=MOST)
 
@@ -127,13 +144,16 @@ def run_recipe(recipe: str, root: Root, request: Request, body: RunBody | None =
 def try_step(recipe: str, name: str, root: Root, request: Request, body: TryBody | None = None) -> HostedRun:
     """Try a draft step where the host runs them, as `data step try` does on a person's own machine: the
     answer is the run's id at once. The recipe isn't changed, and nothing of a try is recorded or
-    committed."""
+    committed. With ``code``, the step is tried with that text as its file: the project's file is left as
+    it is until the draft is kept (`POST /api/data/drafts/{draft}/keep`), and discarding the draft leaves
+    nothing of it."""
     runner = _runner(request)
     body = body or TryBody()
     run = recipe_runner.start_try(
         runner, recipe, name, replace=body.replace, template=body.template, run=body.run,
         inputs=recipe_edit.parse_pairs(body.inputs, "input"), params=recipe_edit.parse_settings(body.settings),
-        key=body.key, rationale=body.rationale, sample=body.sample, listed=body.listed, root=root)
+        key=body.key, rationale=body.rationale, sample=body.sample, listed=body.listed,
+        code=None if body.code is None else {body.code.file: body.code.text}, root=root)
     return _started(runner, run, root)
 
 
@@ -162,6 +182,17 @@ async def cancel_run(run_id: str, root: Root, request: Request) -> HostedRun:
     runner = _runner(request)
     run = await run_in_threadpool(recipe_runner.cancel, runner, run_id, root)
     return _shown(await _settled(runner, run, root), root)
+
+
+@router.post("/drafts/{draft}/keep", response_model=Result[StepShown])
+def keep_draft(draft: str, root: Root) -> JSONResponse:
+    """Add a draft step to its recipe as it was tried, and commit it, as `data step keep` does: the same
+    answer, and the same refusals (the recipe, the code or the data it was tried against has changed since,
+    so the draft is discarded; it failed; nobody has tried it). Code sent with the try is written to the
+    step's file and committed with it. Keeping runs no step."""
+    kept = OPERATIONS["data.step.keep"].call({"draft": draft}, OpContext(root=root, surface="server"))
+    result, sha, _ = unpack(kept)
+    return JSONResponse({"result": to_json(result), "commit_sha": sha})
 
 
 def register_runner(app: FastAPI, runner: Runner) -> None:

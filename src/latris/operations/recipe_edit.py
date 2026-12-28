@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from latris.operations import recipes
+from latris.operations import pending_code, recipes
 from latris.operations._template_settings import Setting, read_settings
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
@@ -290,7 +290,7 @@ def _run_of(paths: ProjectPaths, run: str) -> str:
     """A step's ``run`` as the recipe writes it: ``steps/clean.py:tidy``; ``clean.py:tidy`` is read as the same
     when there is a ``data/steps/clean.py``."""
     file, _, function = run.partition(":")
-    if not file.startswith("steps/") and (paths.data_steps_dir / file).is_file():
+    if not file.startswith("steps/") and pending_code.is_file(paths.data_steps_dir / file):
         return f"steps/{file}:{function}"
     return run
 
@@ -455,13 +455,16 @@ class CodeOrigin:
     ``status`` is ``unmodified``, ``edited`` (``edit`` is the difference from the template's text),
     ``other-version`` (the file says another version of the template than this Latris ships, so an edit
     can't be told from the template's own change), ``own`` (no template) or ``missing`` (no file).
-    ``sentence`` says it in words."""
+    ``sentence`` says it in words. ``text`` is the file's text as it is now (empty when there is no file),
+    read and never imported or run; its line ends are ``\n`` whatever the file's are, and a byte that isn't
+    UTF-8 reads as the replacement character."""
 
     template: str | None
     version: int | None
     status: str
     sentence: str
     edit: str = ""
+    text: str = ""
 
 
 def _file_version(text: str) -> int | None:
@@ -486,24 +489,30 @@ def code_origin(paths: ProjectPaths, step: Step) -> CodeOrigin:
         return CodeOrigin(None, None, "missing", f"its file data/{step.file} isn't there")
     stem = Path(step.file).stem
     if Path(step.file).parent.as_posix() != "steps" or stem not in template_names():
-        return CodeOrigin(None, None, "own", "the project's own code, from no template")
+        return CodeOrigin(None, None, "own", "the project's own code, from no template", text=_shown_text(file))
     template = _template(stem)
     if step.function != template.function:
-        return CodeOrigin(None, None, "own", "the project's own code, from no template")
+        return CodeOrigin(None, None, "own", "the project's own code, from no template", text=_shown_text(file))
     text = _lf(file.read_text(encoding="utf-8"))
     version = _file_version(text)
     if text == template.text:
         return CodeOrigin(template.name, template.version, "unmodified",
-                          f"from template `{template.name}`, version {template.version}, unmodified")
+                          f"from template `{template.name}`, version {template.version}, unmodified", text=text)
     if version is not None and version != template.version:
         return CodeOrigin(template.name, version, "other-version",
                           f"from template `{template.name}`, version {version}; this Latris ships version "
-                          f"{template.version}, so an edit can't be told from the template's own change")
+                          f"{template.version}, so an edit can't be told from the template's own change",
+                          text=text)
     edit = "".join(difflib.unified_diff(template.text.splitlines(keepends=True), text.splitlines(keepends=True),
                                         f"template {template.name} (version {template.version})",
                                         f"data/{step.file}"))
     return CodeOrigin(template.name, template.version, "edited",
-                      f"edited from template `{template.name}`, version {template.version}", edit)
+                      f"edited from template `{template.name}`, version {template.version}", edit, text)
+
+
+def _shown_text(file: Path) -> str:
+    """The text of a step's own file, to show: a file that isn't UTF-8 throughout is still shown."""
+    return _lf(file.read_text(encoding="utf-8", errors="replace"))
 
 
 def show_step(recipe_query: str, step_query: str, root: Path | None = None) -> tuple[Recipe, Step, CodeOrigin]:

@@ -11,14 +11,14 @@ are read from the examples, which do.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
 from latris.operations.formalisms import result_kinds
 from latris.operations.formalisms.tornado import words
 from latris.operations.result_claims import claims_for, reader_for
-from tests.operations.reader_form_checks import assert_reads_for_a_reader, recorded
+from tests.operations.reader_form_checks import assert_reads_for_a_reader, break_fetching, recorded
 
 SHARED = ("tornado", "gsa", "network", "influence", "survival")
 # The sections a reader's claim may go in beyond those its technical claims use.
@@ -56,29 +56,65 @@ def _same_shape(kind: str, payload: dict[str, Any]) -> None:
 # ── on the library's models ──────────────────────────────────────────
 
 
-@pytest.fixture(scope="module")
-def library(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[dict[str, Any]]]:
-    """Payloads from library models: each whole-map type's network measures and influence run on a model of
-    that type, and the results the Ishigami and breast-cancer models record."""
+class Library(NamedTuple):
+    """The payloads of each kind, and why a kind has none: its model's data can't be fetched here."""
+
+    payloads: dict[str, list[dict[str, Any]]]
+    unfetched: dict[str, str]
+
+    def of(self, kind: str) -> list[dict[str, Any]]:
+        """The payloads of ``kind``, or skip the test when its model's data couldn't be fetched."""
+        if kind in self.unfetched:
+            pytest.skip(self.unfetched[kind])
+        return self.payloads.get(kind, [])
+
+
+def _from_library(model: str, root: Path) -> str | None:
+    """Start a project from a library model. A model whose data are fetched rather than shipped can't be
+    started where the fetch fails: then the reason, for its tests to skip with (TESTING.md → "Hermetic")."""
+    from latris.operations.library import get_entry, new_project
+    from latris.operations.replications import ExternalDataError
+
+    try:
+        new_project(model, root)
+    except ExternalDataError as e:
+        if not get_entry(model).downloads:
+            raise  # a model that ships its data has nothing to fetch, so this is a failure
+        return f"{model}'s data can't be fetched here: {e}"
+    return None
+
+
+def _build_library(base: Path) -> Library:
     from latris.operations.formalisms import influence as inf
     from latris.operations.formalisms import network_measures as nm
-    from latris.operations.library import new_project
 
     out: dict[str, list[dict[str, Any]]] = {}
+    unfetched: dict[str, str] = {}
     with pytest.MonkeyPatch.context() as mp:
         _identity(mp)
         mp.setenv("LATRIS_AI_MOCK", "1")
         for model, model_type in (("system-archetypes", "cld"), ("pearl-backdoor", "dag"),
                                   ("kosko-kissinger", "fcm")):
-            root = tmp_path_factory.mktemp("library") / model
-            new_project(model, root)
+            root = base / model
+            assert _from_library(model, root) is None, f"{model} ships its data"
             out.setdefault(f"{model_type}-network", []).append(nm.analyse(model_type, root=root))
             out.setdefault(f"{model_type}-influence", []).append(inf.analyse(model_type, root=root))
         for model, kind in (("ishigami", "sd-gsa"), ("flexsurv-bc", "markov-survival")):
-            root = tmp_path_factory.mktemp("library") / model
-            new_project(model, root)
+            root = base / model
+            why = _from_library(model, root)
+            if why is not None:
+                unfetched[kind] = why
+                continue
             out[kind] = recorded(root, kind)
-    return out
+    return Library(out, unfetched)
+
+
+@pytest.fixture(scope="module")
+def library(tmp_path_factory: pytest.TempPathFactory) -> Library:
+    """Payloads from library models: each whole-map type's network measures and influence run on a model of
+    that type, and the results the Ishigami and breast-cancer models record. The breast-cancer data are
+    fetched, not shipped: where they can't be, the survival cases skip and the rest still run."""
+    return _build_library(tmp_path_factory.mktemp("library"))
 
 
 LIBRARY_KINDS = ("cld-network", "dag-network", "fcm-network", "cld-influence", "dag-influence", "fcm-influence",
@@ -87,26 +123,33 @@ LIBRARY_KINDS = ("cld-network", "dag-network", "fcm-network", "cld-influence", "
 
 @pytest.mark.xdist_group("reader_library")
 @pytest.mark.parametrize("kind", LIBRARY_KINDS)
-def test_each_library_result_reads_for_a_reader(kind: str, library: dict) -> None:
-    assert library.get(kind), f"no library model gives {kind}"
-    for payload in library[kind]:
+def test_each_library_result_reads_for_a_reader(kind: str, library: Library) -> None:
+    payloads = library.of(kind)
+    assert payloads, f"no library model gives {kind}"
+    for payload in payloads:
         assert_reads_for_a_reader(kind, payload)
         _same_shape(kind, payload)
 
 
 @pytest.mark.xdist_group("reader_library")
-def test_the_library_results_say_what_they_mean(library: dict) -> None:
-    kissinger = library["fcm-influence"][0]
+def test_the_library_results_say_what_they_mean(library: Library) -> None:
+    kissinger = library.of("fcm-influence")[0]
     assert reader_for("fcm-influence", kissinger)[0] == (
         "Islamic fundamentalism and Arab radicalism drive the map: they act on much and are acted on by little.")
-    summary, claims = reader_for("fcm-network", library["fcm-network"][0])
+    summary, claims = reader_for("fcm-network", library.of("fcm-network")[0])
     assert summary == ("The shortest routes from one factor to another most often pass through PLO terrorism, Syrian "
                        "control of Lebanon and Arab radicalism, in that order; Islamic fundamentalism leads, through "
                        "chains of links, to the most other factors (5 of the 6).")
-    archetypes = reader_for("cld-network", library["cld-network"][0])[1]
+    archetypes = reader_for("cld-network", library.of("cld-network")[0])[1]
     assert ("The map falls into 9 parts with no link between them, so a factor's place in one says nothing about "
             "the others.") in archetypes["assumptions_limitations"]
-    summary, claims = reader_for("markov-survival", library["markov-survival"][0])
+    ishigami = reader_for("sd-gsa", library.of("sd-gsa")[0])[0]
+    assert ishigami and ishigami.startswith("Most of the uncertainty in ")
+
+
+@pytest.mark.xdist_group("reader_library")
+def test_the_survival_fit_says_what_it_means(library: Library) -> None:
+    summary, claims = reader_for("markov-survival", library.of("markov-survival")[0])
     assert summary == ("Of the 686 records in bc, 299 had the event during up to about 7.3 of follow-up (time in "
                        "recyrs). On the curve that fits them best, half of the Good group have had the event after "
                        "about 8.8.")
@@ -114,8 +157,30 @@ def test_the_library_results_say_what_they_mean(library: dict) -> None:
             "have had the event after about 2.6.") in claims["answer_to_question"]
     assert any("the curve that fits best has about 26 in 1,000 of the Good group (2.6%) still without the event"
                in c for c in claims["assumptions_limitations"])
-    ishigami = reader_for("sd-gsa", library["sd-gsa"][0])[0]
-    assert ishigami and ishigami.startswith("Most of the uncertainty in ")
+
+
+def test_where_the_breast_cancer_data_cant_be_fetched_only_its_cases_skip(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    break_fetching(monkeypatch, tmp_path / "cache")
+    lib = _build_library(tmp_path)
+    assert set(lib.unfetched) == {"markov-survival"}
+    assert "flexsurv-bc's data can't be fetched here" in lib.unfetched["markov-survival"]
+    assert set(lib.payloads) == set(LIBRARY_KINDS) - {"markov-survival"}
+    with pytest.raises(pytest.skip.Exception, match="flexsurv-bc's data can't be fetched"):
+        lib.of("markov-survival")
+    assert lib.of("sd-gsa")
+
+
+def test_a_model_that_ships_its_data_fails_rather_than_skips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from latris.operations.replications import ExternalDataError
+
+    def refused(model: str, root: Path) -> None:
+        raise ExternalDataError("couldn't fetch anything (refused by the test)")
+
+    monkeypatch.setattr("latris.operations.library.new_project", refused)
+    with pytest.raises(ExternalDataError):
+        _from_library("ishigami", tmp_path / "ishigami")
+    assert "flexsurv-bc's data can't be fetched here" in (_from_library("flexsurv-bc", tmp_path / "bc") or "")
 
 
 # ── on the examples (the risk, decision and Markov types, and the system's Bayesian network) ──

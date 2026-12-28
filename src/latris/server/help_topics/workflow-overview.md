@@ -35,7 +35,7 @@ Each form names its method in its title. Recorded results are listed under the s
 
 ## Test
 
-The model held against a criterion, with the record of whether it held. Write down what the model must do (a behaviour test), run it, and keep what happened: a failure stays on the record until the model is changed or a person accepts it with a reason. The stage never blocks, and the report always says what was tested and what was not (see "Testing a Model"). The app's stepper doesn't show Test yet: write and run tests from the command line (`latris test`).
+The model held against a criterion, with the record of whether it held. Write down what the model must do (a behaviour test), run it, and keep what happened: a failure stays on the record until the model is changed or a person accepts it with a reason. The stage never blocks, and the report always says what was tested and what was not (see "Testing a Model"). In the app, pick a model type from the Test menu: its tests are listed in one table under the stage's five steps, with the model beside it, and can be run there. Tests are written from the command line (`latris test add`).
 
 Checks are different: whether the model is well-formed and ready to run (`check structure`, `check integrity`, `check coherence`, and the gates between stages). They are a track, needed at every stage while building.
 

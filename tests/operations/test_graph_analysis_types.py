@@ -111,11 +111,14 @@ def test_every_graph_analysis_has_a_case() -> None:
 
 
 def test_the_mapping_is_the_one_the_founder_approved() -> None:
-    """latris#491's table. Changing which model type accepts an analysis changes what people can run:
-    it is the founder's to decide, so this fails when the declarations move."""
+    """latris#491's table, with latris#512's rows for system dynamics, theory of change and bow-tie (a
+    bow-tie accepts none). Changing which model type accepts an analysis changes what people can run: it
+    is the founder's to decide, so this fails when the declarations move."""
     causal_graph = {"d-sep", "blanket", "adjustment-sets"}
+    toc = {"drivers", "paths"}
     for name in formalisms.GRAPH_ANALYSES:
-        want = {"dag", "bn"} if name in causal_graph else {"cld", "fcm", "dag", "bn"}
+        want = {"dag", "bn"} if name in causal_graph else {"cld", "fcm", "dag", "bn", "sd"}
+        want |= {"theory_of_change"} if name in toc else set()
         assert set(formalisms.accepting(name)) == want, name
 
 
@@ -344,7 +347,8 @@ def test_the_command_and_its_route_say_which_type_they_read(loop: tuple[Path, Id
 def test_the_commands_help_names_the_types_that_accept_it(name: str) -> None:
     from latris.cli.app import app
 
-    shown = " ".join(CliRunner().invoke(app, ["analyse", name, "--help"], terminal_width=200).output.split())
+    shown = CliRunner().invoke(app, ["analyse", name, "--help"], terminal_width=200).output
+    shown = " ".join(shown.replace("│", " ").split())  # the help's box wraps a long list of types
     assert ", ".join(formalisms.accepting(name)) in shown
 
 

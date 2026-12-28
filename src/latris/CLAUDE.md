@@ -55,7 +55,11 @@ All access to these concerns goes through exactly one file:
 1. Pydantic model in `schema/` — with round-trip YAML test
 2. Operation in `operations/` — returns `(model, commit_sha)`;
    ends with `auto_commit()`
-3. Its declaration in `operations/specs/<group>.py` — `@operation(name,
+3. Its declaration in `operations/specs/<group>.py` (a `data` command's in
+   the module of its group in `operations/specs/data/`, bar the bindings and
+   the trace, in `specs/_data_bindings.py` and `_data_trace.py` beside it; a
+   new group of data commands is a new module there, imported by its
+   `__init__`) — `@operation(name,
    cli=, route=, step=, output=, mutates=, examples=)` over an inputs model
    (`Arg`/`Opt` give the CLI form; `RouteOnly` a field only the route takes), returning `Done(result, sha)` for a
    change. The CLI command and the route are built from it
@@ -98,7 +102,7 @@ The Test stage's register is `operations/model_tests.py` (`tests/tests.yaml`, ru
 a `Kind` registered in `operations/test_kinds/`: its step of the Test stage, which model types can
 have one (read from the type's `Formalism`, never its name), what its criterion must say, how it runs
 and how it reads. A new kind is one registration; the register, CLI (`latris test`), routes
-(`/api/tests`) and report section pick it up. A verification kind is `automatic` (Latris adds it when
+(`/api/tests`) and report section pick it up. A kind a person writes declares the options of `test add` and `test edit` a test of it takes (`Kind.options`, a `test_kinds.Options`, by the inputs' field names); `operations/specs/test.py` builds `test kinds`' `test_schema` and `edit_schema` from it (each option's title and `x-input` are `OPTION_FORMS` there) and refuses any other option. A verification kind is `automatic` (Latris adds it when
 tests run; nobody writes one), and a model type has it by declaring `Formalism.verification[kind]`: the
 gap types of its own structure check that the test reads, or a function that runs the model (`reproduces` and `convergence` are the exception: every type with result kinds has them, declared in the kind's module; they re-run recorded results through `analysis_replay.compute`, which records nothing). A behaviour kind reads the type's predictor; a type with none that declares `Formalism.signs_propagate` has `direction` alone, read from its links' signs. A test can start from a saved scenario (`Setup.scenario`; each scenario store's `inputs` says what it sets). A kind whose criterion is a source's result `cites`: the test names a reference, recorded as evidence on its `criterion`, never as a field of the test. A model type can have tests against data by declaring `Formalism.data_tester`: a module with `MEASURES`, `observations`, `check` and `evaluate(paths, data, target_id, held_out)` (its outputs at a dataset's held-out rows; fitting for a test happens inside it and writes nothing; `operations/test_kinds/data.py` owns the splits, the measures and the interval). `refutation` is structural too (`add_test(refutation=…)`). What test results feed (the report's untested outputs and tested range, `predict`'s `testing` block, a sign-off's `tests`, a finding's failed tests) is `operations/test_state.py`. A kind that reads the model's structure, not an output, is `structural` (`implied-independence`, for a type declaring `Formalism.implies_independences`): its test names factors through `add_test(independence=…)`. A kind nobody writes says where it comes from instead (`Kind.comes_with`): `library-check`, a library model's checks added to the project started from it (`model_tests.add_library_checks`), each reading the latest recorded result of its analysis and never running one. Tests against outcomes are the prediction register (`provenance/predictions.yaml`); `operations/outcomes.py` records an outcome and scores it. A test can be of a step of a recipe instead of a model (`ModelTest.subject`, `add_test(step=…)`; `model_type` is then `""`): `operations/step_tests.py` says which kinds a step can have (`KINDS`; any other is refused with why), what the step is given and what is read from its output, runs the step's function as the runner does (under `_observe`), and fingerprints what a run stood on (the step's definition as `step_review.definition` reads it, plus a fixture file's bytes or a dataset's version). The register calls it through `_words`, `_prepare` and `_run`, never a kind's own functions, for a test with a subject. Running one executes project code: `run_tests` runs step tests only with `steps=True`, which `latris test run` on the command line alone passes (`ctx.surface == "cli"`), so no route, build or other caller runs a step. A template's own tests are data (`step_templates/_tests.yaml`, one list per template; `tests/step_templates/test_shipped_tests.py` holds each to passing) and `recipe_edit.template_tests` writes them with the step that is added from it. Design: `docs/engineering/MODEL_TESTING.md`.
 
@@ -109,10 +113,13 @@ A recipe (`schema/recipes.py`; `data/recipes/<name>.yaml`) wires steps, plain Py
 parameters are data inputs and its keyword-only ones settings. `check` reads a step's signature from its
 file's text (`ast`) and never imports it, so it has a route; `run` imports and runs project code, so it
 has `route=None` (`tests/test_operation_parity.py::NO_ROUTE`), as do `data step try` and `data step keep`
-(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route. The one way
+(`operations/recipe_drafts.py`): don't give them, or anything else that executes a step, a route of the server's own. The one way
 a server runs a recipe is a runner its host supplies (`server/recipe_runner.register_runner`, called by a
-server plugin; `operations/recipe_runner.py`): only then do the routes to run a recipe and try a draft exist,
-they hand the run over as a self-contained `RunRequest` (`schema/hosted_runs.py`) and never call the
+server plugin; `operations/recipe_runner.py`): only then do the routes to run a recipe and to try a draft and keep it exist
+(keeping runs nothing; its route is there because only such a server has a draft to keep). The try's body may carry the step's code as text:
+it is read in place of the project's file wherever a step's code is read as text (`operations/pending_code.py`: `holding`, and its `is_file`,
+`read_bytes` and `read_text`, which any new reader of a step file's text uses), kept with the draft (`DraftStep.code`) and written to the
+project only by `keep_step`. The routes that run or try hand the run over as a self-contained `RunRequest` (`schema/hosted_runs.py`) and never call the
 in-process runner, and nothing the runner returns is stored before `accept` has checked it: every record is
 held to being the one `recipes._run_step` would have written for the request, and every output asked for to
 having come back. So a change to what `_run_step` records (a new field, a new way to fail) changes `accept`
@@ -135,7 +142,7 @@ in reach), a view that is asked for a step of another kind refuses with that kin
 (`step_view.shown_elsewhere`, from `Kind.view`), and a line that says what a dataset or a run holds is the
 kind's (`Kind.registered`, `Kind.recorded`). The run's state (`Running`, which
 `recipes._Running` names) and the table's Parquet helpers live there too. A data input annotated as a pyarrow dataset is handed lazily,
-as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it); the record is the same either way, so
+as a scan over its one object in the store (`recipes._asked` reads the annotation, `TableKind` acts on it; `recipes._asks` tells the run which sources a step asks for lazily before its inputs are fingerprinted or fetched, `Running.lazily`); a dataset's object to scan is the Parquet copy of its table made when it was registered (`operations/_table_copy.py`; `Dataset.table_stored_as`, `table_fingerprint`), and its fingerprint is then the registration's, so no table is read; the record is the same either way, so
 never record or fingerprint anything by how an input was handed. Each step's output is stored as its kind stores it (a table as
 Parquet, a grid as Zarr unless it was left uncomputed, shapes as GeoParquet; DATA.md → "A kind of data") and a `StepRun` is appended to `data/runs.jsonl` (never edited). A step lists `checks` (`StepCheck`): a
 built-in one is a function in `operations/step_checks.py` plus its name in `schema/recipes.py::BUILT_IN_CHECKS`
@@ -201,8 +208,8 @@ says what to install); `dev` installs them, so the shapes tests run wherever the
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
-registers one (`add_dataset`: the bytes to the store, the registration committed; changed bytes under the
-same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
+registers one (`add_dataset`: the bytes to the store, the registration committed; a table's Parquet copy and its table's fingerprint with it, made a batch at a time by `operations/_table_copy.py`, or from the whole table where the batches can't be sure of being the table the loader reads (`from_table`; none for a table with no fingerprint, and none without pyarrow, which registering a CSV or TSV table never needed (a Parquet file needs it, and says what to install): every pyarrow import on that path is guarded; the same bytes registered again replace a copy whose fingerprint isn't the table's as read here, which is the way out when a run refuses to give one dataset two fingerprints, `TableKind._one_fingerprint`): change how the loader reads a table (`_tables.read_table`) and that module's rules change with it; changed bytes under the
+same name are a new version with the earlier in `history`; a table that is already a Parquet file is kept as it is, with no copy (`operations/_parquet_tables.py`: `describe` reads its columns, rows and table's fingerprint a row group at a time for the registration, whose `table_stored_as` is the file's own object, and `read` is how the loader reads it; both go through `_as_pandas`, so change how one reads and the other changes with it, and it refuses what isn't one table); a NetCDF file or a Zarr folder is a grid, with
 `Dataset.grid` saying what it holds, and a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile is shapes,
 with `Dataset.shapes`) and never changes the bytes. `Dataset.rows` and `columns` are a table's: a grid and
 shapes say everything they hold under their own field (shapes' attribute columns are `Dataset.shapes.columns`),
@@ -265,6 +272,18 @@ yourself, and never call a proposal's `.apply()` directly: go through
 writes with its call (`tests/ai/test_applied_provenance.py`,
 `tests/operations/test_origins.py`). A producer of your own wraps its
 writes in `schema/common.py::produced_by`.
+
+A proposal that writes its items one by one and leaves out what Latris
+refuses doesn't raise for it (a `ValueError` from `apply()` rejects the
+whole call): it exposes `skipped`, a list of `{statement, why}`, which
+`ai/interactions.py::skipped` reads after the apply: `ai apply` answers
+with it (`Applied.skipped`), and a call applied at once says it at the end
+of `rendered` (`Call` gets no new field: the app builds that type itself,
+so a required field there breaks its typecheck until it catches up). `TestsProposal` (the `ProposeTests` prompt,
+AI_LAYER.md → "Proposing tests") is the one that does: each of its tests
+goes through the `test add` operation, so a proposed test is checked and
+recorded exactly as a written one, and its item type subclasses that
+operation's input so the two can't drift.
 
 ## Bringing a model in
 

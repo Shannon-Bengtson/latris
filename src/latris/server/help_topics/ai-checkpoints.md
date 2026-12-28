@@ -26,3 +26,5 @@ The report's **What the person reviewed** section lists each checkpoint: what yo
 ## When it applies
 
 Only to models an AI built: when most factors were added by a person, no checkpoint opens. A person at a terminal isn't prompted; `latris checkpoint show` lists the checkpoints and the one open now. A reviewed structure opens again if the AI later grows the map a lot, and the testing checkpoint opens again for a failure or an AI-written test you haven't seen.
+
+The testing checkpoint asks about tests an AI agent wrote while building. Tests you ask for yourself (`latris ai call run ProposeTests`, see AI Assistance) wait the same way: each stays AI-proposed until you confirm it.

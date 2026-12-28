@@ -2114,6 +2114,25 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "simulate", "--saveper", "1", "--no-record"])
     ex.note("The diagram's own loop list now includes feedback through the stock.")
     ex.run(["analyse", "loops", "--type", "cld"])
+    ex.note("In a project whose model type is the simulation, the graph analyses run inside it, reading its "
+            "stocks and flows as its loops do: what drives a stock is its inflow and its outflow, and a change "
+            "carried into a stock says which way it starts to move. Shown on a small bathtub.")
+    tub_root = ex.root.parent / "bathtub"
+    ex.run(["init", str(tub_root), "--question", "How full does the bathtub get?"])
+    os.chdir(tub_root)
+    ex.run(["project", "select-models", "sd"])
+    for _n in ("Tap", "Inflow", "Water", "Outflow", "Drain", "Drain Rate"):
+        ex.run(["node", "add", _n, "--kind", "variable"])
+    for _a, _b, _k in (("Tap", "Inflow", "flow"), ("Inflow", "Water", "flow"), ("Water", "Outflow", "flow"),
+                       ("Outflow", "Drain", "flow"), ("Drain Rate", "Outflow", "causal")):
+        ex.run(["edge", "add", _a, _b, "--kind", _k])
+    for _n, _role in (("Tap", "source_sink"), ("Inflow", "flow"), ("Water", "stock"), ("Outflow", "flow"),
+                      ("Drain", "source_sink"), ("Drain Rate", "constant")):
+        ex.run(["sd", "set-role", _n, _role])
+    ex.run(["analyse", "drivers", "Water"])
+    ex.run(["analyse", "propagate", "Inflow"])
+    ex.run(["analyse", "blanket", "Water"], expect_fail=True)
+    os.chdir(ex.root)
 
     # ── 7.16 SD options under uncertainty, worlds, seasons ────────────
     ex.section(
@@ -2166,6 +2185,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "set-role", "Winter Inversion", "auxiliary"])
     ex.run(["sd", "set-role", "One Year", "constant"])
     ex.run(["sd", "set-constant", "One Year", "1", "--units", "year"])
+    ex.note("A value carries a check of its own. Checking the constant leaves the factor that holds it as it "
+            "was, and the value's line says who checked it.")
+    ex.run(["mature", "review", "One Year", "--attribute", "sd:constant"])
+    ex.run(["provenance", "One Year", "--attribute", "sd:constant"])
     ex.note("Strongest at the turn of each year: a cosine of the time within the year.")
     ex.run(["sd", "set-equation", "Winter Inversion", "1 + 0.3 * COS(2 * PI * MODULO(TIME, one_year) / one_year)",
             "--units", "dimensionless"])
@@ -2633,6 +2656,12 @@ def build_example(ex: WorkedExample) -> None:
             "skips two levels, so it is flagged as a leap. The result is recorded for the report.")
     ex.run(["toc", "analyse"])
     ex.run(["--json", "toc", "levels"])
+    ex.note("Two of the graph analyses run inside a theory of change, on the links its check reads: what leads "
+            "to the impact (the chain read backwards), and the routes between two factors. The others don't: "
+            "a results chain runs one way and its links carry no sign.")
+    ex.run(["analyse", "drivers", "School completion"])
+    ex.run(["analyse", "paths", "Weekly mentoring sessions", "School completion"])
+    ex.run(["analyse", "propagate", "Weekly mentoring sessions"], expect_fail=True)
     ex.note("The interpretation's claims come from the same check: which pathways hold, and which links to "
             "test first.")
     ex.run(["interpret", "initialise"])
@@ -3084,6 +3113,20 @@ def build_example(ex: WorkedExample) -> None:
             "change only the steps it touches run. --fresh runs every step regardless.")
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
     ex.run(["data", "run", "heart-by-age", "--output", "means", "--fresh"])
+    ex.note("A table that is already a Parquet file is registered as it is: the file is kept in the store "
+            "unchanged, with the column types it has, and no copy is made, because a step that asks for it "
+            "lazily can read the file in part itself. Its columns come from the file's schema and its rows "
+            "from its metadata. It has to be one file holding one table: a nested column and a folder of "
+            "Parquet parts are refused, with the reason.")
+    _survey_parquet = Path(_tempfile.gettempdir()) / "latris_demo_survey.parquet"
+    _pd.read_csv(_survey).to_parquet(_survey_parquet, index=False)
+    ex.run(["data", "add", str(_survey_parquet), "--name", "survey-parquet", "--description",
+            "The same survey, as a Parquet file."])
+    ex.run(["data", "show", "survey-parquet"])
+    _survey_parts = Path(_tempfile.gettempdir()) / "latris_demo_survey_parts.parquet"
+    _survey_parts.mkdir(exist_ok=True)
+    _pd.read_csv(_survey).to_parquet(_survey_parts / "part-0.parquet", index=False)
+    ex.run(["data", "add", str(_survey_parts), "--name", "survey-parts"], expect_fail=True)
     ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
             "don't run. Here the survey is held to ages it doesn't keep to.")
     _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[
@@ -3144,8 +3187,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "pull"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
-            "as a sample. This step has no key, so nothing says which row of its input is which row of its "
-            "output: the two are side by side, and it isn't called a change.")
+            "as a sample, and how each check the step lists came out on that run. This step has no key, so "
+            "nothing says which row of its input is which row of its output: the two are side by side, and it "
+            "isn't called a change.")
     ex.run(["data", "view", "heart-by-age", "banded", "--sample", "3"])
     ex.note("A step with a key (the columns that identify a row) gets a view of what it changed. Here a second "
             "recipe rounds each band's mean to a whole number, keyed by age band: the view counts the rows "
@@ -3224,9 +3268,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
             "Decades, as in heart-by-age."])
     ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
-            "project's own.")
+            "project's own; and how long the code is.")
     ex.run(["data", "step", "show", "heart-corrected", "corrected"])
     ex.run(["data", "step", "show", "heart-corrected", "means"])
+    ex.note("With --json the answer holds the code itself, as a client that shows a step to a person reads it: "
+            "`code.text` is the text of the step's file.")
+    ex.run(["--json", "data", "step", "show", "against-targets", "targeted"])
     ex.run(["data", "recipe", "check", "heart-corrected"])
     ex.run(["data", "run", "heart-corrected"])
     ex.run(["data", "view", "heart-corrected", "corrected"])
@@ -3290,7 +3337,12 @@ def build_example(ex: WorkedExample) -> None:
                    "Keep only the age bands of fifty and over", "--input", "table=rounded"])
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
-    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("Trying it by its ID runs that draft as it is, in place: it gets its run and no second draft is made, "
+            "so the step that is kept still says the AI wrote it and which call did (its origin and source), "
+            "and the commit says Provenance: ai-proposed.")
+    ex.run(["data", "step", "try", _draft.group(1) if _draft else "missing", "--sample", "3", "--listed", "3"])
+    ex.run(["data", "step", "drafts"])
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
     ex.note("Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is "
             "registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system "
             "from the file where it follows the CF conventions, and lists what the file doesn't say rather than "
@@ -3352,6 +3404,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
     ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
     ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("A map preview is what an app draws a grid with: the values of one slice, coarsened to a stated "
+            "budget, with their bounds in latitude and longitude, the units, the time steps and a suggested "
+            "scale, but no colours, which are the app's. Longitudes stored from 0 to 360 come out from -180 to "
+            "180. The values are in --json; a cell's series over time is a command of its own.")
+    ex.run(["data", "map", "heat", "spiked", "--at", "time=2024-01-03"])
+    ex.run(["data", "map-series", "heat", "spiked", "--latitude", "15", "--longitude", "120"])
+    ex.note("A preview is made from stored data only and never runs a step: a lazy grid nobody kept gives none, "
+            "and says why.")
+    ex.run(["data", "map", "heat", "passed"])
     ex.note("Shapes are a kind of dataset as well (they need latris[geo]): regions, lines or points with "
             "their attributes, from a GeoPackage, a GeoJSON or GeoParquet file, or a shapefile in a .zip. "
             "Latris reads how many features there are and of which geometry types, the coordinate system, the "
@@ -3413,6 +3474,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A step with no key is matched by a column named id, when what it read and its output both have "
             "one that names each feature once.")
     ex.run(["data", "shapes", "places", "mainland", "--sample", "2"])
+    ex.note("Shapes have the same map preview: simplified outlines as GeoJSON with their attributes, and with "
+            "--value a number per feature to colour them by, its range and a suggested scale.")
+    ex.run(["data", "map", "places", "corrected", "--value", "population"])
     ex.note("Each kind of data has a view of its own, and says so when asked for another's.")
     ex.run(["data", "view", "places", "corrected"], expect_fail=True)
     ex.note("Trying a draft step that makes shapes says what it made: its layer and its attributes.")
@@ -3481,10 +3545,20 @@ def build_example(ex: WorkedExample) -> None:
     _traced = _report.split("### From each factor to its data", 1)[-1].split("\n## ", 1)[0].strip()
     ex.transcript.append("The report's trace (`reports/report.md`):\n\n```\n### From each factor to its data\n\n"
                          f"{_traced}\n```\n")
+    ex.note("Sign-offs follow one rule. Something a person made (a factor, a step, a dataset) keeps its "
+            "sign-off until that thing itself changes. Something computed loses it when anything it was "
+            "computed from changes, and the model as a whole is computed: a sign-off about it covers the map, "
+            "the values, and the data its factors are bound to.")
+    ex.run(["signoff", "add", "The model and the data it rests on", "--role", "Lead modeller"])
+    ex.run(["provenance", "--model"])
     ex.note("A factor has one binding. Binding a bound factor changes that binding: it keeps its ID and "
             "everything recorded about it, and it is no longer checked or accepted, since the sign-off was "
             "about the column it read before. Binding it to what it already reads changes nothing and says so.")
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "age_band"])
+    ex.note("Binding Age changed what the model rests on, so the sign-off about the whole model is now shown "
+            "as given for an earlier state. The acceptance of Exercise's binding is about that binding and "
+            "what its own column is made from, and still stands.")
+    ex.run(["provenance", "--model"])
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"])
     ex.run(["data", "binding", "list"])
     ex.run(["data", "bind", "Age", "heart-by-age/relative", "--column", "Age"], expect_fail=True)
@@ -3552,6 +3626,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["edge", "add", "Income", "Heart health"])
     ex.run(["analyse", "estimate", "Exercise", "Heart health", "--dataset", "survey",
             "--column", "Exercise=exercise_hours"], expect_fail=True)
+    ex.note("A result that is out of date can't be signed off: a sign-off about it couldn't stand while the DAG "
+            "it relied on differs, so Latris refuses and says to run the analysis again.")
+    ex.run(["mature", "approve", _run.group(1) if _run else "missing", "--role", "Lead analyst"], expect_fail=True)
     os.chdir(ex.root)
 
     # ── 11g. Multi-criteria decision analysis ─────────────────────────
@@ -4054,6 +4131,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The kinds of test the model type can have. A behaviour test changes inputs, reads one output "
             "and holds it to what a person expects.")
     ex.run(["test", "kinds"])
+    ex.note("Each kind says which options a test of it takes, as a JSON schema an editor or a chat tool can build "
+            "a form from: the required ones, the ones of which it needs one (a magnitude test's lower or upper "
+            "bound), and what each names (`x-input`, as an analysis's options say it). `test add` refuses an "
+            "option the kind doesn't take.")
+    ex.run(["--json", "test", "kinds", "magnitude"])
     ex.note("Write the expectation down with the reason for it: a deeper channel carries more water.")
     ex.run(["test", "add", "direction", "--observe", "Discharge", "--change", "Flow depth=+20%",
             "--expect", "increases", "--rationale", "A deeper channel carries more water."])
@@ -4102,6 +4184,29 @@ def build_example(ex: WorkedExample) -> None:
             "model must behave this way. An AI can propose and run tests, never confirm one or accept a "
             "failure.")
     ex.run(["test", "confirm", deeper])
+    ex.note("A person working without an agent can ask for tests: the `ProposeTests` prompt reads the model "
+            "and the kinds of test this model type can have, never a result, and proposes what the model must "
+            "do if it is right. Nothing is written until the proposal is applied. Here the (mocked) answer "
+            "holds two tests, and one names a factor the model doesn't have: it is skipped and reported, and "
+            "the other is written as proposed by an AI, waiting for a person to confirm it. Nothing is run.")
+    from latris.ai.interactions import list_interactions as _proposals_waiting
+    from latris.ai.proposals import ProposedTest as _ProposedTest
+    from latris.ai.proposals import TestsProposal as _TestsProposal
+
+    MockAdapter.shared().register_default(
+        response_cls=_TestsProposal,
+        result=ChatResult(
+            parsed=_TestsProposal(model_type="equation_model", proposals=[
+                _ProposedTest(kind="direction", observe="Discharge", change=["Channel width=+10%"],
+                              expect="increases", rationale="A wider channel carries more water."),
+                _ProposedTest(kind="direction", observe="Sediment load", change=["Flow depth=+10%"],
+                              expect="increases", rationale="Deeper, faster water moves more sediment."),
+            ]),
+            raw="(mock proposed tests)", model_id="mock-model",
+        ),
+    )
+    ex.run(["ai", "call", "run", "ProposeTests", "-i", "focus=the channel's geometry"])
+    ex.run(["ai", "apply", _proposals_waiting(adoption="pending", limit=1, root=Path.cwd())[0].id])
     ex.note("A test that no longer applies is retired with a reason. It leaves the active list and stays on "
             "the record with its run.")
     ex.run(["test", "retire", scour, "--rationale", "The bed has since been armoured."])

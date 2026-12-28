@@ -1,5 +1,5 @@
 """Dataset endpoints. Listing, showing and removing one are built from the operations' specs
-(``operations/specs/data.py``), as the ``data`` commands are; an upload, a column's metadata, a page of rows
+(``operations/specs/data/``), as the ``data`` commands are; an upload, a column's metadata, a page of rows
 and a column's statistics are written here. The rows and statistics are read from the store
 (``operations/data_access.py``); nothing here changes a dataset's bytes."""
 
@@ -86,8 +86,8 @@ async def upload_dataset(
     name: str | None = Form(None),
     description: str = Form(""),
 ) -> Result[Dataset]:
-    """Register an uploaded file: a CSV or TSV (a table), a NetCDF file (a grid) or a GeoPackage, GeoJSON or
-    GeoParquet file or a shapefile in a .zip (shapes); a grid and shapes where their libraries are installed
+    """Register an uploaded file: a CSV, TSV or Parquet file (a table), a NetCDF file (a grid) or a GeoPackage,
+    GeoJSON or GeoParquet file or a shapefile in a .zip (shapes); a grid and shapes where their libraries are installed
     (without them the answer says what to install). Its bytes go to the store. It is named
     after the file the person chose (never the temporary copy), which is also where it came from; a second
     upload of the same file name gets a number, and one given the name of a dataset already registered is a

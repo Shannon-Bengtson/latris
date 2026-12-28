@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from latris.operations.ai_chains import ChainStepRecord
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, name_equals, operation
+from latris.operations.specs.test import Skipped
 from latris.schema.ai import AIInteraction
 
 STEP = "ai"
@@ -148,7 +149,8 @@ class CallInput(BaseModel):
 class Call(BaseModel):
     """What a call gave. ``adoption`` is ``approved`` for an answer read and a proposal applied, ``pending`` for a
     proposal waiting on a person (apply or reject it by ``interaction_id``), ``dry-run`` for a prompt only
-    assembled (``rendered`` is the prompt)."""
+    assembled (``rendered`` is the prompt). A proposal applied at once that left something out says what and why
+    at the end of ``rendered``; `ai apply` gives the same as a list (``Applied.skipped``)."""
 
     prompt_name: str
     model: str
@@ -195,6 +197,7 @@ class ApplyInput(BaseModel):
 class Applied(BaseModel):
     interaction_id: str
     applied_ids: list[str]
+    skipped: list[Skipped]  # what the proposal left out, and why (a proposed test Latris refused)
 
 
 @operation("ai.apply", cli="ai apply", route=("POST", "/api/ai/apply/{interaction_id}"), step=STEP, mutates=True,
@@ -208,9 +211,10 @@ def apply(inp: ApplyInput, ctx: OpContext) -> Done[Applied]:
     from latris.operations import ai_calls
 
     record = get_interaction(inp.interaction_id, root=ctx.root)
-    applied, sha = ai_calls.apply_pending(record.id, selected_index=inp.selected_index,
-                                          approved_indices=inp.approved_indices, root=ctx.root)
-    return Done(Applied(interaction_id=record.id, applied_ids=applied), sha)
+    applied, skipped, sha = ai_calls.apply_reporting(record.id, selected_index=inp.selected_index,
+                                                     approved_indices=inp.approved_indices, root=ctx.root)
+    return Done(Applied(interaction_id=record.id, applied_ids=applied,
+                        skipped=[Skipped.model_validate(x) for x in skipped]), sha)
 
 
 class RejectInput(BaseModel):

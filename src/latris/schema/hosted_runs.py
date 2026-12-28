@@ -198,7 +198,9 @@ class SubmittedRun(_Base):
     and committed as ``commit_sha``) and ``outputs`` the fingerprint of each output's table. Once a try is,
     ``draft`` is the draft it made, ``view`` its view (``operations/step_view.StepView``, as JSON) and ``ran``
     the steps run for it. ``basis``, ``copied``, ``sample`` and ``listed`` are a try's own: what it was tried
-    against, the template files copied in for it, and how much of each table its view shows."""
+    against, the template files copied in for it, and how much of each table its view shows. ``code`` is a
+    try's too: the step's code as it was sent with the try (each file's path from ``data/`` and its text),
+    which the project doesn't hold until the draft is kept."""
 
     run_id: str
     kind: Literal["run", "try"]
@@ -215,6 +217,7 @@ class SubmittedRun(_Base):
     commit_sha: str | None = None
     basis: Fingerprint | None = None
     copied: list[str] = Field(default_factory=list)
+    code: dict[str, str] = Field(default_factory=dict)
     sample: int = 10
     listed: int = 10
     draft: DraftStep | None = None

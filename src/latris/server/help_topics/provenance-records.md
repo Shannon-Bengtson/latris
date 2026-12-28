@@ -28,9 +28,20 @@ Evidence and challenges can also name what about the part they concern: its desc
 
 ## Everything about one thing, in one place
 
-`latris provenance <thing>` shows everything recorded about one factor, link or finding as one block, always in the same order: how it came to be and whether a person has checked it, the reason for it, what produced it, then the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. What is empty is left out. `latris provenance --model` shows the same for the model as a whole, and `latris provenance` with no target lists every record in the project with what each is about (`--kind question --open` narrows it).
+`latris provenance <thing>` shows everything recorded about one factor, link or finding as one block, always in the same order: how it came to be and whether a person has checked it, the reason for it, what produced it, then the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. What is empty is left out. `latris provenance --model` shows the same for the model as a whole, and `latris provenance` with no target lists every record in the project with what each is about (`--kind question --open` narrows it). In the app that list is the register, on the project home (see *The Register*).
 
 The report shows the same block beside each factor and link that has something recorded about it, in the same words.
+
+## In the app: one panel
+
+Select a factor or a link, or select nothing for the model as a whole, and the inspector shows one provenance panel. It is the same block, in the same order: where the thing came from and how far it has been accepted (with **Mark as checked** and **Sign off…**), the reason for it, then the records about it under a heading for each kind. A kind with no records has no heading.
+
+- **Add** a record with the row of buttons under the list, one for each kind (**+ Citation**, **+ Assumption**, **+ Decision**, **+ Exclusion**, **+ Question**, **+ Challenge**, **+ Sign-off**). The form asks for what that kind needs: a sign-off asks for your role, a citation for the source or the dataset.
+- **Edit** changes what a record says or why.
+- **Close…** ends a record and keeps it, with how it ended and why: a question is closed as answered or abandoned, and the reason is the answer.
+- **Remove** is for a mistake. The panel asks before it removes anything.
+
+Closed records are not deleted from view: when a thing has some, a switch above the list shows **Standing** or **With closed**. Each record carries the mark of where it came from, who it is by, and who checked it.
 
 ## The same commands for every kind of record
 
@@ -67,7 +78,14 @@ Factors, links, findings, sources, datasets, results, scenarios, tests, mappings
 
 Latris doesn't store which rung a thing is on: it works it out from the check and the sign-offs, so the two can't disagree.
 
-A sign-off covers the thing as it was when signed. Change it afterwards (rename a factor, edit a finding, change the model under a signed-off version) and the sign-off no longer counts: the thing drops back, and the report shows the sign-off as given for an earlier state. Renaming or retyping a factor or link also clears its check. Nothing is deleted. `latris mature propose <thing>` takes a thing back to proposed: it clears the check and marks a standing sign-off withdrawn, with who withdrew it and when.
+A sign-off covers the thing as it was when signed. Change it afterwards (rename a factor, edit a finding, change the model under a signed-off version) and the sign-off no longer counts: the thing drops back, and the report shows the sign-off as given for an earlier state. Renaming or retyping a factor or link also clears its check. Nothing is deleted.
+
+What counts as a change follows one rule, in the model and in its data:
+
+- **Something you made** (a factor, a link, a finding, a source, a dataset, a scenario, a test, a decision threshold, a step of a recipe) keeps its check and its sign-off until that thing itself changes. Changing something else leaves them standing: signing off a factor is not undone by a new link, and a reviewed step is not undone by another step in its recipe.
+- **Something that is computed** loses its sign-off when anything it was computed from changes. A sign-off about the whole model, or about a version, covers everything the model says, the project's own text and the data its factors are bound to: change the question, the boundary or the rest of the project's description, the model types chosen, a decision threshold or the probability-word scale, or a bound dataset, a step behind a bound output or the binding, and it lapses. Renaming the project, adding a test, a finding or a source doesn't lapse it. A sign-off about a result doesn't count while the result is out of date, that is, while the model or the data it was computed from has changed since, and Latris won't record a new one then: run the analysis again and sign off the new result. Accepting an output for a factor (a sign-off about its binding) lapses when anything the output is made from changes.
+
+Put what a sign-off covered back exactly as it was and it counts again. `latris mature propose <thing>` takes a thing back to proposed: it clears the check and marks a standing sign-off withdrawn, with who withdrew it and when.
 
 Only a person checks or signs off. An AI agent can record one only when you have looked at the thing yourself and asked it to.
 

@@ -11,7 +11,7 @@ anywhere. Each kind of file that refers to stored objects adds one function to `
 the commit through a ``Committed``; nothing else has to change for ``push``, ``pull`` and ``data store
 status`` to cover it. Two do: recipes' run records (``data/runs.jsonl``), each naming the object its step's
 output is stored as (``_step_outputs``), and datasets' registrations (``data/datasets.yaml``), each naming
-its bytes and the earlier bytes in its history (``_dataset_bytes``).
+its bytes, the copy of its table when it has one, and the earlier bytes in its history (``_dataset_bytes``).
 
 **An object is also fetched when a step reads it** (``ensure``): a run asks here for the objects each step
 reads (a registered dataset's bytes, an earlier step's output; for a tree, its manifest and then every file
@@ -91,14 +91,17 @@ def _step_outputs(commit: Committed) -> Iterable[str]:
 
 def _dataset_bytes(commit: Committed) -> Iterable[str]:
     """The bytes each registered dataset names (``data/datasets.yaml``; ``operations/datasets.py``): its
-    current ones, which every analysis reads, and the earlier ones in its history, which runs recorded
-    before a new version read."""
+    current ones, which every analysis reads, the copy of a table that a step asking for it lazily scans
+    (``Dataset.table_stored_as``), and the earlier bytes in its history, which runs recorded before a new
+    version read."""
     paths = ProjectPaths(commit.root)
     text = commit.read_text(paths.data_datasets_yaml.relative_to(paths.root).as_posix())
     if text is None:
         return []
     library = load_model_from_string(DatasetLibrary, text)
-    return [fp for d in library.entries for fp in (d.fingerprint, *(h.fingerprint for h in d.history))]
+    return [fp for d in library.entries
+            for fp in (d.fingerprint, *([d.table_stored_as] if d.table_stored_as else []),
+                       *(h.fingerprint for h in d.history))]
 
 
 # What refers to stored objects: each function reads the current commit and gives the fingerprints its

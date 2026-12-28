@@ -33,7 +33,10 @@ def model_types() -> list[str]:
 
 
 def _weights(model_type: str, paths: Any) -> dict[tuple[str, str], float | None] | None:
-    """The numbers the type's links carry, by (from, to); None when they carry none (a sign, say)."""
+    """The numbers the type's links carry, by (from, to); None when they carry none (a sign, say). Of the
+    links the type is read with (``membership.without_left_out``): a link left out of it gives no weight,
+    not even to another link between the same two factors."""
+    from latris.operations.membership import without_left_out
     from latris.repo.yaml_io import load_model
     from latris.schema import Substrate
 
@@ -46,7 +49,8 @@ def _weights(model_type: str, paths: Any) -> dict[tuple[str, str], float | None]
     except ValueError:
         return None
     numbers = {e.target_id: float(e.value) for e in link_values(paths, f.link_attribute[0]).entries}
-    return {(e.from_id, e.to_id): numbers.get(e.id) for e in load_model(Substrate, paths.conceptual_yaml).edges}
+    read = without_left_out(paths, model_type, load_model(Substrate, paths.conceptual_yaml))
+    return {(e.from_id, e.to_id): numbers.get(e.id) for e in read.edges}
 
 
 def analyse(model_type: str, *, root: Any = None) -> dict[str, Any]:

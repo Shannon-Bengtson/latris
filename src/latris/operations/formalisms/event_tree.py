@@ -466,9 +466,22 @@ _MC_TOOL = (
 )
 
 
+# An event-tree element → the values it holds (``ModelTypeSpec.values``): the initiating event its frequency,
+# a heading its branch probabilities; an end state holds none.
+_HELD_BY_ROLE = {"initiating_event": ("frequency",), "functional_event": ("probability",)}
+
+
+def _held_values(paths: Any, factor_id: str) -> frozenset[str]:
+    """Which event-tree values a factor holds, by its element in the tree (``Formalism.held_values``)."""
+    from latris.operations import event_tree as et
+
+    return frozenset(_HELD_BY_ROLE.get(et.get_elements(root=paths.root).get(factor_id, ""), ()))
+
+
 register(Formalism(
     connected_structure=False,  # headings and sequences, not links
     model_type="event_tree",
+    held_values=_held_values,
     predictor="latris.operations.predictors.event_tree",
     outcome_role=None,
     outcome_refusal=(

@@ -199,7 +199,8 @@ def kind(model_type: str) -> str:
 
 
 def analyse(model_type: str, *, power: int | None = None, root: Any = None) -> dict[str, Any]:
-    """The project's map as a result: factors named by label, the most influential first.
+    """The project's map as ``model_type`` reads it (without what a person left out of it,
+    ``operations/membership.py``), as a result: factors named by label, the most influential first.
 
     Which types it is for is the model types' to say (``operations/formalisms/influence.py`` has
     ``model_types`` and an ``analyse`` that refuses any other): this module imports nothing of them.
@@ -209,7 +210,9 @@ def analyse(model_type: str, *, power: int | None = None, root: Any = None) -> d
     from latris.schema import Substrate
 
     paths = require_project(root)
-    substrate = load_model(Substrate, paths.conceptual_yaml)
+    from latris.operations.membership import without_left_out
+
+    substrate = without_left_out(paths, model_type, load_model(Substrate, paths.conceptual_yaml))
     label = {e.id: e.label for e in substrate.entities}
     payload = influence_dependence([e.id for e in substrate.entities],
                                    [(e.from_id, e.to_id) for e in substrate.edges], power=power)

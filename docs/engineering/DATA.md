@@ -83,7 +83,9 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   machine with little disk can't hold. So a run asks for the objects each step reads just before the
   step runs (`operations/data_remote.ensure`): the bytes of a registered dataset when the run first reads
   it, and the output of an earlier step. Which objects those are is each kind of data's to say ("A kind
-  of data", below): one object for a table or a NetCDF file; for a grid's folder its manifest and then
+  of data", below): one object for a table or a NetCDF file, and for a table dataset registered from a
+  CSV or TSV file that a step asks for lazily also the Parquet copy of its table ("Datasets", below; one
+  registered from a Parquet file has no copy, and its own file is the object); for a grid's folder its manifest and then
   every file the manifest names, so the whole folder is here before it is opened. One the local store
   lacks comes from the remote, checked
   against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
@@ -150,6 +152,66 @@ exist: Frictionless Table Schema for tables (columns, types, units, missing-valu
 conventions for grids (dimensions, units, calendar), read from the file where it follows them;
 extent and coordinate system as STAC writes them for anything spatial.
 
+A table registered from a CSV or TSV file is kept in the store twice: the bytes it was registered with, and a Parquet
+copy of its table, made when it is registered and named on the registration with the table's
+fingerprint (`table_stored_as`, `table_fingerprint`; `operations/_table_copy.py`). The copy is what a
+step that asks for the dataset lazily scans (below, "A large table, lazily"), and it is one of the
+objects the project needs, so `data push`, `data pull` and `data store status` carry it. It is made a
+batch of rows at a time and fingerprinted from the copy itself, so registering a table doesn't hold
+the whole of it (the next paragraph says when it does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
+alone.
+
+**The copy is the table the loader reads, or it isn't made.** Everything else reads a dataset's bytes
+whole through the one loader, where a column's type is settled from all of its values; a batch's type
+comes from its own values alone. So the file is read twice, first only to see what each column is in
+each batch, and the copy is made only where that settles the type the whole read gives: whole numbers
+throughout; whole numbers and decimals (decimals, unless a value is too large for a decimal to hold a
+whole number exactly); true and false throughout; text throughout, no value of which would read as a
+number or as true or false on its own. Batches with no value at all fit a column of decimals or of
+text. Anything else (numbers in one batch and text in another, text with a number-like value,
+integers too large for the table's type, a file with no rows) and the dataset is registered from the
+whole table, as it always was, and its copy is that table, stored with its fingerprint: nothing has
+to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
+that reads as mixed values) has no copy, and a step that asks for it lazily is served as below. A
+dataset registered before the copy existed has neither field and is read as it always was;
+registering the same bytes again gives it the copy. That is not a new version, but it is a change to
+the registration, so a person's check of the dataset is cleared and a sign-off about it reads as given
+for an earlier state (PROVENANCE.md → "What a sign-off covers"). Where pyarrow
+isn't installed (it comes with the `data` extra; reading a CSV file needs pandas alone) a table is
+registered without a copy, the same way.
+
+**A Parquet file is kept as it is** ([#494](https://github.com/Shannon-Bengtson/latris/issues/494); `operations/_parquet_tables.py`).
+A table that is already a Parquet file (`.parquet`; its `format` is `parquet`) is registered as that
+file: its bytes go to the store unchanged and no copy is made, since the file can be read in part
+itself. Its registration names the file's own object as the one a lazy step scans (`table_stored_as`
+is its `fingerprint`), its columns come from the file's schema, its rows from the file's metadata,
+and its table's fingerprint is read a column of a row group at a time, so registering never holds the
+table whole. The table is read one way, whole by the loader and in part at registration, so the two
+agree for any file:
+
+- the columns are the file's, in the file's order. What pandas wrote beside the schema (which columns
+  were an index) isn't read, so an index pandas wrote is a column like any other, as it is to a step
+  that scans the file;
+- a whole number or true/false column stays what it is where a value is missing (pandas' nullable
+  types), and is the plain type where none is, as the same data read from CSV is; a date is a datetime
+  at midnight; a dictionary column is a category; a duration is a timedelta (its registered column
+  type is `string`, as for any column that is none of a column's listed types).
+
+So the same table registered from CSV and from Parquet has one table fingerprint, wherever its types
+survive CSV. What isn't one table is refused when it is registered, saying why: a file that can't be
+opened as Parquet, a nested column (a list, a struct, a map), a column of a type a table's
+fingerprint doesn't cover (a decimal, a time of day, bytes), two columns of one name, and a folder of
+Parquet parts. A Parquet file that says it holds geometry is GeoParquet, and is shapes (below,
+"Shapes").
+
+**One run, one fingerprint for a dataset.** The registration's fingerprint is the table's as it read
+where the copy was made, and a step handed the dataset whole records the table as it reads here.
+They are the same table unless the two machines' pandas read the file's types differently. Where
+they differ, a run in which one step reads the dataset whole and another lazily fails at the second
+of them and says so, rather than record both. Registering the same file again there replaces the
+copy with the table as it reads there, in a commit that isn't a new version (a person's check of the
+dataset is cleared, as when it first gets a copy), and the run then succeeds.
+
 A dataset made elsewhere (a notebook, a GIS, an existing pipeline) is registered the same way, with
 what produced it. Its lineage is **claimed**: Latris has the person's word, not a record. This is the
 `imported` origin a result computed elsewhere already has.
@@ -196,8 +258,9 @@ fingerprint ("The identity of data").
 One reader reads them (`operations/_shapes.read`), since the fingerprint is of what a step is handed: the
 layer as its file gives it, each coordinate as written, the attributes with the types the reader gives them,
 the features in the file's order. A file holds one layer of shapes: one with several is refused, naming
-them, and a part of a shapefile on its own (`.shp`), a `.zip` without one and a Parquet file that isn't
-GeoParquet are each refused saying what to give.
+them, and a part of a shapefile on its own (`.shp`) and a `.zip` without one are each refused saying what
+to give. A `.parquet` file that doesn't say it holds geometry isn't shapes at all: it is registered as a
+table ("Datasets", above).
 
 **Latris reprojects nothing.** Shapes are registered, handed to a step, stored, described and drawn in the
 coordinate system they came in; a layer that names none is handed on with none. A step that needs another
@@ -370,6 +433,13 @@ attributes; shapes' geometries and attributes, in feature order. Anything else g
 only: it can pass between steps, but can't be a recipe's output, be bound to a factor, or have a view
 beyond a summary.
 
+**A table's fingerprint** is defined once (`operations/_table_identity.py`). A step's record gives a
+dataset it read the fingerprint of the dataset's table, not of the file it was registered from. That
+fingerprint is worked out from the table when a step is handed it whole, and read from the dataset's
+registration (`table_fingerprint`) when a step asks for it lazily and scans the copy: the same rules,
+applied a column of a row group at a time when the dataset was registered
+(`table_fingerprint_batched`), and so the same fingerprint.
+
 Two results are compared at two levels, and a report says which was reached: **identical** (the
 fingerprints match) or **equivalent** (the same structure, values within a stated tolerance). A replay
 on another machine is expected to reach equivalent; identical is reported when it happens, never
@@ -538,7 +608,14 @@ def one_year(table: ds.Dataset, *, year):
 - **What it returns** is a table, like every step: the step turns what it read into pandas.
 - **The record is unchanged by laziness.** An input's fingerprint is the whole table's, however
   little of it was read, and the output is fingerprinted and stored as any other. A step gives the
-  same output fingerprint lazily and eagerly.
+  same output fingerprint lazily and eagerly when it returns the same table. Turning what it read
+  into pandas is the step's own code, so that is the step's to see to. A table Latris stored (a
+  step's output, a CSV dataset's copy) comes out of pyarrow's `to_pandas()` as the table a step is
+  handed whole. A file registered as Parquet is scanned as it is, and pyarrow's defaults differ from
+  the table handed whole in three places ("Datasets", above): a whole number or true/false column
+  with a missing value (decimals or Python objects by default), a date (Python dates by default) and
+  an index pandas wrote (restored by default). A step that wants the table as it is handed whole
+  says so in its conversion: `to_pandas(types_mapper=…, date_as_object=False, ignore_metadata=True)`.
 - **A check sees the whole input.** A check that compares the output with an input
   (`rows-unchanged`, `no-new-missing`) is given the same facts of an input handed lazily as of one
   handed whole: its rows and each column's missing values (a null, or a NaN in a column of floats),
@@ -548,13 +625,22 @@ def one_year(table: ds.Dataset, *, year):
   (above, "What a step read").
 - **The object is checked first**, like any read from the store: its bytes are re-hashed against
   their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
-- **A dataset** is in the store as the bytes it was registered with (a CSV or TSV file), not as a
-  Parquet table, so when a step asks for one lazily the runner reads it whole through the one
-  loader, puts its table in the store as Parquet, once a run, and scans that copy. That copy isn't
-  one of the step's own files (above): the scan reads it through pyarrow, which the runner doesn't
-  see, but a step that opens the copy itself is stopped like any other store object. So laziness
-  saves the most on what a step reads from another step; scanning a dataset without reading it
-  whole first is [#438](https://github.com/Shannon-Bengtson/latris/issues/438).
+- **A dataset** registered from a CSV or TSV file is in the store as those bytes, which
+  can't be read in part, and as a Parquet copy of its table, made when it was registered (above,
+  "Datasets"). A step that asks for the dataset lazily scans that copy, and its input's fingerprint
+  is the one on the registration: the runner reads no table to prepare it, and only such a step has
+  the copy fetched from the remote. The copy is kept while the run scans it, whatever the store's
+  limit. A dataset whose registration names no copy (registered before copies were made, or a table
+  with no fingerprint), or whose copy is neither here nor on the remote, is read whole
+  through the one loader, its table put in the store as Parquet once a run, and that is scanned.
+  Either copy isn't one of the step's own files (above): the scan reads it through pyarrow, which
+  the runner doesn't see, but a step that opens the copy itself is stopped like any other store
+  object.
+- **A dataset registered from a Parquet file** has no copy: the scan is over the dataset's own
+  object, the file it was registered with, and the input's fingerprint is the registration's, the
+  same one a step handed the table whole records. Nothing is put in the store to prepare it. That
+  object is the dataset's registered file, so it is one of the step's own files, as it is for any
+  step that reads the dataset.
 - **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
   stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
   already used (`operations/data_kinds.py::ROW_GROUP_ROWS`), now written out, so their bytes are as
@@ -639,17 +725,37 @@ that is the host's.
 | `output` | the run id and the fingerprint of an object of one of those outputs (a grid's manifest, or a file it lists) | that object's bytes |
 | `cancel` | the run id | the run's state afterwards |
 
-**Only when one is supplied** does the server have routes that run a recipe or try a draft step. They
-hand the run to the runner and answer with its id at once; no step runs in the server:
+**Only when one is supplied** does the server have routes that run a recipe, or try a draft step and
+keep it. The first two hand the run to the runner and answer with its id at once; no step runs in the
+server:
 
 - `POST /api/data/recipes/{recipe}/run` (body: `output`), as `data run`;
-- `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`);
+- `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`, and `code`,
+  below);
 - `GET /api/data/runs/{run_id}`: the run's state and, once it has finished, what the command would have
   answered (`result` for a run, `tried` for a try);
-- `POST /api/data/runs/{run_id}/cancel`.
+- `POST /api/data/runs/{run_id}/cancel`;
+- `POST /api/data/drafts/{draft}/keep`: what `data step keep` answers, and refused as it refuses.
+  Keeping runs nothing: it adds the tried step and commits. It is here because only such a server can
+  try a draft, so only it has one to keep.
 
-With none, none of the four exists, and `data run`, `data step try` and `data step keep` stay commands
+With none, none of the five exists, and `data run`, `data step try` and `data step keep` stay commands
 with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+
+**A try can carry the step's code** (`operations/pending_code.py`). A client of such a server has no
+way to put a file under `data/steps/`, and none is given one: the try's body takes `code`, the path of
+the step's own file from `data/` (`file`, as `steps/clean.py`) and what it is to hold (`text`), for a new
+step's new file or an edited version of a step's file. The text is held to the recipe check as the file
+would be, goes to the runner in the run request as that file's text (so a step the draft reads that runs
+the same file runs the same text), and is kept with the draft. **The project's file is written only when
+the draft is kept**, and committed with the step; until then the working tree is as it was, and a
+discarded draft leaves nothing. The draft's fingerprint covers the text and also what the project holds
+at that file (nothing, for a new one), so a draft is discarded, not kept over it, when the file appears
+or changes after the try. A keep that fails puts the file and the recipe back as they were, in the
+working tree and in the index, and the draft still stands. Only the step's own file can
+be sent, of at most `pending_code.MOST` bytes, never together with a template, and never through a link
+or to a place outside `data/steps/`. The command line has no option for it: there the file is edited
+where it is.
 
 **A run request is self-contained** (`schema/hosted_runs.py::RunRequest`): the recipe; for a try, the
 draft step; the text of every code file the run's steps use (their own, their checks', and each project
@@ -667,6 +773,13 @@ read rule there too. Each input's objects go into that folder's store, checked a
 fingerprints, and its kind opens it as it would in a project; a lazy grid one step hands on is handed to
 the next there, and its record names the fingerprint of its run, as a run here records it. Every step of a handed-over run runs: a stored result is reused only where its
 fingerprint matches, and a fingerprint covers the environment, which only the runner knows.
+
+**A sandbox can learn which step is at work.** `run_request` returns only when the whole run has ended, so
+a caller that wants to say more than `running` gives it `on_step`: a function called with a step's name
+just before that step runs, once for each step the run reaches, in order (for a run that stops at a failed
+step, the names up to and including that step). That is what a runner's `state` answers as the step of a
+`running` run. It is told nothing about progress inside a step, and the run doesn't depend on it: a
+function that raises changes neither the run nor its records.
 
 **Nothing a runner returns is stored unchecked** (`recipe_runner.accept`). The first time the run's
 state is asked for after it finishes, under the project's write lock, every record is held to being the
@@ -779,6 +892,11 @@ keeps one shape. It reads the newest successful run's record and the grids that 
 - **The difference** is given where the step reads one grid that shares the output's dimensions and
   coordinates: the comparison above, with the largest changes and where they are. A step that reads several
   grids, or one of another shape, has what it read listed beside its output, and it isn't called a change.
+  Several grids are side by side whether or not each can still be shown: one that can't (its dataset was
+  registered again, its stored object is gone) is named with why, never dropped so that the other is called
+  the one it read. An input known to be another kind of data, a table or shapes, doesn't count: known from the
+  record of the step that made it, or from a dataset of that kind not registered again since the run (one
+  registered again may have held a grid when the run read it).
 - **The view opens on the largest change**: with no place chosen (`--at`), the slice is of the time, and the
   series at the cell, where the largest change is, so a change to one cell isn't averaged away unseen.
 
@@ -835,6 +953,8 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 
 - **The change is against one input.** A step that reads several tables has them side by side with its
   output.
+- **The run's check results are part of the view** (`checks`, the record's own list): what each check
+  the step lists found on the output shown. They are read from the record; no check is run again.
 - **A key must identify a row of the output**, since that is what a step's `key` says: a key that names
   more than one is refused, with the duplicated keys named. A key that can't match the *input's* rows (no
   such column there, another type, more than one row with one key, as before a step that removes
@@ -877,6 +997,39 @@ What it settles as built (the names of its options and of the parts of its answe
 bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
 "Decided since" has it.
 
+**Map previews are `latris data map <recipe> <step>`** (`operations/map_preview.py`; the route `GET
+/api/data/recipes/{recipe}/steps/{step}/map`), from the same record and the stored grid or shapes, running
+nothing. A grid's view and a shapes view draw for a person; a map preview is the **one format** an app draws
+any grid or shapes Latris holds with, so one map can show a step's output today and a model's results over
+places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_preview`) or shapes (a
+`GeoDataFrame`, `shapes_preview`), by one function each, not only from a step's output.
+
+- **Values, not colours.** A grid preview is the numbers of one slice of a variable across latitude and
+  longitude, coarsened to a stated budget of values a side (missing ones marked), with their bounds, the
+  variable's name and units, the time steps and the one shown. A shapes preview is simplified geometry as
+  GeoJSON with each feature's attributes, and optionally a value per feature to colour by. Each carries the
+  range of its values and a suggested scale: `sequential` for values, `diverging` around zero for a
+  difference (a variable or column whose name, `long_name` or `standard_name` says it is an anomaly, a
+  difference or a change). **Colours are the app's**, so a colour control and live adjustment of the scale
+  can come later without changing the format.
+- **Labelled as a preview**: `how` says how far it was coarsened or simplified, and that it is not for
+  measuring. The range is over every cell of the slice, or every feature, not over what is drawn.
+- **In latitude and longitude, longitudes from -180 to 180** (a grid stored from 0 to 360 comes out
+  shifted; a feature wholly east of 180 is moved a turn west). A grid or shapes in another coordinate
+  system, or a grid whose latitude and longitude are two-dimensional coordinates, gives no preview yet and
+  says why; nothing is reprojected to make one, as everywhere else ("Shapes"). So does an empty grid, one
+  with no values along one of its dimensions: there is nothing to draw, and it says along which.
+- **A stated cap**: at most 400 values a side, 5000 features, and about a megabyte of JSON. A larger
+  request is coarsened or simplified further (then the last features left out), never refused, and says so.
+- **From stored data only.** An output that wasn't kept (a lazy grid never computed) or isn't in this
+  machine's store gives no preview and says what to do first; a preview never runs a step's code, so a
+  server can give one.
+
+`latris data map-series <recipe> <step> --latitude --longitude` (`GET …/map-series`) is a grid cell's values
+over time, for the app to show beside the map. Reprojection into a preview, rotated-pole grids, shapes across
+the antimeridian and a faster series on a long grid are
+[#468](https://github.com/Shannon-Bengtson/latris/issues/468). Drawing, colour maps and tiles are an app's.
+
 **A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
 `data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
 the recipe check, runs the step on its inputs (the steps it reads reused when their stored output still
@@ -885,8 +1038,11 @@ committed and no report reads it: a draft is a file in `.graph-tooling/drafts/` 
 `data step keep <draft>` adds it as it was tried, and `data step discard <draft>` removes it. A draft carries
 the fingerprint of what it was tried against (the recipe, the code of the step and of every step it needs,
 and the datasets they read), and is discarded when that changes, so what is kept is what was seen. One an AI
-tried is `ai-proposed`, whoever keeps it. Trying and keeping run or commit the project's own code, so they
-have no route ("Where it runs"); listing and discarding drafts do. The whole input is the working extent
+tried is `ai-proposed`, whoever keeps it. Trying runs the project's own code, so it has no route of the
+server's own, and keeping goes with it: a server has routes that try a draft and keep one only when its host
+supplies a runner ("Where it runs"; decided in
+[#519](https://github.com/Shannon-Bengtson/latris/issues/519)); listing and discarding drafts always have
+theirs. The whole input is the working extent
 until a recipe can name a smaller one. The names of the commands, their options and routes and the draft's
 file are as built, and are confirmed or changed at the pull request ("Decided since").
 
@@ -896,7 +1052,8 @@ this is for first, who describes a step rather than writing it. The model is sho
 templates and what the recipe can read, with their columns; it answers with a template and its settings, or a
 function and its file. Latris reads the code without running it, holds the step to the recipe check and keeps
 it as a draft that is `ai-proposed` and points at the AI call, with no run: nothing runs until a person tries
-it, and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
+it (`latris data step try <draft>`, which runs that draft in place, so the step kept still says the AI wrote it
+and which call), and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
 says why. It runs no project code, so it has a route.
 
 ### Combining steps
@@ -941,10 +1098,12 @@ Evidence about a step, in separate dimensions, because they are separate claims:
 | **Acceptance** | a named person accepted this output for this purpose: bound to this factor, in this model, and why | that no better choice exists |
 | **Origin** | who wrote it: a person, an AI, a template | anything about quality |
 
-A review is of a step's definition: its code, settings, docstring, checks and key. Changing any of
-them clears it. A different environment doesn't (or every upgrade would clear everything): the step is
-shown as reviewed under one set of versions and run under another, and a replay settles whether it
-mattered. Acceptance is cleared when the step, anything upstream of it, or the binding changes.
+A review is of a step's definition: its code, settings, docstring, checks and key. An acceptance is of
+an output as bound to a factor. When each stops standing is the one rule every sign-off in Latris follows,
+written once in [PROVENANCE.md → "What a sign-off covers"](PROVENANCE.md#what-a-sign-off-covers): a
+step is a thing a person made, an accepted output a thing that is computed. A different environment is
+part of neither (or every upgrade would clear everything): the step is shown as reviewed under one set of
+versions and run under another, and a replay settles whether it mattered.
 
 **This is the provenance rule Latris has** ([PROVENANCE.md](PROVENANCE.md)), not a second one. A
 step is a target (`latris provenance <recipe>/<step>`). A recipe's output is not one and has no address of its own
@@ -980,7 +1139,8 @@ which factors rest on data and which on judgement alone.
 **As built** (`schema/bindings.py`, `operations/bindings.py`, `operations/_bindings.py`; the stored shape is SCHEMA_NOTES.md →
 "Bindings"). `latris data bind <factor> <recipe>/<output> --column NAME [--units U]` makes one, of a
 recipe's output or of a registered dataset; `data binding list` and `data binding remove` are the others. A
-factor has one binding (one for each of its values, where `--attribute` names one), and binding a bound
+factor has one binding (one for each of its values, where `--attribute` names one, of a model type that
+holds the factor: [#479](https://github.com/Shannon-Bengtson/latris/issues/479)), and binding a bound
 factor changes that binding in place: it keeps its ID and what was recorded about it, and loses its check
 and its acceptance ([#474](https://github.com/Shannon-Bengtson/latris/issues/474)). The readers, effect
 estimation, SD calibration, BN learning and the tests against data, ask `_bindings.bound` for the data they
