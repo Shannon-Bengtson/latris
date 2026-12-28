@@ -83,8 +83,9 @@ records, bindings, tests. It never holds data. Data lives in a **store**:
   machine with little disk can't hold. So a run asks for the objects each step reads just before the
   step runs (`operations/data_remote.ensure`): the bytes of a registered dataset when the run first reads
   it, and the output of an earlier step. Which objects those are is each kind of data's to say ("A kind
-  of data", below): one object for a table or a NetCDF file, and for a table dataset a step asks for
-  lazily also the Parquet copy of its table ("Datasets", below); for a grid's folder its manifest and then
+  of data", below): one object for a table or a NetCDF file, and for a table dataset registered from a
+  CSV or TSV file that a step asks for lazily also the Parquet copy of its table ("Datasets", below; one
+  registered from a Parquet file has no copy, and its own file is the object); for a grid's folder its manifest and then
   every file the manifest names, so the whole folder is here before it is opened. One the local store
   lacks comes from the remote, checked
   against its fingerprint as it arrives, with nothing kept of one that arrived changed or in part. With
@@ -193,7 +194,8 @@ agree for any file:
   that scans the file;
 - a whole number or true/false column stays what it is where a value is missing (pandas' nullable
   types), and is the plain type where none is, as the same data read from CSV is; a date is a datetime
-  at midnight; a dictionary column is a category.
+  at midnight; a dictionary column is a category; a duration is a timedelta (its registered column
+  type is `string`, as for any column that is none of a column's listed types).
 
 So the same table registered from CSV and from Parquet has one table fingerprint, wherever its types
 survive CSV. What isn't one table is refused when it is registered, saying why: a file that can't be
@@ -256,8 +258,9 @@ fingerprint ("The identity of data").
 One reader reads them (`operations/_shapes.read`), since the fingerprint is of what a step is handed: the
 layer as its file gives it, each coordinate as written, the attributes with the types the reader gives them,
 the features in the file's order. A file holds one layer of shapes: one with several is refused, naming
-them, and a part of a shapefile on its own (`.shp`), a `.zip` without one and a Parquet file that isn't
-GeoParquet are each refused saying what to give.
+them, and a part of a shapefile on its own (`.shp`) and a `.zip` without one are each refused saying what
+to give. A `.parquet` file that doesn't say it holds geometry isn't shapes at all: it is registered as a
+table ("Datasets", above).
 
 **Latris reprojects nothing.** Shapes are registered, handed to a step, stored, described and drawn in the
 coordinate system they came in; a layer that names none is handed on with none. A step that needs another
@@ -605,7 +608,14 @@ def one_year(table: ds.Dataset, *, year):
 - **What it returns** is a table, like every step: the step turns what it read into pandas.
 - **The record is unchanged by laziness.** An input's fingerprint is the whole table's, however
   little of it was read, and the output is fingerprinted and stored as any other. A step gives the
-  same output fingerprint lazily and eagerly.
+  same output fingerprint lazily and eagerly when it returns the same table. Turning what it read
+  into pandas is the step's own code, so that is the step's to see to. A table Latris stored (a
+  step's output, a CSV dataset's copy) comes out of pyarrow's `to_pandas()` as the table a step is
+  handed whole. A file registered as Parquet is scanned as it is, and pyarrow's defaults differ from
+  the table handed whole in three places ("Datasets", above): a whole number or true/false column
+  with a missing value (decimals or Python objects by default), a date (Python dates by default) and
+  an index pandas wrote (restored by default). A step that wants the table as it is handed whole
+  says so in its conversion: `to_pandas(types_mapper=…, date_as_object=False, ignore_metadata=True)`.
 - **A check sees the whole input.** A check that compares the output with an input
   (`rows-unchanged`, `no-new-missing`) is given the same facts of an input handed lazily as of one
   handed whole: its rows and each column's missing values (a null, or a NaN in a column of floats),

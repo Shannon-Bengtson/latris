@@ -23,6 +23,7 @@ from typer.testing import CliRunner
 from latris.operations import _parquet_tables, data_access
 from latris.operations import datasets as ds_ops
 from latris.operations._table_identity import as_table, table_fingerprint
+from latris.operations._tables import infer_column_specs
 from latris.operations.init import init_project
 from latris.repo import git, store
 from latris.repo.layout import ProjectPaths
@@ -139,6 +140,7 @@ def _typed() -> pd.DataFrame:
         "grade": pd.Categorical(["a", "b", None, "a", "c", "c"]),
         "level": [0.5, float("nan"), 1.5, 2.5, float("nan"), 3.5],
         "note": ["x", None, "z", "x", "", None],
+        "took": pd.to_timedelta([1, 2, None, 4, 5, 6], unit="s"),
     })
 
 
@@ -148,13 +150,17 @@ def test_types_and_gaps_are_one_table_whole_and_a_row_group_at_a_time(project: P
     dataset, _ = ds_ops.add_dataset(file, root=project)
     assert [(c.name, c.dtype) for c in dataset.columns] == [
         ("count", "int64"), ("small", "int64"), ("seen", "bool"), ("when", "datetime"), ("day", "datetime"),
-        ("zoned", "datetime"), ("grade", "category"), ("level", "float64"), ("note", "string")]
+        ("zoned", "datetime"), ("grade", "category"), ("level", "float64"), ("note", "string"),
+        # A duration is none of a column's listed types, so it is described as any such column is.
+        ("took", "string")]
+    assert [c.dtype for c in infer_column_specs(pd.DataFrame({"took": pd.to_timedelta([1], unit="s")}))] == ["string"]
     table = data_access.load("typed", project).table
     assert dataset.table_fingerprint == table_fingerprint(as_table(table))
     # A whole number or true/false stays one where a value is missing; with none missing it is the plain type.
     assert str(table["count"].dtype) == "Int64" and table["count"].isna().sum() == 1
     assert str(table["seen"].dtype) == "boolean" and table["small"].dtype == np.dtype("int16")
     assert table["day"].iloc[5] == pd.Timestamp("2020-01-06")
+    assert table["took"].iloc[1] == pd.Timedelta(seconds=2) and pd.isna(table["took"].iloc[2])
     assert list(table["grade"].astype(object).where(table["grade"].notna(), None)) == ["a", "b", None, "a", "c", "c"]
     # However the same rows are divided into row groups, it is the same table.
     again = tmp_path / "again" / "typed.parquet"
@@ -314,6 +320,59 @@ def test_an_uploaded_parquet_file_is_registered(project: Path, parquet_file: Pat
     refused = client.post("/api/datasets/upload",
                           files={"file": ("odd.parquet", sink.getvalue().to_pybytes(), "application/octet-stream")})
     assert refused.status_code == 422 and "nested" in refused.text
+
+
+# ── Types pyarrow's defaults read otherwise, in a lazy step ─────────────────────────────────────────
+
+TYPED_STEPS = '''
+import pandas as pd
+import pyarrow as pa
+import pyarrow.dataset as ds
+
+KEPT = {pa.int64(): pd.Int64Dtype(), pa.int16(): pd.Int16Dtype(), pa.bool_(): pd.BooleanDtype()}
+
+
+def whole(table):
+    return table
+
+
+def as_handed_whole(table: ds.Dataset):
+    """The scan turned into pandas as the table is handed whole: the step says so in its conversion."""
+    return table.to_table().to_pandas(types_mapper=KEPT.get, date_as_object=False, ignore_metadata=True)
+
+
+def by_default(table: ds.Dataset):
+    return table.to_table().to_pandas()
+'''
+
+
+def test_a_lazy_step_over_types_with_gaps_records_the_same_input_and_can_return_the_same_table(
+        project: Path, tmp_path: Path) -> None:
+    """A lazy step is handed the file as it is, and turning it into pandas is the step's own code. Its
+    input's fingerprint is the eager step's whatever it does; its output's is too when it converts as the
+    table is handed whole. pyarrow's defaults give another table for these types (a whole number with a gap
+    becomes a decimal), and the record says so: a different output fingerprint, never a silent match."""
+    from latris.operations import recipes
+
+    file = tmp_path / "typed.parquet"
+    _typed().set_index("small").to_parquet(file, row_group_size=2)  # an index pandas wrote, too
+    registered, _ = ds_ops.add_dataset(file, root=project)
+    steps = ProjectPaths(project).data_steps_dir
+    steps.mkdir(parents=True)
+    (steps / "typed.py").write_text(TYPED_STEPS, encoding="utf-8")
+    recipes.create_recipe("typed", datasets={"typed": "typed"}, outputs=["eager", "lazy", "default"], root=project,
+                          steps=[{"name": name, "run": f"steps/typed.py:{run}", "inputs": {"table": "typed"}}
+                                 for name, run in (("eager", "whole"), ("lazy", "as_handed_whole"))]
+                          + [{"name": "default", "run": "steps/typed.py:by_default", "inputs": {"table": "typed"},
+                              "params": {}}])
+    outcome, _ = recipes.run("typed", root=project)
+    runs = {r.step: r for r in outcome.runs}
+    eager, lazy, default = runs["eager"], runs["lazy"], runs["default"]
+    assert eager.succeeded and lazy.succeeded, (eager.error, lazy.error)
+    assert eager.inputs == lazy.inputs == default.inputs == {"table": registered.table_fingerprint}
+    assert lazy.output == eager.output == registered.table_fingerprint
+    # By default the dates come back as Python dates, which no table holds: the step fails, saying which column.
+    assert not default.succeeded and "day" in (default.error or "")
 
 
 # ── A run on a host's runner ────────────────────────────────────────────────────────────────────────

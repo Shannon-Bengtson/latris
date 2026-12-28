@@ -10582,7 +10582,7 @@ _The data store: each object named by the fingerprint of its content, in a folde
 ```
 .graph-tooling/store: 4 objects, 53.4 KB
 the current commit refers to 2 objects; all are here
-  sha256:cbb27ded22f7d3feecfffb5ddda2e88abb4fc07ae34bbc07185637e4fc92267b  here
+  sha256:dbd6b379e6b011ab4dcae28268acf0f758aa5d9207a42b4fd51fce78863f7b54  here
   sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  here
 ```
 
@@ -10719,7 +10719,7 @@ _A table that is already a Parquet file is registered as it is: the file is kept
 ### `latris data add /tmp/latris_demo_survey.parquet --name survey-parquet --description The same survey, as a Parquet file.`
 
 ```
-added dataset survey-parquet: 1000 rows, 4 columns · sha256:cbb27ded22f7… · 
+added dataset survey-parquet: 1000 rows, 4 columns · sha256:dbd6b379e6b0… · 
 commit 3f69cd1b29
 ```
 
@@ -10727,7 +10727,7 @@ commit 3f69cd1b29
 
 ```
 survey-parquet — 1000 rows, 4 columns · from latris_demo_survey.parquet
-sha256:cbb27ded22f7d3feecfffb5ddda2e88abb4fc07ae34bbc07185637e4fc92267b · 14523 
+sha256:dbd6b379e6b011ab4dcae28268acf0f758aa5d9207a42b4fd51fce78863f7b54 · 14523 
 bytes · retrieved 2026-01-05 14:20 UTC
 The same survey, as a Parquet file.
 ┏━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
@@ -10796,11 +10796,11 @@ _Each committed run record names the object its step's output is stored as, so t
 ```
 .graph-tooling/store: 8 objects, 92.9 KB
 the current commit refers to 6 objects; all are here
-  sha256:25ea9282467c20416d311505ebfbf0fe322107b1c8a30bbd2d93c64dcf8d8894  here
-  sha256:5acff56f4a2d05d03317646426e3982a77351cbf339f00d23a538231621c96e1  here
-  sha256:ad08ece2a82e5d300e04581a16f160f0a49a6e4fabb80cd4d04caa0dfeafbcaa  here
-  sha256:c91004e68c3185d43d9d42a0db0576e0f9dc11f05ee378f86268466a0bb7139a  here
-  sha256:cbb27ded22f7d3feecfffb5ddda2e88abb4fc07ae34bbc07185637e4fc92267b  here
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  here
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
+  sha256:dbd6b379e6b011ab4dcae28268acf0f758aa5d9207a42b4fd51fce78863f7b54  here
   sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  here
 ```
 
@@ -10820,11 +10820,11 @@ _A machine with little disk needn't hold every table. LATRIS_STORE_LIMIT, set on
 kept under 1000 bytes on this machine (LATRIS_STORE_LIMIT) (over: what is left 
 was never pushed, or is in use)
 the current commit refers to 6 objects; all are here
-  sha256:25ea9282467c20416d311505ebfbf0fe322107b1c8a30bbd2d93c64dcf8d8894  here
-  sha256:5acff56f4a2d05d03317646426e3982a77351cbf339f00d23a538231621c96e1  here
-  sha256:ad08ece2a82e5d300e04581a16f160f0a49a6e4fabb80cd4d04caa0dfeafbcaa  here
-  sha256:c91004e68c3185d43d9d42a0db0576e0f9dc11f05ee378f86268466a0bb7139a  here
-  sha256:cbb27ded22f7d3feecfffb5ddda2e88abb4fc07ae34bbc07185637e4fc92267b  here
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  here
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  here
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  here
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  here
+  sha256:dbd6b379e6b011ab4dcae28268acf0f758aa5d9207a42b4fd51fce78863f7b54  here
   sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  here
 ```
 
@@ -10851,15 +10851,15 @@ done heart-by-age: means, relative, oldest stored
 kept under 1000 bytes on this machine (LATRIS_STORE_LIMIT) (over: what is left 
 was never pushed, or is in use)
 the current commit refers to 6 objects; 6 missing here (`latris data pull`)
-  sha256:25ea9282467c20416d311505ebfbf0fe322107b1c8a30bbd2d93c64dcf8d8894  
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  
 missing
-  sha256:5acff56f4a2d05d03317646426e3982a77351cbf339f00d23a538231621c96e1  
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  
 missing
-  sha256:ad08ece2a82e5d300e04581a16f160f0a49a6e4fabb80cd4d04caa0dfeafbcaa  
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  
 missing
-  sha256:c91004e68c3185d43d9d42a0db0576e0f9dc11f05ee378f86268466a0bb7139a  
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  
 missing
-  sha256:cbb27ded22f7d3feecfffb5ddda2e88abb4fc07ae34bbc07185637e4fc92267b  
+  sha256:dbd6b379e6b011ab4dcae28268acf0f758aa5d9207a42b4fd51fce78863f7b54  
 missing
   sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  
 missing
@@ -10895,15 +10895,15 @@ after it didn't run · commit 5ef94cf1cd
 kept under 1000 bytes on this machine (LATRIS_STORE_LIMIT) (over: what is left 
 was never pushed, or is in use)
 the current commit refers to 6 objects; 6 missing here (`latris data pull`)
-  sha256:25ea9282467c20416d311505ebfbf0fe322107b1c8a30bbd2d93c64dcf8d8894  
+  sha256:2b827f436d50bf2fe291d7da73f459b5da44f0db8d91498897ccc4b7d7d79c6b  
 missing
-  sha256:5acff56f4a2d05d03317646426e3982a77351cbf339f00d23a538231621c96e1  
+  sha256:5929605f9148967c01e4e70c99150858921f7fc68dc8a83cfdca6da154071d3c  
 missing
-  sha256:ad08ece2a82e5d300e04581a16f160f0a49a6e4fabb80cd4d04caa0dfeafbcaa  
+  sha256:5a3283c55f501a91082b4b151e752ac9bc5cc9cc0648ae1887797dd50394e5d7  
 missing
-  sha256:c91004e68c3185d43d9d42a0db0576e0f9dc11f05ee378f86268466a0bb7139a  
+  sha256:758b5166fe8e737b0f21865a3fc9d7ef8e15ffc2aef2f1ea2afa564c3924c1a1  
 missing
-  sha256:cbb27ded22f7d3feecfffb5ddda2e88abb4fc07ae34bbc07185637e4fc92267b  
+  sha256:dbd6b379e6b011ab4dcae28268acf0f758aa5d9207a42b4fd51fce78863f7b54  
 missing
   sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1  
 missing
@@ -12994,7 +12994,7 @@ with --brief), or the dag_external_estimate analysis in a build spec. It is
 recorded as unverified until a person reviews it, and shown beside Latris's own 
 regression estimate.
 
-Model commit `2b0a540a84f9`, fingerprint `051ea030a92c84d7`.
+Model commit `2b0a540a84f9`, fingerprint `b6088d5b9863201a`.
 ```
 
 _With --json it is the brief for an agent; saved to a file, record-estimate reads it back._
@@ -13002,7 +13002,7 @@ _With --json it is the brief for an agent; saved to a file, record-estimate read
 ### `latris --json analyse brief Exercise Heart health --dataset survey --column Exercise=exercise_hours`
 
 ```
-{"result": {"brief_version": 1, "question": "How much does exercise improve heart health?", "estimand": {"treatment": "Exercise", "outcome": "Heart health", "treatment_id": "node_01KE78EWM2TH4GT4XTDFRG0RA6", "outcome_id": "node_01KE78EWM30C9714PAGJ9FTVJG", "contrast": "the average causal effect of Exercise on Heart health: the mean of Heart health had everyone received the treatment level compared, minus had everyone received the reference level (for a numeric treatment, per unit)"}, "adjustment": {"recommended": {"set": ["Age"], "why_valid": [{"path": "Exercise ← Age → Heart health", "blocked_by": "adjusting for Age"}], "how": "the smallest valid set survey measures"}, "alternatives": [], "minimal_sets_complete": true, "backdoor_paths": ["Exercise ← Age → Heart health"], "backdoor_paths_complete": true}, "leave_out": [], "data": {"dataset": "survey", "location": "https://example.org/health-survey.csv", "fingerprint": "sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "path": ".graph-tooling/store/objects/fc/c1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "rows": 1000, "columns": {"Age": "Age", "Exercise": "exercise_hours", "Heart health": "Heart health"}, "unmeasured": []}, "links": [{"from": "Age", "to": "Exercise", "id": "edge_01KE78EWM49W1V4CAHM9972408", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Age", "to": "Heart health", "id": "edge_01KE78EWM54ZZA1W3KED7SFP6J", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Exercise", "to": "Heart health", "id": "edge_01KE78EWM6G7D4D5NA1799PJGQ", "checked": false, "origin": "human-direct", "sources": []}], "assumptions": ["The DAG is right: no common cause of the treatment and the outcome is missing from it, and no link in it points the wrong way.", "Positivity: units with every combination of the adjustment variables could receive every treatment level.", "Consistency: the treatment is well defined, so 'receiving it' means the same thing for every unit."], "model": {"commit": "2b0a540a84f9f58fb93f1e6d19e13575d2d36ac1", "fingerprint": "051ea030a92c84d7"}, "return": {"how": "Record the estimate back with `latris analyse record-estimate` (pass this brief with --brief), or the dag_external_estimate analysis in a build spec. It is recorded as unverified until a person reviews it, and shown beside Latris's own regression estimate.", "fields": ["estimate", "ci_low", "ci_high", "estimator", "software", "measure", "n", "code_ref"]}}}
+{"result": {"brief_version": 1, "question": "How much does exercise improve heart health?", "estimand": {"treatment": "Exercise", "outcome": "Heart health", "treatment_id": "node_01KE78EWM2TH4GT4XTDFRG0RA6", "outcome_id": "node_01KE78EWM30C9714PAGJ9FTVJG", "contrast": "the average causal effect of Exercise on Heart health: the mean of Heart health had everyone received the treatment level compared, minus had everyone received the reference level (for a numeric treatment, per unit)"}, "adjustment": {"recommended": {"set": ["Age"], "why_valid": [{"path": "Exercise ← Age → Heart health", "blocked_by": "adjusting for Age"}], "how": "the smallest valid set survey measures"}, "alternatives": [], "minimal_sets_complete": true, "backdoor_paths": ["Exercise ← Age → Heart health"], "backdoor_paths_complete": true}, "leave_out": [], "data": {"dataset": "survey", "location": "https://example.org/health-survey.csv", "fingerprint": "sha256:fcc1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "path": ".graph-tooling/store/objects/fc/c1c8ed851d37659e4b6bb45e2e729d00854a5a5aea7b7cf968c3a6ff8256d1", "rows": 1000, "columns": {"Age": "Age", "Exercise": "exercise_hours", "Heart health": "Heart health"}, "unmeasured": []}, "links": [{"from": "Age", "to": "Exercise", "id": "edge_01KE78EWM49W1V4CAHM9972408", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Age", "to": "Heart health", "id": "edge_01KE78EWM54ZZA1W3KED7SFP6J", "checked": false, "origin": "human-direct", "sources": []}, {"from": "Exercise", "to": "Heart health", "id": "edge_01KE78EWM6G7D4D5NA1799PJGQ", "checked": false, "origin": "human-direct", "sources": []}], "assumptions": ["The DAG is right: no common cause of the treatment and the outcome is missing from it, and no link in it points the wrong way.", "Positivity: units with every combination of the adjustment variables could receive every treatment level.", "Consistency: the treatment is well defined, so 'receiving it' means the same thing for every unit."], "model": {"commit": "2b0a540a84f9f58fb93f1e6d19e13575d2d36ac1", "fingerprint": "b6088d5b9863201a"}, "return": {"how": "Record the estimate back with `latris analyse record-estimate` (pass this brief with --brief), or the dag_external_estimate analysis in a build spec. It is recorded as unverified until a person reviews it, and shown beside Latris's own regression estimate.", "fields": ["estimate", "ci_low", "ci_high", "estimator", "software", "measure", "n", "code_ref"]}}}
 ```
 
 _The estimate made elsewhere comes back with its estimator, interval and software. It is recorded as external and unverified, beside Latris's own, and out of date once the DAG changes from the one the brief described._
