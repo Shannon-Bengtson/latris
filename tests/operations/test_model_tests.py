@@ -141,6 +141,191 @@ def test_every_kind_sits_in_a_step_of_the_test_stage() -> None:
     assert {k.step for k in kinds} <= set(step_ids("test"))
 
 
+# ── the options each kind takes ──────────────────────────────────────
+#
+# Each kind a person writes declares the options of `test add` a test of it takes (``test_kinds.Options``), and
+# `test add` refuses any other. So a kind's ``prepare`` and ``run`` read a test made only from options its schema
+# lists: an option it read and didn't declare could never be given. What is checked here is the other half: that
+# a test written with only what the schema requires is accepted, on a project of a model type that can have the
+# kind.
+
+
+def _with_a_source(base: Path) -> Path:
+    from latris.operations.references import add_reference
+
+    root = _channel(base)
+    add_reference("chow1959", "Open-channel hydraulics", authors=["Chow, V. T."], year=1959, root=root)
+    return root
+
+
+def _example(name: str):
+    def build(base: Path) -> Path:
+        from latris.testing import build_example
+
+        return build_example(name, base / name)
+
+    build.__qualname__ = f"_example_{name}"
+    return build
+
+
+def _two_choosers(base: Path) -> Path:
+    from latris.operations.build import build_from_spec, load_spec
+    from tests.operations.test_comparison_tests import MCDA, TREE
+
+    root = base / "sites"
+    init_project(root, statement="Which site?")
+    for spec in (MCDA, TREE):
+        build_from_spec(load_spec(spec), root=root)
+    return root
+
+
+def _survey(base: Path) -> Path:
+    """Age drives exercise and heart health, exercise drives heart health, and noise is drawn apart from all."""
+    import numpy as np
+    import pandas as pd
+
+    from latris.operations import edges as edge_ops
+    from latris.operations.datasets import add_dataset
+
+    root = base / "heart"
+    init_project(root, statement="How much does exercise improve heart health?")
+    update_selected_models(["dag"], root=root)
+    for label in ("Age", "Exercise", "Heart health", "Noise"):
+        node_ops.add_node(label, kind="variable", root=root)
+    for a, b in (("Age", "Exercise"), ("Age", "Heart health"), ("Exercise", "Heart health")):
+        edge_ops.add_edge(a, b, kind="causal", root=root)
+    rng = np.random.default_rng(3)
+    age = rng.uniform(20, 80, 800)
+    exercise = 10 - 0.1 * age + rng.normal(0, 1, 800)
+    csv = base / "survey.csv"
+    pd.DataFrame({"Age": age, "Exercise": exercise, "Heart health": 50 + 2 * exercise - 0.5 * age
+                  + rng.normal(0, 2, 800), "Noise": rng.normal(0, 1, 800)}).to_csv(csv, index=False, encoding="utf-8")
+    add_dataset(csv, name="survey", root=root)
+    return root
+
+
+# kind → (what builds a project that can have one, the model type, a test of it with only what its schema requires)
+WRITTEN: dict[str, tuple] = {
+    "direction": (_channel, MT, {"observe": "Discharge", "expect": "increases", "change": ["Depth=+20%"]}),
+    "monotonic": (_channel, MT, {"observe": "Discharge", "expect": "increases", "across": "Depth=0.5..2.5"}),
+    "magnitude": (_channel, MT, {"observe": "Discharge", "min": 5}),
+    "response-size": (_channel, MT, {"observe": "Discharge", "min": 1, "change": ["Depth=+20%"]}),
+    "extreme-condition": (_channel, MT, {"observe": "Discharge", "equals": 0, "change": ["Velocity=-100%"]}),
+    "limiting-case": (_channel, MT, {"observe": "Discharge", "equals": 21.6, "change": ["Velocity=+100%"]}),
+    "choice": (_example("mcda"), "mcda", {"observe": "model", "chooses": "?"}),
+    "ordering": (_two_choosers, "mcda", {"observe": "Site A", "above": "Site B"}),
+    "published-value": (_with_a_source, MT, {"observe": "Discharge", "equals": 10.8, "tolerance": "1%",
+                                             "source": "chow1959"}),
+    "agreement": (_two_choosers, "decision_tree", {"observe": "Which site", "with_type": "mcda"}),
+    "held-out-fit": (_example("sd_calibration"), "sd", {"observe": "Members", "dataset": "members",
+                                                         "time": "month"}),
+    "implied-independence": (_survey, "dag", {"observe": "Noise", "dataset": "survey", "independent_of": "Age",
+                                              "max": 0.1}),
+    "refutation": (_survey, "dag", {"observe": "Heart health", "dataset": "survey", "treatment": "Exercise",
+                                    "refuter": "placebo"}),
+}
+
+
+# What a test of a kind also needs that depends on what it reads, which its schema's description says
+# (``Options.note``): an agreement between two choices names which of the factor's results is its choice, and the
+# other model type's choice.
+READS_TOO = {"agreement": {"cell": "decision_tree:best", "with_observe": "model"}}
+
+
+def _first_choices(schema: dict) -> set[str]:
+    groups = [schema["anyOf"]] if "anyOf" in schema else [g["anyOf"] for g in schema.get("allOf", [])]
+    return {group[0]["required"][0] for group in groups}
+
+
+def test_every_kind_a_person_writes_declares_its_options_and_one_nobody_writes_none() -> None:
+    from latris.operations.specs import test as spec
+
+    for k in test_kinds.kinds():
+        written = not (k.automatic or k.comes_with)
+        assert (k.options is not None) == written, k.name
+        if k.options is None:
+            assert spec.test_schema(k) is None and spec.edit_schema(k) is None
+            continue
+        for name in (*k.options.takes(), *k.options.required_for("sd"), *k.options.required_for("bn")):
+            assert name in spec.TestAddInput.model_fields and name in spec.OPTION_FORMS, (k.name, name)
+        for name in k.options.edits:
+            assert name in spec.TestEditInput.model_fields and name in spec.OPTION_FORMS, (k.name, name)
+        assert set(k.options.required) <= set(k.options.takes())
+    assert set(WRITTEN) == {k.name for k in test_kinds.kinds() if k.options is not None}
+
+
+def test_each_option_in_a_schema_says_what_it_is_as_an_analysis_option_does() -> None:
+    from latris.operations.specs import test as spec
+    from latris.schema.build_spec import ANALYSIS_OPTIONS
+
+    inputs = {o.input for o in ANALYSIS_OPTIONS.values() if o.input}
+    schema = spec.test_schema(test_kinds.kind("direction"))
+    assert schema["required"] == ["observe", "expect", "rationale"]
+    assert schema["anyOf"] == [{"required": ["change"]}, {"required": ["set_to"]}, {"required": ["do"]}]
+    observe = schema["properties"]["observe"]
+    assert (observe["title"], observe["x-input"]) == ("Output read", "factor")
+    assert observe["description"].startswith("The output the test reads")
+    assert {title for title, _ in spec.OPTION_FORMS.values()} and all(
+        named in inputs for _, named in spec.OPTION_FORMS.values() if named)
+    # A test against data names the dataset's time column only in a model type that runs over time.
+    fit = test_kinds.kind("held-out-fit")
+    assert "time" in spec.test_schema(fit, "sd")["required"]
+    assert "time" not in spec.test_schema(fit, "bn")["required"] and "time" in spec.test_schema(fit)["properties"]
+    # What the options can't say is in the schema's description.
+    assert "two choices need nothing more" in spec.test_schema(test_kinds.kind("agreement"))["description"]
+    edit = spec.edit_schema(test_kinds.kind("magnitude"))
+    assert set(edit["properties"]) == {"statement", "rationale", "min", "max", "clear"}
+    assert edit["properties"]["clear"]["items"]["enum"] == ["min", "max"]
+
+
+@pytest.mark.parametrize("kind", sorted(WRITTEN))
+def test_a_test_with_only_what_its_schema_requires_is_accepted(kind: str, built_once, monkeypatch) -> None:
+    from latris.operations.spec import OpContext
+    from latris.operations.specs import test as spec
+
+    build, model_type, said = WRITTEN[kind]
+    root = built_once(build)
+    monkeypatch.chdir(root)
+    k = test_kinds.kind(kind)
+    schema = spec.test_schema(k, model_type)
+    assert set(said) | {"rationale"} == set(schema["required"]) | _first_choices(schema)
+    if kind == "choice":  # one of the model's own options, whichever it is
+        from latris.operations import contract
+
+        top = next(c for c in contract.predictor_for("mcda", ProjectPaths(root)).outputs() if "choice" in c.kinds)
+        said = {**said, "chooses": top.states[0]}
+    said = {**said, **READS_TOO.get(kind, {})}
+    ctx = OpContext(root=root)
+    done = spec.add(spec.TestAddInput(kind=kind, rationale="Why it must.", model_type=model_type, **said), ctx)
+    assert done.result.kind == kind
+    # Any option the schema doesn't list is refused, naming the option and the kind; never dropped.
+    takes = set(spec.add_options(k))
+    for name, value in (("with_state", "poor"), ("hold_out_after", 3.0), ("refuter", "subset"), ("points", 5)):
+        if name in takes:
+            continue
+        flag = "--" + name.replace("_", "-")
+        with pytest.raises(ValueError, match=f"a {kind} test doesn't take {flag}"):
+            spec.add(spec.TestAddInput(kind=kind, rationale="Why it must.", model_type=model_type,
+                                       **{**said, name: value}), ctx)
+
+
+def test_an_option_the_kind_does_not_take_is_refused_whatever_its_value(project: Path) -> None:
+    """Even a value the option would take anyway (11 points, seed 1): the option has no default of its own, so
+    giving it at all is refused. Only a value that says nothing (null, false, an empty list) passes unnoticed."""
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+
+    base = ["test", "add", "magnitude", "--observe", "Discharge", "--min", "5", "--rationale", "Gauged."]
+    for extra in (["--points", "11"], ["--seed", "1"], ["--log"], ["--given", "Depth"]):
+        stray = CliRunner().invoke(app, [*base, *extra])
+        assert stray.exit_code != 0, extra
+        assert f"a magnitude test doesn't take {extra[0]}" in " ".join(stray.output.split()), extra
+    assert model_tests.load(ProjectPaths(project)).tests == []
+    made = CliRunner().invoke(app, base)
+    assert made.exit_code == 0, made.output
+
+
 # ── running ──────────────────────────────────────────────────────────
 
 

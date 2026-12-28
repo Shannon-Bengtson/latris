@@ -814,9 +814,14 @@ latris data remove <name>                # the registration and the evidence abo
 (`data/datasets.yaml`): the bytes' `fingerprint`, `size` and `retrieved_at`, where they came from
 (`location`: `--location` as given, or else the file's path in the project, or its name when it is outside),
 the reference it is cited by (`--reference`, stored as `reference_id`), its `kind` (`table`) and `format`
-(`csv` or `tsv`), and its columns. A name already registered with changed bytes is a new version: a new
-fingerprint, the earlier bytes kept in `history`, and a person's check cleared. The same bytes again change
-nothing (no commit; `--json` gives `commit_sha: null`). The app uploads a file instead
+(`csv` or `tsv`), and its columns. A table is also put in the store as a Parquet copy that a step asking
+for it lazily reads in part, named on the registration with the table's fingerprint (`table_stored_as`,
+`table_fingerprint`; DATA.md → "Datasets" says which tables get one). A name already registered with changed
+bytes is a new version: a new fingerprint, the earlier bytes kept in `history`, and a person's check cleared.
+The same bytes again change nothing (no commit; `--json` gives `commit_sha: null`), unless the dataset was
+registered before copies were made (it then gets its copy), or its copy holds another table than the file
+reads as here (made under a pandas that reads the file's types differently; it is replaced): either is a commit
+that isn't a new version and clears a person's check of the dataset, since its registration changed. Without pyarrow installed a table is registered with no copy. The app uploads a file instead
 (`POST /api/datasets/upload`, which records the uploaded file's name as `location`); a page of rows
 (`GET /api/datasets/{dataset}/preview`), a column's statistics (`GET /api/datasets/{dataset}/stats/{column}`)
 and a column's role and description (`PATCH /api/datasets/{dataset}/columns/{column}`) are read from the
@@ -1003,7 +1008,9 @@ commit carries `Provenance: ai-proposed`. None runs a step: each has a route (`G
 `file`, the `template` it is a copy of, the `version`, a `status` (`unmodified`, `edited` with the `edit`
 as a diff from the template's text, `other-version` when the file is of another version of the template
 than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
-version 1, unmodified"); line endings don't count as an edit. A hand edit is a step too: `set_cells`,
+version 1, unmodified"), and the `text` of the file as it is now (empty when the file is missing; its
+line ends are `\n` whatever the file's are), read and never imported or run; line endings don't count as
+an edit. A hand edit is a step too: `set_cells`,
 `add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
 
 Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each step": a draft step):
@@ -1011,6 +1018,7 @@ Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each st
 ```bash
 latris data step try <recipe> <name> --template <template>|--run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT]
 latris data step try <recipe> <step> --replace <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--key COLUMN…] [--template <template>|--run <file>:<function>]
+latris data step try <draft>         # try a draft already here (one `data step propose` wrote) as it is, in place
 latris data step keep <draft>        # add it to the recipe as it was tried, and commit it
 latris data step discard <draft>     # remove it (and a template's file copied in for it, unless edited or used elsewhere)
 latris data step drafts [--recipe <recipe>]   # the drafts on this machine
@@ -1032,7 +1040,12 @@ is discarded when what it was tried against changes (the recipe, the code of the
 reads, or a dataset they read): it is no longer listed, and keeping it is refused. A draft names its step by
 the draft's ID (`draft_…`, or its start with at least four more characters). A step an AI agent tries is
 `ai-proposed`, and stays so whoever keeps it. A draft `data step propose` wrote (below) has no run until it is
-tried, and `keep` is refused for it, saying how to try it. `try` and `keep` have no route of the server's own, as
+tried, and `keep` is refused for it, saying how to try it: `data step try <draft>`, the draft's ID alone, runs
+that draft in place. The same draft gets the run and no second one is made, so its step keeps its `origin`
+and `source_id` (the AI call) and the step kept is `ai-proposed` with that call; `--sample` and `--listed` may
+be given, and any option that would change the step is refused (try a new one instead). A draft tried before
+is run again the same way; one whose recipe, code or data changed since is discarded, a combined draft is
+tried with `data step combine`, and one whose code was sent to a host's runner is tried there. `try` and `keep` have no route of the server's own, as
 `data run` has none (trying runs a project's own code, and keeping goes with it); `GET /api/data/drafts` lists
 drafts (`?recipe=`) and `DELETE /api/data/drafts/{draft}` discards one. A server whose host supplies a runner
 also has `POST /api/data/recipes/{recipe}/steps/{name}/try`, whose body can carry the step's code as text
@@ -1053,7 +1066,7 @@ that is there). `--input` fixes what some of its data arguments read; the model 
 held to the recipe check and kept as a draft that nothing has run (`draft.tried` is false): its step is
 `ai-proposed` and its `source_id` is the AI call, in `ai/interactions.jsonl` (the answer's `interaction_id`,
 with the `model` and its `rationale`; `code` says where the step's code came from). Read the code, then try
-it with `data step try` (the run it gives is in the message); `data step keep` refuses a draft nobody has
+it with `data step try <draft>` (the message gives the command); `data step keep` refuses a draft nobody has
 tried, and `data step discard` removes it with the file the model wrote, unless it was edited since. An
 answer that can't be used (no template and no code, code that isn't Python or lacks the function, wiring the
 recipe check refuses) leaves no draft and no file, exits 2 with the reason, and the call is recorded as
@@ -1228,6 +1241,9 @@ step"). It reads the run's record and the stored tables and runs no step. It giv
 - otherwise the inputs and the output **side by side**, rows not matched, and it is not called a change:
   the step has no key, it reads several tables, or its key can't match the input's rows (the input lacks a
   key column, holds it as another type, or has more than one row with one key). `explanation` says which.
+- **the checks** (`checks`): what each check the step lists found on that run's output, as the run's
+  record has it (`check`, `params`, `passed`, `problems`); none for a step that lists no check. A check
+  that fails makes its run a failed one, so the results beside a `failed_since` are those of the run shown.
 
 Counts, statistics and the lists of changes are worked out over every row; only the rows shown are a
 sample, and they are labelled so (`sample.sampled`, and `whole_table` and `sampled` name the parts of the
@@ -1763,7 +1779,7 @@ stage never blocks, and `test run` exits 0 whatever the outcomes. Design:
 [MODEL_TESTING.md](MODEL_TESTING.md).
 
 ```bash
-latris test kinds [-m TYPE]                       # the kinds of test, and whether this model type can have each
+latris test kinds [<kind>] [-m TYPE]              # the kinds of test (or one), whether this model type can have each, and the options each takes
 latris test add direction --observe <factor> [--metric M] [--state S] [--cell C]
                           --change "factor=+20%" … [--set "factor=value" …] [--do "factor=state" …]
                           --expect increases|decreases|unchanged --rationale "..." ["statement"] [-m TYPE]
@@ -1828,6 +1844,19 @@ several parameters. `--metric` says which number of a time series to read
 and `--state` which state's probability when the output is a distribution.
 Bounds are in the model's own units. The statement is written for you when
 left out.
+
+**Which options a kind takes.** `test kinds --json` (`GET /api/tests/kinds`;
+`test kinds <kind>` gives one)
+gives each kind a person writes `test_schema`, a JSON schema of the options of
+`test add` a test of it takes (which are required, and of which it needs one),
+and `edit_schema`, the same for `test edit`: each option with a title, a
+description and, where it names something, `x-input` (`factor`, `assignments`,
+`dataset`, `column` …, the values an analysis's options use in
+`GET /api/analyses`). With `-m TYPE` the schema says what that model type
+requires too (a test against data of a system dynamics model names the time
+column). A kind nobody writes has neither (`null`). `test add` refuses an
+option the kind doesn't take, naming the option and the kind, rather than
+ignoring it.
 
 **A test of a step** (`--step <recipe>/<step>`) holds a step of a recipe to a
 known answer, with the kinds `direction`, `monotonic`, `magnitude`,

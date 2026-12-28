@@ -28,7 +28,7 @@ Evidence and challenges can also name what about the part they concern: its desc
 
 ## Everything about one thing, in one place
 
-`latris provenance <thing>` shows everything recorded about one factor, link or finding as one block, always in the same order: how it came to be and whether a person has checked it, the reason for it, what produced it, then the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. What is empty is left out. `latris provenance --model` shows the same for the model as a whole, and `latris provenance` with no target lists every record in the project with what each is about (`--kind question --open` narrows it).
+`latris provenance <thing>` shows everything recorded about one factor, link or finding as one block, always in the same order: how it came to be and whether a person has checked it, the reason for it, what produced it, then the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. What is empty is left out. `latris provenance --model` shows the same for the model as a whole, and `latris provenance` with no target lists every record in the project with what each is about (`--kind question --open` narrows it). In the app that list is the register, on the project home (see *The Register*).
 
 The report shows the same block beside each factor and link that has something recorded about it, in the same words.
 

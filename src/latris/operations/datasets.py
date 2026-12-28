@@ -112,9 +112,19 @@ def add_dataset(
     The registration records the bytes' fingerprint and size, when they were retrieved, where they came from
     (``location``, as the caller gives it; by default the file's path in the project, or its name when it is
     outside), the reference it is cited by (``reference``, a reference's key or ID), and the columns read
-    from it. Registering a file under a name already registered is a new version of that dataset: the bytes
-    get a new fingerprint, the earlier ones go to its ``history``, and a person's check of it is cleared, as
-    what was checked is no longer what is there. The same bytes again change nothing (no commit: ``None``).
+    from it. A table is also put in the store as Parquet (a batch of rows at a time where its columns'
+    types can be settled that way, from the whole table otherwise; none for a table with no fingerprint),
+    and its registration names that copy and the table's fingerprint (``table_stored_as``,
+    ``table_fingerprint``; ``_table_copy.py``), so a step that asks for it lazily reads only what it uses; a
+    new version gets a copy
+    of its own, and the same bytes registered again get one when they had none. Registering a file under a
+    name already registered is a new version of that dataset: the bytes get a new fingerprint, the earlier
+    ones go to its ``history``, and a person's check of it is cleared, as what was checked is no longer what
+    is there. The same bytes again change nothing (no commit: ``None``), unless the dataset had no copy of
+    its table and gets one now, or its copy holds another table than the file reads as here (it was made
+    under a pandas that reads the file's types differently) and is replaced: that alone is committed, and
+    it is not a new version, though a person's check of the dataset is cleared, since the registration
+    they checked named no copy, or another.
     Nothing is written in the project's folders but the registration.
     """
     paths, library = _load_datasets(root)
@@ -138,7 +148,29 @@ def add_dataset(
 
     if existing is not None:
         if existing.fingerprint == fingerprint and existing.format == fmt:
-            return existing, None
+            was = existing.table_fingerprint
+            if facts["table_stored_as"] is None or facts["table_fingerprint"] == was:
+                return existing, None
+            # The same bytes, registered before a table had a copy in the store: it has one now. Or its
+            # copy was made where the file reads as another table (another pandas can read a file's types
+            # differently), which a run that reads the dataset both whole and lazily refuses: the copy is
+            # now the table as it reads here. It is not a new version, but the registration no longer says
+            # what a person checked (PROVENANCE.md: a dataset's check covers its registration, every stored
+            # field), so their check is cleared, as for any other change to it.
+            existing.table_stored_as = facts["table_stored_as"]
+            existing.table_fingerprint = facts["table_fingerprint"]
+            existing.checked = None
+            dump_model(library, paths.data_datasets_yaml)
+            subject = (f'Kept a copy of the table of dataset "{dataset_name}" to read in part' if was is None
+                       else f'Replaced the copy of the table of dataset "{dataset_name}" with the table read here')
+            sha = auto_commit(
+                paths.root,
+                subject=subject,
+                body=f"id: {existing.id}\nfingerprint: {fingerprint}\ntable: {existing.table_fingerprint}"
+                     + ("" if was is None else f"\nwas: {was}"),
+                paths=[paths.data_datasets_yaml],
+            )
+            return existing, sha
         existing.history.append(DatasetBytes(fingerprint=existing.fingerprint, size=existing.size,
                                              retrieved_at=existing.retrieved_at, location=existing.location,
                                              rows=existing.rows))
@@ -189,7 +221,7 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
     from latris.operations import _grids, _shapes
 
     nothing: dict[str, Any] = {"rows": None, "columns": [], "grid": None, "shapes": None, "files": None,
-                               "schema_info": None}
+                               "schema_info": None, "table_stored_as": None, "table_fingerprint": None}
     grid_format = _grids.format_of(file_path)
     if file_path.is_dir() and grid_format is None:
         raise ValueError(f"{file_path.name} is a folder that isn't a Zarr folder (it has no zarr.json or .zgroup): "
@@ -199,15 +231,29 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
     if shapes_format is not None:
         return _read_shapes(root, file_path, shapes_format, nothing)
     if grid_format is None:
-        from latris.operations._tables import format_of, infer_column_specs, read_table
+        from latris.operations import _table_copy
+        from latris.operations._tables import format_of, infer_column_specs, read_table, require_pandas
 
         fmt = format_of(file_path.name)
-        df = read_table(file_path, fmt)
-        columns = infer_column_specs(df)
+        require_pandas()
+        # The table goes to the store as Parquet too, for a step that asks for it lazily: a batch of rows
+        # at a time, with what is registered worked out from the batches, so the whole table is never held.
+        # Where the batches can't be sure of being the table the loader reads (``_table_copy.py`` says
+        # when), the table is read whole, as it always was, and the copy is made from that; a table with
+        # no fingerprint at all has none.
+        copy = _table_copy.make(root, file_path, fmt)
+        if copy is None:
+            df = read_table(file_path, fmt)
+            rows, columns = len(df), infer_column_specs(df)
+            whole = _table_copy.from_table(root, df)
+            table = {} if whole is None else {"table_stored_as": whole[0], "table_fingerprint": whole[1]}
+        else:
+            rows, columns = copy.rows, copy.columns
+            table = {"table_stored_as": copy.stored_as, "table_fingerprint": copy.fingerprint}
         fingerprint = store.put_file(root, file_path)
         return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": fmt,
-                "what": f"{len(df)} rows, {len(columns)} columns",
-                "facts": {**nothing, "kind": "table", "rows": len(df), "columns": columns,
+                "what": f"{rows} rows, {len(columns)} columns",
+                "facts": {**nothing, **table, "kind": "table", "rows": rows, "columns": columns,
                           "schema_info": {"columns": [c.name for c in columns]}}}
 
     from latris.operations import _grid_identity

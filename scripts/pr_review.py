@@ -39,6 +39,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -83,6 +84,9 @@ DEFAULT_BASE_URL = "https://api.moonshot.ai/v1"
 # How hard the reviewer thinks. A piece is reviewed on medium, a pull request (the batch) on high: the
 # pieces are most of the reviews, and high reasoning on every one cost too much (the founder, 2026-12-22).
 PIECE_EFFORT = "medium"
+# Seconds to wait before asking again when the reviewer refuses for its rate limit, answers with a server
+# error or can't be connected to. A key refused or an account with no credit is not asked again.
+RETRY_AFTER = (60, 240)
 PR_EFFORT = "high"
 
 SYSTEM = """You are the second reviewer of a pull request, and your job is to find what is wrong with it. \
@@ -282,19 +286,32 @@ def replies_since(comments: list[dict], since: str, owner: str) -> list[str]:
             and not (comment.get("body") or "").lstrip().startswith("/review")]
 
 
+def _last_to_send(name: str) -> int:
+    """What is sent first of a diff too large to send whole: 0 for source (a fault there is the worst to
+    miss), 1 for tests, 2 for documentation, 3 for the worked example's transcript, which is generated."""
+    if name == "worked_example/worked_example_output.md":
+        return 3
+    if name.endswith((".md", ".txt", ".rst")):
+        return 2
+    return 1 if name.startswith("tests/") or "/tests/" in name else 0
+
+
 def cut_diff(diff: str, limit: int = DIFF_LIMIT) -> tuple[str, list[str]]:
-    """The diff file by file until ``limit`` characters; the files that didn't fit, by name."""
-    parts = re.split(r"(?m)^(?=diff --git )", diff)
+    """The diff file by file until ``limit`` characters; the files that didn't fit, by name. Source goes
+    first, then tests, then documentation (``_last_to_send``), each in the diff's own order: sent in that
+    order alone, a batch's docs filled the limit and its source was left out (latris#524)."""
+    parts = []
+    for part in re.split(r"(?m)^(?=diff --git )", diff):
+        if part:
+            name = re.match(r"diff --git a/(\S+)", part)
+            parts.append((name.group(1) if name else "", part))
     kept, left_out, size = [], [], 0
-    for part in parts:
-        if not part:
-            continue
+    for name, part in sorted(parts, key=lambda item: _last_to_send(item[0])):  # stable: the diff's order within each
         if size + len(part) <= limit:
             kept.append(part)
             size += len(part)
         else:
-            name = re.match(r"diff --git a/(\S+)", part)
-            left_out.append(name.group(1) if name else "part of the diff")
+            left_out.append(name or "part of the diff")
     return "".join(kept), left_out
 
 
@@ -468,22 +485,38 @@ class GitHub:
         self.call("POST", f"/issues/{number}/labels", {"labels": [label]})
 
 
-def ask_reviewer(messages: list[dict], *, key: str, model: str, base_url: str, effort: str = PR_EFFORT) -> str:
-    """The reviewer's answer text. Raises ``ReviewUnavailable`` with a reason that is safe to post."""
+def ask_reviewer(messages: list[dict], *, key: str, model: str, base_url: str, effort: str = PR_EFFORT,
+                 pause=time.sleep) -> str:  # noqa: ANN001
+    """The reviewer's answer text. Raises ``ReviewUnavailable`` with a reason that is safe to post. A call
+    refused for the rate limit, answered with a server error or not connected is tried again after each
+    wait in ``RETRY_AFTER``: several builders ask at once, and a review that didn't run blocks nothing,
+    so the piece would go to the founder unreviewed."""
     body = {"model": model, "messages": messages, "response_format": {"type": "json_object"},
             "reasoning_effort": effort, "max_completion_tokens": 32_000}
     request = urllib.request.Request(  # noqa: S310 — https, from a variable the repository owner sets
         base_url.rstrip("/") + "/chat/completions", method="POST", data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=1500) as response:  # noqa: S310
-            data = json.loads(response.read().decode("utf-8", "replace"))
-    except urllib.error.HTTPError as err:
-        reasons = {401: "the API key was refused", 402: "the account has no credit left",
-                   429: "the rate limit or the account's balance was reached"}
-        raise ReviewUnavailable(reasons.get(err.code, f"the reviewer's API answered HTTP {err.code}")) from err
-    except (urllib.error.URLError, TimeoutError, ValueError) as err:
-        raise ReviewUnavailable(f"the reviewer's API could not be reached ({type(err).__name__})") from err
+    for wait in (*RETRY_AFTER, None):
+        try:
+            with urllib.request.urlopen(request, timeout=1500) as response:  # noqa: S310
+                data = json.loads(response.read().decode("utf-8", "replace"))
+            break
+        except urllib.error.HTTPError as err:
+            if wait is not None and (err.code == 429 or err.code >= 500):
+                pause(wait)
+                continue
+            reasons = {401: "the API key was refused", 402: "the account has no credit left",
+                       429: "the rate limit or the account's balance was reached"}
+            raise ReviewUnavailable(reasons.get(err.code, f"the reviewer's API answered HTTP {err.code}")) from err
+        except TimeoutError as err:  # 25 minutes with no answer: a second wait would outlast the job
+            raise ReviewUnavailable(f"the reviewer's API could not be reached ({type(err).__name__})") from err
+        except urllib.error.URLError as err:
+            if wait is not None and not isinstance(err.reason, TimeoutError):
+                pause(wait)
+                continue
+            raise ReviewUnavailable(f"the reviewer's API could not be reached ({type(err).__name__})") from err
+        except ValueError as err:
+            raise ReviewUnavailable(f"the reviewer's API could not be reached ({type(err).__name__})") from err
     try:
         content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as err:

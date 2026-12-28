@@ -145,3 +145,16 @@ def recorded(root: Path, kind: str) -> list[dict[str, Any]]:
             if payload is not None:
                 out.append(payload)
     return out
+
+
+def break_fetching(monkeypatch: Any, cache: Path) -> None:
+    """Make every fetch of a replication's data fail, as when its host is down: an empty cache, and a download
+    that raises what a failed one raises (``operations/replications.py::fetch_external``)."""
+    from latris.operations import replications
+
+    monkeypatch.setenv("LATRIS_CACHE_DIR", str(cache))
+
+    def refused(ext: Any, download: Any) -> bytes:
+        raise replications.ExternalDataError(f"couldn't fetch {ext.name} from {ext.url} (refused by the test)")
+
+    monkeypatch.setattr(replications, "_download", refused)

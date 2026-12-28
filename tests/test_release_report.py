@@ -156,6 +156,19 @@ def test_without_the_token_an_app_failure_fails_the_job(monkeypatch):
     assert release_report.report("o/latris", "7", "0.26.0", "abc1234") == 1 and gh.made == []
 
 
+def test_a_first_job_that_fails_is_handed_to_an_agent(monkeypatch):
+    """The job that decides whether to release failed on three mornings and nothing said so (2026-12)."""
+    name = "whether to release, and which version"
+    assert release_report.side(name) == "start"
+    gh = Calls({name: "2026-12-26T21:40:11.1Z ##[error]error: gh api graphql failed: Could not resolve\n"})
+    _stand_in(monkeypatch, gh)
+    assert release_report.report("o/latris", "9", "the next version", "abc") == 0
+    ((argv, _, _),) = gh.made
+    assert argv[:2] == ("issue", "create") and "release-failed,bug,priority,agent-ready" in argv
+    body = argv[argv.index("--body") + 1]
+    assert "Nothing was tested or published" in body and "Could not resolve" in body and "next_version.py" in body
+
+
 def test_a_failure_after_the_checks_opens_an_issue_without_agent_ready(monkeypatch):
     gh = Calls({"build + publish to PyPI": "2026-12-08T10:09:00.0Z ##[error]upload refused\n"})
     _stand_in(monkeypatch, gh)

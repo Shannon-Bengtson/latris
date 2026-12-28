@@ -119,8 +119,14 @@ def _digest(content: Any) -> str:
 
 
 def fingerprint_of(thing: BaseModel) -> str:
-    """Hash of what a thing says, without its provenance block."""
-    return _digest(thing.model_dump(mode="json", exclude=set(_PROVENANCE_FIELDS)))
+    """Hash of what a thing says, without its provenance block, and without a field its file leaves out
+    while it holds its default (``OMIT_WHEN_DEFAULT``): such a field was added to a file earlier versions
+    also wrote, and until it is set the thing says what it said before, so a sign-off given then stands."""
+    said = thing.model_dump(mode="json", exclude=set(_PROVENANCE_FIELDS))
+    for name in getattr(type(thing), "OMIT_WHEN_DEFAULT", ()):
+        if getattr(thing, name, None) == type(thing).model_fields[name].get_default(call_default_factory=True):
+            said.pop(name, None)
+    return _digest(said)
 
 
 def _file_digest(path: Path) -> str:
