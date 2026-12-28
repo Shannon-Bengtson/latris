@@ -730,14 +730,28 @@ def _withdraw(target_id: str, things: list[Any], paths: ProjectPaths) -> Path | 
     return _entries.withdraw_signoffs(paths, standing, "taken back to proposed")
 
 
+def _given(attribute: str | None) -> str | None:
+    """The attribute named, stripped; one given blank is refused rather than read as none, since acting on
+    the whole factor or link when a value was named would clear its check and withdraw its sign-offs."""
+    if attribute is None:
+        return None
+    if not attribute.strip():
+        raise ValueError(
+            "the attribute given is blank: name the value (sd:constant), or leave the attribute out to act on "
+            "the thing itself"
+        )
+    return attribute.strip()
+
+
 def propose(target: str, *, attribute: str | None = None, root: Path | None = None) -> tuple[Maturity, str]:
     """Put ``target`` back to proposed: clear its check and withdraw any sign-off about it that stands.
     Returns (rung, commit_sha).
 
     With ``attribute``, one value it holds (``sd:constant``): that value's check is cleared and nothing
     else, the factor's or link's own check and any sign-off about it included."""
+    attribute = _given(attribute)
     paths = require_project(root)
-    if attribute is not None and attribute.strip():
+    if attribute is not None:
         address, files = _set_value_check(target, attribute, None, paths)
         sha = auto_commit(
             paths.root,
@@ -777,8 +791,9 @@ def mark_checked(
     A step of a recipe is checked by reviewing its definition, and ``how`` says how that was done: ``code``
     (by reading it) or ``behaviour`` (by what a run of it did). The review records what it covered
     (``operations/step_review.py``). Nothing else takes ``how``."""
+    attribute = _given(attribute)
     paths = require_project(root)
-    if attribute is not None and attribute.strip():
+    if attribute is not None:
         if how is not None:
             raise ValueError("`--how` says how a step of a recipe was reviewed; nothing else takes it")
         check = _check(paths.root)

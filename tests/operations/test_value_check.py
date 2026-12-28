@@ -297,3 +297,52 @@ def test_a_polarity_kept_outside_a_model_types_files_is_a_value_too(root: Path) 
 def test_the_refusal_names_a_links_values(signed: Path) -> None:
     with pytest.raises(ValueError, match=r"The values it holds here: cld:polarity, fcm:weight\."):
         maturity.mark_checked("Rain -> Wet grass", attribute="markov:transition", root=signed)
+
+
+# ── A blank attribute ────────────────────────────────────────────────────
+
+
+def _as_it_was(root: Path) -> tuple:
+    """The factor's own check, its rung and the sign-offs file, to hold that nothing about it moved."""
+    paths = ProjectPaths(root)
+    return (_factor(root, "Growth rate").checked, maturity.rung("Growth rate", root=root),
+            paths.signoffs_yaml.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def signed_off(root: Path) -> Path:
+    """The project, its factor "Growth rate" checked and signed off."""
+    maturity.mark_checked("Growth rate", root=root)
+    maturity.approve("Growth rate", root=root)
+    assert maturity.rung("Growth rate", root=root) == "signed-off"
+    return root
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+@pytest.mark.parametrize("command", ["review", "propose"])
+def test_a_blank_attribute_is_refused_by_the_command(
+    signed_off: Path, monkeypatch: pytest.MonkeyPatch, command: str, blank: str
+) -> None:
+    """A blank attribute isn't read as none: that would act on the factor, and propose would clear its
+    check and withdraw its sign-off, when a value was named."""
+    monkeypatch.chdir(signed_off)
+    before = _as_it_was(signed_off)
+    refused = CliRunner().invoke(cli, ["mature", command, "Growth rate", "--attribute", blank])
+    assert refused.exit_code == 2 and "attribute given is blank" in " ".join(refused.output.split())
+    assert _as_it_was(signed_off) == before
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+@pytest.mark.parametrize("route", ["review", "propose"])
+def test_a_blank_attribute_is_refused_by_the_route(signed_off: Path, route: str, blank: str) -> None:
+    before = _as_it_was(signed_off)
+    client = TestClient(create_app(project_root=signed_off))
+    refused = client.post(f"/api/maturity/{route}", json={"target": "Growth rate", "attribute": blank})
+    assert refused.status_code == 422 and "attribute given is blank" in refused.text
+    assert _as_it_was(signed_off) == before
+
+
+def test_an_attribute_is_read_without_the_space_around_it(root: Path) -> None:
+    assert maturity.mark_checked("Growth rate", attribute=" sd:constant ", root=root)[0] == "checked"
+    assert _stored(root, "sd", "constant", SDConstantSet, "Growth rate")[0].checked is not None
+    assert _factor(root, "Growth rate").checked is None

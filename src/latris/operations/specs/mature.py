@@ -47,7 +47,7 @@ def propose(inp: MatureTarget, ctx: OpContext) -> Done[MaturityMoved]:
 
 
 def _named(attribute: str | None) -> str | None:
-    return attribute.strip() if attribute and attribute.strip() else None
+    return attribute.strip() if attribute is not None else None
 
 
 class MatureReviewInput(BaseModel):
