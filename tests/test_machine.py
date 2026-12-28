@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,13 +38,32 @@ def test_the_line_gives_the_processor_the_cpus_and_the_workers():
     assert "workers" not in machine.line(None, _LINUX)
 
 
-def test_a_run_ends_its_log_with_the_line():
-    """The whole way: a pytest of its own on ``machine_probe.py``, quiet as CI's is, with two workers."""
+def _run(workers: str) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items()
            if k != "PYTEST_ADDOPTS" and not k.startswith(("PYTEST_XDIST", "PYTEST_CURRENT", "COV_CORE_"))}
     env["PYTHONWARNDEFAULTENCODING"] = "1"
-    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "2", PROBE],
-                         cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", workers, PROBE],
+                          cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+def _machine_lines(run: subprocess.CompletedProcess[str]) -> list[str]:
     assert run.returncode == 0, run.stdout + run.stderr
-    lines = [text for text in run.stdout.splitlines() if text.startswith("machine: ")]
-    assert lines == [machine.line(2)], run.stdout
+    return [text for text in run.stdout.splitlines() if text.startswith("machine: ")]
+
+
+def test_a_run_ends_its_log_with_the_line():
+    """The whole way: a pytest of its own on ``machine_probe.py``, quiet as CI's is, with two workers."""
+    run = _run("2")
+    assert _machine_lines(run) == [machine.line(2)], run.stdout
+
+
+def test_a_run_that_leaves_the_workers_to_xdist_names_how_many_it_got():
+    """CI's command is ``-n auto``: the line gives the number xdist chose, not the word."""
+    run = _run("auto")
+    (line,) = _machine_lines(run)
+    assert re.fullmatch(r"machine: .+, \d+ CPUs, [1-9]\d* workers", line), run.stdout
+
+
+def test_a_run_with_no_workers_names_none():
+    run = _run("0")
+    assert _machine_lines(run) == [machine.line(None)], run.stdout
