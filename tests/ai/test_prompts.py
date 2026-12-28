@@ -25,6 +25,7 @@ def _extract_placeholders(template: str) -> set[str]:
 EXPECTED_PROMPTS = {
     "DraftConceptualModel",
     "ProposeStep",
+    "ProposeTests",
     "RunElicitationInterview",
     "FindNewConnections",
     "ProjectToFormalView",

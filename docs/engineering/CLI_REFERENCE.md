@@ -2235,3 +2235,11 @@ operations). `--apply` (`--yes`) on a call applies at once: the first
 framing, every item. Nothing asks interactively. `ai task emit`/`ai task
 apply` let an external terminal agent answer any prompt without an API key —
 the answer is recorded like a call and attributed to `external-agent[:name]`.
+
+`latris ai call run ProposeTests [-i model_type=<type>] [-i focus=TEXT]`
+proposes tests of one model type from the model, never its results. `ai
+apply ID` writes each as `test add` does, AI-proposed and unconfirmed, and
+runs nothing; a test Latris refuses is left out and listed with why
+(`skipped` in `ai apply`'s JSON, a `skipped:` line each on the command line;
+at the end of the text when the call was made with `--apply`).
+AI_LAYER.md → "Proposing tests".

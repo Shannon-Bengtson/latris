@@ -291,6 +291,7 @@ def _synthesise_inputs(prompt_name: str, ids: dict[str, str]) -> dict[str, Any]:
         "SummarizeReference": {"bibkey": bibkey},
         # Data: a step of a recipe written from a description.
         "ProposeStep": {"recipe": "smoke", "name": "tidy", "description": "Drop the empty rows."},
+        "ProposeTests": {"model_type": "cld"},
         # Inline per-field AI.
         "FillProvenanceField": {
             "target_kind": "entity",

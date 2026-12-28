@@ -100,6 +100,7 @@ from latris.ai.context.references import (  # noqa: F401
     _build_scan_evidence_gaps,
     _build_summarize_reference,
 )
+from latris.ai.context.testing import _build_propose_tests  # noqa: F401
 from latris.perf import span
 from latris.repo.layout import ProjectPaths
 
@@ -161,6 +162,8 @@ _BUILDERS = {
     "EvidenceDemote": _build_evidence_demote,
     # AI interrogation Phase 4a — source verification
     "VerifyClaimAgainstSource": _build_verify_claim_against_source,
+    # Tests of the model, proposed for a person to confirm
+    "ProposeTests": _build_propose_tests,
 }
 
 

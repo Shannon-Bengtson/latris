@@ -111,5 +111,4 @@ from latris.ai.proposals.references import (  # noqa: F401
     SearchQuery,
     UncitedElement,
 )
-
-
+from latris.ai.proposals.testing import ProposedTest, TestsProposal  # noqa: F401
