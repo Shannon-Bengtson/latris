@@ -184,12 +184,13 @@ POLE = {"grid_mapping_name": "rotated_latitude_longitude", "grid_north_pole_lati
         "grid_north_pole_longitude": -162.0}
 
 
-def rotated(pole: dict[str, object] = POLE) -> xr.Dataset:
-    """Two days on a rotated-pole grid of half a degree, each cell's value its geographic latitude on the
-    first day and its longitude on the second: worked out by pyproj, apart from Latris."""
+def rotated(pole: dict[str, object] = POLE, middle: float = 0.0) -> xr.Dataset:
+    """Two days on a rotated-pole grid of half a degree, its rotated longitudes around *middle* (180: a grid
+    whose rotated longitudes run from 0 to 360), each cell's value its geographic latitude on the first day
+    and its longitude on the second: worked out by pyproj, apart from Latris."""
     import pyproj
 
-    rlat, rlon = np.arange(-10.0, 10.01, 0.5), np.arange(-15.0, 15.01, 0.5)
+    rlat, rlon = np.arange(-10.0, 10.01, 0.5), np.arange(middle - 15.0, middle + 15.01, 0.5)
     to_lon_lat = pyproj.Transformer.from_crs(pyproj.CRS.from_cf(pole), "EPSG:4326", always_xy=True)
     lon, lat = to_lon_lat.transform(*np.meshgrid(rlon, rlat))
     return xr.Dataset(
@@ -200,10 +201,13 @@ def rotated(pole: dict[str, object] = POLE) -> xr.Dataset:
                 "rlon": ("rlon", rlon, {"standard_name": "grid_longitude", "units": "degrees"})})
 
 
-@pytest.mark.parametrize("turned", [0.0, 25.0])
-def test_a_rotated_pole_grid_gives_a_latitude_and_longitude_preview_labelled_resampled(turned: float) -> None:
+# Rotated longitudes from 0 to 360 (around 180) with the grid's longitudes turned half a turn more lie on
+# the same place as those around 0.
+@pytest.mark.parametrize(("turned", "middle"), [(0.0, 0.0), (25.0, 0.0), (180.0, 180.0), (205.0, 180.0)])
+def test_a_rotated_pole_grid_gives_a_latitude_and_longitude_preview_labelled_resampled(
+        turned: float, middle: float) -> None:
     pole = {**POLE, "north_pole_grid_longitude": turned}
-    grid = rotated(pole)
+    grid = rotated(pole, middle)
     preview = map_preview.grid_preview(grid)  # the first variable that isn't the coordinate system
     assert preview.unavailable is None and preview.name == "tas" and preview.grid is not None
     assert "resampled for display only" in preview.how and "rotated pole" in preview.how
@@ -262,9 +266,30 @@ def test_a_grid_with_two_dimensional_coordinates_gives_a_preview_labelled_resamp
     assert np.nanmax(np.abs(drawn - np.array(preview.grid.latitudes)[:, None])) < 1.0
 
 
-def test_a_cell_series_of_a_rotated_grid_is_of_the_cell_nearest_there() -> None:
-    series = map_preview.grid_series(rotated(), latitude=50.0, longitude=10.0)
-    assert abs(series.cell_latitude - 50.0) < 0.5 and abs(series.cell_longitude - 10.0) < 0.75
+def test_two_dimensional_coordinates_with_missing_values_draw_only_the_cells_they_place() -> None:
+    lat2, lon2 = np.meshgrid(np.arange(10.0, 30.0, 0.5), np.arange(100.0, 130.0, 0.5), indexing="ij")
+    values = lat2.copy()
+    lat2[-6:, -6:] = np.nan  # a corner whose place isn't known, with values far from the rest
+    values[-6:, -6:] = 999.0
+    curvilinear = xr.Dataset({"v": (("y", "x"), values)},
+                             coords={"lat": (("y", "x"), lat2, {"units": "degrees_north"}),
+                                     "lon": (("y", "x"), lon2, {"units": "degrees_east"})})
+    preview = map_preview.grid_preview(curvilinear, cells=20)  # coarsened, so a block mixes both
+    drawn = _drawn(preview)
+    assert preview.unavailable is None and np.nanmax(drawn) < 100.0
+    assert np.nanmax(np.abs(drawn - np.array(preview.grid.latitudes)[:, None])) < 1.5  # type: ignore[union-attr]
+    nowhere = curvilinear.assign_coords(lat=(("y", "x"), np.full_like(lat2, np.nan), {"units": "degrees_north"}))
+    unplaced = map_preview.grid_preview(nowhere)
+    assert unplaced.grid is None and "have no values" in (unplaced.unavailable or "")
+
+
+@pytest.mark.parametrize("middle", [0.0, 180.0])
+def test_a_cell_series_of_a_rotated_grid_is_of_the_cell_nearest_there(middle: float) -> None:
+    grid = rotated({**POLE, "north_pole_grid_longitude": middle}, middle)
+    centre = grid["tas"].isel(time=slice(0, 2), rlat=20, rlon=30).values  # the middle cell: its latitude, longitude
+    latitude, longitude = float(centre[0]) + 0.2, float(centre[1]) - 0.2
+    series = map_preview.grid_series(grid, latitude=latitude, longitude=longitude)
+    assert abs(series.cell_latitude - latitude) < 0.5 and abs(series.cell_longitude - longitude) < 0.75
     # The cell's own values are its latitude and longitude, worked out by pyproj.
     assert series.values == pytest.approx([series.cell_latitude, series.cell_longitude])
 

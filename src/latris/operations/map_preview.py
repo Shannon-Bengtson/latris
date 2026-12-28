@@ -340,18 +340,21 @@ class _Placed:
     """Where the cells of a grid not on latitude and longitude lie, for drawing it: the dimensions its slice
     lies along (``rows``, ``cols``), and either the coordinate system's transforms (``forward`` from the
     grid's own x and y to longitude and latitude, ``inverse`` back), or its two-dimensional ``latitudes``
-    and ``longitudes`` (names of coordinates). ``said`` is how ``how`` names what was done."""
+    and ``longitudes`` (names of coordinates). ``said`` is how ``how`` names what was done; ``periodic``
+    that its x is a longitude, which comes round after a turn (a rotated pole)."""
 
     def __init__(self, rows: str, cols: str, said: str, *, forward: Any = None, inverse: Any = None,
-                 latitudes: str | None = None, longitudes: str | None = None) -> None:
-        self.rows, self.cols, self.said = rows, cols, said
+                 latitudes: str | None = None, longitudes: str | None = None, periodic: bool = False) -> None:
+        self.rows, self.cols, self.said, self.periodic = rows, cols, said, periodic
         self.forward, self.inverse = forward, inverse
         self.latitudes, self.longitudes = latitudes, longitudes
 
 
-def _rotation(mapping: Any) -> tuple[Any, Any]:
+def _rotation(mapping: Any, centre: float = 0.0) -> tuple[Any, Any]:
     """The transforms of a rotated pole (CF ``rotated_latitude_longitude``): from rotated longitude and
-    latitude to geographic, and back, in degrees. The pole of the rotated grid lies at
+    latitude to geographic, and back, in degrees, the rotated longitudes given back within half a turn of
+    *centre* (the middle of the grid's own, so a grid whose rotated longitudes run from 0 to 360 is read in
+    its own convention). The pole of the rotated grid lies at
     ``grid_north_pole_longitude`` and ``grid_north_pole_latitude``; ``north_pole_grid_longitude`` turns the
     rotated longitudes. Worked out here, so a rotated grid needs nothing beyond the ``grid`` extra."""
     import numpy as np
@@ -377,7 +380,7 @@ def _rotation(mapping: Any) -> tuple[Any, Any]:
 
     def inverse(lon: Any, lat: Any) -> tuple[Any, Any]:
         x, y = turned(rotate, lon, lat)
-        return np.mod(x + turn, 360.0) - 180.0, y
+        return centre + np.mod(x + turn - centre, 360.0) - 180.0, y
 
     return forward, inverse
 
@@ -420,11 +423,14 @@ def _placed(grid: Any, variable: Any) -> _Placed:
         if "x" in across and "y" in across:
             try:
                 if kind == "rotated_latitude_longitude":
-                    forward, inverse = _rotation(mapping)
+                    import numpy as np
+
+                    xs = np.asarray(grid[across["x"]].values, dtype="float64")
+                    forward, inverse = _rotation(mapping, float(np.nanmin(xs) + np.nanmax(xs)) / 2)
                     pole = (f"pole at {float(mapping.attrs['grid_north_pole_latitude']):g}° latitude, "
                             f"{float(mapping.attrs['grid_north_pole_longitude']):g}° longitude")
                     return _Placed(across["y"], across["x"], f"resampled for display only, from a grid on a rotated "
-                                   f"pole ({pole}),", forward=forward, inverse=inverse)
+                                   f"pole ({pole}),", forward=forward, inverse=inverse, periodic=True)
                 forward, inverse, name = _projection(mapping)
                 named = kind or str(mapping.name)
                 if name and name not in ("undefined", "unknown", named):
@@ -445,6 +451,12 @@ def _placed(grid: Any, variable: Any) -> _Placed:
             elif axis == "longitude" and lon is None:
                 lon = grid[name]
     if lat is not None and lon is not None and lat.dims == lon.dims:
+        import numpy as np
+
+        if not (np.isfinite(np.asarray(lat.values, dtype="float64"))
+                & np.isfinite(np.asarray(lon.values, dtype="float64"))).any():
+            raise ValueError(f"its two-dimensional latitude and longitude ({lat.name}, {lon.name}) have no "
+                             "values, so where its cells lie isn't known")
         return _Placed(str(lat.dims[0]), str(lat.dims[1]), "resampled for display only, from its "
                        f"two-dimensional latitude and longitude ({lat.name}, {lon.name}),",
                        latitudes=str(lat.name), longitudes=str(lon.name))
@@ -516,11 +528,12 @@ def _onto_lat_lon(grid: Any, placed: _Placed, values: Any, by: tuple[int, int]) 
         x, y = np.where(inside, x, cx[0]), np.where(inside, y, cy[0])
         shown = np.where(inside, values[_nearest(cy, y), _nearest(cx, x)], np.nan)
     else:
-        block_lat = _block_means(_block_means(lat, 0, by[0]), 1, by[1])
-        block_lon = _block_means(_block_means(lon, 0, by[0]), 1, by[1])
-        rows = np.clip(((north - block_lat) / step_lat).astype("int64"), 0, n_rows - 1).ravel()
-        cols = np.clip(((block_lon - west) / step_lon).astype("int64"), 0, n_cols - 1).ravel()
-        flat = values.ravel()
+        block_lat = _block_means(_block_means(lat, 0, by[0]), 1, by[1]).ravel()
+        block_lon = _block_means(_block_means(lon, 0, by[0]), 1, by[1]).ravel()
+        placed_at = np.isfinite(block_lat) & np.isfinite(block_lon)  # a block whose place is missing isn't drawn
+        rows = np.clip(((north - block_lat[placed_at]) / step_lat).astype("int64"), 0, n_rows - 1)
+        cols = np.clip(((block_lon[placed_at] - west) / step_lon).astype("int64"), 0, n_cols - 1)
+        flat = values.ravel()[placed_at]
         finite = np.isfinite(flat)
         total, count = np.zeros((n_rows, n_cols)), np.zeros((n_rows, n_cols))
         covered = np.zeros((n_rows, n_cols), dtype=bool)
@@ -777,12 +790,12 @@ def grid_preview(
 def grid_series(
     grid: Any, *, latitude: float, longitude: float, variable: str | None = None, at: dict[str, str] | None = None,
 ) -> MapCellSeries:
-    """The values over time of *variable* of *grid* (default: its first by name) at the cell nearest
-    *latitude* and *longitude* (either from −180 to 180 or 0 to 360), every other dimension fixed where *at*
-    says or at the first. A grid not in latitude and longitude that a preview resamples (``_placed``) gives
-    the series of the cell nearest there in its own coordinates. ``ValueError`` when where its cells lie
-    can't be worked out, it has no time, or it has no cells to choose from (no time steps gives an empty
-    series)."""
+    """The values over time of *variable* of *grid* (default: its first by name that isn't a coordinate
+    system) at the cell nearest *latitude* and *longitude* (either from −180 to 180 or 0 to 360), every
+    other dimension fixed where *at* says or at the first. A grid not in latitude and longitude that a
+    preview resamples (``_placed``) gives the series of the cell nearest there in its own coordinates.
+    ``ValueError`` when where its cells lie can't be worked out, it has no time, or it has no cells to
+    choose from (no time steps gives an empty series)."""
     import numpy as np
 
     from latris.operations import _grid_identity as identity
@@ -848,7 +861,10 @@ def _cell(grid: Any, placed: _Placed, latitude: float, longitude: float) -> tupl
             raise ValueError(f"latitude {latitude}, longitude {longitude} has no place in the grid's coordinate system")
         xs = np.asarray(grid[placed.cols].values, dtype="float64")
         ys = np.asarray(grid[placed.rows].values, dtype="float64")
-        i, j = int(np.nanargmin(np.abs(ys - y))), int(np.nanargmin(np.abs(xs - x)))
+        apart = np.abs(xs - x)
+        if placed.periodic:
+            apart = np.minimum(np.mod(apart, 360.0), 360.0 - np.mod(apart, 360.0))
+        i, j = int(np.nanargmin(np.abs(ys - y))), int(np.nanargmin(apart))
         lon, lat = placed.forward([xs[j]], [ys[i]])
         return i, j, float(np.asarray(lat).ravel()[0]), float(_longitude(np.asarray(lon).ravel())[0])
     assert placed.latitudes is not None and placed.longitudes is not None
