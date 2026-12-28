@@ -185,7 +185,7 @@ Nothing is blocked by a failing test. You can go on to interpret and share the m
 
 ## Tests an AI writes
 
-An AI can propose tests and run them. A test it proposes is marked AI-proposed until a person confirms it (`latris test confirm <id>`), and the report says whether that happened before the test first ran, after, or never. An AI can't confirm a test or accept a failure, unless you looked yourself and asked it to record that. When an AI builds your model it asks you about its tests before it interprets the results: which failures you accept, and whether the tests it wrote say what the model must do.
+An AI can propose tests and run them. Without an agent, `latris ai call run ProposeTests` asks the configured AI model for tests of a model type from the model alone, never its results, and `latris ai apply <id>` writes the ones you choose (see AI Assistance). A test it proposes is marked AI-proposed until a person confirms it (`latris test confirm <id>`), and the report says whether that happened before the test first ran, after, or never. An AI can't confirm a test or accept a failure, unless you looked yourself and asked it to record that. When an AI builds your model it asks you about its tests before it interprets the results: which failures you accept, and whether the tests it wrote say what the model must do.
 
 ## Sharing a model with its tests
 

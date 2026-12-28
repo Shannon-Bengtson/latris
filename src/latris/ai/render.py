@@ -308,6 +308,22 @@ def _render_questions(parsed: p.QuestionsProposal) -> str:
     return "\n".join(lines)
 
 
+def _render_tests(parsed: p.TestsProposal) -> str:
+    """Each proposed test with its number (what `ai apply --item N` takes), what it was given, and why."""
+    if not parsed.proposals:
+        return "(no tests proposed)"
+    lines = [f"Proposed tests of {parsed.model_type} (each waits for a person to confirm it; nothing is run):"]
+    for i, t in enumerate(parsed.proposals):
+        lines.append(f"  [{i}] {t.kind}: {t.in_words()}")
+        given = {name: getattr(t, name) for name, field in type(t).model_fields.items()
+                 if name not in ("kind", "statement", "rationale") and getattr(t, name) != field.default}
+        for name, value in given.items():
+            shown = ", ".join(str(v) for v in value) if isinstance(value, list) else value
+            lines.append(f"      {name}: {shown}")
+        lines.append(f"      Rationale: {t.rationale or '(none given)'}")
+    return "\n".join(lines)
+
+
 def _render_proposed_step(parsed: p.ProposedStep) -> str:
     if parsed.template:
         what = f"template {parsed.template}" + (f" with {', '.join(parsed.settings)}" if parsed.settings else "")
@@ -346,6 +362,7 @@ RENDERERS: dict[str, callable] = {
     "CrossReferenceCheck": _render_cross_reference_check,
     "SummarizeReference": _render_reference_relevance,
     "ProposeStep": _render_proposed_step,
+    "ProposeTests": _render_tests,
     "GenerateAssumptions": _render_assumptions,
     "SuggestDecisions": _render_decisions,
     "SuggestExclusions": _render_exclusions,

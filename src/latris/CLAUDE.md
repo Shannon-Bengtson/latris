@@ -273,6 +273,18 @@ writes with its call (`tests/ai/test_applied_provenance.py`,
 `tests/operations/test_origins.py`). A producer of your own wraps its
 writes in `schema/common.py::produced_by`.
 
+A proposal that writes its items one by one and leaves out what Latris
+refuses doesn't raise for it (a `ValueError` from `apply()` rejects the
+whole call): it exposes `skipped`, a list of `{statement, why}`, which
+`ai/interactions.py::skipped` reads after the apply: `ai apply` answers
+with it (`Applied.skipped`), and a call applied at once says it at the end
+of `rendered` (`Call` gets no new field: the app builds that type itself,
+so a required field there breaks its typecheck until it catches up). `TestsProposal` (the `ProposeTests` prompt,
+AI_LAYER.md → "Proposing tests") is the one that does: each of its tests
+goes through the `test add` operation, so a proposed test is checked and
+recorded exactly as a written one, and its item type subclasses that
+operation's input so the two can't drift.
+
 ## Bringing a model in
 
 A build spec carries each thing's origin and its check (`checked: {by, at}`), and a build keeps

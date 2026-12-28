@@ -592,7 +592,8 @@ class TestAddImpliedInput(BaseModel):
 
 
 class Skipped(BaseModel):
-    """An implied independence no test was written for, and why."""
+    """What wasn't written, and why: an implied independence no test was written for, or (from `ai apply`) a
+    proposed test Latris refused."""
 
     statement: str
     why: str

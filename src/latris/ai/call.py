@@ -25,7 +25,7 @@ import logging
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
@@ -65,6 +65,8 @@ class CallOutcome:
     rendered: str = ""  # human-readable rendering of the response (prose for
     # read-only prompts; proposal preview otherwise)
     proposal_json: dict[str, Any] | None = None  # serialised proposal for preview mode
+    # What an applied proposal left out and why, each ``{statement, why}`` (a proposed test Latris refused).
+    skipped: list[dict[str, str]] = field(default_factory=list)
 
 
 # Each prompt's behaviour is its spec's ``mode`` (see ``prompts._MODES``);
@@ -468,6 +470,7 @@ def _finalize_call(
             cost_usd=cost_usd,
             token_usage=token_usage,
             rendered=rendered,
+            skipped=inter_ops.skipped(parsed),
         )
 
     # Rejected by user — log only, no mutation. The reason is the useful

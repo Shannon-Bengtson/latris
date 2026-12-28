@@ -4184,6 +4184,29 @@ def build_example(ex: WorkedExample) -> None:
             "model must behave this way. An AI can propose and run tests, never confirm one or accept a "
             "failure.")
     ex.run(["test", "confirm", deeper])
+    ex.note("A person working without an agent can ask for tests: the `ProposeTests` prompt reads the model "
+            "and the kinds of test this model type can have, never a result, and proposes what the model must "
+            "do if it is right. Nothing is written until the proposal is applied. Here the (mocked) answer "
+            "holds two tests, and one names a factor the model doesn't have: it is skipped and reported, and "
+            "the other is written as proposed by an AI, waiting for a person to confirm it. Nothing is run.")
+    from latris.ai.interactions import list_interactions as _proposals_waiting
+    from latris.ai.proposals import ProposedTest as _ProposedTest
+    from latris.ai.proposals import TestsProposal as _TestsProposal
+
+    MockAdapter.shared().register_default(
+        response_cls=_TestsProposal,
+        result=ChatResult(
+            parsed=_TestsProposal(model_type="equation_model", proposals=[
+                _ProposedTest(kind="direction", observe="Discharge", change=["Channel width=+10%"],
+                              expect="increases", rationale="A wider channel carries more water."),
+                _ProposedTest(kind="direction", observe="Sediment load", change=["Flow depth=+10%"],
+                              expect="increases", rationale="Deeper, faster water moves more sediment."),
+            ]),
+            raw="(mock proposed tests)", model_id="mock-model",
+        ),
+    )
+    ex.run(["ai", "call", "run", "ProposeTests", "-i", "focus=the channel's geometry"])
+    ex.run(["ai", "apply", _proposals_waiting(adoption="pending", limit=1, root=Path.cwd())[0].id])
     ex.note("A test that no longer applies is retired with a reason. It leaves the active list and stays on "
             "the record with its run.")
     ex.run(["test", "retire", scour, "--rationale", "The bed has since been armoured."])

@@ -35,7 +35,7 @@ has the rename and the placement rules for the stage's steps).
 | Name and position | **Test**, after Analyse and before Interpret |
 | What is in it | Tests against expectations, data, other results and later outcomes. Well-formedness stays in Checks. Sensitivity and uncertainty analysis stay in Analyse; tests read their results |
 | Gating | The stage never blocks. The report always shows it, including "No tests recorded" |
-| AI | An AI may propose and run tests. A person confirms them, and is asked what they expect before results are shown |
+| AI | An AI may propose and run tests. A person confirms them, and is asked what they expect before results are shown. Without an agent, the `ProposeTests` prompt proposes them from the model alone, never its results (AI_LAYER.md → "Proposing tests") |
 | Held-out data | Enforced: fitting never sees held-out rows, and every evaluation of them is counted |
 | Thresholds | The person's. Latris ships none; a data test with no threshold defaults to "beats the naive baseline" and says so |
 | The prediction register | In the stage, as tests against outcomes, with optional scoring |
