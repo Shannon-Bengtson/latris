@@ -161,18 +161,33 @@ batch of rows at a time and fingerprinted from the copy itself, so registering a
 the whole of it (the next paragraph says when it does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
 alone.
 
+**A column has one type, whatever the file's size.** The one loader reads a CSV or TSV file whole and
+settles each column's type from all of its values: whole numbers when every value reads as one,
+otherwise decimals when every value reads as a number, otherwise true and false when every value is
+one of the two, otherwise text, each value as the file writes it (`007` stays `007`). So a column of
+codes that is mostly numbers with some text (`1017`, `1018`, `A17`) is text, in a file of three rows
+and in one of three million. pandas left to itself reads a large file in parts and joins them, which
+gave such a column numbers and text at once, a column no fingerprint covers and no step could be
+handed; the loader turns that off (`low_memory`, in `operations/_tables.py`), and pandas then holds
+the file's text while it reads, about the file's size more memory than before
+([#518](https://github.com/Shannon-Bengtson/latris/issues/518)). Dates aren't parsed: a column of
+dates is text. Nobody states a column's type when registering; a step that wants another type makes it.
+
 **The copy is the table the loader reads, or it isn't made.** Everything else reads a dataset's bytes
-whole through the one loader, where a column's type is settled from all of its values; a batch's type
+whole through the one loader; a batch's type
 comes from its own values alone. So the file is read twice, first only to see what each column is in
 each batch, and the copy is made only where that settles the type the whole read gives: whole numbers
 throughout; whole numbers and decimals (decimals, unless a value is too large for a decimal to hold a
-whole number exactly); true and false throughout; text throughout, no value of which would read as a
-number or as true or false on its own. Batches with no value at all fit a column of decimals or of
-text. Anything else (numbers in one batch and text in another, text with a number-like value,
-integers too large for the table's type, a file with no rows) and the dataset is registered from the
+whole number exactly); true and false throughout; and text wherever some batch is text, whatever the
+other batches read as, since values that don't all read as numbers in part of a column don't in the
+whole of it (the second reading then reads that column as text, so a batch of numbers gives each as
+the file writes it). Batches with no value at all fit a column of decimals or of
+text. Anything else (integers too large for the table's type, alone or among text; true and false
+with gaps; a file with no rows) and the dataset is registered from the
 whole table, as it always was, and its copy is that table, stored with its fingerprint: nothing has
 to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
-that reads as mixed values) has no copy, and a step that asks for it lazily is served as below. A
+of true and false with gaps, which pandas reads as mixed values) has no copy, and a step that asks
+for it lazily is served as below. A
 dataset registered before the copy existed has neither field and is read as it always was;
 registering the same bytes again gives it the copy. That is not a new version, but it is a change to
 the registration, so a person's check of the dataset is cleared and a sign-off about it reads as given
