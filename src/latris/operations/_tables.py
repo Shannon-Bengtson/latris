@@ -26,7 +26,8 @@ _PANDAS_MISSING_MSG = (
     "  pip install pandas"
 )
 
-FORMATS: dict[str, DatasetFormat] = {".csv": "csv", ".tsv": "tsv", ".tab": "tsv"}  # a file's suffix → format
+# A file's suffix → format. A Parquet file is read by ``_parquet_tables.py``, which says how.
+FORMATS: dict[str, DatasetFormat] = {".csv": "csv", ".tsv": "tsv", ".tab": "tsv", ".parquet": "parquet"}
 
 
 def require_pandas() -> None:
@@ -39,14 +40,19 @@ def format_of(name: str) -> DatasetFormat:
     """The format a file name's suffix says its bytes are in; ``ValueError`` for one Latris doesn't read."""
     suffix = Path(name).suffix.lower()
     if suffix not in FORMATS:
-        raise ValueError(f"Unsupported file type {suffix or name!r}. Use .csv or .tsv for a table, .nc or a Zarr "
-                         "folder for a grid, or .gpkg, .geojson, .geoparquet or a zipped shapefile for shapes")
+        raise ValueError(f"Unsupported file type {suffix or name!r}. Use .csv, .tsv or .parquet for a table, .nc or a "
+                         "Zarr folder for a grid, or .gpkg, .geojson, .geoparquet or a zipped shapefile for shapes")
     return FORMATS[suffix]
 
 
 def read_table(file_path: Path, fmt: DatasetFormat) -> pd.DataFrame:
-    """Read bytes in *fmt* (``csv`` or ``tsv``) into a DataFrame; pandas infers each column's type."""
+    """Read bytes in *fmt* into a DataFrame: pandas infers each column's type of ``csv`` and ``tsv``; a
+    ``parquet`` file's columns have the types the file gives them (``_parquet_tables.read``)."""
     require_pandas()
+    if fmt == "parquet":
+        from latris.operations import _parquet_tables
+
+        return _parquet_tables.read(Path(file_path))
     return pd.read_csv(file_path, **_reading(fmt))
 
 

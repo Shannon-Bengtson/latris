@@ -337,9 +337,6 @@ def test_files_that_are_nearly_shapes_are_refused_saying_what_to_give(root: Path
         archive.writestr("readme.txt", "nothing spatial")
     with pytest.raises(ValueError, match=r"notes\.zip holds no shapefile"):
         datasets.add_dataset(tmp_path / "notes.zip", root=root)
-    pd.DataFrame({"a": [1]}).to_parquet(tmp_path / "plain.parquet")
-    with pytest.raises(ValueError, match=r"plain\.parquet is a Parquet file that doesn't say it holds geometry"):
-        datasets.add_dataset(tmp_path / "plain.parquet", root=root)
     (tmp_path / "text.gpkg").write_text("not a geopackage", encoding="utf-8")
     with pytest.raises(ValueError, match=r"text\.gpkg: it isn't a GeoPackage"):
         datasets.add_dataset(tmp_path / "text.gpkg", root=root)
@@ -348,6 +345,14 @@ def test_files_that_are_nearly_shapes_are_refused_saying_what_to_give(root: Path
         datasets.add_dataset(tmp_path / "broken.geojson", root=root)
     # Nothing of a refused file reached the store or the register.
     assert [d.name for d in datasets.list_datasets(root=root)] == ["regions"]
+
+
+def test_a_parquet_file_that_says_nothing_of_geometry_is_a_table_not_shapes(root: Path, tmp_path: Path) -> None:
+    """It used to be refused as nearly shapes; a table can now be registered from a Parquet file (#494)."""
+    pd.DataFrame({"a": [1]}).to_parquet(tmp_path / "plain.parquet")
+    assert _shapes.format_of(tmp_path / "plain.parquet") is None
+    plain, _ = datasets.add_dataset(tmp_path / "plain.parquet", root=root)
+    assert (plain.kind, plain.format, plain.shapes) == ("table", "parquet", None)
 
 
 def test_a_file_with_several_layers_is_refused_naming_them(root: Path, tmp_path: Path) -> None:
