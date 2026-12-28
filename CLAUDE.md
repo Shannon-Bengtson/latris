@@ -857,7 +857,8 @@ job, which decides whether to release and which version, opens it like the
 library's when the run chose its own version on `main`: every later run would
 stop the same way. The full test matrix
 (Linux on each supported Python, macOS and Windows on the newest, Windows as
-three jobs that each run a third of the tests) runs on every pull request
+three jobs that each run a third of the tests, and the Linux job that measures
+coverage as two) runs on every pull request
 into `main` (since 2026-12-27: a fault only Windows has is found before the
 merge, not by the next release), in a release, and when CI is started by hand
 (`gh workflow run ci.yml --ref <branch>`, with `-f os=windows` or another to
