@@ -53,7 +53,7 @@ latris data recipe output weekly shared
 
 Most templates work on a table, their one data argument `table`. Two work on grids: `climatology` (a daily climatology by month and day over the baseline years you give; its input is `field`) and `anomaly` (a field minus its climatology on the same calendar day; its inputs are `field` and `climatology`). The Gridded Data topic says what each does with 29 February and what it refuses.
 
-A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code. The two grid templates don't bring tests of their own yet, since a step test can't yet be handed a grid.
+A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code. A grid template's tests hand the step a small NetCDF file, which is copied into your project with them (`tests/fixtures/`).
 
 `latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit. It says how long the code is, and with `--json` gives the code itself: the text of the step's file, which is read and never run.
 

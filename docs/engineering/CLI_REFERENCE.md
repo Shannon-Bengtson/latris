@@ -1904,9 +1904,12 @@ known answer, with the kinds `direction`, `monotonic`, `magnitude`,
 the step a table: rows written there (`'table=[{"day": 1, "rain": 0.5}]'`), a
 CSV or Parquet file of the project by its path, or `dataset:<name>` for a
 registered dataset; `--dates "ARG=column"` reads a column of rows or
-of a CSV file as dates. The test reads `--column` of the step's output over
+of a CSV file as dates. A NetCDF file of the project hands the input a grid.
+The test reads `--column` of the step's output over
 the rows `--where` keeps: a `--statistic` of them, or, with none, the value
-of the one row they name. `--set` gives a setting a value and `--change`
+of the one row they name. Of a grid the step makes, `--column` is a variable
+and `--where` gives values of its coordinates: the cells they keep are read
+as rows are. `--set` gives a setting a value and `--change`
 moves a setting or an input's column (`input.column`) by an amount;
 `--across "setting=low..high"` takes a setting across a range, and
 `--across "input.column=low..high"` multiplies the column by each factor of
@@ -1914,7 +1917,8 @@ it. The step runs with its own settings otherwise. A step test runs the
 step's code, so `test run` runs it on the command line only: over the API
 one that is named is refused, and running every test leaves step tests as
 they stand. Adding a step from a template (`data step add --template`)
-writes the template's own tests as tests of that step.
+writes the template's own tests as tests of that step, with any fixture
+file they name (`tests/fixtures/`).
 
 The kinds: `direction` (an output moves up, down or not at all when inputs
 change), `monotonic` (across a range of one input, read at 11 points unless

@@ -7,6 +7,13 @@
 # step"): `kind`, `statement`, `rationale`, its `inputs` (rows, for its one input `table`), its
 # settings for the test (`params`: the test's own, not the project's), what is read from the output
 # (`column`, `where`, `statistic`) and the criterion (`equals`, `tolerance`, `min`, `max`, `expect`).
+#
+# A grid template's test hands each input a small NetCDF file (`file: tests/fixtures/<template>_<input>.nc`),
+# which ships in `_fixtures/` here under the same file name and is copied into the project with the step;
+# of the grid the step makes it reads a variable (`column`) at the cells whose coordinates have the values
+# `where` gives. `tests/step_templates/_fixtures.py` makes those files and says what each holds: a
+# temperature `tas` that depends only on the calendar day (the month plus a hundredth of the day), daily
+# over 2000 to 2005 at two latitudes, and its climatology by month and day.
 # `tests/step_templates/test_shipped_tests.py` holds every template to having at least one, and each to
 # passing on the template as shipped.
 
@@ -46,6 +53,35 @@ aggregate:
     statistic: count
     equals: 5
 
+anomaly:
+  - kind: limiting-case
+    statement: "anomaly: a temperature that depends only on the calendar day has no anomaly"
+    rationale: Every date is matched to its own month and day, in a leap year and in any other, so every difference is zero. Matching by day of the year is wrong from March on in three years of four.
+    inputs: {field: {file: tests/fixtures/anomaly_field.nc}, climatology: {file: tests/fixtures/anomaly_climatology.nc}}
+    params: {variables: [tas]}
+    column: tas
+    statistic: max-abs
+    equals: 0
+    tolerance: 1.0e-09
+  - kind: limiting-case
+    statement: "anomaly: with leap_day missing, each 29 February has no anomaly and every other day has one"
+    rationale: 2000 to 2005 holds two 29 Februaries, so two values are missing at a cell.
+    inputs: {field: {file: tests/fixtures/anomaly_field.nc}, climatology: {file: tests/fixtures/anomaly_climatology.nc}}
+    params: {variables: [tas], leap_day: missing}
+    column: tas
+    where: {lat: "-10"}
+    statistic: missing
+    equals: 2
+  - kind: direction
+    statement: "anomaly: a field one degree warmer everywhere has a higher anomaly"
+    rationale: The climatology is unchanged, so the whole of the warming is anomaly.
+    inputs: {field: {file: tests/fixtures/anomaly_field.nc}, climatology: {file: tests/fixtures/anomaly_climatology.nc}}
+    params: {variables: [tas]}
+    changes: [{name: field.tas, by: "+1"}]
+    column: tas
+    statistic: mean
+    expect: increases
+
 bin_values:
   - kind: limiting-case
     statement: "bin_values: two bins of equal width split 0 to 10 at 5"
@@ -76,6 +112,44 @@ change_case:
     where: {s: A}
     statistic: count
     equals: 2
+
+climatology:
+  - kind: limiting-case
+    statement: "climatology: a temperature that depends only on the calendar day is its own climatology"
+    rationale: Every 1 March of the baseline holds 3.01 at this cell, in the leap years and the others, so their mean is 3.01. Grouping by day of the year would mix it with 29 February and 2 March.
+    inputs: {field: {file: tests/fixtures/climatology_field.nc}}
+    params: {first_year: 2000, last_year: 2005, variables: [tas]}
+    column: tas
+    where: {month_day: "301", lat: "-10"}
+    equals: 3.01
+    tolerance: 1.0e-09
+  - kind: limiting-case
+    statement: "climatology: a baseline with a leap year has a day for every calendar day, 29 February included"
+    rationale: A cell has one value for each of the 366 calendar days.
+    inputs: {field: {file: tests/fixtures/climatology_field.nc}}
+    params: {first_year: 2000, last_year: 2005, variables: [tas]}
+    column: tas
+    where: {lat: "-10"}
+    statistic: count
+    equals: 366
+  - kind: limiting-case
+    statement: "climatology: with leap_day with-28-february, the 29 Februaries count towards 28 February"
+    rationale: Six 28 Februaries at 2.28 and two 29 Februaries at 2.29 have the mean 2.2825.
+    inputs: {field: {file: tests/fixtures/climatology_field.nc}}
+    params: {first_year: 2000, last_year: 2005, variables: [tas], leap_day: with-28-february}
+    column: tas
+    where: {month_day: "228", lat: "-10"}
+    equals: 2.2825
+    tolerance: 1.0e-09
+  - kind: limiting-case
+    statement: "climatology: with leap_day remove, there is no 29 February"
+    rationale: A cell then has 365 days.
+    inputs: {field: {file: tests/fixtures/climatology_field.nc}}
+    params: {first_year: 2000, last_year: 2005, variables: [tas], leap_day: remove}
+    column: tas
+    where: {lat: "-10"}
+    statistic: count
+    equals: 365
 
 clip:
   - kind: extreme-condition

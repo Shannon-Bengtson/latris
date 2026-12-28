@@ -325,8 +325,9 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
   a run stands only while the test and the step are as they were; a changed criterion is a different
   test; a failure a person accepts is a decision about it. The report says which steps have tests and
   which have none. A test says what the step is given (a small table written in it, a fixture file of the
-  project, or a registered dataset), what is read from its output (a column's value at a key, or a
-  column's statistic) and the criterion; MODEL_TESTING.md → "Tests of a step" has the format and the rules.
+  project, which for a grid is a NetCDF file, or a registered dataset), what is read from its output (a
+  column's value at a key, or a column's statistic; of a grid, a variable's at its coordinates) and the
+  criterion; MODEL_TESTING.md → "Tests of a step" has the format and the rules.
 
 ## The recipe
 
@@ -1208,9 +1209,11 @@ and the four the first spatial example needs: a daily climatology, an anomaly, a
 over regions, a lag by place and time. The first two are built (`climatology`, `anomaly`): they take and
 return grids, match days by month and day, never by day of the year, say what they do with 29 February
 (a setting of each), and refuse a calendar other than the standard one, since Latris doesn't convert one
-("Grids"). The anomaly is held to the limiting case above in Latris's own tests; the tests they bring
-into a project wait on how a step test is handed a grid
-([#507](https://github.com/Shannon-Bengtson/latris/issues/507)). The lag is `lag`; the area-weighted mean
+("Grids"). Each brings its tests into a project as the other templates do: a test hands the step a small
+NetCDF file that ships with the template and is copied into the project beside its tests
+(`tests/fixtures/`), and reads a variable of the grid the step makes
+([#507](https://github.com/Shannon-Bengtson/latris/issues/507)). The anomaly's limiting case is the one
+above. The lag is `lag`; the area-weighted mean
 needs shapes ([#372](https://github.com/Shannon-Bengtson/latris/issues/372)).
 
 **A template never reprojects, and never assumes two inputs share a coordinate system.** One that combines

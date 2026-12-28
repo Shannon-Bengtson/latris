@@ -4,9 +4,11 @@
 A step turns inputs into outputs, as a model does. A step test says what the step is given (a small table
 written in the test, a fixture file of the project, or a registered dataset, for each of its data
 arguments), what is read from its output as one number (a column's value at a key, or a column's
-statistic), and a criterion. It is a test like any other (``ModelTest`` with a ``subject``), kept in the
-same register under the same rules; this module is what differs: what a step test may say, how it runs,
-how it reads, and what its run stands on.
+statistic), and a criterion. A fixture file that is NetCDF hands the step a grid, and of a grid the step
+makes the test reads a variable where it reads a table's column: at the cells whose coordinates have the
+values given, or a statistic over them (latris#507). It is a test like any other (``ModelTest`` with a
+``subject``), kept in the same register under the same rules; this module is what differs: what a step
+test may say, how it runs, how it reads, and what its run stands on.
 
 - **The kinds** are the behaviour kinds that need nothing but an input and an output: ``direction``,
   ``monotonic``, ``magnitude``, ``extreme-condition`` and ``limiting-case``. Any other is refused with why
@@ -21,7 +23,8 @@ how it reads, and what its run stands on.
   connects or starts a process is stopped, and the run is inconclusive.
 - **A template's own tests come with it** (``step_templates/_tests.yaml``): ``for_template`` writes them as
   tests of the step a template was copied in for. They hold the template's code with their own settings,
-  whatever settings the project gives the step.
+  whatever settings the project gives the step. A fixture file one of them names ships beside them
+  (``step_templates/_fixtures/``) and is copied into the project with the step (``template_fixtures``).
 """
 
 from __future__ import annotations
@@ -68,7 +71,10 @@ _STATISTIC_WORDS = {
     "count": "the number of rows", "missing": "the number of rows with no {column}",
     "distinct": "the number of different values of {column}",
 }
-_FILE_TYPES = (".csv", ".parquet")
+_TABLE_FILES = (".csv", ".parquet")
+_GRID_FILES = (".nc", ".nc4", ".netcdf", ".cdf")  # NetCDF, as ``operations/_grids.py`` names it
+_FILE_TYPES = _TABLE_FILES + _GRID_FILES
+_FIXTURES = "_fixtures"  # in ``step_templates``: the fixture files the templates' own tests name
 _ROWS_SHOWN = 200  # rows written in a test: more belong in a fixture file
 
 
@@ -121,7 +127,7 @@ def find(paths: ProjectPaths, subject: StepSubject) -> tuple[Recipe, Step] | Non
 
 def _fixture(paths: ProjectPaths, file: str) -> Path:
     """A fixture file of the project by its path from the project's folder; refused when it is outside the
-    project, in Latris's own folder, missing, or of a type a table isn't read from."""
+    project, in Latris's own folder, missing, or of a type neither a table nor a grid is read from."""
     rel = Path(file)
     if rel.is_absolute() or STATE_DIR_NAME in rel.parts:
         raise ValueError(f"a fixture file is named by its path from the project's folder, outside "
@@ -131,7 +137,8 @@ def _fixture(paths: ProjectPaths, file: str) -> Path:
     except ValueError:
         raise ValueError(f"a fixture file is a file of the project: {file!r} is outside its folder") from None
     if found.suffix.lower() not in _FILE_TYPES:
-        raise ValueError(f"a fixture file is a CSV or Parquet file ({', '.join(_FILE_TYPES)}): got {file!r}")
+        raise ValueError(f"a fixture file is a CSV or Parquet file (a table) or a NetCDF file (a grid) "
+                         f"({', '.join(_FILE_TYPES)}): got {file!r}")
     if not found.is_file():
         raise ValueError(f"there is no file {file!r} in the project")
     return found
@@ -149,7 +156,9 @@ def _handed_one(paths: ProjectPaths, argument: str, said: dict[str, Any]) -> Ste
         return StepInput(dataset=source.dataset.id, dates=dates)
     if said.get("file"):
         rel = Path(str(said["file"])).as_posix()
-        _fixture(paths, rel)
+        if _fixture(paths, rel).suffix.lower() in _GRID_FILES and dates:
+            raise ValueError(f"{argument}: a NetCDF file says its own times: `dates` is for rows written in the "
+                             "test and for a CSV file")
         return StepInput(file=rel, dates=dates)
     rows = said.get("rows")
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) and r for r in rows):
@@ -366,6 +375,25 @@ def fingerprint(test: ModelTest, paths: ProjectPaths) -> str:
 # ── running ──────────────────────────────────────────────────────────────────────────────────────────
 
 
+def _grid_file(file: Path) -> Any:
+    """The grid a NetCDF fixture file holds, read whole and as a step is handed one (``_grids.open_grid``
+    says how times are read): a fixture is small, and a step may open no file while it runs."""
+    from latris.operations import _grid_identity, _grids
+
+    grid = _grids.open_grid(file, "netcdf")
+    try:
+        return _grid_identity.as_grid(grid.load())
+    finally:
+        grid.close()
+
+
+def _given(paths: ProjectPaths, argument: str, given: StepInput) -> Any:
+    """What a test hands one data input of the step: a table, or the grid of a NetCDF fixture file."""
+    if given.file is not None and Path(given.file).suffix.lower() in _GRID_FILES:
+        return _grid_file(_fixture(paths, given.file))
+    return _table(paths, argument, given)
+
+
 def _table(paths: ProjectPaths, argument: str, given: StepInput) -> pd.DataFrame:
     import pandas as pd
 
@@ -396,8 +424,19 @@ def _scaled(value: Any, by: str, what: str) -> Any:
     return int(moved) if isinstance(value, int) and float(moved).is_integer() else moved
 
 
+def _is_grid(data: Any) -> bool:
+    from latris.operations import _grid_identity
+
+    return bool(_grid_identity.is_grid(data))
+
+
 def _column(tables: dict[str, Any], x: StepChange | StepSweep) -> Any:
+    """What the step is given for the input *x* names, which must hold the column (a grid: the variable)."""
     table = tables.get(x.input or "")
+    if table is not None and _is_grid(table):
+        if x.column not in table.data_vars:
+            raise ValueError(f"what the step is given for {x.input} has no variable {x.column!r}")
+        return table
     if table is None or x.column not in table.columns:
         raise ValueError(f"what the step is given for {x.input} has no column {x.column!r}")
     return table
@@ -406,8 +445,22 @@ def _column(tables: dict[str, Any], x: StepChange | StepSweep) -> Any:
 def _numeric(table: Any, column: str | None, what: str) -> None:
     import pandas as pd
 
+    if _is_grid(table):
+        if table[column].dtype.kind not in "iuf":
+            raise ValueError(f"{what} isn't a variable of numbers, so it can't be moved by an amount")
+        return
     if not pd.api.types.is_numeric_dtype(table[column]) or pd.api.types.is_bool_dtype(table[column]):
         raise ValueError(f"{what} isn't a column of numbers, so it can't be moved by an amount")
+
+
+def _set(table: Any, column: str | None, to: Any) -> None:
+    """Every value of *column* set to *to*: a table's column, or a grid's variable at every cell."""
+    if _is_grid(table):
+        import numpy as np
+
+        table[column] = table[column].copy(data=np.full(table[column].shape, to))
+    else:
+        table[column] = to
 
 
 @dataclass
@@ -441,7 +494,7 @@ class _Runner:
             else:
                 table = _column(tables, change)
                 if change.by is None:
-                    table[change.column] = change.to
+                    _set(table, change.column, change.to)
                 else:
                     _numeric(table, change.column, name)
                     amount, relative = behaviour._amount(change.by)
@@ -480,7 +533,7 @@ class _Runner:
         """Run the step's function as the runner does: observed, and stopped at what a step may not do."""
         import inspect
 
-        from latris.operations import _observe
+        from latris.operations import _grid_identity, _observe, data_kinds
         from latris.operations._table_identity import as_table
         from latris.repo import store
 
@@ -497,9 +550,12 @@ class _Runner:
                     raise ValueError(f"the step raised {type(exc).__name__}: {exc}") from exc
         if observed.stopped is not None:
             raise ValueError(observed.stopped)
+        kind = data_kinds.of_returned(returned).name
+        if kind not in _READS:
+            raise ValueError(f"a step test reads a table or a grid, and the step returned {kind}")
         try:
-            return as_table(returned)
-        except Exception as exc:  # noqa: BLE001 - whatever isn't a table, in the words the runner uses
+            return _grid_identity.as_grid(returned) if kind == "grid" else as_table(returned)
+        except Exception as exc:  # noqa: BLE001 - whatever isn't a table or a grid, in the words the runner uses
             raise ValueError(f"the step's output can't be read: {exc}") from exc
 
 
@@ -519,10 +575,12 @@ def _matches(column: Any, text: str) -> Any:
     return column.astype(str) == text
 
 
-def _reading(subject: StepSubject, table: Any) -> float:
-    """The one number a step test reads from the step's output."""
-    import pandas as pd
+def _reading(subject: StepSubject, output: Any) -> float:
+    """The one number a step test reads from the step's output: a table's, or a grid's."""
+    return _READS["grid" if _is_grid(output) else "table"](subject, output)
 
+
+def _table_reading(subject: StepSubject, table: Any) -> float:
     rows = table
     for column, text in subject.where.items():
         if column not in rows.columns:
@@ -533,34 +591,70 @@ def _reading(subject: StepSubject, table: Any) -> float:
     if subject.column not in rows.columns:
         raise ValueError(f"the step's output has no column {subject.column!r} (it has: "
                          f"{', '.join(table.columns)})")
-    values = rows[subject.column]
+    return _number(subject, rows[subject.column], "column", "row")
+
+
+def _grid_reading(subject: StepSubject, grid: Any) -> float:
+    """A grid's variable (``column``) at the cells whose coordinates have the values ``where`` gives: the
+    statistic over every one of those cells, or the value of the one cell they must then be."""
+    import pandas as pd
+
+    variables = ", ".join(sorted(map(str, grid.data_vars)))
+    if subject.column not in grid.data_vars:
+        raise ValueError(f"the step's output is a grid with no variable {subject.column!r} (it has: {variables}): "
+                         "a test of a grid reads one of its variables (--column)")
+    cells = grid[subject.column]
+    for coordinate, text in subject.where.items():
+        if coordinate not in cells.coords or cells[coordinate].ndim != 1:
+            along = ", ".join(sorted(str(c) for c in cells.coords if cells[c].ndim == 1))
+            raise ValueError(f"the variable {subject.column!r} of the step's output has no coordinate "
+                             f"{coordinate!r} along one of its dimensions (it has: {along or 'none'})")
+        dimension = cells[coordinate].dims[0]
+        cells = cells.isel({dimension: _matches(pd.Series(cells[coordinate].values), text).to_numpy()})
+    return _number(subject, pd.Series(cells.values.ravel()), "variable", "cell")
+
+
+def _number(subject: StepSubject, values: Any, column: str, row: str) -> float:
+    """The statistic of *values* (a column over the rows read, a variable over the cells read), or the one
+    value they must be when the test names none. *column* and *row* are the words for them."""
+    import pandas as pd
+
+    if subject.statistic == "count":
+        return float(len(values))
     if subject.statistic == "missing":
         return float(values.isna().sum())
     if subject.statistic == "distinct":
         return float(values.nunique(dropna=True))
     if not (pd.api.types.is_numeric_dtype(values) or pd.api.types.is_bool_dtype(values)):
-        raise ValueError(f"the column {subject.column!r} of the step's output isn't a number, so a test can't "
-                         "hold it to one (count, missing and distinct read any column)")
+        raise ValueError(f"the {column} {subject.column!r} of the step's output isn't a number, so a test can't "
+                         f"hold it to one (count, missing and distinct read any {column})")
     if subject.statistic is None:
-        if len(rows) != 1:
+        if len(values) != 1:
             at = ", ".join(f"{k} = {v}" for k, v in subject.where.items()) or "no key given"
-            raise ValueError(f"{len(rows)} rows of the step's output match ({at}): a value at a key is one row. "
+            if row == "cell":
+                raise ValueError(f"{len(values)} cells of the step's output match ({at}): a value is read at one "
+                                 "cell. Give every coordinate of the cell (--where), or read a statistic of "
+                                 "the variable (--statistic)")
+            raise ValueError(f"{len(values)} rows of the step's output match ({at}): a value at a key is one row. "
                              "Name the row's key in full (--where), or read a statistic of the column "
                              "(--statistic)")
         value = values.iloc[0]
         if pd.isna(value):
-            raise ValueError(f"the column {subject.column!r} has no value in that row")
+            raise ValueError(f"the {column} {subject.column!r} has no value in that {row}")
         return float(value)
     present = values.dropna().astype(float)
     if present.empty:
-        raise ValueError(f"the column {subject.column!r} has no value in the rows read, so it has no "
+        raise ValueError(f"the {column} {subject.column!r} has no value in the {row}s read, so it has no "
                          f"{subject.statistic}")
     found = {"min": present.min, "max": present.max, "mean": present.mean, "median": present.median,
              "sum": present.sum, "std": lambda: present.std(ddof=1),
              "max-abs": lambda: present.abs().max()}[subject.statistic]()
     if not math.isfinite(float(found)):
-        raise ValueError(f"the {subject.statistic} of {subject.column!r} isn't a number over these rows")
+        raise ValueError(f"the {subject.statistic} of {subject.column!r} isn't a number over these {row}s")
     return float(found)
+
+
+_READS = {"table": _table_reading, "grid": _grid_reading}  # the kinds of output a step test reads
 
 
 def _runner(test: ModelTest, paths: ProjectPaths, load: Any) -> _Runner:
@@ -574,7 +668,7 @@ def _runner(test: ModelTest, paths: ProjectPaths, load: Any) -> _Runner:
         function = load(step)
     except Exception as exc:  # noqa: BLE001 - whatever a project's file raises while loading
         raise ValueError(f"data/{step.file} couldn't be loaded ({type(exc).__name__}: {exc})") from exc
-    return _Runner(paths, test, step, function, {a: _table(paths, a, g) for a, g in subject.inputs.items()})
+    return _Runner(paths, test, step, function, {a: _given(paths, a, g) for a, g in subject.inputs.items()})
 
 
 def run(test: ModelTest, paths: ProjectPaths) -> Measured:
@@ -699,6 +793,22 @@ def template_tests(template: str) -> list[dict[str, Any]]:
     return list(_shipped().get(template) or [])
 
 
+def template_fixtures(template: str) -> dict[str, bytes]:
+    """The fixture files the tests of *template* name, each by its path from a project's folder with the
+    bytes Latris ships for it (``step_templates/_fixtures/``, under the file's own name): what is copied
+    into a project with the step, beside its tests, so that a test runs on bytes the project holds."""
+    from importlib import resources
+
+    shipped = resources.files("latris.step_templates").joinpath(_FIXTURES)
+    files: dict[str, bytes] = {}
+    for test in template_tests(template):
+        for given in (test.get("inputs") or {}).values():
+            if given.get("file"):
+                rel = Path(str(given["file"])).as_posix()
+                files[rel] = shipped.joinpath(Path(rel).name).read_bytes()
+    return files
+
+
 def _shipped() -> dict[str, list[dict[str, Any]]]:
     from importlib import resources
 
@@ -719,6 +829,7 @@ __all__ = [
     "reading_words",
     "run",
     "subject_from",
+    "template_fixtures",
     "template_tests",
     "why_not",
     "words",
