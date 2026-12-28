@@ -382,6 +382,8 @@ class TestTableCopy:
         {"written": ["007", "1.50", "1e3"] * 10 + ["A17"] + [""] * 19},  # numbers written in ways a number forgets
         {"either": [True] * 20 + [1] * 20 + [None] * 10},  # true and false in some batches, numbers in others
         {"late": [None] * 20 + [3] * 20 + ["x"] * 10},     # nothing, then numbers, then text
+        {"padded": ["x"] * 20 + ["0" * 30 + "1"] * 20 + ["y"] * 10},  # a small number written with many digits
+        {"zeros": ["x"] * 20 + ["0" * 5000 + "1"] * 20 + ["y"] * 10},  # and with more than Python reads as a number
     ], ids=lambda columns: next(iter(columns)))
     def test_a_column_that_is_text_in_some_batch_is_text_and_is_copied_a_batch_at_a_time(
             self, project, tmp_path, columns, monkeypatch) -> None:
@@ -415,6 +417,8 @@ class TestTableCopy:
     @pytest.mark.parametrize("columns", [
         {"large": [2 ** 60] * 30 + [0.5] * 20},            # whole numbers a decimal can't hold, among decimals
         {"huge": [2 ** 63 + 5] * 50},                      # past the largest whole number a signed type holds
+        {"past": ["x"] * 30 + [str(2 ** 64)] + ["y"] * 19},  # the same, written among text
+        {"endless": ["x"] * 30 + ["7" * 5000] + ["y"] * 19},  # digits past what Python will read as a number
     ], ids=lambda columns: next(iter(columns)))
     def test_a_table_the_batches_cannot_settle_is_copied_from_the_whole_table(
             self, project, tmp_path, columns, monkeypatch) -> None:
@@ -629,6 +633,7 @@ _VALUES = st.sampled_from([
     "0", "7", "007", "-3", "+5", "1.5", "1.50", "1e3", ".5", "inf", "-inf", "1.5e400", "0x10", "1_000",  # numbers, or nearly
     "9007199254740993", "9223372036854775807", "9223372036854775808", "-9223372036854775809",  # at the edges
     "18446744073709551615", "18446744073709551616", " 18446744073709551616", "18446744073709551616.0",
+    "7" * 5000, "-" + "7" * 5000, "0" * 30 + "1", "-" + "0" * 5000 + "1", "0000000000000000001",  # long, and padded
     "True", "false", "TRUE", "yes", "t",  # true and false, or nearly
     "", "NA", "nan", "NaN", "null", "N/A", "None", " ",  # missing, or nearly
     "x", "A17", " 1", "1 ", "-", "1-2",  # text
@@ -638,6 +643,7 @@ _VALUES = st.sampled_from([
 @PROPERTY
 @example(values=["18446744073709551616", "", "1.5"], batch_rows=3)  # pandas keeps the empty value as text
 @example(values=["9223372036854775808", "1.5", "", "x"], batch_rows=2)  # the same, across two batches
+@example(values=["0x10", "0" * 30 + "1"], batch_rows=1)  # a batch that is one small number, written long
 @given(st.lists(_VALUES, min_size=1, max_size=24), st.integers(1, 6))
 def test_a_copy_made_from_batches_is_the_table_read_whole(values: list[str], batch_rows: int) -> None:
     """Whatever a column holds and wherever the batches divide it: where the batches settle its type, the

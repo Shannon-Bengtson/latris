@@ -213,7 +213,12 @@ def _past_whole(present: pd.Series) -> bool:
     column is left to the whole read."""
     written = present.astype(object).str.strip()
     long = written[written.str.len() >= 19]  # the shortest such number has 19 digits
-    return any(not -_WHOLE <= int(value) < _WHOLE for value in long[long.str.fullmatch(r"[+-]?[0-9]+")].tolist())
+    for value in long[long.str.fullmatch(r"[+-]?[0-9]+")].tolist():
+        # Its digits are counted before any are read as a number: Python refuses to read a few thousand.
+        digits = value.lstrip("+-").lstrip("0")
+        if len(digits) > 19 or not -_WHOLE <= int(value[:1].strip("0123456789") + (digits or "0")) < _WHOLE:
+            return True
+    return False
 
 
 # What a column may be in every batch, by the type it has when the file is read whole.
@@ -246,8 +251,8 @@ def _as_settled(batch: pd.DataFrame, settled: dict[str, Any]) -> pd.DataFrame | 
     text_type = _text_type() if "text" in settled.values() else None
     for name, kind in settled.items():
         column = batch[name]
-        if kind == "text":
-            if column.dtype != text_type or _seen(column) not in _TEXT:
+        if kind == "text":  # read as text: nothing was inferred, so there is nothing to see again
+            if column.dtype != text_type or not all(isinstance(value, str) for value in column.dropna().tolist()):
                 return None
         elif _seen(column) not in _MAY_BE[kind]:
             return None
