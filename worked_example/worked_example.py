@@ -3169,8 +3169,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "pull"])
     ex.note("What did a step do? A view answers from the run's record and the stored tables, running nothing. "
             "It always shows the output: rows, each column's statistics over every row, and a few rows, labelled "
-            "as a sample. This step has no key, so nothing says which row of its input is which row of its "
-            "output: the two are side by side, and it isn't called a change.")
+            "as a sample, and how each check the step lists came out on that run. This step has no key, so "
+            "nothing says which row of its input is which row of its output: the two are side by side, and it "
+            "isn't called a change.")
     ex.run(["data", "view", "heart-by-age", "banded", "--sample", "3"])
     ex.note("A step with a key (the columns that identify a row) gets a view of what it changed. Here a second "
             "recipe rounds each band's mean to a whole number, keyed by age band: the view counts the rows "
@@ -3249,9 +3250,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "step", "set", "heart-corrected", "banded", "--set", "width=10", "--rationale",
             "Decades, as in heart-by-age."])
     ex.note("Where a step's code came from: a copy of a template, unmodified or edited (with the edit), or the "
-            "project's own.")
+            "project's own; and how long the code is.")
     ex.run(["data", "step", "show", "heart-corrected", "corrected"])
     ex.run(["data", "step", "show", "heart-corrected", "means"])
+    ex.note("With --json the answer holds the code itself, as a client that shows a step to a person reads it: "
+            "`code.text` is the text of the step's file.")
+    ex.run(["--json", "data", "step", "show", "against-targets", "targeted"])
     ex.run(["data", "recipe", "check", "heart-corrected"])
     ex.run(["data", "run", "heart-corrected"])
     ex.run(["data", "view", "heart-corrected", "corrected"])
@@ -3315,7 +3319,12 @@ def build_example(ex: WorkedExample) -> None:
                    "Keep only the age bands of fifty and over", "--input", "table=rounded"])
     _draft = re.search(r"draft (draft_\w+)", _out)
     ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"], expect_fail=True)
-    ex.run(["data", "step", "discard", _draft.group(1) if _draft else "missing"])
+    ex.note("Trying it by its ID runs that draft as it is, in place: it gets its run and no second draft is made, "
+            "so the step that is kept still says the AI wrote it and which call did (its origin and source), "
+            "and the commit says Provenance: ai-proposed.")
+    ex.run(["data", "step", "try", _draft.group(1) if _draft else "missing", "--sample", "3", "--listed", "3"])
+    ex.run(["data", "step", "drafts"])
+    ex.run(["data", "step", "keep", _draft.group(1) if _draft else "missing"])
     ex.note("Gridded data is a kind of dataset too (it needs latris[grid]). A NetCDF file or a Zarr folder is "
             "registered as a grid: Latris reads its variables, dimensions, units, calendar and coordinate system "
             "from the file where it follows the CF conventions, and lists what the file doesn't say rather than "
@@ -4092,6 +4101,11 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("The kinds of test the model type can have. A behaviour test changes inputs, reads one output "
             "and holds it to what a person expects.")
     ex.run(["test", "kinds"])
+    ex.note("Each kind says which options a test of it takes, as a JSON schema an editor or a chat tool can build "
+            "a form from: the required ones, the ones of which it needs one (a magnitude test's lower or upper "
+            "bound), and what each names (`x-input`, as an analysis's options say it). `test add` refuses an "
+            "option the kind doesn't take.")
+    ex.run(["--json", "test", "kinds", "magnitude"])
     ex.note("Write the expectation down with the reason for it: a deeper channel carries more water.")
     ex.run(["test", "add", "direction", "--observe", "Discharge", "--change", "Flow depth=+20%",
             "--expect", "increases", "--rationale", "A deeper channel carries more water."])

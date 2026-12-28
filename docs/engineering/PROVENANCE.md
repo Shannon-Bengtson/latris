@@ -228,7 +228,7 @@ thing's sign-off must lapse when something it was computed from does.
 
 | Kind | Which | A sign-off about it covers |
 |---|---|---|
-| the model | **computed** | Everything the model says: the map and every file under `views/` (model types, values, mappings, saved scenarios), without the provenance fields; and, for each factor bound to data, its binding with everything the bound column is made from (as for a binding, below). Data no factor is bound to is not part of it. |
+| the model | **computed** | Everything the model says: the map and every file under `views/` (model types, values, mappings, saved scenarios), without the provenance fields; the project's own text in `project.yaml` (its question, background, boundary, exclusions, predictions, scope, audience, the model types chosen, its decision thresholds and its probability-word scale), without the provenance fields and not its name ([#520](https://github.com/Shannon-Bengtson/latris/issues/520)); and, for each factor bound to data, its binding with everything the bound column is made from (as for a binding, below). Tests, findings, sources and data no factor is bound to are not part of it: a sign-off records how the tests stood when it was given. |
 | a version | **computed** | The same, as that version has it. |
 | a result | **computed** | Its record, while the result is not out of date: the model it was computed from and each input it read are what they were (`analysis_results.is_stale`). While it is out of date no sign-off about it stands, and a new one is refused (`mature approve`, `signoff add`): run the analysis again and sign off the new result. |
 | a binding of data to a factor | **computed** | The binding, and everything its column is made from: the step that makes the output and every step upstream of it, each by its definition and by what it reads, and the datasets they start from by their fingerprints (`_bindings.upstream`). This is the acceptance of an output for a factor (DATA.md → "Trust"). The binding's check is of the statement a person made, and follows the binding alone. |
@@ -247,7 +247,10 @@ thing's sign-off must lapse when something it was computed from does.
 For a made thing, "what it says" is every stored field but the provenance
 fields that say where it came from and who checked it (`origin`,
 `source_id`, `checked`): checking a thing, or recording where it came from,
-lapses nothing. Its `rationale` is part of what it says.
+lapses nothing. Its `rationale` is part of what it says. A field its file
+leaves out while it is unset (`OMIT_WHEN_DEFAULT` on its schema class) is
+not part of what it says until it is set, so adding such a field to the
+schema lapses no sign-off given before.
 
 A check (`checked`) is a person's own look at a thing as it is recorded, so
 it follows that thing alone, on a computed thing too: a result's check is of
@@ -258,7 +261,9 @@ shown as out of date and no sign-off about it stands.
 wider cover, so it is shown as given for an earlier state and never as
 standing. Bound data joined the model's cover in #469: a sign-off about the
 model or a version given before that lapses in a project that has
-bindings, and stands as before in one that has none. A result's sign-off
+bindings. The project's own text and its decision thresholds joined it in
+#520, so a sign-off about the model or a version given before that lapses
+in every project, once. A result's sign-off
 records the same fingerprint as before, and stands only while the result is
 not out of date.
 

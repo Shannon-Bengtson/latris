@@ -10,7 +10,7 @@ See ``docs/engineering/SCHEMA_NOTES.md → "First-class data and analysis object
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field
 
@@ -77,7 +77,16 @@ class Dataset(Provenanced):
     attribute columns among it, and has no rows or columns either: ``rows``, ``columns`` and ``schema_info``
     are a table's, so what reads them never takes another kind of data for a table. A folder's
     ``fingerprint`` names its tree in the store (a manifest listing each file's fingerprint;
-    ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total."""
+    ``repo/store.py``), ``files`` says how many files it has and ``size`` is their total.
+
+    A table's registration can also name a copy of its table in the store: ``table_stored_as`` is the
+    object, a Parquet file a step that asks for the dataset lazily scans, and ``table_fingerprint`` the
+    table's fingerprint (``operations/_table_identity.py``), which is what a run records for the dataset as
+    an input. Both are written when the bytes are registered, both or neither, and they are of the current
+    bytes only: a dataset registered before they existed has neither and is read whole as it always was."""
+
+    # Left out of the file while unset, so a registration with no copy is written as it always was.
+    OMIT_WHEN_DEFAULT: ClassVar[tuple[str, ...]] = ("table_stored_as", "table_fingerprint")
 
     id: str
     name: str
@@ -97,6 +106,8 @@ class Dataset(Provenanced):
     grid: GridInfo | None = None
     shapes: ShapesInfo | None = None
     files: int | None = None
+    table_stored_as: Fingerprint | None = None
+    table_fingerprint: Fingerprint | None = None
     license: str | None = None
     author: HumanActor | AIActor | None = None
 

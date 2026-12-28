@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from latris.operations import formalisms
-from latris.operations.test_kinds import Kind, Measured, register
+from latris.operations.test_kinds import Kind, Measured, Options, register
 from latris.operations.test_kinds.behaviour import number
 from latris.repo.layout import ProjectPaths
 from latris.schema.model_tests import Independence, ModelTest
@@ -239,4 +239,6 @@ IMPLIED_INDEPENDENCE = register(Kind(
     holds="Two factors the structure implies are independent, given others, show no dependence in a dataset: "
           "their partial correlation is held below a threshold.",
     unable=unable, prepare=_check, run=_run, words=_words, structural=True,
+    options=Options(required=("observe", "dataset", "independent_of", "max"),
+                    optional=("given", "column_for", "dependence"), edits=("max",)),
 ))

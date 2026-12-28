@@ -429,6 +429,10 @@ def _step_detail(d: Any) -> None:
         console.print(f"  why: {escape(d.rationale)}")
     if d.code.edit:
         console.print(d.code.edit.rstrip("\n"), markup=False, highlight=False)
+    if d.code.status != "missing":
+        lines = len(d.code.text.splitlines())
+        console.print(f"  the code: {lines} line{'' if lines == 1 else 's'} in {escape(d.code.file)} "
+                      "(--json gives its text)")
 
 
 command(template_app, "data.template.list", human=_templates)
@@ -540,6 +544,11 @@ def _view(v: Any) -> None:
     if v.failed_since:
         console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
                       f"{escape(v.failed_since)}")
+    for c in v.checks:
+        settings = ", ".join(f"{k}={val}" for k, val in c.params.items())
+        console.print(f"  check {escape(c.check)}" + (f" ({escape(settings)})" if settings else "") + ": "
+                      + ("[green]passed[/green]" if c.passed
+                         else f"[red]failed[/red]: {escape('; '.join(c.problems))}"))
     if v.change is not None:
         _table_change(v.change, "What changed")
     for i in v.inputs:
@@ -773,10 +782,9 @@ def _proposed(p: Any, sha: str | None) -> None:
         console.print(f"  why: {escape(p.rationale)}")
     console.print(f"  [dim]written by {escape(p.model)}, call {p.interaction_id} (ai/interactions.jsonl)[/dim]")
     console.print()
-    verb = f"combine {escape(d.recipe)} {escape(' '.join(d.combines))}" if d.combines else \
-        f"try {escape(d.recipe)} {escape(d.step.name)}"
-    how = f"latris data step {verb} --run {escape(d.step.run)}"
-    console.print(f"Nothing has run it. Read its code, then try it: [bold]{how} …[/bold] · or discard it: "
+    how = (f"latris data step combine {escape(d.recipe)} {escape(' '.join(d.combines))} --run {escape(d.step.run)} …"
+           if d.combines else f"latris data step try {d.id}")
+    console.print(f"Nothing has run it. Read its code, then try it: [bold]{how}[/bold] · or discard it: "
                   f"latris data step discard {d.id}")
 
 

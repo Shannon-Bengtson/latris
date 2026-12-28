@@ -155,6 +155,309 @@ class TestNewVersion:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# The copy of a table, made when it is registered (#438)
+# ---------------------------------------------------------------------------
+
+
+def _csv(tmp_path: Path, name: str, columns: dict) -> Path:
+    import pandas as pd
+
+    file = tmp_path / name
+    pd.DataFrame(columns).to_csv(file, index=False, sep="\t" if name.endswith(".tsv") else ",")
+    return file
+
+
+def _of_many_types(rows: int = 100) -> dict:
+    """Columns of every type a CSV file gives a table, with gaps: text (dates and categories are text in a
+    CSV file), whole numbers, decimals with missing values, true and false, a column that is whole numbers
+    for its first rows and decimals later, text missing for its first rows, and a column with no value."""
+    import numpy as np
+    import pandas as pd
+
+    at = np.arange(rows)
+    return {
+        "site": [f"site {i % 7}" for i in at],
+        "day": pd.date_range("2020-01-01", periods=rows).astype(str),
+        "grade": [["low", "high", None][i % 3] for i in at],
+        "count": at * 3,
+        "level": np.where(at % 4 == 0, np.nan, np.sqrt(at)),
+        "open": at % 2 == 0,
+        "late.decimal": [float(i) if i < 60 else i + 0.5 for i in at],
+        "late text": [None if i < 60 else f"note {i}" for i in at],
+        "nothing": [None] * rows,
+        "big": 2 ** 60 + at,
+    }
+
+
+class TestTableCopy:
+    @pytest.fixture(autouse=True)
+    def _small_batches(self, monkeypatch) -> None:
+        from latris.operations import _table_copy
+
+        monkeypatch.setattr(_table_copy, "BATCH_ROWS", 16)  # several batches in a table this small
+
+    @pytest.mark.parametrize("name", ["many.csv", "many.tsv"])
+    def test_the_copy_is_the_table_the_loader_reads(self, project, tmp_path, name) -> None:
+        import pandas as pd
+        import pyarrow.parquet as pq
+
+        from latris.operations._table_identity import as_table, table_fingerprint
+        from latris.operations._tables import infer_column_specs
+
+        dataset, _ = ds_ops.add_dataset(_csv(tmp_path, name, _of_many_types()), root=project)
+        assert dataset.table_stored_as is not None and dataset.table_fingerprint is not None
+        loaded = as_table(data_access.load(dataset.name, project).table)
+        assert dataset.table_fingerprint == table_fingerprint(loaded)
+        assert dataset.table_fingerprint != dataset.fingerprint  # the table's, not the file's bytes'
+        copy = store.path(project, dataset.table_stored_as)
+        assert table_fingerprint(as_table(pd.read_parquet(copy))) == dataset.table_fingerprint
+        assert pq.ParquetFile(copy).num_row_groups == -(-100 // 16)  # a row group to a batch
+        # What the registration says of the table is what reading it whole says.
+        assert dataset.rows == len(loaded) == 100
+        assert dataset.columns == infer_column_specs(loaded)
+        assert ds_ops.get_dataset(dataset.id, root=project) == dataset  # and the file holds both
+        text = ProjectPaths(project).data_datasets_yaml.read_text(encoding="utf-8")
+        assert "table_stored_as:" in text and "table_fingerprint:" in text
+
+    def test_registering_never_reads_the_table_whole(self, project, tmp_path, monkeypatch) -> None:
+        from latris.operations import _table_copy, _tables
+
+        def whole(*args, **kwargs):
+            raise AssertionError("the table was read whole")
+
+        monkeypatch.setattr(_tables, "read_table", whole)
+        largest: list[int] = []
+        real = _tables.read_table_batches
+
+        def counted(file_path, fmt, rows):
+            for batch in real(file_path, fmt, rows):
+                largest.append(len(batch))
+                yield batch
+
+        monkeypatch.setattr(_tables, "read_table_batches", counted)
+        dataset, _ = ds_ops.add_dataset(_csv(tmp_path, "many.csv", _of_many_types(1000)), root=project)
+        assert dataset.rows == 1000 and dataset.table_stored_as is not None
+        assert max(largest) == _table_copy.BATCH_ROWS  # never more than a batch of rows at once
+
+    def test_a_new_version_has_a_copy_of_its_own(self, project, tmp_path) -> None:
+        first, _ = ds_ops.add_dataset(_csv(tmp_path, "a.csv", {"x": [1, 2, 3]}), name="x", root=project)
+        was = (first.fingerprint, first.table_stored_as, first.table_fingerprint)
+        second, sha = ds_ops.add_dataset(_csv(tmp_path, "b.csv", {"x": [1, 2, 4]}), name="x", root=project)
+        assert sha is not None and second.id == first.id
+        assert second.table_stored_as not in (None, was[1]) and second.table_fingerprint not in (None, was[2])
+        assert [h.fingerprint for h in second.history] == [was[0]]  # the earlier bytes, as before
+        assert store.has(project, was[0]) and store.has(project, was[1])  # nothing is taken from the store
+
+    @pytest.mark.parametrize("columns", [
+        {"site": [f"site {i % 7}" for i in range(50)], "count": list(range(50))},  # copied a batch at a time
+        {"code": [str(i) if i % 5 else f"x{i}" for i in range(50)]},  # copied from the whole table
+    ], ids=["in batches", "from the whole table"])
+    def test_without_pyarrow_a_table_registers_as_it_did_and_has_no_copy(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """Registering a table never needed pyarrow (pandas alone reads a CSV file). Without it there is no
+        copy, and the dataset registers as before; registered again where pyarrow is, it gets one."""
+        import builtins
+
+        from latris.operations._tables import infer_column_specs
+
+        file = _csv(tmp_path, "plain.csv", columns)
+        before = store.status(project).objects
+        real = builtins.__import__
+        refused: list[str] = []
+
+        def without_pyarrow(name, globals=None, *args, **kwargs):
+            # Latris's own imports of pyarrow fail, as where it isn't installed. (A pandas that was imported
+            # with pyarrow there keeps using it, so the module can't simply be taken away under it.)
+            if name.split(".")[0] == "pyarrow" and str((globals or {}).get("__name__", "")).startswith("latris"):
+                refused.append(name)
+                raise ModuleNotFoundError("No module named 'pyarrow'")
+            return real(name, globals, *args, **kwargs)
+
+        with monkeypatch.context() as without:
+            without.setattr(builtins, "__import__", without_pyarrow)
+            dataset, sha = ds_ops.add_dataset(file, root=project)
+        assert refused  # registering did ask for it
+        assert sha is not None
+        assert dataset.table_stored_as is None and dataset.table_fingerprint is None
+        assert store.status(project).objects == before + 1  # its bytes alone
+        loaded = data_access.load("plain", project).table
+        assert dataset.rows == len(loaded) == 50 and dataset.columns == infer_column_specs(loaded)
+        assert "table_" not in ProjectPaths(project).data_datasets_yaml.read_text(encoding="utf-8")
+
+        again, sha = ds_ops.add_dataset(file, root=project)
+        assert sha is not None and again.table_stored_as is not None and again.history == []
+
+    def test_a_copy_that_holds_another_table_is_replaced_when_the_file_is_registered_again(
+            self, project, sample_csv) -> None:
+        """A copy made where the file reads as another table (another pandas) is what a run refuses to read
+        beside the table read whole; registering the same file again replaces it with the table as it reads
+        here, in a commit that isn't a new version."""
+        from latris.operations import _table_copy
+        from latris.repo.yaml_io import dump_model, load_model
+        from latris.schema import DatasetLibrary
+
+        first, _ = ds_ops.add_dataset(sample_csv, root=project)
+        table = data_access.load("sample", project).table
+        decimals = [name for name in table.columns if table[name].dtype == "float64"]
+        elsewhere = _table_copy.from_table(project, table.astype({decimals[0]: "float32"}))
+        assert elsewhere is not None and elsewhere[1] != first.table_fingerprint
+        file = ProjectPaths(project).data_datasets_yaml
+        library = load_model(DatasetLibrary, file)
+        library.entries[0].table_stored_as, library.entries[0].table_fingerprint = elsewhere
+        library.entries[0].checked = Check(author=HumanActor(name="Ada"))
+        dump_model(library, file)
+        git.add_all(project)
+        git.commit(project, "The copy as made elsewhere, and a person's check")
+        before = _commit_count(project)
+
+        again, sha = ds_ops.add_dataset(sample_csv, root=project)
+        assert sha is not None and _commit_count(project) == before + 1
+        assert (again.table_stored_as, again.table_fingerprint) == (first.table_stored_as, first.table_fingerprint)
+        assert again.history == []  # the same bytes: not a new version
+        assert again.checked is None  # but the registration names another copy than the one a person checked
+        assert ds_ops.add_dataset(sample_csv, root=project) == (again, None)
+
+    def test_a_dataset_registered_before_gets_its_copy_when_registered_again(self, project, sample_csv) -> None:
+        from latris.repo.yaml_io import dump_model, load_model
+        from latris.schema import DatasetLibrary
+
+        first, _ = ds_ops.add_dataset(sample_csv, root=project)
+        copy, table = first.table_stored_as, first.table_fingerprint
+        assert copy is not None
+        file = ProjectPaths(project).data_datasets_yaml
+        library = load_model(DatasetLibrary, file)
+        library.entries[0].table_stored_as = library.entries[0].table_fingerprint = None
+        library.entries[0].checked = Check(author=HumanActor(name="Ada"))
+        dump_model(library, file)  # as an earlier Latris registered it, and a person has checked it
+        assert "table_" not in file.read_text(encoding="utf-8")
+        git.add_all(project)
+        git.commit(project, "As registered before copies, and a person's check")
+        before = _commit_count(project)
+        assert ds_ops.get_dataset("sample", root=project).table_stored_as is None
+
+        again, sha = ds_ops.add_dataset(sample_csv, root=project)
+        assert sha is not None and _commit_count(project) == before + 1
+        assert (again.table_stored_as, again.table_fingerprint) == (copy, table)
+        assert again.history == []  # the same bytes: not a new version
+        assert again.checked is None  # but the registration says more than what a person checked
+        assert ds_ops.add_dataset(sample_csv, root=project) == (again, None)  # and a third time changes nothing
+
+    def test_a_sign_off_given_before_copies_existed_stands_until_the_dataset_gets_one(self, project, sample_csv) -> None:
+        """A registration with no copy says what it said before the two fields existed (they are left out
+        of the file while unset), so a sign-off about the dataset given by an earlier Latris still stands;
+        registering the file again gives it the copy, which is a change to the registration, and the
+        sign-off then reads as given for an earlier state (PROVENANCE.md → "What a sign-off covers")."""
+        from latris.operations import maturity
+        from latris.repo.yaml_io import dump_model, load_model
+        from latris.schema import DatasetLibrary
+
+        paths = ProjectPaths(project)
+        first, _ = ds_ops.add_dataset(sample_csv, root=project)
+        library = load_model(DatasetLibrary, paths.data_datasets_yaml)
+        library.entries[0].table_stored_as = library.entries[0].table_fingerprint = None
+        dump_model(library, paths.data_datasets_yaml)  # as an earlier Latris registered it
+        earlier = ds_ops.get_dataset("sample", root=project)
+        said = earlier.model_dump(mode="json", exclude=set(maturity._PROVENANCE_FIELDS))
+        assert said.pop("table_stored_as") is None and said.pop("table_fingerprint") is None
+        assert maturity.fingerprint_of(earlier) == maturity._digest(said)  # as it was hashed before the fields
+        signed = maturity.signoff_fingerprint(first.id, paths)
+
+        again, _ = ds_ops.add_dataset(sample_csv, root=project)
+        assert again.table_stored_as is not None
+        assert maturity.signoff_fingerprint(first.id, paths) != signed
+        library = load_model(DatasetLibrary, paths.data_datasets_yaml)
+        library.entries[0].table_stored_as = library.entries[0].table_fingerprint = None
+        dump_model(library, paths.data_datasets_yaml)
+        assert maturity.signoff_fingerprint(first.id, paths) == signed  # put back exactly, it stands again
+
+    @pytest.mark.parametrize("columns", [
+        {"code": ["x"] * 30 + ["12"] + ["y"] * 19},        # text, one value of which reads as a number alone
+        {"flag": ["x"] * 30 + ["True"] + ["y"] * 19},      # or as true
+        {"large": [2 ** 60] * 30 + [0.5] * 20},            # whole numbers a decimal can't hold, among decimals
+        {"huge": [2 ** 63 + 5] * 50},                      # past the largest whole number a signed type holds
+    ], ids=lambda columns: next(iter(columns)))
+    def test_a_table_the_batches_cannot_settle_is_copied_from_the_whole_table(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """Where a batch's own values can't settle the type reading the file whole gives a column, the file is
+        read whole, as registering always read it, and the copy is that table: the loader's own."""
+        import pandas as pd
+
+        from latris.operations import _tables
+        from latris.operations._table_identity import as_table, table_fingerprint
+        from latris.operations._tables import infer_column_specs
+
+        whole: list[Path] = []
+        real = _tables.read_table
+        monkeypatch.setattr(_tables, "read_table", lambda file, fmt: whole.append(file) or real(file, fmt))
+        dataset, _ = ds_ops.add_dataset(_csv(tmp_path, "odd.csv", columns), root=project)
+        assert len(whole) == 1  # read whole, once, to register it
+        loaded = as_table(data_access.load("odd", project).table)
+        assert dataset.table_fingerprint == table_fingerprint(loaded)
+        copy = pd.read_parquet(store.path(project, dataset.table_stored_as))
+        assert table_fingerprint(as_table(copy)) == dataset.table_fingerprint
+        assert dataset.rows == len(loaded) == 50 and dataset.columns == infer_column_specs(loaded)
+
+    def test_a_file_with_no_rows_or_more_fields_than_its_header_is_copied_from_the_whole_table(
+            self, project, tmp_path) -> None:
+        from latris.operations._table_identity import as_table, table_fingerprint
+
+        empty = tmp_path / "empty.csv"
+        empty.write_text("a,b\n", encoding="utf-8")
+        indexed = tmp_path / "indexed.csv"  # pandas takes the first field of each row as an index, which no table has
+        indexed.write_text("a,b\n" + "".join(f"row {i},{i},{i}\n" for i in range(40)), encoding="utf-8")
+        for file, rows in ((empty, 0), (indexed, 40)):
+            dataset, _ = ds_ops.add_dataset(file, root=project)
+            loaded = as_table(data_access.load(dataset.name, project).table)
+            assert dataset.rows == len(loaded) == rows
+            assert dataset.table_stored_as is not None
+            assert dataset.table_fingerprint == table_fingerprint(loaded)
+
+    @pytest.mark.parametrize("columns", [
+        {"mixed": [1] * 30 + ["x"] * 20},                  # numbers in some batches, text in others
+        {"open": [True] * 30 + [None] * 20},               # true and false with gaps
+    ], ids=lambda columns: next(iter(columns)))
+    def test_a_table_with_no_fingerprint_has_no_copy_and_is_registered_as_before(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """A column pandas reads as mixed values has no type a table's fingerprint covers, whole or in
+        batches: no run can read such a dataset as a table today, and it gets no copy."""
+        from latris.operations import _tables
+        from latris.operations._table_identity import TableTypeError, as_table, table_fingerprint
+        from latris.operations._tables import infer_column_specs
+
+        if "mixed" in columns:
+            # pandas reads a large file in parts and joins them, which is how a column comes to hold numbers
+            # and text at once; in a file this small that takes asking for it.
+            real = _tables.read_table
+            monkeypatch.setattr(_tables, "read_table", lambda file, fmt: real(file, fmt).astype(
+                {"mixed": object}).assign(mixed=lambda t: [int(v) if v.isdigit() else v for v in t["mixed"]]))
+        before = store.status(project).objects
+        dataset, _ = ds_ops.add_dataset(_csv(tmp_path, "odd.csv", columns), root=project)
+        loaded = data_access.load("odd", project).table
+        with pytest.raises(TableTypeError):
+            table_fingerprint(as_table(loaded))
+        assert dataset.table_stored_as is None and dataset.table_fingerprint is None
+        assert store.status(project).objects == before + 1  # its bytes alone
+        assert dataset.rows == len(loaded) == 50 and dataset.columns == infer_column_specs(loaded)
+        assert "table_" not in ProjectPaths(project).data_datasets_yaml.read_text(encoding="utf-8")
+
+    def test_a_file_that_is_not_a_table_stores_nothing(self, project, tmp_path) -> None:
+        bad = tmp_path / "bad.csv"
+        bad.write_text("a,b\n1,2\n" + "3,4,5,6\n" * 3, encoding="utf-8")
+        with pytest.raises(ValueError):
+            ds_ops.add_dataset(bad, root=project)
+        assert store.status(project).objects == 0
+
+    def test_a_grid_or_shapes_has_no_table_copy(self, project, sample_csv) -> None:
+        from latris.schema import Dataset
+
+        assert Dataset.model_fields["table_stored_as"].default is None
+        assert Dataset.model_fields["table_fingerprint"].default is None
+        loaded = Dataset.model_validate(ds_ops.add_dataset(sample_csv, root=project)[0].model_dump(
+            exclude={"table_stored_as", "table_fingerprint"}))
+        assert loaded.table_stored_as is None and loaded.table_fingerprint is None  # a file written before reads
+
+
 class TestListGetRemove:
     def test_list_empty(self, project) -> None:
         assert ds_ops.list_datasets(project) == []

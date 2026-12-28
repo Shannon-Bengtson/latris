@@ -56,10 +56,12 @@ def build(tmp_path: Path) -> Path:
 
 
 def tables_stored(root: Path) -> int:
-    """How many objects the store holds beyond the registered datasets' own bytes: the tables runs stored."""
+    """How many objects the store holds beyond what registering the datasets put there (each one's bytes, and
+    the Parquet copy of a table): the tables runs stored."""
     from latris.operations import datasets
 
-    return store.status(root).objects - len({d.fingerprint for d in datasets.list_datasets(root=root)})
+    registered = {fp for d in datasets.list_datasets(root=root) for fp in (d.fingerprint, d.table_stored_as) if fp}
+    return store.status(root).objects - len(registered)
 
 
 @pytest.fixture

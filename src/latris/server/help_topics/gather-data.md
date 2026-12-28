@@ -12,7 +12,7 @@ Data mode is where you register the datasets a project starts from and look at t
 
 `latris data add survey.csv` (or an upload in the app) puts the file's bytes in the project's data store, outside git, and commits its registration: the bytes' fingerprint (`sha256:` and their hash), their size, when they were retrieved, where they came from, the reference they are cited by when they have one, and the columns read from them. `--location` says where the file came from (a URL, an archive), and `--reference` the reference it is cited by. Nothing under `data/` holds the data itself.
 
-Registering a changed file under a name already registered is a new version of that dataset: it gets a new fingerprint, the earlier one is kept in its history, and a person's check of it is cleared, since what was checked is no longer what is there. The same bytes again change nothing. Results computed from the earlier bytes read as out of date.
+Registering a changed file under a name already registered is a new version of that dataset: it gets a new fingerprint, the earlier one is kept in its history, and a person's check of it is cleared, since what was checked is no longer what is there. The same bytes again change nothing, with one exception: a table registered before Latris kept a copy of each table to read in part gets its copy then, which also clears a person's check of it. Results computed from the earlier bytes read as out of date.
 
 ## Main tasks
 

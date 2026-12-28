@@ -372,6 +372,98 @@ def test_view_route_and_command_give_the_whole_change(root: Path, monkeypatch: p
     assert "Largest changes (every row)" in shown and "rows added (1; the first 1): row=9" in shown
 
 
+def test_view_gives_the_results_of_the_checks_of_the_run_it_shows(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A step that lists two checks: the view of its run holds what each found, as the run's record has it,
+    from the route and from the command (#487). A step that lists none has none."""
+    _checked(root, at_most=5)
+    outcome, _ = recipes.run("watched", root=root)
+    assert outcome.succeeded
+    record = {r.step: r for r in outcome.runs}["long"]
+    client = TestClient(create_app(project_root=root))
+    r = client.get("/api/data/recipes/watched/steps/long/view")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["run_id"] == record.id
+    assert body["checks"] == [
+        {"check": "columns-present", "params": {"columns": ["team", "hours"]}, "passed": True, "problems": []},
+        {"check": "steps/roster.py:few_teams", "params": {"at_most": 5}, "passed": True, "problems": []},
+    ]
+    assert body["checks"] == [c.model_dump(mode="json") for c in record.checks]
+    assert client.get("/api/data/recipes/watched/steps/per_team/view").json()["checks"] == []
+
+    monkeypatch.chdir(root)
+    as_json = json.loads(runner.invoke(cli, ["--json", "data", "view", "watched", "long"]).output)
+    assert as_json["result"] == body
+    shown = " ".join(runner.invoke(cli, ["data", "view", "watched", "long"]).output.split())
+    assert "check columns-present (columns=['team', 'hours']): passed" in shown
+    assert "check steps/roster.py:few_teams (at_most=5): passed" in shown
+
+
+def test_view_of_the_run_before_a_failed_check_holds_that_runs_results(root: Path) -> None:
+    """A check that fails makes its run a failed one, so the view is of the run before it: the results it
+    shows are that earlier run's, and the newer failure is named beside them."""
+    from latris.operations import recipe_edit
+
+    _checked(root, at_most=1)
+    recipe_edit.set_step("watched", "long", params={"above": 55}, root=root)  # blue alone: one team
+    first, _ = recipes.run("watched", root=root)
+    assert first.succeeded, [r.error for r in first.runs]
+    recipe_edit.set_step("watched", "long", params={"above": 50}, root=root)  # red and blue: more than one
+    assert not recipes.run("watched", root=root)[0].succeeded
+    body = TestClient(create_app(project_root=root)).get("/api/data/recipes/watched/steps/long/view").json()
+    assert body["run_id"] == first.runs[0].id
+    assert [(c["check"], c["passed"], c["problems"]) for c in body["checks"]] == [
+        ("columns-present", True, []), ("steps/roster.py:few_teams", True, [])]
+    assert body["failed_since"] == "1 check failed on the output: steps/roster.py:few_teams"
+
+
+def test_step_show_gives_the_text_of_the_steps_code(client: TestClient, root: Path,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """`data step show` holds the text of the step's file, for the project's own code and for a template's
+    copy, and nothing for a file that isn't there. The file is read, never imported (#487)."""
+    from latris.operations import recipe_edit
+
+    steps = ProjectPaths(root).data_steps_dir
+    own = client.get("/api/data/recipes/long-hours/steps/long")
+    assert own.status_code == 200, own.text
+    code = own.json()["code"]
+    assert (code["file"], code["status"]) == ("data/steps/roster.py", "own")
+    assert code["text"] == CODE == (steps / "roster.py").read_text(encoding="utf-8")
+    assert not (steps / "imported.txt").exists()  # importing the file would have written it
+
+    recipe_edit.add_step("long-hours", "lagged", template="lag", inputs={"table": "roster"},
+                         params={"column": "hours", "order": "hours"}, root=root)
+    copy = client.get("/api/data/recipes/long-hours/steps/lagged").json()["code"]
+    assert (copy["status"], copy["edit"]) == ("unmodified", "")
+    assert copy["text"] == recipe_edit.get_template("lag").text and "def " in copy["text"]
+
+    lag = steps / "lag.py"
+    lag.write_bytes(lag.read_bytes().replace(b"steps earlier", b"steps before", 1).replace(b"\n", b"\r\n"))
+    edited = client.get("/api/data/recipes/long-hours/steps/lagged").json()["code"]
+    assert edited["status"] == "edited" and "steps before" in edited["edit"]
+    assert edited["text"] == recipe_edit.get_template("lag").text.replace("steps earlier", "steps before", 1)
+
+    monkeypatch.chdir(root)
+    as_json = json.loads(runner.invoke(cli, ["--json", "data", "step", "show", "long-hours", "lagged"]).output)
+    assert as_json["result"]["code"] == edited
+    shown = runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output
+    assert f"the code: {len(CODE.splitlines())} lines in data/steps/roster.py (--json gives its text)" in " ".join(
+        shown.split())
+
+    (steps / "roster.py").write_bytes(b"def keep(table):\n    return table  # caf\xe9\n")  # not UTF-8
+    assert client.get("/api/data/recipes/long-hours/steps/long").json()["code"]["text"] == (
+        "def keep(table):\n    return table  # caf\ufffd\n")
+    (steps / "roster.py").write_text("", encoding="utf-8")  # a file that is there and empty
+    empty = client.get("/api/data/recipes/long-hours/steps/long").json()["code"]
+    assert (empty["status"], empty["text"]) == ("own", "")
+    shown = " ".join(runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output.split())
+    assert "the code: 0 lines in data/steps/roster.py" in shown
+    (steps / "roster.py").unlink()
+    gone = client.get("/api/data/recipes/long-hours/steps/long").json()["code"]
+    assert (gone["status"], gone["text"]) == ("missing", "")
+    assert "the code:" not in runner.invoke(cli, ["data", "step", "show", "long-hours", "long"]).output
+
+
 def test_view_route_takes_sample_and_listed_and_holds_them_to_their_range(ran: Path) -> None:
     client = TestClient(create_app(project_root=ran))
     r = client.get(VIEW.format(step="per_team"), params={"sample": 1, "listed": 0})

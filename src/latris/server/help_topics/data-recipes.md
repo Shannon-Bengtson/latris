@@ -53,7 +53,7 @@ latris data recipe output weekly shared
 
 A template comes with its own tests: adding a step from one writes them as tests of that step (`latris test list`), and `latris test run` runs them on your copy of the code.
 
-`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit.
+`latris data step show weekly filled` says where a step's code came from: "from template `fill_value`, version 1, unmodified", or "edited from" it, with the edit. It says how long the code is, and with `--json` gives the code itself: the text of the step's file, which is read and never run.
 
 ### Trying a step first
 
@@ -77,7 +77,7 @@ You can also describe a step and have the AI write it, as a draft:
 latris data step propose weekly dry_days --description "Keep the days with no rain" --input table=rain
 ```
 
-The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `data step try` (the answer gives the command), then keep or discard it; a draft nobody has tried can't be kept. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
+The AI uses one of Latris's templates when one does the job, and otherwise writes a function in `data/steps/`. Nothing runs it: the draft is marked AI-proposed and points at the AI call that wrote it. Read its code, try it with `latris data step try <draft>` (the answer gives the command: the draft's ID alone tries that draft as it is), then keep or discard it; a draft nobody has tried can't be kept. The step you keep stays marked AI-proposed, with the AI call that wrote it. If the AI's answer can't be used (code that isn't Python, wiring that doesn't fit the recipe), nothing is left behind and you're told why.
 
 When a recipe has grown by many small steps (several hand edits one after another, say), you can replace a run of them with one step, and be sure the data comes out the same:
 
@@ -159,7 +159,7 @@ This is what was seen, not everything the step read. Reads made through compiled
 
 `latris data view <recipe> <step>` shows what a step did the last time it ran successfully. You don't need to read its code to use it. If the step has failed since, the view is of the run before the failure and says so.
 
-It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at.
+It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at. If the step lists checks, it shows how each came out on that run.
 
 If the step has a `key` (the columns that identify a row, such as `id`, or `station` and `day`), it also shows what the step changed: how many rows it added and removed, how many cells it changed in each column, each column's statistics before and after, and the largest changes, each with the key of its row. A change to one cell in a million rows is at the top of that list.
 
@@ -183,7 +183,7 @@ def one_year(table: ds.Dataset, *, year):
     return table.to_table(columns=["year", "site", "level"], filter=ds.field("year") == year).to_pandas()
 ```
 
-Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset is read whole once a run to make the table the step scans, so the saving is greatest on what a step reads from another step.
+Only the columns named are read, and only the parts of the file the filter can't rule out, so a filter saves most on a table stored in the order it filters by. The step still returns a pandas table. Nothing changes in the recipe file, and the record is the same either way: the input's fingerprint is the whole table's, and the output's is what it would be had the step been handed everything. A dataset can be read this way too: when you register a CSV or TSV file, Latris also keeps a copy of its table that can be read in part, and a step that asks lazily reads from that copy. A dataset registered before Latris kept such copies is read whole once a run instead; register the same file again to give it one. A table with a column Latris can't give one type (numbers in some rows and text in others, say) has no such copy.
 
 A check that compares the output with a lazy input, such as `rows-unchanged` or `no-new-missing`, compares with the whole table, as it would had the step been handed everything. Latris counts its rows and missing values from the store a part at a time, and only when such a check asks, since that reads every row.
 
