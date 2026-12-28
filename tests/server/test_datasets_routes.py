@@ -251,3 +251,39 @@ def test_uploaded_shapes_are_registered_as_shapes_and_are_not_a_table(client: Te
     part = client.post("/api/datasets/upload", files={"file": ("sites.shp", b"\x00\x00\x27\x0a", "application/octet-stream")})
     assert part.status_code == 422 and "put them in one .zip" in part.json()["detail"]
     assert [d["name"] for d in client.get("/api/datasets").json()] == ["sites"]
+
+
+def _nested_parquet() -> bytes:
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    out = io.BytesIO()
+    pq.write_table(pa.table({"site": ["a", "b"], "readings": [[1.0, 2.0], [3.0]]}), out)
+    return out.getvalue()
+
+
+def _refusal(client: TestClient, filename: str, content: bytes) -> str:
+    resp = client.post("/api/datasets/upload", files={"file": (filename, content, "application/octet-stream")})
+    assert resp.status_code == 422, resp.text
+    return str(resp.json()["detail"])
+
+
+def test_a_refused_upload_names_the_file_that_was_chosen_not_the_temporary_copy(client: TestClient) -> None:
+    """#541: the route registers a copy of the upload; a refusal of what it holds names the chosen file."""
+    detail = _refusal(client, "nested.parquet", _nested_parquet())
+    assert "nested.parquet" in detail and "tmp" not in detail.lower()
+
+
+@pytest.mark.parametrize(("filename", "needs"), [("bad.nc", "xarray"), ("bad.geojson", "geopandas"),
+                                                 ("bad.gpkg", "geopandas")])
+def test_a_refused_grid_or_shapes_upload_names_the_chosen_file_too(client: TestClient, filename: str,
+                                                                    needs: str) -> None:
+    pytest.importorskip(needs)
+    detail = _refusal(client, filename, b"this is not a " + filename.encode())
+    assert filename in detail
+    assert "tmp" not in detail.lower()
+
+
+def test_a_chosen_name_with_a_folder_keeps_only_the_name(client: TestClient, sample_csv: bytes) -> None:
+    resp = client.post("/api/datasets/upload", files={"file": ("C:\\Users\\me\\sales.csv", sample_csv, "text/csv")})
+    assert resp.status_code == 201, resp.text
+    assert (resp.json()["result"]["name"], resp.json()["result"]["location"]) == ("sales", "sales.csv")
