@@ -12,6 +12,9 @@ import pytest
 from latris.operations.result_claims import claims_for, reader_for
 from tests.operations.reader_form_checks import assert_reads_for_a_reader, recorded
 
+# The library projects here take seconds to start; one worker runs the file, so NHEFS is built once in a run.
+pytestmark = pytest.mark.xdist_group("reader-estimates")
+
 KINDS = ("dag-estimate", "dag-external-estimate", "fcm-indices", "fcm-inference", "mcda-analysis")
 
 
@@ -33,9 +36,13 @@ def _library(model: str, root: Path) -> Path:
 # ── effect estimates, on Hernán & Robins's NHEFS ─────────────────────
 
 
+def _nhefs(base: Path) -> Path:
+    return _library("hernan-nhefs", base / "nhefs")
+
+
 @pytest.fixture
-def nhefs(tmp_path: Path, git_identity: None) -> Path:
-    return _library("hernan-nhefs", tmp_path / "nhefs")
+def nhefs(built_once) -> Path:
+    return built_once(_nhefs)
 
 
 def test_the_nhefs_estimate_reads_for_a_reader(nhefs: Path) -> None:

@@ -191,7 +191,9 @@ def command(app: typer.Typer, name: str, *, human: Callable[..., None] | None = 
     if name not in OPERATIONS:
         load_group(name.split(".")[0])
     op = OPERATIONS[name]
-    module = inspect.stack()[1].frame.f_globals.get("__name__", __name__)
+    # The caller's module, read from its frame alone: inspect.stack() looks up every frame's source file too,
+    # which made importing the CLI several times slower (#533).
+    module = sys._getframe(1).f_globals.get("__name__", __name__)
     app.command(op.cli[-1], hidden=hidden)(handle_cli_errors(build(op, human=human, module=module)))
 
 
