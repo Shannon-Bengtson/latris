@@ -260,7 +260,7 @@ def test_a_table_step_has_no_map(root: Path) -> None:
 
 
 def test_step_show_says_which_kind_of_data_a_steps_run_made(root: Path) -> None:
-    """An app asks which view shows a step before it asks for one (latris-app#332): `data step show` names
+    """An app asks which view shows a step before it asks for one: `data step show` names
     the kind of data the step's newest successful run made, and nothing for a step that never ran."""
     from fastapi.testclient import TestClient
 
