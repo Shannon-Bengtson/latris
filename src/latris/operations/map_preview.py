@@ -11,10 +11,14 @@ chooses the colours, so a colour control can be added later without changing the
 - ``shapes_preview`` makes one from any shapes (a geopandas ``GeoDataFrame``);
 - ``step_map`` and ``step_series`` give them for what a step of a recipe made in its newest successful run.
 
-**Latitude and longitude only.** A preview is given in latitude and longitude, longitudes from −180 to 180
-(a grid stored from 0 to 360 comes out shifted). A grid or shapes in another coordinate system, or a grid
-whose coordinates are two-dimensional, gives no preview yet and says why (``MapPreview.unavailable``); the
-data itself is never reprojected. An empty grid (no values along one of its dimensions) gives none either.
+**In latitude and longitude, for display only.** A preview is given in latitude and longitude, longitudes
+from −180 to 180 (a grid stored from 0 to 360 comes out shifted; shapes across the antimeridian are split
+there). A grid on a rotated pole, one in a projected coordinate system its ``grid_mapping`` defines, or one
+whose latitude and longitude are two-dimensional coordinates is **resampled** onto a regular latitude and
+longitude preview, and shapes in another system are **reprojected**: both for the preview alone, and ``how``
+says so. The data itself is never reprojected. One whose place can't be worked out (no coordinate system,
+or one that can't be read) gives no preview and says why (``MapPreview.unavailable``), and so does an empty
+grid (no values along one of its dimensions).
 
 **A stated cap.** A grid preview has at most ``MOST_CELLS`` values along a side, shapes at most
 ``MOST_FEATURES`` features, and either at most ``MOST_BYTES`` of JSON. A larger request is coarsened or
@@ -110,9 +114,12 @@ class GridLayer(_Shown):
     """One slice of a grid's variable across latitude and longitude, for drawing.
 
     ``values`` has a row for each of ``latitudes``, north to south, and a column for each of ``longitudes``,
-    west to east (each the middle of its block when coarsened); a missing value is None. ``stored`` is
-    the slice's size in cells (rows, columns) and ``shown`` the preview's; ``coarsened_by`` how many stored
-    cells each value is the mean of along each side. ``at`` is where every other dimension is fixed, and
+    west to east (each the middle of its block when coarsened); a missing value is None. ``latitude`` and
+    ``longitude`` name the coordinates the slice was drawn by: for a grid resampled for display (a rotated
+    pole, a projection, two-dimensional coordinates) its two-dimensional coordinates, or else the
+    dimensions of its own system (``rlat``, ``y``). ``stored`` is the slice's size in cells (rows, columns,
+    along its own dimensions) and ``shown`` the preview's; ``coarsened_by`` how many stored cells each value
+    is the mean of along each side. ``at`` is where every other dimension is fixed, and
     ``time`` the time steps, when the variable has them."""
 
     variable: str
@@ -163,7 +170,8 @@ class ShapesLayerPreview(_Shown):
     """Shapes, simplified, for drawing: ``geojson`` holds the first ``shown`` of the layer's ``of``
     features (``complete`` when that is every one), each outline within ``tolerance`` degrees of where it is
     stored (None when nothing was left out), ``points`` of their ``points_stored`` points. ``coordinate_system``
-    is the layer's own, which is geographic. ``values`` has one per feature shown, from the column ``value``,
+    is the layer's own: geographic, or the one its features were reprojected from for display (``how`` then
+    says so). ``values`` has one per feature shown, from the column ``value``,
     when one was asked for (None for a feature without one)."""
 
     coordinate_system: str
@@ -290,7 +298,8 @@ def _size(value: Any) -> int:
 
 
 def _not_lat_lon(grid: Any, variable: Any, found: dict[str, str]) -> str | None:
-    """Why *variable* of *grid* gives no preview in latitude and longitude, or None when it can."""
+    """Why *variable* of *grid* isn't on a latitude and longitude grid of its own dimensions, or None when it
+    is. (``_placed`` then says whether it can be resampled onto one for display.)"""
     from latris.operations import _grids
 
     lat, lon = found.get("latitude"), found.get("longitude")
@@ -299,18 +308,287 @@ def _not_lat_lon(grid: Any, variable: Any, found: dict[str, str]) -> str | None:
     two_d = [str(n) for n, c in grid.coords.items() if c.ndim >= 2 and _grids.axis_of(c) in ("latitude", "longitude")]
     if two_d:
         return (f"its latitude and longitude ({', '.join(sorted(two_d))}) are two-dimensional coordinates, not "
-                "dimensions of their own: a preview of such a grid isn't made yet, and the data is never "
-                "reprojected to make one")
-    mapping = variable.attrs.get("grid_mapping") or variable.encoding.get("grid_mapping")
+                "dimensions of their own")
+    mapping = _mapping(grid, variable)
     if mapping is not None:
-        named = grid[mapping].attrs.get("grid_mapping_name", mapping) if mapping in grid.variables else mapping
-        return (f"it is in another coordinate system ({named}), not latitude and longitude: a preview of such a "
-                "grid isn't made yet, and the data is never reprojected to make one")
+        named = mapping.attrs.get("grid_mapping_name", mapping.name)
+        return f"it is in another coordinate system ({named}), not latitude and longitude"
     if lat in variable.dims or lon in variable.dims:
         return "it lies along only one of latitude and longitude, so there is no slice across both to draw"
     return ("no dimensions of its were recognised as latitude and longitude (by their units or standard_name), "
-            "so where it lies isn't known: a grid in another coordinate system gives no preview yet, and the "
-            "data is never reprojected to make one")
+            "and it names no coordinate system (a grid_mapping), so where it lies isn't known; the data is "
+            "never reprojected to make a preview")
+
+
+def _mapping(grid: Any, variable: Any) -> Any:
+    """The variable of *grid* that *variable*'s ``grid_mapping`` names (CF), or None."""
+    name = variable.attrs.get("grid_mapping") or variable.encoding.get("grid_mapping")
+    if name is None:
+        return None
+    name = str(name).split(":")[0].strip()
+    return grid[name] if name in grid.variables else None
+
+
+# ── Grids on another system: where each cell lies, for display ─────────────────────────────────────────
+
+# What a one-dimensional coordinate of a grid on a rotated pole or a projection says it measures (CF).
+_ACROSS = {"grid_longitude": "x", "projection_x_coordinate": "x", "grid_latitude": "y",
+           "projection_y_coordinate": "y"}
+
+
+class _Placed:
+    """Where the cells of a grid not on latitude and longitude lie, for drawing it: the dimensions its slice
+    lies along (``rows``, ``cols``), and either the coordinate system's transforms (``forward`` from the
+    grid's own x and y to longitude and latitude, ``inverse`` back), or its two-dimensional ``latitudes``
+    and ``longitudes`` (names of coordinates). ``said`` is how ``how`` names what was done; ``periodic``
+    that its x is a longitude, which comes round after a turn (a rotated pole)."""
+
+    def __init__(self, rows: str, cols: str, said: str, *, forward: Any = None, inverse: Any = None,
+                 latitudes: str | None = None, longitudes: str | None = None, periodic: bool = False) -> None:
+        self.rows, self.cols, self.said, self.periodic = rows, cols, said, periodic
+        self.forward, self.inverse = forward, inverse
+        self.latitudes, self.longitudes = latitudes, longitudes
+
+
+def _rotation(mapping: Any, centre: float = 0.0) -> tuple[Any, Any]:
+    """The transforms of a rotated pole (CF ``rotated_latitude_longitude``): from rotated longitude and
+    latitude to geographic, and back, in degrees, the rotated longitudes given back within half a turn of
+    *centre* (the middle of the grid's own, so a grid whose rotated longitudes run from 0 to 360 is read in
+    its own convention). The pole of the rotated grid lies at
+    ``grid_north_pole_longitude`` and ``grid_north_pole_latitude``; ``north_pole_grid_longitude`` turns the
+    rotated longitudes. Worked out here, so a rotated grid needs nothing beyond the ``grid`` extra."""
+    import numpy as np
+
+    pole_lon = math.radians(float(mapping.attrs["grid_north_pole_longitude"]))
+    tilt = math.radians(90.0 - float(mapping.attrs["grid_north_pole_latitude"]))
+    turn = float(mapping.attrs.get("north_pole_grid_longitude", 0.0))
+    about_z = np.array([[math.cos(pole_lon), math.sin(pole_lon), 0.0],
+                        [-math.sin(pole_lon), math.cos(pole_lon), 0.0], [0.0, 0.0, 1.0]])
+    about_y = np.array([[math.cos(tilt), 0.0, -math.sin(tilt)], [0.0, 1.0, 0.0],
+                        [math.sin(tilt), 0.0, math.cos(tilt)]])
+    rotate = about_y @ about_z  # geographic to rotated
+
+    def turned(matrix: Any, lon: Any, lat: Any) -> tuple[Any, Any]:
+        lon, lat = np.radians(np.asarray(lon, dtype="float64")), np.radians(np.asarray(lat, dtype="float64"))
+        point = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+        out = np.tensordot(matrix, point, 1)
+        return (np.degrees(np.arctan2(out[1], out[0])), np.degrees(np.arcsin(np.clip(out[2], -1.0, 1.0))))
+
+    # The rotated grid's longitude 0 is the meridian of its pole's far side: half a turn from the vector's.
+    def forward(x: Any, y: Any) -> tuple[Any, Any]:
+        return turned(rotate.T, np.asarray(x, dtype="float64") + 180.0 - turn, y)
+
+    def inverse(lon: Any, lat: Any) -> tuple[Any, Any]:
+        x, y = turned(rotate, lon, lat)
+        return centre + np.mod(x + turn - centre, 360.0) - 180.0, y
+
+    return forward, inverse
+
+
+def _projection(mapping: Any) -> tuple[Any, Any, str]:
+    """The transforms of the coordinate system *mapping* defines (CF), through pyproj, and its name.
+    ``ValueError`` saying why when it can't be read or pyproj isn't installed."""
+    try:
+        import pyproj
+    except ImportError:
+        raise ValueError("drawing a grid in a projected coordinate system needs pyproj, which the geo extra "
+                         "installs (pip install 'latris[geo]')") from None
+    try:
+        crs = pyproj.CRS.from_cf(dict(mapping.attrs))
+        to_lonlat = pyproj.Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+        from_lonlat = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    except pyproj.exceptions.CRSError as exc:
+        raise ValueError(f"its grid_mapping doesn't define a coordinate system that can be read ({exc})") from None
+    return to_lonlat.transform, from_lonlat.transform, crs.name
+
+
+def _placed(grid: Any, variable: Any) -> _Placed:
+    """Where *variable*'s cells lie, when its grid isn't on latitude and longitude: by its ``grid_mapping``
+    when that names a rotated pole or a coordinate system that can be read and two dimensions of its are
+    that system's x and y, otherwise by two-dimensional latitude and longitude coordinates over two of its
+    dimensions. ``ValueError`` saying why when neither is there."""
+    from latris.operations import _grids
+
+    mapping = _mapping(grid, variable)
+    why = None
+    if mapping is not None:
+        across: dict[str, str] = {}
+        for dim in variable.dims:
+            if dim in grid.coords and grid[dim].ndim == 1:
+                said = _ACROSS.get(str(grid[dim].attrs.get("standard_name", "")).lower()) or {
+                    "X": "x", "Y": "y"}.get(str(grid[dim].attrs.get("axis", "")).upper())
+                if said is not None and said not in across:
+                    across[said] = str(dim)
+        kind = str(mapping.attrs.get("grid_mapping_name", ""))
+        if "x" in across and "y" in across:
+            try:
+                if kind == "rotated_latitude_longitude":
+                    import numpy as np
+
+                    xs = np.asarray(grid[across["x"]].values, dtype="float64")
+                    forward, inverse = _rotation(mapping, float(np.nanmin(xs) + np.nanmax(xs)) / 2)
+                    pole = (f"pole at {float(mapping.attrs['grid_north_pole_latitude']):g}° latitude, "
+                            f"{float(mapping.attrs['grid_north_pole_longitude']):g}° longitude")
+                    return _Placed(across["y"], across["x"], f"resampled for display only, from a grid on a rotated "
+                                   f"pole ({pole}),", forward=forward, inverse=inverse, periodic=True)
+                forward, inverse, name = _projection(mapping)
+                named = kind or str(mapping.name)
+                if name and name not in ("undefined", "unknown", named):
+                    named = f"{named}: {name}"
+                return _Placed(across["y"], across["x"], f"reprojected for display only, from its coordinate "
+                               f"system ({named}),", forward=forward, inverse=inverse)
+            except (KeyError, ValueError, TypeError) as exc:
+                why = (f"its grid_mapping lacks {exc}" if isinstance(exc, KeyError) else str(exc))
+        else:
+            why = (f"its grid_mapping is {kind or mapping.name}, but no two of its dimensions say they are that "
+                   "system's x and y (by standard_name or axis)")
+    lat = lon = None
+    for name, coord in grid.coords.items():
+        if coord.ndim == 2 and set(coord.dims) <= set(variable.dims):
+            axis = _grids.axis_of(coord)
+            if axis == "latitude" and lat is None:
+                lat = grid[name]
+            elif axis == "longitude" and lon is None:
+                lon = grid[name]
+    if lat is not None and lon is not None and lat.dims == lon.dims:
+        import numpy as np
+
+        if not (np.isfinite(np.asarray(lat.values, dtype="float64"))
+                & np.isfinite(np.asarray(lon.values, dtype="float64"))).any():
+            raise ValueError(f"its two-dimensional latitude and longitude ({lat.name}, {lon.name}) have no "
+                             "values, so where its cells lie isn't known")
+        return _Placed(str(lat.dims[0]), str(lat.dims[1]), "resampled for display only, from its "
+                       f"two-dimensional latitude and longitude ({lat.name}, {lon.name}),",
+                       latitudes=str(lat.name), longitudes=str(lon.name))
+    raise ValueError(why or "where its cells lie can't be worked out")
+
+
+def _nearest(centres: Any, wanted: Any) -> Any:
+    """The place in *centres* (any order) of the one nearest each of *wanted*."""
+    import numpy as np
+
+    order = np.argsort(centres, kind="stable")
+    ordered = np.asarray(centres, dtype="float64")[order]
+    after = np.clip(np.searchsorted(ordered, wanted), 0, len(ordered) - 1)
+    before = np.clip(after - 1, 0, len(ordered) - 1)
+    closer = np.where(np.abs(ordered[before] - wanted) <= np.abs(ordered[after] - wanted), before, after)
+    return order[closer]
+
+
+def _filled(values: Any, covered: Any) -> Any:
+    """*values* with each cell no stored cell fell in given the mean of its neighbours when they lie on both
+    sides of it (left and right, or above and below): the gaps a resampling leaves inside a grid, never
+    beyond its edge."""
+    import numpy as np
+
+    out = values.copy()
+    padded = np.pad(values, 1, constant_values=np.nan)
+    has = np.pad(covered, 1, constant_values=False)
+    left, right, up, down = has[1:-1, :-2], has[1:-1, 2:], has[:-2, 1:-1], has[2:, 1:-1]
+    inside = ~covered & ((left & right) | (up & down))
+    with np.errstate(invalid="ignore"):
+        around = np.stack([padded[1:-1, :-2], padded[1:-1, 2:], padded[:-2, 1:-1], padded[2:, 1:-1]])
+        count = np.isfinite(around).sum(axis=0)
+        mean = np.where(count > 0, np.nansum(around, axis=0) / np.maximum(count, 1), np.nan)
+    out[inside] = mean[inside]
+    return out
+
+
+def _onto_lat_lon(grid: Any, placed: _Placed, values: Any, by: tuple[int, int]) -> tuple[Any, Any, Any, MapBounds]:
+    """The block means *values* of a slice (coarsened *by* along its rows and columns) drawn onto a regular
+    latitude and longitude grid of as many cells: its latitudes (north to south), longitudes (west to east),
+    values (NaN where nothing lies) and bounds."""
+    import numpy as np
+
+    n_rows, n_cols = values.shape
+    if placed.forward is not None:
+        xs = np.asarray(grid[placed.cols].values, dtype="float64")
+        ys = np.asarray(grid[placed.rows].values, dtype="float64")
+        cx, cy = np.asarray(_centres(xs, by[1])), np.asarray(_centres(ys, by[0]))
+        x_edges, y_edges = _edges(np.sort(xs)), _edges(np.sort(ys))
+        ex = np.concatenate([[x_edges[0]], np.sort(cx), [x_edges[1]]])
+        ey = np.concatenate([[y_edges[0]], np.sort(cy), [y_edges[1]]])
+        mesh_x, mesh_y = np.meshgrid(ex, ey)
+        lon, lat = (np.asarray(v, dtype="float64") for v in placed.forward(mesh_x, mesh_y))
+    else:
+        assert placed.latitudes is not None and placed.longitudes is not None
+        lat = np.asarray(grid[placed.latitudes].transpose(placed.rows, placed.cols).values, dtype="float64")
+        lon = _longitude(grid[placed.longitudes].transpose(placed.rows, placed.cols).values)
+    ok = np.isfinite(lon) & np.isfinite(lat)
+    west, east = float(lon[ok].min()), float(lon[ok].max())
+    south, north = max(-90.0, float(lat[ok].min())), min(90.0, float(lat[ok].max()))
+    step_lat, step_lon = (north - south) / n_rows or 1.0, (east - west) / n_cols or 1.0
+    latitudes = north - step_lat * (np.arange(n_rows) + 0.5)
+    longitudes = west + step_lon * (np.arange(n_cols) + 0.5)
+    if placed.inverse is not None:
+        mesh_lon, mesh_lat = np.meshgrid(longitudes, latitudes)
+        x, y = (np.asarray(v, dtype="float64") for v in placed.inverse(mesh_lon, mesh_lat))
+        inside = (np.isfinite(x) & np.isfinite(y) & (x >= x_edges[0]) & (x <= x_edges[1])
+                  & (y >= y_edges[0]) & (y <= y_edges[1]))
+        x, y = np.where(inside, x, cx[0]), np.where(inside, y, cy[0])
+        shown = np.where(inside, values[_nearest(cy, y), _nearest(cx, x)], np.nan)
+    else:
+        block_lat = _block_means(_block_means(lat, 0, by[0]), 1, by[1]).ravel()
+        block_lon = _block_means(_block_means(lon, 0, by[0]), 1, by[1]).ravel()
+        placed_at = np.isfinite(block_lat) & np.isfinite(block_lon)  # a block whose place is missing isn't drawn
+        rows = np.clip(((north - block_lat[placed_at]) / step_lat).astype("int64"), 0, n_rows - 1)
+        cols = np.clip(((block_lon[placed_at] - west) / step_lon).astype("int64"), 0, n_cols - 1)
+        flat = values.ravel()[placed_at]
+        finite = np.isfinite(flat)
+        total, count = np.zeros((n_rows, n_cols)), np.zeros((n_rows, n_cols))
+        covered = np.zeros((n_rows, n_cols), dtype=bool)
+        covered[rows, cols] = True
+        np.add.at(total, (rows[finite], cols[finite]), flat[finite])
+        np.add.at(count, (rows[finite], cols[finite]), 1.0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            shown = _filled(np.where(count > 0, total / count, np.nan), covered)
+    return latitudes, longitudes, shown, MapBounds(west=west, south=south, east=east, north=north)
+
+
+def _resampled(grid: Any, data: Any, name: str, placed: _Placed, found: dict[str, str], at: dict[str, str] | None,
+               cells: int) -> tuple[list[str], MapBounds, float | None, float | None, GridLayer]:
+    """A preview's words, bounds, range and layer for a slice of *data* on a grid not in latitude and
+    longitude (``_placed``): the slice coarsened to the budget a slab at a time, as ``grid_preview`` does,
+    and its block means drawn onto as many regular latitudes and longitudes, for display only."""
+    from latris.operations import _grid_identity as identity
+
+    rows, cols = placed.rows, placed.cols
+    fixed = _fixed(grid, data, at, (rows, cols))
+    time = found.get("time")
+    sliced = data.isel(fixed).transpose(rows, cols)
+    n_rows, n_cols = (int(n) for n in sliced.shape)
+    side = min(cells, MOST_CELLS)
+    by = (max(1, math.ceil(n_rows / side)), max(1, math.ceil(n_cols / side)))
+    over_bytes = False
+    while True:
+        values, low, high = _coarsened(sliced, rows, by)
+        latitudes, longitudes, drawn, bounds = _onto_lat_lon(grid, placed, values, by)
+        shown = [[_number(v) for v in row] for row in drawn.tolist()]
+        if _size(shown) <= MOST_BYTES or (by[0] >= n_rows and by[1] >= n_cols):
+            break
+        over_bytes = True
+        factor = math.sqrt(_size(shown) / MOST_BYTES) * 1.1
+        by = (min(n_rows, max(by[0] + 1, math.ceil(by[0] * factor))),
+              min(n_cols, max(by[1] + 1, math.ceil(by[1] * factor))))
+    each = "each the nearest value" if placed.inverse is not None else "each the mean of the values within it"
+    said = [f"a preview of {name}, not for measuring",
+            f"{placed.said} onto {len(shown)} × {len(shown[0]) if shown else 0} regular latitudes and longitudes "
+            f"({each}); the data itself is not reprojected"]
+    said.append(f"first coarsened from {n_rows} × {n_cols} cells: each value the mean of up to {by[0]} × {by[1]} "
+                f"cells ({rows} × {cols})" if by != (1, 1) else f"from every cell ({n_rows} × {n_cols})")
+    if cells > MOST_CELLS:
+        said.append(f"{cells} values a side were asked for and the cap is {MOST_CELLS}")
+    if over_bytes:
+        said.append(f"coarsened further to keep its values under {MOST_BYTES} bytes")
+    said.append("the range is over every cell of the slice")
+    layer = GridLayer(
+        variable=name, latitude=placed.latitudes or rows, longitude=placed.longitudes or cols,
+        at={d: identity.label(grid, d, i) for d, i in fixed.items() if d != time},
+        time=_times(grid, time, fixed[time]) if time in fixed else None,
+        latitudes=[float(v) for v in latitudes], longitudes=[float(v) for v in longitudes], values=shown,
+        stored=[n_rows, n_cols], shown=[len(shown), len(shown[0]) if shown else 0], coarsened_by=list(by),
+    )
+    return said, bounds, low, high, layer
 
 
 def _empty(variable: Any, besides: tuple[str, ...] = ()) -> str | None:
@@ -385,11 +663,15 @@ def _fixed(grid: Any, variable: Any, at: dict[str, str] | None, keep: tuple[str,
 
 
 def _variable(grid: Any, variable: str | None) -> str:
+    """*variable*, checked to be the grid's, or by default its first by name that isn't a coordinate
+    system (the variable another's ``grid_mapping`` names holds only that system's parameters)."""
     names = sorted(str(n) for n in grid.data_vars)
     if not names:
         raise ValueError("the grid has no variables")
     if variable is None:
-        return names[0]
+        systems = {str(m).split(":")[0].strip() for v in grid.data_vars.values()
+                   for m in [v.attrs.get("grid_mapping") or v.encoding.get("grid_mapping")] if m is not None}
+        return next((n for n in names if n not in systems), names[0])
     if variable not in names:
         raise ValueError(f"the grid has no variable {variable!r} (it has: {', '.join(names)})")
     return variable
@@ -399,14 +681,18 @@ def grid_preview(
     grid: Any, *, variable: str | None = None, at: dict[str, str] | None = None, cells: int = CELLS,
     difference: bool | None = None,
 ) -> MapPreview:
-    """A map preview of one slice of *variable* of *grid* (default: its first by name) across latitude and
-    longitude, every other dimension fixed at the place *at* names (``{"time": "2001-01-02"}``, the nearest
-    coordinate value) or the first. *cells* is the most values along a side; past ``MOST_CELLS``, or past
-    ``MOST_BYTES`` of values, it is coarsened further and says so. *difference* says the values are a
-    difference, so the scale suggested is diverging around zero; None tells it from the variable's name,
-    ``long_name`` or ``standard_name`` (an anomaly, a difference, a change). Reads the slice a slab at a
-    time, never the whole grid. A variable with no values along one of its dimensions gives no preview and
-    says so. ``ValueError`` for a variable or a place that isn't the grid's."""
+    """A map preview of one slice of *variable* of *grid* (default: its first by name that isn't a
+    coordinate system) across latitude and longitude, every other dimension fixed at the place *at* names
+    (``{"time": "2001-01-02"}``, the nearest coordinate value) or the first. *cells* is the most values
+    along a side; past ``MOST_CELLS``, or past ``MOST_BYTES`` of values, it is coarsened further and says
+    so. *difference* says the values are a difference, so the scale suggested is diverging around zero;
+    None tells it from the variable's name, ``long_name`` or ``standard_name`` (an anomaly, a difference, a
+    change). Reads the slice a slab at a time, never the whole grid. A grid on a rotated pole, in a
+    projected system or with two-dimensional latitude and longitude is coarsened the same way along its own
+    rows and columns and then resampled onto as many regular latitudes and longitudes, for display only,
+    and ``how`` says so. A variable with no values along one of its dimensions, or one whose place can't be
+    worked out, gives no preview and says why. ``ValueError`` for a variable or a place that isn't the
+    grid's."""
     import numpy as np
 
     from latris.operations import _grids
@@ -419,17 +705,28 @@ def grid_preview(
     cap = MapCap(cells=MOST_CELLS, bytes=MOST_BYTES)
     found = _grids.axes(grid)
     why = _not_lat_lon(grid, data, found)
+    placed = None
     if why is not None:
-        return MapPreview(layer="grid", name=name, units=units, unavailable=f"No map preview: {why}.",
-                          how="no preview", cap=cap)
+        try:
+            placed = _placed(grid, data)
+        except ValueError as exc:
+            return MapPreview(layer="grid", name=name, units=units, how="no preview", cap=cap,
+                              unavailable=f"No map preview: {why}, and {exc}; the data is never reprojected to "
+                                          "make one.")
     if data.dtype.kind not in "iufb":
         return MapPreview(layer="grid", name=name, units=units, cap=cap, how="no preview",
                           unavailable=f"No map preview: variable {name!r} holds {data.dtype}, not numbers.")
-    lat, lon = found["latitude"], found["longitude"]
     empty = _empty(data)
     if empty is not None:
         return MapPreview(layer="grid", name=name, units=units, cap=cap, how="no preview",
                           unavailable=f"No map preview: {empty}.")
+    is_difference = _says_difference(name, dict(data.attrs)) if difference is None else difference
+    if placed is not None:
+        said, bounds, low, high, layer = _resampled(grid, data, name, placed, found, at, cells)
+        return MapPreview(layer="grid", name=name, units=units, how="; ".join(said), cap=cap, bounds=bounds,
+                          range=None if low is None or high is None else [low, high],
+                          scale=scale_for(low, high, is_difference), grid=layer)
+    lat, lon = found["latitude"], found["longitude"]
     fixed = _fixed(grid, data, at, (lat, lon))
     time = found.get("time")
     sliced = data.isel(fixed).transpose(lat, lon)
@@ -473,7 +770,6 @@ def grid_preview(
     said.append("the range is over every cell of the slice")
     south_edge, north_edge = _edges(latitudes[::-1])
     west_edge, east_edge = _edges(longitudes)
-    is_difference = _says_difference(name, dict(data.attrs)) if difference is None else difference
     from latris.operations import _grid_identity as identity
 
     return MapPreview(
@@ -494,10 +790,12 @@ def grid_preview(
 def grid_series(
     grid: Any, *, latitude: float, longitude: float, variable: str | None = None, at: dict[str, str] | None = None,
 ) -> MapCellSeries:
-    """The values over time of *variable* of *grid* (default: its first by name) at the cell nearest
-    *latitude* and *longitude* (either from −180 to 180 or 0 to 360), every other dimension fixed where *at*
-    says or at the first. ``ValueError`` when the grid isn't in latitude and longitude, has no time, or has
-    no cells to choose from (no time steps gives an empty series)."""
+    """The values over time of *variable* of *grid* (default: its first by name that isn't a coordinate
+    system) at the cell nearest *latitude* and *longitude* (either from −180 to 180 or 0 to 360), every
+    other dimension fixed where *at* says or at the first. A grid not in latitude and longitude that a
+    preview resamples (``_placed``) gives the series of the cell nearest there in its own coordinates.
+    ``ValueError`` when where its cells lie can't be worked out, it has no time, or it has no cells to
+    choose from (no time steps gives an empty series)."""
     import numpy as np
 
     from latris.operations import _grid_identity as identity
@@ -507,11 +805,15 @@ def grid_series(
     data = grid[name]
     found = _grids.axes(grid)
     why = _not_lat_lon(grid, data, found)
+    placed = None
     if why is not None:
-        raise ValueError(f"No series by latitude and longitude: {why}")
+        try:
+            placed = _placed(grid, data)
+        except ValueError as exc:
+            raise ValueError(f"No series by latitude and longitude: {why}, and {exc}") from None
     if data.dtype.kind not in "iufb":
         raise ValueError(f"variable {name!r} holds {data.dtype}, not numbers")
-    lat, lon, time = found["latitude"], found["longitude"], found.get("time")
+    time = found.get("time")
     if time is None or time not in data.dims:
         raise ValueError(f"variable {name!r} has no time dimension, so it has no series over time")
     empty = _empty(data, besides=(time,))
@@ -519,14 +821,20 @@ def grid_series(
         raise ValueError(f"No series by latitude and longitude: {empty}")
     if not -90.0 <= latitude <= 90.0:
         raise ValueError(f"latitude is {latitude}: give one from -90 to 90")
-    latitudes = np.asarray(grid[lat].values, dtype="float64")
-    longitudes = _longitude(grid[lon].values)
     wanted = float(_longitude([longitude])[0]) if longitude <= 360.0 else longitude
     if not -180.0 <= wanted <= 180.0:
         raise ValueError(f"longitude is {longitude}: give one from -180 to 180, or 0 to 360")
-    i = int(np.nanargmin(np.abs(latitudes - latitude)))
-    turn = np.abs(longitudes - wanted)
-    j = int(np.nanargmin(np.minimum(turn, 360.0 - turn)))
+    if placed is None:
+        lat, lon = found["latitude"], found["longitude"]
+        latitudes = np.asarray(grid[lat].values, dtype="float64")
+        longitudes = _longitude(grid[lon].values)
+        i = int(np.nanargmin(np.abs(latitudes - latitude)))
+        turn = np.abs(longitudes - wanted)
+        j = int(np.nanargmin(np.minimum(turn, 360.0 - turn)))
+        cell_lat, cell_lon = float(latitudes[i]), float(longitudes[j])
+    else:
+        lat, lon = placed.rows, placed.cols
+        i, j, cell_lat, cell_lon = _cell(grid, placed, latitude, wanted)
     fixed = _fixed(grid, data, at, (lat, lon, time))
     values = np.asarray(data.isel({**fixed, lat: i, lon: j}).values, dtype="float64")
     every = max(1, math.ceil(values.size / POINTS))
@@ -535,42 +843,113 @@ def grid_series(
            else f"thinned: every {every}th of {values.size} values along {time}")
     return MapCellSeries(
         variable=name, units=_grids._attr(data, "units"), latitude=latitude, longitude=longitude,
-        cell_latitude=float(latitudes[i]), cell_longitude=float(longitudes[j]),
+        cell_latitude=cell_lat, cell_longitude=cell_lon,
         at={d: identity.label(grid, d, k) for d, k in fixed.items()}, along=time,
         points=[identity.label(grid, time, k) for k in places],
         values=[_number(v) for v in values[places].tolist()], thinned=every > 1, how=how,
     )
 
 
+def _cell(grid: Any, placed: _Placed, latitude: float, longitude: float) -> tuple[int, int, float, float]:
+    """The place (row, column) of the cell of a grid not in latitude and longitude nearest *latitude* and
+    *longitude*, and where that cell lies."""
+    import numpy as np
+
+    if placed.inverse is not None:
+        x, y = (float(np.asarray(v, dtype="float64").ravel()[0]) for v in placed.inverse([longitude], [latitude]))
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError(f"latitude {latitude}, longitude {longitude} has no place in the grid's coordinate system")
+        xs = np.asarray(grid[placed.cols].values, dtype="float64")
+        ys = np.asarray(grid[placed.rows].values, dtype="float64")
+        apart = np.abs(xs - x)
+        if placed.periodic:
+            apart = np.minimum(np.mod(apart, 360.0), 360.0 - np.mod(apart, 360.0))
+        i, j = int(np.nanargmin(np.abs(ys - y))), int(np.nanargmin(apart))
+        lon, lat = placed.forward([xs[j]], [ys[i]])
+        return i, j, float(np.asarray(lat).ravel()[0]), float(_longitude(np.asarray(lon).ravel())[0])
+    assert placed.latitudes is not None and placed.longitudes is not None
+    lats = np.radians(np.asarray(grid[placed.latitudes].transpose(placed.rows, placed.cols).values, dtype="float64"))
+    lons = np.radians(np.asarray(grid[placed.longitudes].transpose(placed.rows, placed.cols).values, dtype="float64"))
+    there, here = math.radians(latitude), math.radians(longitude)
+    apart = (np.sin((lats - there) / 2) ** 2
+             + np.cos(lats) * math.cos(there) * np.sin((lons - here) / 2) ** 2)  # haversine, up to a constant
+    row, col = (int(k) for k in np.unravel_index(int(np.nanargmin(apart)), apart.shape))
+    return row, col, float(np.degrees(lats[row, col])), float(_longitude([np.degrees(lons[row, col])])[0])
+
+
 # ── Shapes ─────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _geographic(shapes: Any) -> tuple[str | None, str | None]:
-    """The layer's coordinate system by name, and why it gives no preview (None when it is geographic)."""
+def _geographic(shapes: Any) -> tuple[str | None, str | None, bool]:
+    """The layer's coordinate system by name, why it gives no preview (None when it can), and whether it is
+    to be reprojected into latitude and longitude to be drawn (a system that isn't geographic)."""
     crs = shapes.crs
     if crs is None:
         return None, ("the layer doesn't say its coordinate system, so where it lies isn't known: no map "
-                      "preview, and the data is never reprojected to make one")
+                      "preview, and the data is never reprojected to make one"), False
     named = crs.to_string()
-    if not crs.is_geographic:
-        return named, (f"it is in another coordinate system ({named}), not latitude and longitude: a preview of "
-                       "such a layer isn't made yet, and the data is never reprojected to make one")
-    return named, None
+    return named, None, not crs.is_geographic
 
 
-def _shifted(geometries: Any) -> tuple[Any, int]:
-    """Geometries lying wholly east of 180 moved a turn west, so their longitudes run from −180 to 180; and
-    how many were moved. One across 180 is left as it is (shapes across the antimeridian come later)."""
+def _in_lat_lon(geometries: Any, system: str | None) -> Any:
+    """*geometries* (a ``GeoSeries``) reprojected into latitude and longitude, to be drawn; or why they can't be."""
+    try:
+        return geometries.to_crs("EPSG:4326")
+    except (RuntimeError, ValueError) as exc:  # pyproj's errors (ProjError, CRSError) are RuntimeErrors
+        return (f"the layer is in {system}, which can't be reprojected into latitude and longitude for display "
+                f"({exc})")
+
+
+def _reprojected_said(system: str | None, reproject: bool) -> list[str]:
+    return ([f"reprojected for display only, from {system} into latitude and longitude (EPSG:4326); the data "
+             "itself is not reprojected"] if reproject else [])
+
+
+def _wrapped_said(moved: int, split: int) -> list[str]:
+    said = []
+    if moved:
+        said.append(f"{moved} {'feature' if moved == 1 else 'features'} lying east of 180° given from −180 to 180")
+    if split:
+        said.append(f"{split} {'feature' if split == 1 else 'features'} across the antimeridian split there, "
+                    "each part drawn on its own side")
+    return said
+
+
+def _wrapped(geometries: Any) -> tuple[Any, int, int]:
+    """Geometries with longitudes from −180 to 180, and how many were moved and how many split. One lying
+    wholly east of 180 is moved a turn west. One across the antimeridian, stored either running past 180
+    or jumping from near 180 to near −180, is cut there and its eastern part moved a turn west, so it draws
+    as two parts that meet at the edge of the map rather than one stretched across the whole of it. A
+    geometry that spans more than half the globe either way (one round a pole) is left as it is."""
     import numpy as np
     import shapely
 
-    bounds = shapely.bounds(geometries)
-    east = np.nan_to_num(bounds[:, 0], nan=-np.inf) > 180.0
-    if not east.any():
-        return geometries, 0
-    moved = np.array(geometries, dtype=object)
-    moved[east] = shapely.transform(moved[east], lambda xy: xy - np.array([360.0, 0.0]))
-    return moved, int(east.sum())
+    out = np.array(geometries, dtype=object)
+    moved = split = 0
+    west_turn = np.array([360.0, 0.0])
+    for place, geometry in enumerate(out):
+        if geometry is None or shapely.is_empty(geometry):
+            continue
+        west, _, east, _ = shapely.bounds(geometry).tolist()
+        if west > 180.0:
+            out[place], moved = shapely.transform(geometry, lambda xy: xy - west_turn), moved + 1
+            continue
+        if geometry.geom_type in ("Point", "MultiPoint"):
+            continue
+        whole = geometry
+        if east <= 180.0 and east - west > 180.0:  # jumps across: unwrap the western longitudes
+            unwrapped = shapely.transform(geometry, lambda xy: np.where(xy[:, :1] < 0.0, xy + west_turn, xy))
+            u_west, _, u_east, _ = shapely.bounds(unwrapped).tolist()
+            if u_east - u_west >= 180.0:
+                continue
+            whole, west, east = unwrapped, u_west, u_east
+        if not west < 180.0 < east:
+            continue
+        near = shapely.intersection(whole, shapely.box(west - 1.0, -91.0, 180.0, 91.0))
+        far = shapely.transform(shapely.intersection(whole, shapely.box(180.0, -91.0, east + 1.0, 91.0)),
+                                lambda xy: xy - west_turn)
+        out[place], split = shapely.union(near, far), split + 1
+    return out, moved, split
 
 
 def _value_column(shapes: Any, value: str | None) -> tuple[list[float | None] | None, float | None, float | None]:
@@ -673,13 +1052,17 @@ def shapes_preview(
     called = value or name or "shapes"
     cap = MapCap(features=MOST_FEATURES, bytes=MOST_BYTES)
     values, low, high = _value_column(shapes, value)
-    system, why = _geographic(shapes)
+    system, why, reproject = _geographic(shapes)
     if why is not None:
         return MapPreview(layer="shapes", name=called, unavailable=f"No map preview: {why}.", how="no preview",
                           cap=cap)
     total = len(shapes)
     wanted = min(features, MOST_FEATURES, total)
-    stored, moved = _shifted(np.asarray(shapes.geometry.values[:wanted]))
+    drawn = _in_lat_lon(shapes.geometry.iloc[:wanted], system) if reproject else shapes.geometry.iloc[:wanted]
+    if isinstance(drawn, str):
+        return MapPreview(layer="shapes", name=called, how="no preview", cap=cap,
+                          unavailable=f"No map preview: {drawn}.")
+    stored, moved, split = _wrapped(np.asarray(drawn.values))
     properties = step_view._rows(step_view._plain(identity.attributes(shapes).head(wanted)))
     bounds = _bounds(stored)
     longer = 0.0 if bounds is None else max(bounds.east - bounds.west, bounds.north - bounds.south)
@@ -698,8 +1081,8 @@ def shapes_preview(
     if capped:
         said.append(f"simplified further to keep it under {MOST_BYTES} bytes"
                     + (", leaving the last features out" if count < wanted else ""))
-    if moved:
-        said.append(f"{moved} {'feature' if moved == 1 else 'features'} lying east of 180° given from −180 to 180")
+    said[1:1] = _reprojected_said(system, reproject)
+    said.extend(_wrapped_said(moved, split))
     if value is not None:
         said.append(f"the range of {value} is over every feature")
     is_difference = bool(value) and (_says_difference(value or "", {}) if difference is None else difference)

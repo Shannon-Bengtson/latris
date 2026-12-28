@@ -194,7 +194,8 @@ it), described by `describe` (what the file doesn't say goes in `not_found`; the
 antimeridian is `_box`) and kept in the store as GeoParquet (`to_store`, read back before the record is
 written). Shapes' fingerprint is defined once, in `operations/_shapes_identity.py` (the coordinate system,
 each geometry as WKB, the attributes by the table's rules, in feature order): change it only with its `RULES`.
-**Nothing reprojects**: not the reader, the runner, the store or the view; a step does, in its own code, and
+**Nothing reprojects**: not the reader, the runner, the store or the view (a map preview reprojects or
+resamples only the copy it draws, `operations/map_preview.py`, and says so); a step does, in its own code, and
 a test holds the runner to handing shapes on in the system they came in (`tests/operations/test_shapes.py`).
 The runner tells shapes by what a step returned (`ShapesKind.made`: a `GeoDataFrame`), and a run's record
 describes them in `StepRun.shapes` (`ShapesSummary`), never in the table's `rows` and `columns`.
