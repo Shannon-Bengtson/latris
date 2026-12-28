@@ -117,9 +117,10 @@ def evaluate(paths: ProjectPaths, data: DataSetup, target_id: str, held_out: lis
     if data.measure == "coverage":
         if split.fit:
             raise ValueError("a coverage test reads the intervals of the model as it stands: it fits nothing")
-        if held_times.max() > final:
+        latest = float(np.max(held_times))
+        if latest > final:
             raise ValueError(f"the model's run ends at {final:g}, before the held-out rows do "
-                             f"({held_times.max():g}): lengthen the run (`latris sd settings --final-time`)")
+                             f"({latest:g}): lengthen the run (`latris sd settings --final-time`)")
         return Evaluation(intervals=_intervals(paths, model, target_id, held_times),
                           fitted_elsewhere=_fitted_elsewhere(paths, data))
     params: list[dict[str, Any]] = []
