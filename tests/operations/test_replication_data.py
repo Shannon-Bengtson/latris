@@ -131,3 +131,82 @@ def test_cli_reports_a_skip(monkeypatch, git_identity):
     out = CliRunner().invoke(app, ["replicate", "check", "flexsurv-bc"])
     assert out.exit_code == 0, out.output
     assert "SKIP" in out.output and "1 skipped" in out.output
+
+
+# ── A fetch that fails for a moment is tried again (#546) ──────────────────────────────────────────────
+
+
+def _answer(status: int, content: bytes = b"") -> object:
+    """What httpx raises for an HTTP answer of *status* (or the bytes, for 200)."""
+    import httpx
+
+    request = httpx.Request("GET", "https://example.org/tiny.csv")
+    response = httpx.Response(status, content=content, request=request)
+    response.raise_for_status()
+    return response.content
+
+
+def _tiny(monkeypatch, tmp_path, raw: bytes, *, sha256: str | None = None) -> list[float]:
+    ext = ExternalData(name="tiny", url="https://example.org/tiny.csv",
+                       sha256=sha256 or hashlib.sha256(raw).hexdigest(), citation="x", licence="GPL")
+    _with(monkeypatch, "kn-cancer", ext)
+    monkeypatch.setenv("LATRIS_CACHE_DIR", str(tmp_path))  # a cache of its own: nothing fetched before counts
+    waits: list[float] = []
+    monkeypatch.setattr(ops, "_sleep", waits.append)  # no test waits in real time
+    return waits
+
+
+def test_a_fetch_that_fails_twice_with_a_503_and_then_answers_gives_the_data(monkeypatch, tmp_path):
+    raw = b"a,b\n1,2\n"
+    waits = _tiny(monkeypatch, tmp_path, raw)
+    answers = iter([503, 503, 200])
+    calls = []
+
+    def busy(url):
+        calls.append(url)
+        return _answer(next(answers), raw)
+
+    (path,) = ops.fetch_external("kn-cancer", download=busy)
+    assert pd.read_csv(path).to_dict("list") == {"a": [1], "b": [2]}
+    assert len(calls) == 3 and waits == [ops.FIRST_WAIT, ops.FIRST_WAIT * 2]
+
+
+@pytest.mark.parametrize("failure", [503, 429, "timeout", "dropped"])
+def test_a_fetch_that_always_fails_in_a_way_that_passes_names_the_number_of_tries(monkeypatch, tmp_path, failure):
+    import httpx
+
+    waits = _tiny(monkeypatch, tmp_path, b"a\n1\n")
+    calls = []
+
+    def failing(url):
+        calls.append(url)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("timed out")
+        if failure == "dropped":
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        return _answer(failure)
+
+    with pytest.raises(ops.ExternalDataError, match=f"tried {ops.TRIES} times"):
+        ops.fetch_external("kn-cancer", download=failing)
+    assert len(calls) == ops.TRIES and len(waits) == ops.TRIES - 1
+
+
+def test_a_404_fails_at_once_with_one_request(monkeypatch, tmp_path):
+    waits = _tiny(monkeypatch, tmp_path, b"a\n1\n")
+    calls = []
+
+    def missing(url):
+        calls.append(url)
+        return _answer(404)
+
+    with pytest.raises(ops.ExternalDataError, match="404") as caught:
+        ops.fetch_external("kn-cancer", download=missing)
+    assert "tried" not in str(caught.value) and len(calls) == 1 and waits == []
+
+
+def test_a_wrong_checksum_fails_at_once_with_one_request(monkeypatch, tmp_path):
+    waits = _tiny(monkeypatch, tmp_path, b"a\n1\n", sha256="0" * 64)
+    calls = []
+    with pytest.raises(ops.ExternalDataError, match="has changed"):
+        ops.fetch_external("kn-cancer", download=lambda url: calls.append(url) or b"a\n1\n")
+    assert len(calls) == 1 and waits == []
