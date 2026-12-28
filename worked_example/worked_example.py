@@ -2185,6 +2185,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "set-role", "Winter Inversion", "auxiliary"])
     ex.run(["sd", "set-role", "One Year", "constant"])
     ex.run(["sd", "set-constant", "One Year", "1", "--units", "year"])
+    ex.note("A value carries a check of its own. Checking the constant leaves the factor that holds it as it "
+            "was, and the value's line says who checked it.")
+    ex.run(["mature", "review", "One Year", "--attribute", "sd:constant"])
+    ex.run(["provenance", "One Year", "--attribute", "sd:constant"])
     ex.note("Strongest at the turn of each year: a cosine of the time within the year.")
     ex.run(["sd", "set-equation", "Winter Inversion", "1 + 0.3 * COS(2 * PI * MODULO(TIME, one_year) / one_year)",
             "--units", "dimensionless"])

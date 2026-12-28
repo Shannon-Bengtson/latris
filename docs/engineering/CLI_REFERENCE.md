@@ -340,9 +340,22 @@ time) and the sign-offs about it.
 ```bash
 latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
 latris mature review <target-id>     # checked: records you and the time on the thing
+latris mature review <factor-or-link> --attribute sd:constant   # one value it holds: the value's own check
+latris mature propose <factor-or-link> --attribute sd:constant  # clears that value's check and nothing else
 latris mature review <recipe>/<step> --how code|behaviour   # a step of a recipe: a review of its definition
 latris mature approve <target-id> [--role ...] [--statement ...] [--rationale ...]   # signed off: writes a sign-off
 ```
+
+A value a factor or a link holds (a constant, a probability table, an assessment of a claim, a
+score) carries a check of its own. `--attribute` names it as its model type does (`sd:constant`,
+`bn:cpt`, `argument_map:claim`; `polarity` and `weight` need no model type), and `mature review` and
+`mature propose` then set and clear that value's check alone: the factor's or link's own check, and
+any sign-off about it, stay as they are. A value is proposed or checked; `mature approve` takes no
+attribute, since a sign-off is about the factor or link. A probability table is checked on each of
+its rows, and counts as checked only while every row is. An attribute the factor can't have is
+refused naming the ones it can, and a value it doesn't hold yet is refused naming the ones it does.
+`latris provenance <factor> --attribute sd:constant` (and `GET /api/provenance` with `attribute`)
+shows the value's own origin, check and rung.
 
 A sign-off covers the thing as it was when given. Change the thing (rename
 a factor, edit a finding, change the model under a signed-off version) and
