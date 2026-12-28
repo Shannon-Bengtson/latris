@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import functools
 import hashlib
 import importlib.util
 import inspect
@@ -1086,13 +1087,13 @@ def run(
             if earlier is not None:
                 running.made[step.name] = earlier
                 running.reused.append(step.name)
-                charting.after(step, earlier, _own_objects(running, step))
+                charting.after(step, earlier, functools.partial(_own_objects, running, step))
                 continue
             record = _run_step(running, step, functions[step.name], check_functions[step.name], identity)
             running.made[step.name] = record
             if not record.succeeded:
                 break
-            charting.after(step, record, _own_objects(running, step))
+            charting.after(step, record, functools.partial(_own_objects, running, step))
     data_remote.make_room(paths.root)  # what this run stored counts towards the store's limit
     runs = list(running.made.values())
     ran = [r for r in runs if r.step not in running.reused]

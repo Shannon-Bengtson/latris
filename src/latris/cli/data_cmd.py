@@ -357,11 +357,11 @@ def _ran(r: Any, sha: str | None) -> None:
         console.print(f"[cyan]reused[/cyan] {escape(name)}'s own chart: its output and its chart's code are unchanged")
     for d in r.charts:
         if d.succeeded:
-            console.print(f"[green]drew[/green] {escape(d.step)}'s own chart ({escape(d.chart)}): {d.size:,} bytes · "
-                          f"{(d.figure or '')[:19]}…")
+            console.print(f"[green]drew[/green] {escape(d.step)}'s own chart ({escape(d.chart)}): "
+                          f"`latris data chart {escape(r.recipe)} {escape(d.step)} --own` gives it")
         else:
-            console.print(f"[yellow]chart failed[/yellow] {escape(d.step)} ({escape(d.chart)}): {escape(d.error or '')}; "
-                          "the step's output stands")
+            console.print(f"[yellow]chart failed[/yellow] {escape(d.step)} ({escape(d.chart)}): "
+                          f"{escape(d.error or '')}; the step's output stands")
     if r.fetched:
         console.print(f"[cyan]fetched[/cyan] {len(r.fetched)} object{'' if len(r.fetched) == 1 else 's'} from the "
                       "remote")
@@ -749,7 +749,7 @@ def _chart(c: Any) -> None:
         console.print(f"[bold]own chart[/bold] {escape(own.chart)} — step {escape(c.step)} of {escape(c.recipe)}, run "
                       f"[dim]{c.run_id}[/dim], drawn {own.drawn_at:%Y-%m-%d %H:%M}")
         if own.succeeded:
-            console.print(f"[green]a Plotly figure[/green], {len(own.figure or ''):,} bytes of JSON: --json gives it")
+            console.print("[green]a Plotly figure[/green]: --json gives it as Plotly's JSON, for an app to draw")
         else:
             console.print(f"[red]the drawing failed[/red]: {escape(own.error or '')}")
         return

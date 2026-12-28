@@ -180,9 +180,10 @@ class Charting:
         self.earlier = {} if running.fresh else _earlier(running.paths)
         self.done = Drawn(drawings=[], reused=[])
 
-    def after(self, step: Step, record: StepRun, own: tuple[Path, ...]) -> None:
+    def after(self, step: Step, record: StepRun, own: Callable[[], tuple[Path, ...]]) -> None:
         """Draw *step*'s own chart of *record*, the run of the step this run ran or reused, unless an
-        unchanged drawing is stored. *own* are the files the step's inputs may be read from."""
+        unchanged drawing is stored. *own* gives the files the step's inputs may be read from (asked only
+        when the chart is drawn: a stored object a step reused may have been removed to make room since)."""
         if step.chart is None or not record.succeeded or record.output is None:
             return
         running = self.running
@@ -202,7 +203,8 @@ class Charting:
             dump_jsonl_append(drawing, running.paths.data_charts_jsonl)
         self.done.drawings.append(drawing)
 
-    def _draw(self, step: Step, record: StepRun, code: Any, fingerprint: str, own: tuple[Path, ...]) -> ChartRun:
+    def _draw(self, step: Step, record: StepRun, code: Any, fingerprint: str,
+              own: Callable[[], tuple[Path, ...]]) -> ChartRun:
         running = self.running
         root = running.paths.root
         started_at, started = now_utc(), self.clock()
@@ -213,7 +215,7 @@ class Charting:
                                f"{record.output_type or 'nothing'}")
             function = self.load(code_of(step))
             handed = self._handed(step, function)
-            allowed = (*own, *running.kind_of(step.name).output_files(running, step.name, record))
+            allowed = (*own(), *running.kind_of(step.name).output_files(running, step.name, record))
             with _observe.listening(root, step=step.name, allowed=allowed,
                                     store=root / store.location()) as observed:
                 try:
