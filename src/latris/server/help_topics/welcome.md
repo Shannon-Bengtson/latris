@@ -19,7 +19,9 @@ Latris is an evidence-native modelling workbench for building, reviewing, analys
 
 ## Main workspace
 
-Use the process stepper across the top of the app:
+The header's top row is the project's areas: **Data**, **References**, **Model**, **Communicate** and **Use**, with **Versions and history** on the right, reachable from everywhere. **Project Home** is to their left. Go to the area for what you came for: the datasets, the sources, the model, the reports, or the code that calls the model.
+
+Inside **Model**, a second row shows the modelling pipeline, with a traffic light between each stage:
 
 1. **Frame** the question, its audience, and which model types to build.
 2. **Build** the model map.
@@ -27,7 +29,5 @@ Use the process stepper across the top of the app:
 4. **Analyse** each model, from structural and base-case analysis to uncertainty and sensitivity.
 5. **Test** each model: what it must do, written down, run, and kept with what happened.
 6. **Interpret** findings into claims and prose.
-7. **Communicate**: reports, diagrams, review packs, stories and explorers for readers.
-8. **Use**: a contract for code that runs the model.
 
-Data and References are always available alongside the stepper: they are tracks beside every stage, not stages (see "The Workflow").
+**Communicate** (reports, diagrams, review packs, stories and explorers for readers) and **Use** (a contract for code that runs the model) are the last two stages, and each is an area of its own in the top row. **Model** takes you back to the stage you were last at, or Build the first time (Frame while there is no modelling question). Data and References are tracks beside every stage, not stages (see "The Workflow").
