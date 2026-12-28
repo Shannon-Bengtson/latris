@@ -875,6 +875,30 @@ def _geographic(shapes: Any) -> tuple[str | None, str | None, bool]:
     return named, None, not crs.is_geographic
 
 
+def _in_lat_lon(geometries: Any, system: str | None) -> Any:
+    """*geometries* (a ``GeoSeries``) reprojected into latitude and longitude, to be drawn; or why they can't be."""
+    try:
+        return geometries.to_crs("EPSG:4326")
+    except (RuntimeError, ValueError) as exc:  # pyproj's errors (ProjError, CRSError) are RuntimeErrors
+        return (f"the layer is in {system}, which can't be reprojected into latitude and longitude for display "
+                f"({exc})")
+
+
+def _reprojected_said(system: str | None, reproject: bool) -> list[str]:
+    return ([f"reprojected for display only, from {system} into latitude and longitude (EPSG:4326); the data "
+             "itself is not reprojected"] if reproject else [])
+
+
+def _wrapped_said(moved: int, split: int) -> list[str]:
+    said = []
+    if moved:
+        said.append(f"{moved} {'feature' if moved == 1 else 'features'} lying east of 180° given from −180 to 180")
+    if split:
+        said.append(f"{split} {'feature' if split == 1 else 'features'} across the antimeridian split there, "
+                    "each part drawn on its own side")
+    return said
+
+
 def _wrapped(geometries: Any) -> tuple[Any, int, int]:
     """Geometries with longitudes from −180 to 180, and how many were moved and how many split. One lying
     wholly east of 180 is moved a turn west. One across the antimeridian, stored either running past 180
@@ -1018,14 +1042,10 @@ def shapes_preview(
                           cap=cap)
     total = len(shapes)
     wanted = min(features, MOST_FEATURES, total)
-    drawn = shapes.geometry.iloc[:wanted]
-    if reproject:
-        try:
-            drawn = drawn.to_crs("EPSG:4326")
-        except (RuntimeError, ValueError) as exc:  # pyproj's errors (ProjError, CRSError) are RuntimeErrors
-            return MapPreview(layer="shapes", name=called, how="no preview", cap=cap,
-                              unavailable=f"No map preview: the layer is in {system}, which can't be reprojected "
-                                          f"into latitude and longitude for display ({exc}).")
+    drawn = _in_lat_lon(shapes.geometry.iloc[:wanted], system) if reproject else shapes.geometry.iloc[:wanted]
+    if isinstance(drawn, str):
+        return MapPreview(layer="shapes", name=called, how="no preview", cap=cap,
+                          unavailable=f"No map preview: {drawn}.")
     stored, moved, split = _wrapped(np.asarray(drawn.values))
     properties = step_view._rows(step_view._plain(identity.attributes(shapes).head(wanted)))
     bounds = _bounds(stored)
@@ -1045,14 +1065,8 @@ def shapes_preview(
     if capped:
         said.append(f"simplified further to keep it under {MOST_BYTES} bytes"
                     + (", leaving the last features out" if count < wanted else ""))
-    if reproject:
-        said.insert(1, f"reprojected for display only, from {system} into latitude and longitude (EPSG:4326); "
-                       "the data itself is not reprojected")
-    if moved:
-        said.append(f"{moved} {'feature' if moved == 1 else 'features'} lying east of 180° given from −180 to 180")
-    if split:
-        said.append(f"{split} {'feature' if split == 1 else 'features'} across the antimeridian split there, "
-                    "each part drawn on its own side")
+    said[1:1] = _reprojected_said(system, reproject)
+    said.extend(_wrapped_said(moved, split))
     if value is not None:
         said.append(f"the range of {value} is over every feature")
     is_difference = bool(value) and (_says_difference(value or "", {}) if difference is None else difference)
