@@ -8,7 +8,7 @@ place: communicate.report
 
 Report mode assembles project material into exportable documents. It combines project data, model structure, provenance, evidence, findings, and Interpret-phase prose.
 
-Reports are per-formalism: the report is scoped to the formalism chosen in the process stepper. The model structure, findings, and interpretation are filtered to that formalism's view; project-level material (evidence, references, history) is shared. Each formalism remembers its own section selection, voice, and depth.
+Reports are per-formalism: the report is scoped to one model type: the one you were working on when you opened **Communicate**, or the project's first. The model structure, findings, and interpretation are filtered to that formalism's view; project-level material (evidence, references, history) is shared. Each formalism remembers its own section selection, voice, and depth.
 
 ## Section types
 

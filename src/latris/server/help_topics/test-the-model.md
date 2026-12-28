@@ -26,7 +26,7 @@ All five are available now. The report lists the steps with no test, so a reader
 
 ## The Test stage in the app
 
-Pick a model type from **Test** in the stepper. The stage has three parts.
+Pick a model type from **Test** in the Model area's pipeline row. The stage has three parts.
 
 - **The table** lists that model type's tests under the five steps. Every step is shown: one with no test says so, and one the model type can't have says why. Each row gives the test's mark (who or what wrote it, and whether a person has checked it), its statement and kind, the criterion, what the last run measured, and where it stands: Passed, Failed, Failed · waived, Inconclusive or Not run. A row also says when a test was proposed by an AI and not checked, when the model or the test has changed since its last run, and when the criterion was edited after a run.
 - **The model** sits beside the table. Select a test and the factors it changes and the ones it observes are marked on it; the bar over the model names them. Select the test again to let go of it.
