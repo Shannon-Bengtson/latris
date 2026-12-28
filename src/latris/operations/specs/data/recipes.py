@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, NoInput, OpContext, Opt, operation
 from latris.schema import StepRun
-from latris.schema.recipes import Setting
+from latris.schema.recipes import ChartRun, Setting
 
 if TYPE_CHECKING:
     pass
@@ -116,7 +116,9 @@ class RecipeRun(_Shown):
     steps whose stored output was reused, the fingerprint matching: their record is the earlier run's.
     ``fetched`` is the fingerprints of the stored objects (a dataset's bytes, a step's table, each file of a
     grid's folder) that weren't on this machine and were fetched from the project's remote, because a step
-    read them or was reused."""
+    read them or was reused. ``charts`` are the drawings of the steps' own charts this run recorded (in
+    ``data/charts.jsonl``), and ``charts_reused`` names the steps whose stored figure was reused, their step's
+    output and their chart's code unchanged."""
 
     recipe: str
     succeeded: bool
@@ -124,6 +126,8 @@ class RecipeRun(_Shown):
     outputs: dict[str, str]
     reused: list[str]
     fetched: list[str]
+    charts: list[ChartRun]
+    charts_reused: list[str]
 
 
 @operation("data.recipe.list", cli="data recipe list", route=("GET", RECIPES), step=STEP, output=list[RecipeLine],
@@ -218,6 +222,12 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     a list of problems. The record has each check's result. A check that fails marks the output as failed:
     the run stops there and exits non-zero, and the steps after it don't run.
 
+    A step can name its own chart (data step set --chart): a function under data/steps/ that takes the
+    step's output and returns a Plotly figure. It is drawn after the step, held to the same rule on what it
+    reads, and its figure kept in the data store with a record of its own in data/charts.jsonl. It is drawn
+    again only when the step's output or the chart's code changed, so changing only the chart draws it
+    without running the step. A chart that fails is recorded as failed; the step's output still stands.
+
     A step reads only what it is handed. While its function runs, a step that opens a file to read, connects
     to the network or starts a process (a process pool too) is stopped there: its run fails saying what it
     did and what to do instead (add the file under datasets: and pass it in as an input), and the run stops.
@@ -231,4 +241,5 @@ def run(inp: RunInput, ctx: OpContext) -> Done[RecipeRun]:
     outcome, sha = recipes.run(inp.recipe, output=inp.output, fresh=inp.fresh, root=ctx.root)
     return Done(RecipeRun(recipe=outcome.recipe.name, succeeded=outcome.succeeded, steps=outcome.runs,
                           outputs=outcome.outputs, reused=outcome.reused,
-                          fetched=outcome.fetched), sha)
+                          fetched=outcome.fetched, charts=outcome.charts,
+                          charts_reused=outcome.charts_reused), sha)

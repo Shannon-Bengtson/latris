@@ -80,12 +80,15 @@ def view(inp: ViewInput, ctx: OpContext) -> StepView:
 class ChartInput(BaseModel):
     recipe: str = Arg(help="Recipe name or ID.")
     step: str = Arg(help="Step name or ID.")
-    columns: list[str] = Arg(help="The columns to chart: one for a histogram or a bar; a time (or another "
-                             "ordered column) and one or more numbers for a line; two numbers for a scatter.")
+    columns: list[str] = Arg([], help="The columns to chart: one for a histogram or a bar; a time (or another "
+                             "ordered column) and one or more numbers for a line; two numbers for a scatter. "
+                             "None with --own.")
     kind: ChartKind | None = Opt(None, "--kind", help="histogram | bar | line | scatter (default: the one "
                                  "suggested for the columns' types).")
     input: bool = Opt(False, "--input", help="Draw the step's input beside its output, on the same bins, "
                       "categories or axes (a step that reads one table).")
+    own: bool = Opt(False, "--own", help="Give the step's own chart instead, as its chart function drew it of "
+                    "the newest run: the figure stored, or why the drawing failed.")
 
 
 @operation("data.chart", cli="data chart", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/chart"), step=STEP,
@@ -99,9 +102,19 @@ def chart(inp: ChartInput, ctx: OpContext) -> StepChart:
     more than 2,000 points a series is thinned, keeping each stretch's lowest and highest points; a scatter
     of more than 5,000 rows is a reproducible sample. The figure says which. With --input, the step's input
     is drawn beside its output in grey, on the same bins, categories or axes. The figure is Plotly's JSON,
-    with no colours of its own: an app shows it. Reads the run's record and the stored tables; runs no step."""
+    with no colours of its own: an app shows it. Reads the run's record and the stored tables; runs no step.
+
+    With --own, the step's own chart: the figure its chart function (the step's chart, a function under
+    data/steps/) drew of the step's newest successful run, when the recipe ran, as Plotly's JSON; or why
+    that drawing failed. Reads the record and the stored figure; runs no function."""
     from latris.operations import charts
 
+    if inp.own:
+        if inp.columns or inp.kind is not None or inp.input:
+            raise ValueError("--own gives the step's own chart, as drawn: name no columns, --kind or --input with it")
+        return charts.own_step_chart(inp.recipe, inp.step, root=ctx.root)
+    if not inp.columns:
+        raise ValueError("name the columns to chart (or --own, for the step's own chart)")
     return charts.chart_step(inp.recipe, inp.step, inp.columns, kind=inp.kind, with_input=inp.input,
                              root=ctx.root)
 

@@ -58,7 +58,7 @@ from latris.repo.yaml_io import dump_model, iter_jsonl_text, load_model, load_mo
 from latris.schema.data_remote import DataRemote, is_url, validate_location
 from latris.schema.datasets import DatasetLibrary
 from latris.schema.fingerprint import fingerprint_hex, validate_fingerprint
-from latris.schema.recipes import StepRun
+from latris.schema.recipes import ChartRun, StepRun
 
 
 @dataclass(frozen=True)
@@ -104,9 +104,19 @@ def _dataset_bytes(commit: Committed) -> Iterable[str]:
                        *(h.fingerprint for h in d.history))]
 
 
+def _chart_figures(commit: Committed) -> Iterable[str]:
+    """The figure each drawing of a step's own chart names (``data/charts.jsonl``; ``operations/step_charts.py``):
+    what ``data chart --own`` shows and a later run reuses. A drawing that failed stored nothing."""
+    paths = ProjectPaths(commit.root)
+    text = commit.read_text(paths.data_charts_jsonl.relative_to(paths.root).as_posix())
+    if text is None:
+        return []
+    return [d.figure for d in iter_jsonl_text(ChartRun, text) if d.figure]
+
+
 # What refers to stored objects: each function reads the current commit and gives the fingerprints its
 # kind of file names.
-REFERRERS: list[Callable[[Committed], Iterable[str]]] = [_step_outputs, _dataset_bytes]
+REFERRERS: list[Callable[[Committed], Iterable[str]]] = [_step_outputs, _dataset_bytes, _chart_figures]
 
 
 def _step_trees(commit: Committed) -> Iterable[str]:

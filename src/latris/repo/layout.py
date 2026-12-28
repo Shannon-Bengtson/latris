@@ -355,6 +355,12 @@ class ProjectPaths:
         return self.data_dir / "runs.jsonl"
 
     @property
+    def data_charts_jsonl(self) -> Path:
+        """The record of every drawing of a step's own chart, appended to and never edited
+        (``operations/step_charts.py``)."""
+        return self.data_dir / "charts.jsonl"
+
+    @property
     def data_drafts_dir(self) -> Path:
         """Draft steps (``operations/recipe_drafts.py``): a step tried before it joins its recipe. Local to this
         machine and never committed: the folder ignores itself."""

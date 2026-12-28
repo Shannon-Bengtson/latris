@@ -353,6 +353,15 @@ def _ran(r: Any, sha: str | None) -> None:
                           + escape("; ".join(_seen(x) for x in s.observed.seen))
                           + (f"; and {s.observed.more} more" if s.observed.more else ""))
             console.print(f"     [dim]{escape(s.observed.note)}[/dim]")
+    for name in r.charts_reused:
+        console.print(f"[cyan]reused[/cyan] {escape(name)}'s own chart: its output and its chart's code are unchanged")
+    for d in r.charts:
+        if d.succeeded:
+            console.print(f"[green]drew[/green] {escape(d.step)}'s own chart ({escape(d.chart)}): {d.size:,} bytes · "
+                          f"{(d.figure or '')[:19]}…")
+        else:
+            console.print(f"[yellow]chart failed[/yellow] {escape(d.step)} ({escape(d.chart)}): {escape(d.error or '')}; "
+                          "the step's output stands")
     if r.fetched:
         console.print(f"[cyan]fetched[/cyan] {len(r.fetched)} object{'' if len(r.fetched) == 1 else 's'} from the "
                       "remote")
@@ -735,7 +744,17 @@ def _chart(c: Any) -> None:
     from latris.exporters.step_view import number
     from latris.operations.charts import other_label
 
+    if c.own is not None:
+        own = c.own
+        console.print(f"[bold]own chart[/bold] {escape(own.chart)} — step {escape(c.step)} of {escape(c.recipe)}, run "
+                      f"[dim]{c.run_id}[/dim], drawn {own.drawn_at:%Y-%m-%d %H:%M}")
+        if own.succeeded:
+            console.print(f"[green]a Plotly figure[/green], {len(own.figure or ''):,} bytes of JSON: --json gives it")
+        else:
+            console.print(f"[red]the drawing failed[/red]: {escape(own.error or '')}")
+        return
     chart = c.chart
+    assert chart is not None
     console.print(f"[bold]{chart.kind}[/bold] of {escape(', '.join(chart.columns))} — step {escape(c.step)} of "
                   f"{escape(c.recipe)}, run [dim]{c.run_id}[/dim]"
                   + (f" · input {escape(c.input)} beside it" if c.input else ""))
