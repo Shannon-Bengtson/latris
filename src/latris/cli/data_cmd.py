@@ -1,6 +1,6 @@
 """``latris data …``: register a dataset and look at what's registered; recipes and their runs.
 
-``data add`` puts a file's bytes in the project's data store (a CSV or TSV table; a NetCDF file or a Zarr
+``data add`` puts a file's bytes in the project's data store (a CSV, TSV or Parquet table; a NetCDF file or a Zarr
 folder, a grid) and commits its registration; data is
 prepared by a recipe's steps, never edited in place. ``list``, ``show`` and ``remove`` are built from the
 operations' specs (``operations/specs/data/``), as the routes are; ``add`` takes a file on this machine,
@@ -22,7 +22,7 @@ from latris.cli._errors import handle_cli_errors
 from latris.cli._output import emit, json_mode
 from latris.cli._spec import command
 
-app = typer.Typer(help="Datasets: register a table (CSV/TSV), a grid (NetCDF, Zarr) or shapes (GeoPackage, "
+app = typer.Typer(help="Datasets: register a table (CSV, TSV, Parquet), a grid (NetCDF, Zarr) or shapes (GeoPackage, "
                   "GeoJSON, GeoParquet, a zipped shapefile), list, show or remove one.", no_args_is_help=True)
 
 # Where each command sits in the workflow (schema/workflow.py; rules in docs/engineering/WORKFLOW_STRUCTURE.md).
@@ -33,8 +33,8 @@ console = Console()
 @app.command("add")
 @handle_cli_errors
 def add(
-    file: Path = typer.Argument(..., help="A CSV or TSV file (a table); a NetCDF file or a Zarr folder (a grid; "
-                                "needs latris[grid]); or a GeoPackage, GeoJSON or GeoParquet file or a shapefile "
+    file: Path = typer.Argument(..., help="A CSV, TSV or Parquet file (a table); a NetCDF file or a Zarr folder (a "
+                                "grid; needs latris[grid]); or a GeoPackage, GeoJSON or GeoParquet file or a shapefile "
                                 "in a .zip (shapes; needs latris[geo]). Its bytes go to the project's data store, "
                                 "outside git."),
     name: str = typer.Option(None, "--name", help="Name to refer to it by; default: the file name. A name already "
@@ -45,6 +45,10 @@ def add(
     reference: str = typer.Option(None, "--reference", help="The reference it is cited by (its key or ID)."),
 ) -> None:
     """Register a dataset. Name columns like the factors they measure and analyses find them by name.
+
+    A table that is already a Parquet file (.parquet) is kept as that file, with the column types it has: a
+    step that asks for it lazily reads only the columns and row groups it uses. It must be one file holding
+    one table: a nested column (a list, a struct) and a folder of parts are refused.
 
     A NetCDF file or a Zarr folder is registered as a grid: its variables, dimensions, units, calendar and
     coordinate system are read from the file where it follows the CF conventions, and what it doesn't say
@@ -679,6 +683,52 @@ def _shapes(v: Any) -> None:
 
 
 command(app, "data.shapes", human=_shapes)
+
+
+def _map(m: Any) -> None:
+    p = m.preview
+    console.print(f"[bold]Map preview[/bold] of {escape(m.step)} of {escape(m.recipe)} ({p.layer})"
+                  + (f" — run [dim]{m.run_id}[/dim], {m.ran_at.isoformat()}" if m.run_id else ""))
+    if m.failed_since:
+        console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
+                      f"{escape(m.failed_since)}")
+    if p.unavailable:
+        console.print(f"[yellow]{escape(p.unavailable)}[/yellow]")
+        return
+    console.print(f"  {escape(p.name)}" + (f" ({escape(p.units)})" if p.units else "")
+                  + f" [yellow]({escape(p.how)})[/yellow]")
+    if p.bounds is not None:
+        b = p.bounds
+        console.print(f"  bounds: {b.south:g} to {b.north:g} latitude, {b.west:g} to {b.east:g} longitude")
+    if p.range is not None and p.scale is not None:
+        console.print(f"  values from {_short(p.range[0])} to {_short(p.range[1])}; suggested scale: {p.scale.kind}"
+                      + (f" around {p.scale.centre:g}" if p.scale.centre is not None else ""))
+    if p.grid is not None:
+        g = p.grid
+        console.print(f"  {g.shown[0]} × {g.shown[1]} values of {g.stored[0]} × {g.stored[1]} cells"
+                      + (f" at {escape(_place(g.at))}" if g.at else ""))
+        if g.time is not None:
+            console.print(f"  {g.time.dimension}: {_short(g.time.shown)} shown, of {g.time.count} "
+                          f"({_short(g.time.first)} to {_short(g.time.last)})")
+    if p.shapes is not None:
+        s = p.shapes
+        console.print(f"  {s.shown} of {s.of} features in {escape(s.coordinate_system)}, {s.points} points")
+    console.print("  The values and the geometry are in --json; the colours are the app's.")
+
+
+command(app, "data.map", human=_map)
+
+
+def _map_series(m: Any) -> None:
+    s = m.series
+    console.print(f"[bold]Series of {escape(s.variable)}[/bold] along {escape(s.along)} at the cell at "
+                  f"{s.cell_latitude:g} latitude, {s.cell_longitude:g} longitude — step {escape(m.step)} of "
+                  f"{escape(m.recipe)} [yellow]({escape(s.how)})[/yellow]")
+    console.print("  " + escape(", ".join(f"{_short(p)}: {_short(x)}"
+                                          for p, x in zip(s.points, s.values, strict=True))))
+
+
+command(app, "data.map-series", human=_map_series)
 
 
 def _chart(c: Any) -> None:

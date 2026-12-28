@@ -18,7 +18,7 @@ The code honours five non-negotiables:
    Every auto-commit flows through the identity guard.
 2. **Structured edit proposals, not free-form mutation.** AI returns a
    pydantic-validated proposal; `apply()` is the *only* way it becomes a commit.
-3. **Closed prompt library.** 45 canonical prompts; no open chatbox.
+3. **Closed prompt library.** A fixed set of canonical prompts (`latris ai prompts list`); no open chatbox.
 4. **Never fabricate citations.** `SuggestCitations` refuses unknown bibkeys
    at the apply layer regardless of what the model returned.
 5. **Rejected proposals are memory.** The interaction log preserves them,
@@ -131,7 +131,7 @@ All pure-Python; wheels for every target OS; no native compilation.
 
 ```
 src/latris/ai/
-├── prompts/            # 45 PromptSpecs: name, input schema, template, output hint,
+├── prompts/            # the PromptSpecs: name, input schema, template, output hint,
 │                       #   response model, temperature, mode (mutating | read_only | hybrid | server_transformed)
 │                       #   the spec type in _spec, input schemas in inputs, shared guidance in
 │                       #   _guidance, the prompts by family, and the wiring and lookups in __init__
@@ -140,7 +140,7 @@ src/latris/ai/
 ├── context/            # per-prompt context builders → ContextPack: build_context and the builder
 │                       #   registry in __init__, shared helpers in _shared, builders by family
 │                       #   (elements, model, references, provenance, compose, configure, interpret,
-│                       #   interrogation)
+│                       #   interrogation, testing)
 ├── proposals/          # pydantic proposal schemas + apply() dispatchers, by the same families as
 │                       #   context/; the entry types and helpers they share are in _shared
 ├── render.py           # proposal/result rendering
@@ -239,7 +239,11 @@ latris ai reject ID --rationale wrong-scope      # rejections are how the prompt
 ```
 
 `--apply` (`--yes`, or `"apply": true` on the route) applies at once: the
-first framing, every item. Nothing asks interactively. The person's decision
+first framing, every item. Nothing asks interactively. A proposal that
+writes its items one by one and leaves out one Latris refuses says so
+(`ProposeTests`, below): `ai apply` answers with `skipped`, each with its
+`statement` and `why` (empty for every other proposal), and a call applied
+at once says the same at the end of its `rendered` text. The person's decision
 is mirrored as an `ai.call.completed` telemetry event (with the rejection's
 reason).
 
@@ -280,7 +284,7 @@ existing `operations/*` function that already owns the auto-commit contract.
 
 ## Delegated calls (bring your own agent)
 
-An external terminal agent (Claude Code, Kimi, …) can answer any of the 45
+An external terminal agent (Claude Code, Kimi, …) can answer any of the
 closed prompts **without an API key**. Two operations wrap the same
 pipeline (`ai.task.emit`, `ai.task.apply`; routes `POST /api/ai/task/emit`
 and `/api/ai/task/apply`, which take the package and the answer as JSON):
@@ -560,6 +564,9 @@ attributes lacking adequate evidence coverage.
 **Data prompt** (1): `ProposeStep` — write one step of a data recipe from
 a description, as a draft step (below, "Writing a data step").
 
+**Test prompt** (1): `ProposeTests` — propose tests of one model type, for a
+person to confirm (below, "Proposing tests").
+
 **Prompts from plugins.** A server plugin (`latris.server_plugins`) can
 bring its own prompts with `latris.ai.registry.register_prompt` (spec,
 response model, context builder, optional renderer, mode). A registered
@@ -630,6 +637,53 @@ operation checks it and makes it a draft step (docs/engineering/DATA.md →
   whether its output is identical.
 
 The command runs no project code, so it has a route, unlike `data step try`.
+
+## Proposing tests
+
+`latris ai call run ProposeTests [-i model_type=<type>] [-i focus=TEXT]`
+(and `POST /api/ai/call`) asks the configured model for tests of one model
+type: the project's first when none is named. It is how a person working
+without an agent gets what an agent driving the command line gives with
+`latris test add` (MODEL_TESTING.md → "Decisions": an AI may propose tests,
+a person confirms them).
+
+- **What the model sees** (`ai/context/testing.py`): the project block; the
+  model type; the factors and links; where the type computes outputs from
+  inputs, what a test can read (each output with its states and units) and
+  what it can change (each input with its states, units, the value it is set
+  to and its valid range); the assumptions; the kinds of test that type can
+  have, each with the options it needs and takes and what each option holds
+  (what `latris test kinds` gives); the tests already written, by kind and
+  statement; and earlier calls of the prompt, tagged approved, rejected or
+  pending. A kind that needs something the project doesn't have (a dataset,
+  a reference to cite, a second model type) is left out, and the references
+  and datasets there are listed by key and name.
+- **What it never sees**: a result. No output's value, no analysis, no run
+  of a test and not where a test stands, because an expectation set after
+  seeing the result proves little
+  (`test_the_context_never_shows_a_result`). The prompt says so and tells
+  the model not to guess what the model gives.
+- **What it answers** (`TestsProposal`): the model type, and a list of tests
+  in the fields `test add` takes. A proposed test is `test add`'s own input
+  schema (`ProposedTest` subclasses it), so a new option there is one a
+  proposal can give; the schema the model is shown leaves out the options
+  of a step's test and the model type.
+- **What applying it does** (`ai apply ID`, `--item N` for some of them):
+  each test goes through the `test add` operation, and so through
+  `model_tests.add_test`, one commit each. Under `apply_proposal` that
+  records it as `origin: ai-proposed`, `source_id` the call and `agent` the
+  model, and never as checked: `test list` shows it `confirmed: never` until
+  a person runs `latris test confirm`. Nothing is run.
+- **A test Latris refuses** (a kind the model type can't have, a factor or
+  state that isn't there, an option its kind doesn't take, no rationale, a
+  source that isn't in the reference library, a test of a step, a model type
+  the project doesn't use) is skipped, not written, and the rest are
+  written. `ai apply` lists it under `skipped` with why (a `skipped:` line
+  each on the command line); `ai call run ProposeTests --apply` says it at
+  the end of what it prints (`rendered`), under "Skipped, not written:".
+
+With `LATRIS_AI_MOCK=1` the placeholder answer names no factor of the
+project, so applying it writes nothing and reports its one test as skipped.
 
 ## What's NOT yet built
 

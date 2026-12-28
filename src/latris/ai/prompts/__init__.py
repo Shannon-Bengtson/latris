@@ -24,6 +24,7 @@ from latris.ai.prompts import (
     model,
     provenance,
     references,
+    testing,
 )
 from latris.ai.prompts._guidance import (  # noqa: F401
     _EDGE_MECHANISM_GUIDANCE,
@@ -74,6 +75,7 @@ from latris.ai.prompts.inputs import (  # noqa: F401
     IdentifyResearchGapsInputs,
     InterpretSectionInputs,
     ProjectToFormalViewInputs,
+    ProposeTestsInputs,
     RaiseQuestionsInputs,
     RecommendApproachInputs,
     RunElicitationInterviewInputs,
@@ -111,6 +113,7 @@ _RAW_LIBRARY: dict[str, PromptSpec] = {
     **fields.PROMPTS,
     **evidence.PROMPTS,
     **interrogation.PROMPTS,
+    **testing.PROMPTS,
 }
 
 
@@ -179,6 +182,8 @@ _RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     "EvidenceDemote": _proposals.EvidenceDemoteProposal,
     # AI interrogation Phase 4a — source verification (apply-time verbatim check)
     "VerifyClaimAgainstSource": _proposals.VerifyClaimAgainstSourceProposal,
+    # Tests of the model, proposed for a person to confirm
+    "ProposeTests": _proposals.TestsProposal,
 }
 
 

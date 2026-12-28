@@ -25,6 +25,15 @@ The backend uses a provider-agnostic AI layer. API keys are managed outside the 
 - Identify evidence gaps.
 - Draft interpretation prose from accepted findings.
 - Propose assumptions, decisions and open questions about a factor, a link or a step of a data recipe.
+- Propose tests of the model: what it must do if it is right.
+
+## Asking for tests
+
+You can ask the AI for tests of a model type: `latris ai call run ProposeTests` (add `-i model_type=<type>` when the project has several, and `-i focus="..."` to say what the tests should be about). The AI reads the model, the kinds of test that model type can have and the tests already written. It is never shown the model's results, because an expectation written after seeing the result proves little.
+
+Its answer is a numbered list of tests, each with what it changes, what it reads, what must be true and why. Nothing is written until you apply it: `latris ai apply <id>` writes them all, and `--item N` only the ones you choose. A test Latris can't write (it names a factor the model doesn't have, or a kind of test this model type can't have) is skipped, and you are told which and why.
+
+Each test written this way is marked AI-proposed and waits for you to check it: read it, and when it says something the model must do, confirm it with `latris test confirm <id>`. Applying the proposal runs nothing; `latris test run` does.
 
 ## Human responsibility
 

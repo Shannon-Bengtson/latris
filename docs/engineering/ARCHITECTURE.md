@@ -323,8 +323,8 @@ src/latris/
 │   ├── mermaid.py     # Mermaid sketch embedded in the markdown report
 │   ├── narrative.py   # AI-assisted prose narrative
 │   └── packs.py       # pack configuration and assembly
-├── ai/                # 45 canonical prompts, all wired
-│   ├── prompts/       # PromptSpec library (45 entries)
+├── ai/                # the canonical prompts, all wired
+│   ├── prompts/       # PromptSpec library (`latris ai prompts list`)
 │   ├── call.py        # end-to-end orchestrator
 │   ├── context/, proposals/, interactions.py
 │   ├── credentials.py, config.py

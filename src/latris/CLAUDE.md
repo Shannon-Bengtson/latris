@@ -208,8 +208,8 @@ says what to install); `dev` installs them, so the shapes tests run wherever the
 ## Datasets and the one loader
 
 A dataset is a registration (`data/datasets.yaml`) of bytes in the store: `operations/datasets.py`
-registers one (`add_dataset`: the bytes to the store, the registration committed; a table's Parquet copy and its table's fingerprint with it, made a batch at a time by `operations/_table_copy.py`, or from the whole table where the batches can't be sure of being the table the loader reads (`from_table`; none for a table with no fingerprint, and none without pyarrow, which registering a table never needed: every pyarrow import on that path is guarded; the same bytes registered again replace a copy whose fingerprint isn't the table's as read here, which is the way out when a run refuses to give one dataset two fingerprints, `TableKind._one_fingerprint`): change how the loader reads a table (`_tables.read_table`) and that module's rules change with it; changed bytes under the
-same name are a new version with the earlier in `history`; a NetCDF file or a Zarr folder is a grid, with
+registers one (`add_dataset`: the bytes to the store, the registration committed; a table's Parquet copy and its table's fingerprint with it, made a batch at a time by `operations/_table_copy.py`, or from the whole table where the batches can't be sure of being the table the loader reads (`from_table`; none for a table with no fingerprint, and none without pyarrow, which registering a CSV or TSV table never needed (a Parquet file needs it, and says what to install): every pyarrow import on that path is guarded; the same bytes registered again replace a copy whose fingerprint isn't the table's as read here, which is the way out when a run refuses to give one dataset two fingerprints, `TableKind._one_fingerprint`): change how the loader reads a table (`_tables.read_table`) and that module's rules change with it; changed bytes under the
+same name are a new version with the earlier in `history`; a table that is already a Parquet file is kept as it is, with no copy (`operations/_parquet_tables.py`: `describe` reads its columns, rows and table's fingerprint a row group at a time for the registration, whose `table_stored_as` is the file's own object, and `read` is how the loader reads it; both go through `_as_pandas`, so change how one reads and the other changes with it, and it refuses what isn't one table); a NetCDF file or a Zarr folder is a grid, with
 `Dataset.grid` saying what it holds, and a GeoPackage, GeoJSON, GeoParquet file or zipped shapefile is shapes,
 with `Dataset.shapes`) and never changes the bytes. `Dataset.rows` and `columns` are a table's: a grid and
 shapes say everything they hold under their own field (shapes' attribute columns are `Dataset.shapes.columns`),
@@ -272,6 +272,18 @@ yourself, and never call a proposal's `.apply()` directly: go through
 writes with its call (`tests/ai/test_applied_provenance.py`,
 `tests/operations/test_origins.py`). A producer of your own wraps its
 writes in `schema/common.py::produced_by`.
+
+A proposal that writes its items one by one and leaves out what Latris
+refuses doesn't raise for it (a `ValueError` from `apply()` rejects the
+whole call): it exposes `skipped`, a list of `{statement, why}`, which
+`ai/interactions.py::skipped` reads after the apply: `ai apply` answers
+with it (`Applied.skipped`), and a call applied at once says it at the end
+of `rendered` (`Call` gets no new field: the app builds that type itself,
+so a required field there breaks its typecheck until it catches up). `TestsProposal` (the `ProposeTests` prompt,
+AI_LAYER.md → "Proposing tests") is the one that does: each of its tests
+goes through the `test add` operation, so a proposed test is checked and
+recorded exactly as a written one, and its item type subclasses that
+operation's input so the two can't drift.
 
 ## Bringing a model in
 

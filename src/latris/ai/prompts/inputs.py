@@ -341,3 +341,16 @@ class ProposeStepInputs(_In):
         default_factory=dict,
         description="What the step's data arguments read, when the person said: {argument: dataset or step name}.",
     )
+
+
+class ProposeTestsInputs(_In):
+    """Input shape for ProposeTests: tests of one model type, proposed from the model (never its results)."""
+
+    model_type: ModelTypeStr | None = Field(
+        None,
+        description="The model type the tests are of. Default: the project's first selected model type.",
+    )
+    focus: str | None = Field(
+        None,
+        description="What the tests should be about, in a person's words: a factor, a mechanism, a worry.",
+    )

@@ -39,7 +39,7 @@ def _ai(ctx: OpContext) -> bool:
 # (`specs/_data_bindings.py`, `specs/_data_trace.py`), which other groups and the parity test import too; they
 # are imported here so that the `data` group, asked for by name, has them.
 # isort: off
-from latris.operations.specs.data import datasets, store, remote, recipes, seeing, templates  # noqa: E402, F401
+from latris.operations.specs.data import datasets, store, remote, recipes, seeing, maps, templates  # noqa: E402, F401
 from latris.operations.specs.data import building, drafts  # noqa: E402, F401
 import latris.operations.specs._data_bindings  # noqa: E402, F401
 import latris.operations.specs._data_trace  # noqa: E402, F401

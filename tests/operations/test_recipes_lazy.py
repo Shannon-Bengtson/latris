@@ -20,7 +20,7 @@ from latris.operations.commit import auto_commit
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
-from latris.schema import DatasetLibrary, StepRun
+from latris.schema import Dataset, DatasetLibrary, StepRun
 
 YEARS = list(range(2000, 2020))
 PER_YEAR = 2000  # the rows of one year; the tests store one row group per year
@@ -439,6 +439,75 @@ def test_a_step_that_keeps_one_year_of_a_dataset_reads_less_than_its_whole_copy(
     assert 0 < read_by["year"] < size / 3
     _run(root, "whole")
     assert read_by["all"] > size * 0.9  # the measure is sound: asking for everything reads (about) everything
+
+
+def _from_parquet(root: Path, tmp_path: Path) -> Dataset:
+    """The readings registered a second time, from a Parquet file with a row group per year (#494), and the
+    same two recipes over that dataset."""
+    file = tmp_path / "readings.parquet"
+    data_access.load("readings", root).table.to_parquet(file, index=False, row_group_size=PER_YEAR)
+    registered, _ = datasets.add_dataset(file, name="readings-parquet", root=root)
+    for name, run in (("parquet", "one_year_lazily"), ("parquet-eagerly", "one_year"), ("parquet-whole", "all_of_it_lazily")):
+        step = {"name": "year", "run": f"steps/river.py:{run}", "inputs": {"table": "readings"}}
+        if run != "all_of_it_lazily":
+            step["params"] = {"year": 2007}
+        recipes.create_recipe(name, datasets={"readings": "readings-parquet"}, outputs=["year"], root=root,
+                              steps=[step])
+    return registered
+
+
+def test_a_parquet_dataset_is_handed_lazily_as_a_scan_over_its_own_object(
+        root: Path, tmp_path: Path, scanned: list[pads.Dataset], monkeypatch) -> None:
+    """A table registered from a Parquet file is kept as that file (#494): a step that asks lazily scans the
+    dataset's own object, no copy is made at registration or by the run, no table is read to prepare it, and
+    its input and output fingerprints are the ones the same step has eagerly, and the CSV dataset's."""
+    from_csv = datasets.get_dataset("readings", root=root)
+    objects = store.status(root).objects
+    registered = _from_parquet(root, tmp_path)
+    assert store.status(root).objects == objects + 1  # the file itself, and nothing beside it
+    assert registered.table_stored_as == registered.fingerprint
+    assert registered.table_fingerprint == from_csv.table_fingerprint
+    eagerly = _run(root, "parquet-eagerly")
+    objects = store.status(root).objects
+
+    def no_table(*args, **kwargs):
+        raise AssertionError("the runner read the dataset's table to hand it over lazily")
+
+    monkeypatch.setattr(data_access, "load_source", no_table)
+    lazily = _run(root, "parquet")
+    assert lazily["year"].output == eagerly["year"].output
+    assert lazily["year"].inputs == eagerly["year"].inputs == {"table": registered.table_fingerprint}
+    assert lazily["year"].stored_as == eagerly["year"].stored_as and store.status(root).objects == objects
+    assert lazily["year"].rows == PER_YEAR
+    [handed] = scanned
+    [file] = handed.files  # that one object, and nothing else
+    assert Path(file).resolve() == store.path(root, registered.fingerprint).resolve()
+    [fragment] = handed.get_fragments()
+    assert len(fragment.split_by_row_group()) == len(YEARS)
+    assert len(fragment.split_by_row_group(pads.field("year") == 2007)) == 1
+
+
+@counts_reads
+def test_a_step_that_keeps_one_year_of_a_parquet_dataset_reads_less_than_the_whole_object(
+        root: Path, tmp_path: Path, read_by: dict[str, int], monkeypatch) -> None:
+    size = _from_parquet(root, tmp_path).size
+    monkeypatch.setattr(data_access, "load_source", lambda *a, **k: pytest.fail("the dataset's table was read"))
+    runs = _run(root, "parquet")
+    assert runs["year"].rows == PER_YEAR
+    assert 0 < read_by["year"] < size / 3  # one year of twenty and three columns of five
+    _run(root, "parquet-whole")
+    assert read_by["year"] > size * 0.9  # the measure is sound: asking for everything reads (about) everything
+
+
+def test_a_parquet_dataset_read_whole_and_lazily_in_one_run_has_one_fingerprint(root: Path, tmp_path: Path) -> None:
+    registered = _from_parquet(root, tmp_path)
+    recipes.create_recipe("both", datasets={"readings": "readings-parquet"}, outputs=["whole", "part"], root=root,
+                          steps=[{"name": "whole", "run": "steps/river.py:same", "inputs": {"table": "readings"}},
+                                 {"name": "part", "run": "steps/river.py:one_year_lazily",
+                                  "inputs": {"table": "readings"}, "params": {"year": 2001}}])
+    runs = _run(root, "both")
+    assert runs["whole"].inputs == runs["part"].inputs == {"table": registered.table_fingerprint}
+    assert runs["whole"].output == registered.table_fingerprint  # the table itself, handed on as it was read
 
 
 def test_a_dataset_registered_before_the_copy_is_handed_lazily_as_it_was(
