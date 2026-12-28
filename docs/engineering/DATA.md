@@ -161,18 +161,33 @@ batch of rows at a time and fingerprinted from the copy itself, so registering a
 the whole of it (the next paragraph says when it does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
 alone.
 
+**A column has one type, whatever the file's size.** The one loader reads a CSV or TSV file whole and
+settles each column's type from all of its values: whole numbers when every value reads as one,
+otherwise decimals when every value reads as a number, otherwise true and false when every value is
+one of the two, otherwise text, each value as the file writes it (`007` stays `007`). So a column of
+codes that is mostly numbers with some text (`1017`, `1018`, `A17`) is text, in a file of three rows
+and in one of three million. pandas left to itself reads a large file in parts and joins them, which
+gave such a column numbers and text at once, a column no fingerprint covers and no step could be
+handed; the loader turns that off (`low_memory`, in `operations/_tables.py`), and pandas then holds
+the file's text while it reads, about the file's size more memory than before
+([#518](https://github.com/Shannon-Bengtson/latris/issues/518)). Dates aren't parsed: a column of
+dates is text. Nobody states a column's type when registering; a step that wants another type makes it.
+
 **The copy is the table the loader reads, or it isn't made.** Everything else reads a dataset's bytes
-whole through the one loader, where a column's type is settled from all of its values; a batch's type
+whole through the one loader; a batch's type
 comes from its own values alone. So the file is read twice, first only to see what each column is in
 each batch, and the copy is made only where that settles the type the whole read gives: whole numbers
 throughout; whole numbers and decimals (decimals, unless a value is too large for a decimal to hold a
-whole number exactly); true and false throughout; text throughout, no value of which would read as a
-number or as true or false on its own. Batches with no value at all fit a column of decimals or of
-text. Anything else (numbers in one batch and text in another, text with a number-like value,
-integers too large for the table's type, a file with no rows) and the dataset is registered from the
+whole number exactly); true and false throughout; and text wherever some batch is text, whatever the
+other batches read as, since values that don't all read as numbers in part of a column don't in the
+whole of it (the second reading then reads that column as text, so a batch of numbers gives each as
+the file writes it). Batches with no value at all fit a column of decimals or of
+text. Anything else (integers too large for the table's type, alone or among text; true and false
+with gaps; a file with no rows) and the dataset is registered from the
 whole table, as it always was, and its copy is that table, stored with its fingerprint: nothing has
 to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
-that reads as mixed values) has no copy, and a step that asks for it lazily is served as below. A
+of true and false with gaps, which pandas reads as mixed values) has no copy, and a step that asks
+for it lazily is served as below. A
 dataset registered before the copy existed has neither field and is read as it always was;
 registering the same bytes again gives it the copy. That is not a new version, but it is a change to
 the registration, so a person's check of the dataset is cleared and a sign-off about it reads as given
@@ -265,7 +280,8 @@ table ("Datasets", above).
 **Latris reprojects nothing.** Shapes are registered, handed to a step, stored, described and drawn in the
 coordinate system they came in; a layer that names none is handed on with none. A step that needs another
 system reprojects in its own code (`to_crs`), where the choice is seen, reviewed and recorded, and the view
-then says the coordinate system changed. A template that combines shapes with a grid, or two sets of shapes,
+then says the coordinate system changed. The one exception is a map preview, which reprojects the copy it
+draws, for display alone, and says so ("Map previews"). A template that combines shapes with a grid, or two sets of shapes,
 refuses when their coordinate systems differ, naming both ("Templates").
 
 **The extent across the antimeridian.** For a layer in longitude and latitude whose features lie on both
@@ -325,8 +341,9 @@ by up to 0.11 K, and its mean is still zero. Grouping by month and day gives zer
   a run stands only while the test and the step are as they were; a changed criterion is a different
   test; a failure a person accepts is a decision about it. The report says which steps have tests and
   which have none. A test says what the step is given (a small table written in it, a fixture file of the
-  project, or a registered dataset), what is read from its output (a column's value at a key, or a
-  column's statistic) and the criterion; MODEL_TESTING.md → "Tests of a step" has the format and the rules.
+  project, which for a grid is a NetCDF file, or a registered dataset), what is read from its output (a
+  column's value at a key, or a column's statistic; of a grid, a variable's at its coordinates) and the
+  criterion; MODEL_TESTING.md → "Tests of a step" has the format and the rules.
 
 ## The recipe
 
@@ -497,7 +514,12 @@ reads it records, as that input's fingerprint, the fingerprint of the run that m
 version is the fingerprint of the step run that made it", above). Such a step has nothing stored to reuse:
 when its fingerprint matches an earlier run's it isn't run, unless a step that reads it has to run, and
 then its function is called again, under the same watch, with no new record. A grid in memory when its step
-returns it is always fingerprinted and stored. A stored grid is Zarr (format 3), a tree in the store.
+returns it is always fingerprinted and stored. A stored grid is Zarr (format 3), a tree in the store. **Its
+chunks are Latris's**, whatever chunks the step's grid had: at most a million values each, cut so that a
+slice across the map at one time and one cell's series over time each read a few of them, and about as much
+as each other (`_grids.stored_chunks`). A grid handed over a time step a chunk, as many NetCDF files are,
+would otherwise make a ten-year daily series read 3650 chunks. The chunks don't touch the grid's
+fingerprint, which is of its values.
 
 ### What a step read: observed, not guaranteed
 
@@ -1015,10 +1037,21 @@ places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_pre
 - **Labelled as a preview**: `how` says how far it was coarsened or simplified, and that it is not for
   measuring. The range is over every cell of the slice, or every feature, not over what is drawn.
 - **In latitude and longitude, longitudes from -180 to 180** (a grid stored from 0 to 360 comes out
-  shifted; a feature wholly east of 180 is moved a turn west). A grid or shapes in another coordinate
-  system, or a grid whose latitude and longitude are two-dimensional coordinates, gives no preview yet and
-  says why; nothing is reprojected to make one, as everywhere else ("Shapes"). So does an empty grid, one
-  with no values along one of its dimensions: there is nothing to draw, and it says along which.
+  shifted; a feature wholly east of 180 is moved a turn west, and one across the antimeridian, whether it
+  runs past 180 or jumps from 180 to -180, is cut there into two parts, as GeoJSON asks).
+- **Reprojected or resampled for display only.** A preview is the one place Latris puts data into another
+  coordinate system, and only the copy it draws; the data, the store, the runner and every view stay as
+  they were ("Shapes"), and `how` says what was done. Shapes in a projected system are reprojected into
+  latitude and longitude. A grid on a rotated pole (CF `rotated_latitude_longitude`, worked out by Latris),
+  in a projected system its `grid_mapping` defines (through pyproj, which the `geo` extra brings), or with
+  two-dimensional latitude and longitude coordinates is first coarsened along its own rows and columns as
+  any grid is, then **resampled** onto as many regular latitudes and longitudes: each value the nearest
+  block's where the system's transform is known, otherwise the mean of the blocks that fall in it (a gap
+  inside the grid filled from its neighbours, never beyond its edge). The range is still over every
+  stored cell. A grid whose place can't be worked out (no `grid_mapping` and no coordinates that say they
+  are latitude and longitude, or a `grid_mapping` that can't be read) gives no preview and says why. So
+  does an empty grid, one with no values along one of its dimensions: there is nothing to draw, and it
+  says along which.
 - **A stated cap**: at most 400 values a side, 5000 features, and about a megabyte of JSON. A larger
   request is coarsened or simplified further (then the last features left out), never refused, and says so.
 - **From stored data only.** An output that wasn't kept (a lazy grid never computed) or isn't in this
@@ -1026,9 +1059,9 @@ places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_pre
   server can give one.
 
 `latris data map-series <recipe> <step> --latitude --longitude` (`GET …/map-series`) is a grid cell's values
-over time, for the app to show beside the map. Reprojection into a preview, rotated-pole grids, shapes across
-the antimeridian and a faster series on a long grid are
-[#468](https://github.com/Shannon-Bengtson/latris/issues/468). Drawing, colour maps and tiles are an app's.
+over time, for the app to show beside the map: on a grid not in latitude and longitude, of the cell nearest
+there in the grid's own coordinates. It reads only the chunks along that cell's place, a few on a stored
+grid (above, "Grids"). Drawing, colour maps and tiles are an app's.
 
 **A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
 `data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
@@ -1205,7 +1238,15 @@ the earlier text must read as another version, not as edited by the project.
 
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
-over regions, a lag by place and time.
+over regions, a lag by place and time. The first two are built (`climatology`, `anomaly`): they take and
+return grids, match days by month and day, never by day of the year, say what they do with 29 February
+(a setting of each), and refuse a calendar other than the standard one, since Latris doesn't convert one
+("Grids"). Each brings its tests into a project as the other templates do: a test hands the step a small
+NetCDF file that ships with the template and is copied into the project beside its tests
+(`tests/fixtures/`), and reads a variable of the grid the step makes
+([#507](https://github.com/Shannon-Bengtson/latris/issues/507)). The anomaly's limiting case is the one
+above. The lag is `lag`; the area-weighted mean
+needs shapes ([#372](https://github.com/Shannon-Bengtson/latris/issues/372)).
 
 **A template never reprojects, and never assumes two inputs share a coordinate system.** One that combines
 shapes with a grid, or two sets of shapes, compares their coordinate systems first and refuses when they

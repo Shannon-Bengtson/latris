@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from latris.operations import data_access
 from latris.operations import datasets as ds_ops
@@ -15,6 +18,7 @@ from latris.operations.init import init_project
 from latris.repo import git, store
 from latris.repo.layout import ProjectPaths
 from latris.schema.common import Check, HumanActor
+from tests.properties import PROPERTY
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -230,8 +234,8 @@ class TestTableCopy:
         largest: list[int] = []
         real = _tables.read_table_batches
 
-        def counted(file_path, fmt, rows):
-            for batch in real(file_path, fmt, rows):
+        def counted(file_path, fmt, rows, **how):
+            for batch in real(file_path, fmt, rows, **how):
                 largest.append(len(batch))
                 yield batch
 
@@ -251,7 +255,7 @@ class TestTableCopy:
 
     @pytest.mark.parametrize("columns", [
         {"site": [f"site {i % 7}" for i in range(50)], "count": list(range(50))},  # copied a batch at a time
-        {"code": [str(i) if i % 5 else f"x{i}" for i in range(50)]},  # copied from the whole table
+        {"large": [2 ** 60] * 30 + [0.5] * 20},  # copied from the whole table
     ], ids=["in batches", "from the whole table"])
     def test_without_pyarrow_a_table_registers_as_it_did_and_has_no_copy(
             self, project, tmp_path, columns, monkeypatch) -> None:
@@ -374,8 +378,47 @@ class TestTableCopy:
     @pytest.mark.parametrize("columns", [
         {"code": ["x"] * 30 + ["12"] + ["y"] * 19},        # text, one value of which reads as a number alone
         {"flag": ["x"] * 30 + ["True"] + ["y"] * 19},      # or as true
+        {"mixed": [1] * 30 + ["x"] * 20},                  # numbers in some batches, text in others
+        {"written": ["007", "1.50", "1e3"] * 10 + ["A17"] + [""] * 19},  # numbers written in ways a number forgets
+        {"either": [True] * 20 + [1] * 20 + [None] * 10},  # true and false in some batches, numbers in others
+        {"late": [None] * 20 + [3] * 20 + ["x"] * 10},     # nothing, then numbers, then text
+        {"padded": ["x"] * 20 + ["0" * 30 + "1"] * 20 + ["y"] * 10},  # a small number written with many digits
+        {"zeros": ["x"] * 20 + ["0" * 5000 + "1"] * 20 + ["y"] * 10},  # and with more than Python reads as a number
+    ], ids=lambda columns: next(iter(columns)))
+    def test_a_column_that_is_text_in_some_batch_is_text_and_is_copied_a_batch_at_a_time(
+            self, project, tmp_path, columns, monkeypatch) -> None:
+        """Values that don't all read as numbers (or as true and false) in one batch don't in the whole
+        column, so the loader gives text, each value as the file writes it, and the copy is made from the
+        batches with that column read as text: nothing is read whole (#518)."""
+        import pandas as pd
+
+        from latris.operations import _tables
+        from latris.operations._table_identity import as_table, table_fingerprint
+        from latris.operations._tables import infer_column_specs
+        from latris.schema.datasets import ColumnSpec
+
+        [name] = columns
+        file = _csv(tmp_path, "odd.csv", {"at": list(range(50)), **columns})
+        written = file.read_text(encoding="utf-8").splitlines()[1:]
+        real = _tables.read_table
+        with monkeypatch.context() as never_whole:
+            never_whole.setattr(_tables, "read_table", lambda *a: pytest.fail("the table was read whole"))
+            dataset, _ = ds_ops.add_dataset(file, root=project)
+        assert dataset.columns == [ColumnSpec(name="at", dtype="int64"), ColumnSpec(name=name, dtype="string")]
+        loaded = as_table(real(file, "csv"))
+        assert dataset.columns == infer_column_specs(loaded) and dataset.rows == len(loaded) == 50
+        values = [None if pd.isna(value) else value for value in loaded[name]]
+        assert values == [line.split(",", 1)[1] or None for line in written]  # as the file writes each
+        assert dataset.table_fingerprint == table_fingerprint(loaded)
+        assert dataset.table_fingerprint == table_fingerprint(as_table(data_access.load("odd", project).table))
+        copy = pd.read_parquet(store.path(project, dataset.table_stored_as))
+        assert table_fingerprint(as_table(copy)) == dataset.table_fingerprint
+
+    @pytest.mark.parametrize("columns", [
         {"large": [2 ** 60] * 30 + [0.5] * 20},            # whole numbers a decimal can't hold, among decimals
         {"huge": [2 ** 63 + 5] * 50},                      # past the largest whole number a signed type holds
+        {"past": ["x"] * 30 + [str(2 ** 64)] + ["y"] * 19},  # the same, written among text
+        {"endless": ["x"] * 30 + ["7" * 5000] + ["y"] * 19},  # digits past what Python will read as a number
     ], ids=lambda columns: next(iter(columns)))
     def test_a_table_the_batches_cannot_settle_is_copied_from_the_whole_table(
             self, project, tmp_path, columns, monkeypatch) -> None:
@@ -414,23 +457,16 @@ class TestTableCopy:
             assert dataset.table_fingerprint == table_fingerprint(loaded)
 
     @pytest.mark.parametrize("columns", [
-        {"mixed": [1] * 30 + ["x"] * 20},                  # numbers in some batches, text in others
         {"open": [True] * 30 + [None] * 20},               # true and false with gaps
     ], ids=lambda columns: next(iter(columns)))
     def test_a_table_with_no_fingerprint_has_no_copy_and_is_registered_as_before(
-            self, project, tmp_path, columns, monkeypatch) -> None:
+            self, project, tmp_path, columns) -> None:
         """A column pandas reads as mixed values has no type a table's fingerprint covers, whole or in
-        batches: no run can read such a dataset as a table today, and it gets no copy."""
-        from latris.operations import _tables
+        batches: no run can read such a dataset as a table today, and it gets no copy. (Numbers among text
+        are no longer such a column: the test above.)"""
         from latris.operations._table_identity import TableTypeError, as_table, table_fingerprint
         from latris.operations._tables import infer_column_specs
 
-        if "mixed" in columns:
-            # pandas reads a large file in parts and joins them, which is how a column comes to hold numbers
-            # and text at once; in a file this small that takes asking for it.
-            real = _tables.read_table
-            monkeypatch.setattr(_tables, "read_table", lambda file, fmt: real(file, fmt).astype(
-                {"mixed": object}).assign(mixed=lambda t: [int(v) if v.isdigit() else v for v in t["mixed"]]))
         before = store.status(project).objects
         dataset, _ = ds_ops.add_dataset(_csv(tmp_path, "odd.csv", columns), root=project)
         loaded = data_access.load("odd", project).table
@@ -484,6 +520,162 @@ class TestListGetRemove:
     def test_remove_not_found(self, project) -> None:
         with pytest.raises(ValueError, match="not found"):
             ds_ops.remove_dataset("nonexistent", root=project)
+
+
+# ---------------------------------------------------------------------------
+# A column has one type, whatever the file's size (#518)
+# ---------------------------------------------------------------------------
+
+# pandas, left to itself, reads a file of one column in parts of this many rows and joins them (its
+# ``low_memory``: 2**20 values to a part, rounded down to a power of two below it), so a file must be
+# longer than this for a column to come back as numbers in one part and text in another.
+_PANDAS_PART = 2 ** 19
+
+SAME = '''
+def same(table):
+    """The table as it is."""
+    return table
+'''
+
+
+def _as_pandas_read_it_before(file: Path) -> Any:
+    """*file* as the loader read it before #518: pandas dividing a large file as it chooses."""
+    import warnings
+
+    import pandas as pd
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", pd.errors.DtypeWarning)
+        return pd.read_csv(file, sep=",", keep_default_na=True)
+
+
+class TestOneTypeWhateverTheSize:
+    def test_a_large_column_of_numbers_with_some_text_is_text_and_a_step_reads_it(self, project, tmp_path) -> None:
+        import pandas as pd
+
+        from latris.operations import recipes
+        from latris.operations._table_identity import as_table, table_fingerprint
+        from latris.operations._tables import read_table
+        from latris.schema.datasets import ColumnSpec
+
+        codes = [str(i) for i in range(_PANDAS_PART + 1000)] + ["A17"]
+        file = tmp_path / "codes.csv"
+        file.write_text("code\n" + "\n".join(codes) + "\n", encoding="utf-8")
+        # The file is one that pandas, dividing it, reads as mixed values: what no step could be handed.
+        assert {type(value) for value in _as_pandas_read_it_before(file)["code"]} == {int, str}
+
+        in_memory = table_fingerprint(as_table(pd.DataFrame({"code": pd.Series(codes, dtype=read_table(
+            _csv(tmp_path, "small.csv", {"code": ["1", "2", "A17"]}), "csv")["code"].dtype)})))
+        dataset, _ = ds_ops.add_dataset(file, root=project)
+        assert dataset.columns == [ColumnSpec(name="code", dtype="string")]
+        assert dataset.rows == len(codes)
+        assert dataset.table_stored_as is not None and dataset.table_fingerprint == in_memory  # its copy (#438)
+        assert table_fingerprint(as_table(data_access.load("codes", project).table)) == in_memory
+
+        steps = ProjectPaths(project).data_steps_dir
+        steps.mkdir(parents=True, exist_ok=True)
+        (steps / "same.py").write_text(SAME, encoding="utf-8")
+        recipes.create_recipe("kept", datasets={"codes": "codes"}, outputs=["kept"], root=project, steps=[
+            {"name": "kept", "run": "steps/same.py:same", "inputs": {"table": "codes"}}])
+        outcome, _ = recipes.run("kept", root=project)
+        assert outcome.succeeded, [run.error for run in outcome.runs]
+        [run] = outcome.runs
+        assert run.inputs == {"table": in_memory} and run.output == in_memory
+        assert [(column.name, column.type) for column in run.columns] == [("code", "string")]
+        assert run.rows == len(codes)
+
+    def test_a_small_file_and_a_large_one_give_the_column_the_same_type(self, tmp_path) -> None:
+        from latris.operations._tables import infer_column_specs, read_table
+
+        small = _csv(tmp_path, "small.csv", {"code": ["1017", "1018", "A17"]})
+        large = tmp_path / "large.csv"
+        large.write_text("code\n" + "1017\n" * (_PANDAS_PART + 1000) + "A17\n", encoding="utf-8")
+        assert infer_column_specs(read_table(small, "csv")) == infer_column_specs(read_table(large, "csv"))
+        assert set(read_table(large, "csv")["code"]) == {"1017", "A17"}
+
+    def test_columns_that_each_read_as_one_type_are_the_table_they_were(self, tmp_path) -> None:
+        """Whole numbers, decimals with gaps, true and false, and text, in a file long enough for pandas to
+        have divided it: the same table, with the same fingerprint, as before the loader settled a column's
+        type from all of its values."""
+        import numpy as np
+        import pandas as pd
+
+        from latris.operations._table_identity import as_table, table_fingerprint
+        from latris.operations._tables import infer_column_specs, read_table
+
+        rows = _PANDAS_PART // 4 + 5000  # four columns: a part is a quarter as many rows
+        at = np.arange(rows)
+        file = tmp_path / "plain.csv"
+        pd.DataFrame({
+            "count": at * 3,
+            "level": np.where(at % 4 == 0, np.nan, np.sqrt(at)),
+            "open": at % 2 == 0,
+            "site": [f"site {i % 7}" for i in at],
+        }).to_csv(file, index=False)
+        before, now = _as_pandas_read_it_before(file), read_table(file, "csv")
+        pd.testing.assert_frame_equal(now, before, check_exact=True)
+        assert [str(dtype) for dtype in now.dtypes] == [str(dtype) for dtype in before.dtypes]
+        assert table_fingerprint(as_table(now)) == table_fingerprint(as_table(before))
+        assert [spec.dtype for spec in infer_column_specs(now)] == ["int64", "float64", "bool", "string"]
+
+    @pytest.mark.parametrize("columns", [_of_many_types(), {"x": [1, 2, 3]}, {"name": ["a", None, "c"]}],
+                             ids=["many types", "whole numbers", "text"])
+    def test_a_small_file_is_the_table_it_was(self, tmp_path, columns) -> None:
+        import pandas as pd
+
+        from latris.operations._tables import read_table
+
+        file = _csv(tmp_path, "small.csv", columns)
+        pd.testing.assert_frame_equal(read_table(file, "csv"), _as_pandas_read_it_before(file), check_exact=True)
+
+
+_VALUES = st.sampled_from([
+    "0", "7", "007", "-3", "+5", "1.5", "1.50", "1e3", ".5", "inf", "-inf", "1.5e400", "0x10", "1_000",  # numbers, or nearly
+    "9007199254740993", "9223372036854775807", "9223372036854775808", "-9223372036854775809",  # at the edges
+    "18446744073709551615", "18446744073709551616", " 18446744073709551616", "18446744073709551616.0",
+    "7" * 5000, "-" + "7" * 5000, "0" * 30 + "1", "-" + "0" * 5000 + "1", "0000000000000000001",  # long, and padded
+    "True", "false", "TRUE", "yes", "t",  # true and false, or nearly
+    "", "NA", "nan", "NaN", "null", "N/A", "None", " ",  # missing, or nearly
+    "x", "A17", " 1", "1 ", "-", "1-2",  # text
+])
+
+
+@PROPERTY
+@example(values=["18446744073709551616", "", "1.5"], batch_rows=3)  # pandas keeps the empty value as text
+@example(values=["9223372036854775808", "1.5", "", "x"], batch_rows=2)  # the same, across two batches
+@example(values=["0x10", "0" * 30 + "1"], batch_rows=1)  # a batch that is one small number, written long
+@given(st.lists(_VALUES, min_size=1, max_size=24), st.integers(1, 6))
+def test_a_copy_made_from_batches_is_the_table_read_whole(values: list[str], batch_rows: int) -> None:
+    """Whatever a column holds and wherever the batches divide it: where the batches settle its type, the
+    batches joined are the table the loader reads whole, with its fingerprint. (Where they don't, the copy
+    is made from the whole table, which needs no settling.)"""
+    import io
+
+    import pandas as pd
+
+    from latris.operations import _table_copy
+    from latris.operations._table_identity import TableTypeError, as_table, table_fingerprint
+    from latris.operations._tables import read_table, read_table_batches
+
+    text = "at,v\n" + "".join(f"{at},{value}\n" for at, value in enumerate(values))
+    seen: set[str] = set()
+    for batch in read_table_batches(io.StringIO(text), "csv", batch_rows):
+        seen.add(_table_copy._seen(batch["v"]))
+    kind = _table_copy._settle(seen)
+    if kind is None:
+        return
+    settled = {"at": "whole", "v": kind}
+    as_text = ["v"] if kind == "text" else []
+    parts = [_table_copy._as_settled(batch, settled)
+             for batch in read_table_batches(io.StringIO(text), "csv", batch_rows, text=as_text)]
+    assert all(part is not None for part in parts)
+    joined, whole = pd.concat(parts), read_table(io.StringIO(text), "csv")
+    assert str(joined["v"].dtype) == str(whole["v"].dtype), (seen, kind)
+    try:
+        expected = table_fingerprint(as_table(whole))
+    except TableTypeError:
+        pytest.fail(f"the batches settled {kind} for a column with no fingerprint read whole: {seen}")
+    assert table_fingerprint(as_table(joined)) == expected, (seen, kind)
 
 
 # ---------------------------------------------------------------------------

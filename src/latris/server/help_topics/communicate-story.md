@@ -27,7 +27,7 @@ What you type (a beat's title, purpose or prose, the story's settings) stays in 
 
 ## Stories and versions
 
-A story belongs to the version of the project it was written on. On another version (an alternative, say) the Story tab starts empty and tells you which version holds your stories; switch back in *Share & History* to return to them.
+A story belongs to the version of the project it was written on. On another version (an alternative, say) the Story tab starts empty and tells you which version holds your stories; switch back in *Versions and history* to return to them.
 
 ## Staying honest
 

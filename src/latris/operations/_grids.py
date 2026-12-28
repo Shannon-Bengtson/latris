@@ -20,7 +20,10 @@ mean and the standard deviation weight each cell by its area: the band between t
 neighbouring latitudes, as a share of the sphere (the difference of the sines of its edges).
 
 A grid a step made is stored as Zarr (format 3), each file an object and the folder a tree
-(``repo/store.py``).
+(``repo/store.py``). **Its chunks are Latris's, not the step's** (``stored_chunks``): at most ``CHUNK_VALUES``
+values each, cut so that one slice across the map and one cell's series over time each read a bounded
+number of chunks, and about as much as each other, however the grid was chunked when the step returned it (one
+time step a chunk, as many NetCDF files are, would make a ten-year daily series read 3650).
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ if TYPE_CHECKING:
 LIBRARIES = ("xarray", "zarr", "h5netcdf", "h5py", "dask")  # what ``latris[grid]`` installs; h5py is h5netcdf's backend
 NETCDF_SUFFIXES = (".nc", ".nc4", ".netcdf", ".cdf")
 STANDARD_CALENDARS = ("standard", "gregorian", "proleptic_gregorian")
+CHUNK_VALUES = 1_000_000  # the most values in one chunk of a stored grid's variable
 _LATITUDE_UNITS = {"degrees_north", "degree_north", "degree_n", "degrees_n", "degreen", "degreesn"}
 _LONGITUDE_UNITS = {"degrees_east", "degree_east", "degree_e", "degrees_e", "degreee", "degreese"}
 
@@ -408,8 +412,46 @@ def to_store(
     with store.scratch_folder(root) as folder:
         target = folder / "grid.zarr"
         with watch(folder) if watch is not None else contextlib.nullcontext():
-            grid.drop_encoding().to_zarr(target, mode="w", zarr_format=3, consolidated=False)
+            chunked, encoding = _in_stored_chunks(grid.drop_encoding())
+            chunked.to_zarr(target, mode="w", zarr_format=3, consolidated=False, encoding=encoding)
         return store.put_tree(root, target)
+
+
+def stored_chunks(shape: tuple[int, ...], along: int | None = None) -> tuple[int, ...]:
+    """The chunks a variable of *shape* is stored in, at most ``CHUNK_VALUES`` values each. Start from the
+    whole variable and halve one side at a time (rounding up). With *along* (the place of its time
+    dimension), the side halved is the one that keeps reading one cell's series along it and reading one
+    slice across the rest about as costly as each other: time when a slice would read more, otherwise the
+    longest other side. Without it, the longest side. So neither a map nor a series reads every chunk."""
+    full = [max(1, n) for n in shape]
+    chunks = list(full)
+    others = [i for i in range(len(chunks)) if i != along]
+    while math.prod(chunks) > CHUNK_VALUES:
+        if along is None or not others:
+            side = max(range(len(chunks)), key=lambda i: chunks[i])
+        else:
+            series = full[along] * math.prod(chunks[i] for i in others)
+            across = chunks[along] * math.prod(full[i] for i in others)
+            wide = max(others, key=lambda i: chunks[i])
+            side = along if (across > series and chunks[along] > 1) or chunks[wide] == 1 else wide
+        chunks[side] = math.ceil(chunks[side] / 2)
+    return tuple(chunks)
+
+
+def _in_stored_chunks(grid: Any) -> tuple[Any, dict[str, dict[str, tuple[int, ...]]]]:
+    """*grid* with each data variable's dask chunks made ``stored_chunks`` (a lazy grid stays lazy), and the
+    encoding that stores each in them."""
+    time = axes(grid).get("time")
+    encoding: dict[str, dict[str, tuple[int, ...]]] = {}
+    for name, variable in grid.data_vars.items():
+        if variable.ndim == 0:
+            continue
+        along = variable.dims.index(time) if time in variable.dims else None
+        chunks = stored_chunks(tuple(int(n) for n in variable.shape), along)
+        encoding[str(name)] = {"chunks": chunks}
+        if variable.chunks is not None:
+            grid[name] = variable.chunk(dict(zip(variable.dims, chunks, strict=True)))
+    return grid, encoding
 
 
 @contextlib.contextmanager

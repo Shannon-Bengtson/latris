@@ -55,6 +55,7 @@ back, saying so on its issue and freeing its empty branch.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -494,8 +495,59 @@ def _relabel(repo: str, number: int, labels: list[str]) -> None:
     nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/labels", "-f", f"labels[]={READY}")
 
 
-def _comment(repo: str, number: int, body: str) -> None:
-    nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-", stdin=body)
+def _comment(repo: str, number: int, body: str) -> int | None:
+    """Post a comment; its id, when GitHub says."""
+    made = nightly_batch._gh("api", "-X", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-",
+                             stdin=body)
+    try:
+        return (json.loads(made or "{}") or {}).get("id")
+    except (ValueError, AttributeError):
+        return None
+
+
+def _claims_path() -> Path:
+    """Where ``clear`` keeps the ids of the marks it posted from this checkout, so a builder knows its own
+    mark from another's (they post from one account): beside the checkout's git data, never committed."""
+    try:
+        found = subprocess.run(["git", "rev-parse", "--git-path", "latris-claims.json"], capture_output=True,
+                               text=True, encoding="utf-8", check=True).stdout.strip()
+        return Path(found)
+    except (OSError, subprocess.CalledProcessError):
+        return Path.home() / ".latris-claims.json"
+
+
+def _own_marks(key: str, add: int | None = None) -> list[int]:
+    path = _claims_path()
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kept = {}
+    mine = list(kept.get(key, []))
+    if add is not None:
+        mine.append(add)
+        kept[key] = mine
+        with contextlib.suppress(OSError):
+            path.write_text(json.dumps(kept), encoding="utf-8")
+    return mine
+
+
+def retaken_by(comments: list[dict], owner: str) -> int | None:
+    """Who took a task back after a builder stepped back from it (#538): the id of the first ``working``
+    mark from the owner's account after the newest step-back, or None when there is no step-back (or a
+    hand-over came after it) or no mark yet. Its branch may be one that couldn't be deleted, so pushing
+    to it proves nothing: the first mark is the claim."""
+    first = None
+    for comment in comments:
+        if (comment.get("user") or {}).get("login") != owner:
+            continue
+        body = (comment.get("body") or "").replace("\r\n", "\n")
+        if body.startswith(nightly_batch.STEPPED_BACK):
+            first = 0
+        elif nightly_batch.handover_heads(body) is not None:
+            first = None
+        elif body.startswith(nightly_batch.WORKING) and first == 0:
+            first = comment.get("id")
+    return first or None
 
 
 def _is_open(states: dict[tuple[str, int], bool], where: str, number: int,
@@ -572,6 +624,7 @@ def candidates(repo: str, tier: str | None = None, notes: list[str] | None = Non
            for p in _pages(f"repos/{repo}/pulls?state=open&per_page=100")]
     branches = [b["name"] for b in _pages(f"repos/{repo}/branches?per_page=100")]
     busy = taken(repo, prs, branches, owner)
+    by_pr = taken(repo, prs, [], owner)
     take, skip = [], []
     states: dict[tuple[str, int], bool] = {}
     closed_at: dict[tuple[str, int], str | None] = {}
@@ -607,6 +660,15 @@ def candidates(repo: str, tier: str | None = None, notes: list[str] | None = Non
             carry = {} if unreadable else nightly_batch.can_carry(pieces_now)
         return where.startswith(f"{owner}/") and f"{where.split('/')[1]}#{number}" in carry
 
+    def empty_claim(number: int) -> bool:
+        """Whether this issue's only branches are a claim a builder stepped back from, with no commit of its
+        own since (#538): it takes nothing, though its branch couldn't be deleted. Can't tell: it takes it."""
+        mine = [p for p in open_pieces() if p["issue"] == f"{repo.split('/')[1]}#{number}"]
+        if len(mine) != 1 or mine[0]["state"] != "stepped-back":
+            return False
+        nightly_batch.read_files(mine, owner)
+        return mine[0]["state"] == "stepped-back" and not mine[0]["unread"]
+
     read = False
     notes = notes if notes is not None else []
 
@@ -623,7 +685,11 @@ def candidates(repo: str, tier: str | None = None, notes: list[str] | None = Non
                     graphql = False  # refused once, refused for the rest: read REST from here on
             if not graphql:
                 touched = issue.get("updated_at")
-        why = judge(issue, timeline, owner, busy, edited, touched)
+        held_by = busy
+        if issue["number"] in busy and issue["number"] not in by_pr and empty_claim(issue["number"]):
+            held_by = busy - {issue["number"]}
+            issue["reclaim"] = nightly_batch.branch_for(repo.split("/")[1], issue["number"])
+        why = judge(issue, timeline, owner, held_by, edited, touched)
         if not why:
             why = still_waiting(issue, repo, is_open, carries)
         if not why and tier:
@@ -674,7 +740,11 @@ def clear(repo: str, number: int, now: dt.datetime | None = None) -> int:
     """Run by a builder right after it claims a task's branch: 0 when the task is clear (it then marks
     the piece as being worked on, so the claim has a date others can read), else 1, after stepping back:
     a comment on the issue saying why, and the claim's branch deleted where it holds no commit of its own,
-    so the task is offered again once the piece in its way is merged."""
+    so the task is offered again once the piece in its way is merged. A delete the session may not make
+    doesn't stop the step-back (#538): when no branch holds work, the comment carries
+    ``nightly_batch.STEPPED_BACK`` and says which branch is still there, and ``candidates`` reads that
+    empty claim as taking nothing. A task taken back after such a step-back is had by the first builder
+    to mark it after it (``retaken_by``): a later one is told so, and 1."""
     owner, name = _owner(repo), repo.split("/")[1]
     now = now or dt.datetime.now(dt.UTC)
     issue = _issue(repo, number)
@@ -687,22 +757,43 @@ def clear(repo: str, number: int, now: dt.datetime | None = None) -> int:
     for note in said:
         print(f"note: {note}")
     if not problems:
+        mark = _comment(repo, number, f"{nightly_batch.WORKING}\nA builder is working on this piece now." + SIGNATURE)
+        own = _own_marks(f"{repo}#{number}", mark)
+        piece = next((p for p in found if p["issue"] == f"{name}#{number}"), {})
+        first = retaken_by(nightly_batch._pages(f"repos/{repo}/issues/{number}/comments?per_page=100"),
+                           owner) if piece.get("stepped") else None
+        if first is not None and mark is not None and first not in own:
+            print(f"{name}#{number} was stepped back from, and another builder marked it first after that "
+                  f"(comment {first}): it has the task. Choose the next.")
+            return 1
         print(f"{name}#{number} is clear: no open piece holds a file its task names.")
-        _comment(repo, number, f"{nightly_batch.WORKING}\nA builder is working on this piece now." + SIGNATURE)
         return 0
     branch = nightly_batch.branch_for(name, number)
-    freed = []
+    freed, kept, worked = [], [], []
+    mine = next((p for p in found if p["issue"] == f"{name}#{number}"), None)
     for there in nightly_batch.REPOS:
-        mine = next((p for p in found if p["issue"] == f"{name}#{number}"), None)
         if not mine or there not in mine["heads"]:
             continue
         if mine["ahead"].get(there) == 0 and there not in mine["unread"] and not mine["handover"]:
-            nightly_batch._gh("api", "-X", "DELETE", f"repos/{owner}/{there}/git/refs/heads/{branch}")
-            freed.append(there)
+            try:
+                nightly_batch._gh("api", "-X", "DELETE", f"repos/{owner}/{there}/git/refs/heads/{branch}")
+                freed.append(there)
+            except subprocess.CalledProcessError:  # refused in this session: the claim is freed all the same
+                kept.append(there)
+        else:
+            worked.append(there)
     lines = ["Stepped back from this task: another builder's piece holds a file it names.",
-             *[f"- {p}" for p in problems],
-             (f"The claim on `{branch}` is freed ({', '.join(freed)}), so the task is offered again once that "
-              "piece is merged." if freed else f"`{branch}` has work on it and was left as it is.")]
+             *[f"- {p}" for p in problems]]
+    if worked:
+        lines.append(f"`{branch}` has work on it and was left as it is.")
+    else:
+        if freed:
+            lines.append(f"The claim on `{branch}` is freed ({', '.join(freed)}).")
+        if kept:
+            lines.append(f"`{branch}` couldn't be deleted ({', '.join(kept)}): it holds no work, only the commit it "
+                         "was claimed from, and the claim is freed all the same.")
+        lines.append("The task is offered again once that piece is merged.")
+        lines.insert(0, nightly_batch.STEPPED_BACK)
     _comment(repo, number, "\n".join(lines) + SIGNATURE)
     print("\n".join(lines))
     return 1
@@ -928,7 +1019,8 @@ def main() -> int:
     notes: list[str] = []
     take, skip = candidates(args.repo, args.tier, notes)
     if args.json:
-        print(json.dumps({"take": [{"number": i["number"], "title": i["title"], "on": i.get("on", [])}
+        print(json.dumps({"take": [{"number": i["number"], "title": i["title"], "on": i.get("on", []),
+                                    "reclaim": i.get("reclaim", "")}
                                    for i in take],
                           "skip": [{"number": i["number"], "title": i["title"], "why": why} for i, why in skip],
                           "notes": notes},
@@ -936,6 +1028,9 @@ def main() -> int:
         return 0
     for issue in take:
         on = f" (build it on {', '.join(issue['on'])}: not merged yet)" if issue.get("on") else ""
+        if issue.get("reclaim"):
+            on += (f" (`{issue['reclaim']}` is an empty claim a builder stepped back from: claim it by moving "
+                   "that branch, as the skill says)")
         print(f"take #{issue['number']}: {issue['title']}{on}")
     for issue, why in skip:
         print(f"skip #{issue['number']}: {why}")

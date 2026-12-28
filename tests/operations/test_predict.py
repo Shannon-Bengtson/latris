@@ -17,6 +17,9 @@ from latris.repo import git
 from latris.repo.layout import ProjectPaths, pinned_cache_dir
 
 # 8 m wide, 1.5 m deep, 0.9 m/s.
+# The fixtures build projects that take seconds; one worker runs the file, so each is built once in a run.
+pytestmark = pytest.mark.xdist_group("predict")
+
 Q = 0.9 * 8 * 1.5
 
 

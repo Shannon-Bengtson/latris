@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import geopandas as gpd
@@ -160,7 +161,7 @@ def test_a_grid_much_larger_than_the_cap_stays_under_it_and_says_so() -> None:
     assert preview.cap.cells == map_preview.MOST_CELLS and preview.cap.bytes == map_preview.MOST_BYTES
 
 
-def test_a_grid_in_a_projected_coordinate_system_gives_no_preview_and_says_why() -> None:
+def test_a_grid_whose_axes_dont_say_they_are_its_systems_gives_no_preview_and_says_why() -> None:
     projected = xr.Dataset(
         {"v": (("y", "x"), np.ones((3, 4)), {"grid_mapping": "crs"}),
          "crs": ((), 0, {"grid_mapping_name": "lambert_conformal_conic"})},
@@ -168,17 +169,129 @@ def test_a_grid_in_a_projected_coordinate_system_gives_no_preview_and_says_why()
     preview = map_preview.grid_preview(projected, variable="v")
     assert preview.grid is None and preview.range is None
     assert "lambert_conformal_conic" in (preview.unavailable or "")
-    assert "never reprojected" in (preview.unavailable or "")
+    assert "x and y" in (preview.unavailable or "") and "never reprojected" in (preview.unavailable or "")
+    with pytest.raises(ValueError, match="No series by latitude and longitude"):
+        map_preview.grid_series(projected, variable="v", latitude=0.0, longitude=0.0)
 
 
-def test_a_grid_with_two_dimensional_coordinates_gives_no_preview_and_says_why() -> None:
-    lat2, lon2 = np.meshgrid([10.0, 20.0], [100.0, 110.0, 120.0], indexing="ij")
+def _drawn(preview: map_preview.MapPreview) -> np.ndarray:
+    assert preview.grid is not None
+    return np.array([[np.nan if v is None else v for v in row] for row in preview.grid.values])
+
+
+# The rotated pole of the EURO-CORDEX grids.
+POLE = {"grid_mapping_name": "rotated_latitude_longitude", "grid_north_pole_latitude": 39.25,
+        "grid_north_pole_longitude": -162.0}
+
+
+def rotated(pole: dict[str, object] = POLE, middle: float = 0.0) -> xr.Dataset:
+    """Two days on a rotated-pole grid of half a degree, its rotated longitudes around *middle* (180: a grid
+    whose rotated longitudes run from 0 to 360), each cell's value its geographic latitude on the first day
+    and its longitude on the second: worked out by pyproj, apart from Latris."""
+    import pyproj
+
+    rlat, rlon = np.arange(-10.0, 10.01, 0.5), np.arange(middle - 15.0, middle + 15.01, 0.5)
+    to_lon_lat = pyproj.Transformer.from_crs(pyproj.CRS.from_cf(pole), "EPSG:4326", always_xy=True)
+    lon, lat = to_lon_lat.transform(*np.meshgrid(rlon, rlat))
+    return xr.Dataset(
+        {"tas": (("time", "rlat", "rlon"), np.stack([lat, lon]), {"grid_mapping": "rotated_pole", "units": "K"}),
+         "rotated_pole": ((), 0, pole)},
+        coords={"time": pd.date_range("2001-01-01", periods=2),
+                "rlat": ("rlat", rlat, {"standard_name": "grid_latitude", "units": "degrees"}),
+                "rlon": ("rlon", rlon, {"standard_name": "grid_longitude", "units": "degrees"})})
+
+
+# Rotated longitudes from 0 to 360 (around 180) with the grid's longitudes turned half a turn more lie on
+# the same place as those around 0.
+@pytest.mark.parametrize(("turned", "middle"), [(0.0, 0.0), (25.0, 0.0), (180.0, 180.0), (205.0, 180.0)])
+def test_a_rotated_pole_grid_gives_a_latitude_and_longitude_preview_labelled_resampled(
+        turned: float, middle: float) -> None:
+    pole = {**POLE, "north_pole_grid_longitude": turned}
+    grid = rotated(pole, middle)
+    preview = map_preview.grid_preview(grid)  # the first variable that isn't the coordinate system
+    assert preview.unavailable is None and preview.name == "tas" and preview.grid is not None
+    assert "resampled for display only" in preview.how and "rotated pole" in preview.how
+    assert "the data itself is not reprojected" in preview.how
+    assert preview.grid.stored == [41, 61] and preview.grid.latitude == "rlat"
+    # Each value drawn is the latitude, then the longitude, of a stored cell near where it is drawn.
+    lats = np.array(preview.grid.latitudes)
+    lons = np.array(preview.grid.longitudes)
+    assert (np.diff(lats) < 0).all() and (np.diff(lons) > 0).all()
+    by_lat = _drawn(preview)
+    by_lon = _drawn(map_preview.grid_preview(grid, at={"time": "2001-01-02"}))
+    drawn = np.isfinite(by_lat)
+    assert drawn.mean() > 0.4  # the rotated grid fills much of its box (less when its longitudes are turned)
+    assert np.nanmax(np.abs(by_lat - lats[:, None])) < 0.75
+    assert np.nanmax(np.abs(by_lon - lons[None, :])) < 1.25
+    # The range is over every stored cell, not what is drawn.
+    assert preview.range == [float(grid["tas"][0].min()), float(grid["tas"][0].max())]
+    assert grid["tas"].dims == ("time", "rlat", "rlon")  # nothing reprojected the data
+
+
+def test_a_grid_in_a_projected_coordinate_system_gives_a_preview_labelled_reprojected() -> None:
+    import pyproj
+
+    lcc = {"grid_mapping_name": "lambert_conformal_conic", "standard_parallel": [30.0, 60.0],
+           "longitude_of_central_meridian": 10.0, "latitude_of_projection_origin": 50.0}
+    x, y = np.arange(-1e6, 1e6 + 1, 5e4), np.arange(-8e5, 8e5 + 1, 5e4)
+    lon, _ = pyproj.Transformer.from_crs(pyproj.CRS.from_cf(lcc), "EPSG:4326", always_xy=True).transform(
+        *np.meshgrid(x, y))
+    projected = xr.Dataset(
+        {"v": (("y", "x"), lon, {"grid_mapping": "crs"}), "crs": ((), 0, lcc)},
+        coords={"x": ("x", x, {"standard_name": "projection_x_coordinate", "units": "m"}),
+                "y": ("y", y, {"standard_name": "projection_y_coordinate", "units": "m"})})
+    preview = map_preview.grid_preview(projected)
+    assert preview.unavailable is None and preview.grid is not None and preview.bounds is not None
+    assert "reprojected for display only" in preview.how and "lambert_conformal_conic" in preview.how
+    assert "the data itself is not reprojected" in preview.how
+    drawn = _drawn(preview)
+    assert np.isfinite(drawn).mean() > 0.6
+    assert np.nanmax(np.abs(drawn - np.array(preview.grid.longitudes)[None, :])) < 0.75  # a cell is ~0.7°
+    assert lon.min() - 1.0 < preview.bounds.west <= lon.min() and lon.max() <= preview.bounds.east < lon.max() + 1.0
+
+
+def test_a_grid_with_two_dimensional_coordinates_gives_a_preview_labelled_resampled() -> None:
+    lat2, lon2 = np.meshgrid(np.arange(10.0, 30.0, 0.5), np.arange(100.0, 130.0, 0.5), indexing="ij")
+    lat2 = lat2 + 0.2 * (lon2 - 100.0)  # leaning: no row is one latitude
     curvilinear = xr.Dataset(
-        {"v": (("y", "x"), np.ones((2, 3)))},
+        {"v": (("y", "x"), lat2)},
         coords={"lat": (("y", "x"), lat2, {"units": "degrees_north"}),
                 "lon": (("y", "x"), lon2, {"units": "degrees_east"})})
     preview = map_preview.grid_preview(curvilinear)
-    assert preview.grid is None and "two-dimensional" in (preview.unavailable or "")
+    assert preview.unavailable is None and preview.grid is not None
+    assert "resampled for display only" in preview.how and "two-dimensional latitude and longitude" in preview.how
+    assert preview.grid.latitude == "lat" and preview.grid.longitude == "lon"
+    drawn = _drawn(preview)
+    assert np.isfinite(drawn).mean() > 0.5
+    assert np.nanmax(np.abs(drawn - np.array(preview.grid.latitudes)[:, None])) < 1.0
+
+
+def test_two_dimensional_coordinates_with_missing_values_draw_only_the_cells_they_place() -> None:
+    lat2, lon2 = np.meshgrid(np.arange(10.0, 30.0, 0.5), np.arange(100.0, 130.0, 0.5), indexing="ij")
+    values = lat2.copy()
+    lat2[-6:, -6:] = np.nan  # a corner whose place isn't known, with values far from the rest
+    values[-6:, -6:] = 999.0
+    curvilinear = xr.Dataset({"v": (("y", "x"), values)},
+                             coords={"lat": (("y", "x"), lat2, {"units": "degrees_north"}),
+                                     "lon": (("y", "x"), lon2, {"units": "degrees_east"})})
+    preview = map_preview.grid_preview(curvilinear, cells=20)  # coarsened, so a block mixes both
+    drawn = _drawn(preview)
+    assert preview.unavailable is None and np.nanmax(drawn) < 100.0
+    assert np.nanmax(np.abs(drawn - np.array(preview.grid.latitudes)[:, None])) < 1.5  # type: ignore[union-attr]
+    nowhere = curvilinear.assign_coords(lat=(("y", "x"), np.full_like(lat2, np.nan), {"units": "degrees_north"}))
+    unplaced = map_preview.grid_preview(nowhere)
+    assert unplaced.grid is None and "have no values" in (unplaced.unavailable or "")
+
+
+@pytest.mark.parametrize("middle", [0.0, 180.0])
+def test_a_cell_series_of_a_rotated_grid_is_of_the_cell_nearest_there(middle: float) -> None:
+    grid = rotated({**POLE, "north_pole_grid_longitude": middle}, middle)
+    centre = grid["tas"].isel(time=slice(0, 2), rlat=20, rlon=30).values  # the middle cell: its latitude, longitude
+    latitude, longitude = float(centre[0]) + 0.2, float(centre[1]) - 0.2
+    series = map_preview.grid_series(grid, latitude=latitude, longitude=longitude)
+    assert abs(series.cell_latitude - latitude) < 0.5 and abs(series.cell_longitude - longitude) < 0.75
+    # The cell's own values are its latitude and longitude, worked out by pyproj.
+    assert series.values == pytest.approx([series.cell_latitude, series.cell_longitude])
 
 
 @pytest.mark.parametrize("dim", ["lat", "lon", "time"])
@@ -259,6 +372,22 @@ def test_a_table_step_has_no_map(root: Path) -> None:
         map_preview.step_map("heat", "table", root=root)
 
 
+def test_step_show_says_which_kind_of_data_a_steps_run_made(root: Path) -> None:
+    """An app asks which view shows a step before it asks for one: `data step show` names
+    the kind of data the step's newest successful run made, and nothing for a step that never ran."""
+    from fastapi.testclient import TestClient
+
+    from latris.operations import recipe_edit
+    from latris.server.app import create_app
+
+    client = TestClient(create_app(project_root=root))
+    shown = {s: client.get(f"/api/data/recipes/{r}/steps/{s}").json()["output_type"]
+             for r, s in (("heat", "warm"), ("heat", "table"), ("places", "kept"))}
+    assert shown == {"warm": "grid", "table": "table", "kept": "shapes"}
+    recipe_edit.add_step("heat", "again", run="steps/maps.py:same", inputs={"field": "tas"}, root=root)
+    assert client.get("/api/data/recipes/heat/steps/again").json()["output_type"] is None
+
+
 # ── Shapes ─────────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -279,10 +408,43 @@ def test_a_value_column_becomes_each_features_value(root: Path) -> None:
         map_preview.step_map("places", "kept", value="id", root=root)
 
 
-def test_shapes_not_in_latitude_and_longitude_give_no_preview_and_are_not_reprojected() -> None:
-    preview = map_preview.shapes_preview(regions().to_crs("EPSG:3857"))
-    assert preview.shapes is None and "EPSG:3857" in (preview.unavailable or "")
+def test_shapes_in_a_projected_system_are_reprojected_for_display_only() -> None:
+    layer = regions().to_crs("EPSG:3857")
+    preview = map_preview.shapes_preview(layer)
+    assert preview.unavailable is None and preview.shapes is not None and preview.bounds is not None
+    assert preview.shapes.coordinate_system == "EPSG:3857"
+    assert "reprojected for display only, from EPSG:3857" in preview.how
+    assert (preview.bounds.west, preview.bounds.south, preview.bounds.east, preview.bounds.north) == pytest.approx(
+        (10.0, 48.0, 13.0, 52.0))
+    assert layer.crs.to_string() == "EPSG:3857"  # the layer itself is as it was
     assert map_preview.shapes_preview(regions().set_crs(None, allow_override=True)).unavailable
+
+
+@pytest.mark.parametrize("ring", [
+    [(170.0, -10.0), (190.0, -10.0), (190.0, 10.0), (170.0, 10.0)],  # running past 180
+    [(170.0, -10.0), (-170.0, -10.0), (-170.0, 10.0), (170.0, 10.0)],  # jumping from 180 to -180
+])
+def test_shapes_across_the_antimeridian_are_split_there(ring: list[tuple[float, float]]) -> None:
+    from shapely.geometry import shape
+
+    layer = gpd.GeoDataFrame({"v": [1.0]}, geometry=[Polygon(ring)], crs="EPSG:4326")
+    preview = map_preview.shapes_preview(layer)
+    assert preview.shapes is not None and "split there" in preview.how
+    geometry = preview.shapes.geojson.features[0].geometry
+    assert geometry is not None and geometry.type == "MultiPolygon"
+    drawn = shape(geometry.model_dump(mode="json"))
+    west, south, east, north = drawn.bounds
+    assert (west, south, east, north) == (-180.0, -10.0, 180.0, 10.0)
+    assert drawn.area == pytest.approx(20.0 * 20.0)  # the two parts, not one stretched round the globe
+    parts = sorted(drawn.geoms, key=lambda p: p.bounds[0])
+    assert parts[0].bounds == (-180.0, -10.0, -170.0, 10.0) and parts[1].bounds == (170.0, -10.0, 180.0, 10.0)
+
+
+def test_a_shape_spanning_most_of_the_globe_is_not_split() -> None:
+    band = Polygon([(-170.0, -5.0), (0.0, -5.0), (170.0, -5.0), (170.0, 5.0), (0.0, 5.0), (-170.0, 5.0)])
+    preview = map_preview.shapes_preview(gpd.GeoDataFrame({"v": [1.0]}, geometry=[band], crs="EPSG:4326"))
+    assert preview.shapes is not None and "split" not in preview.how
+    assert preview.shapes.geojson.features[0].geometry.type == "Polygon"  # type: ignore[union-attr]
 
 
 def test_shapes_east_of_180_come_out_from_minus_180_to_180() -> None:
@@ -315,3 +477,51 @@ def test_a_collection_and_a_feature_without_geometry_are_still_geojson() -> None
     assert features[0]["geometry"] == {"type": "GeometryCollection", "geometries": [
         {"type": "Point", "coordinates": [1.0, 2.0]}, {"type": "LineString", "coordinates": [[0.0, 0.0], [1.0, 1.0]]}]}
     assert features[1]["geometry"] is None and features[1]["properties"] == {"v": 2.0}
+
+
+def test_a_stored_grid_is_chunked_so_a_cells_series_and_a_slice_each_read_few_chunks(tmp_path: Path) -> None:
+    """Ten years of days, handed over a day a chunk (as many NetCDF files are): stored, a cell's series
+    reads a bounded number of chunks, and so does a slice across the map, not every chunk."""
+    import time as clock
+
+    from latris.operations import _grids
+    from latris.operations.init import init_project
+
+    root = tmp_path / "proj"
+    init_project(root, statement="How warm is it?")
+    days = 3650
+    lat, lon = np.linspace(-87.5, 87.5, 36), np.linspace(-177.5, 177.5, 72)
+    grid = xr.Dataset(
+        {"tas": (("time", "lat", "lon"), np.random.default_rng(1).normal(size=(days, 36, 72)).astype("float32"))},
+        coords={"time": pd.date_range("2001-01-01", periods=days),
+                "lat": ("lat", lat, {"units": "degrees_north"}), "lon": ("lon", lon, {"units": "degrees_east"})},
+    ).chunk({"time": 1})
+    stored_as = _grids.to_store(root, grid)
+    with _grids.from_store(root, stored_as) as (kept, _):
+        tas = kept["tas"]
+        every = math.prod(len(c) for c in tas.chunks)
+        series_reads = tas.isel(lat=10, lon=20).data.npartitions
+        slice_reads = tas.isel(time=100).data.npartitions
+        assert series_reads <= 32 and slice_reads <= 32 and max(series_reads, slice_reads) < every
+        assert days / series_reads >= 100  # not one time step a chunk any more
+        started = clock.monotonic()
+        series = map_preview.grid_series(kept, latitude=12.5, longitude=22.5)
+        assert clock.monotonic() - started < 10.0
+    assert series.how.startswith("thinned") and len(series.values) == days // 2
+    assert (series.cell_latitude, series.cell_longitude) == (12.5, 22.5)
+    assert series.values == pytest.approx(grid["tas"][::2, 20, 40].values.astype("float64").tolist())
+
+
+@pytest.mark.parametrize(("shape", "along"), [((3650, 721, 1440), 0), ((3650, 36, 72), 0), ((10, 10), None),
+                                               ((5_000_000,), 0), ((0, 5), None)])
+def test_stored_chunks_hold_at_most_their_cap_and_balance_a_series_with_a_slice(
+        shape: tuple[int, ...], along: int | None) -> None:
+    from latris.operations import _grids
+
+    chunks = _grids.stored_chunks(shape, along)
+    assert len(chunks) == len(shape) and all(1 <= c <= max(1, n) for c, n in zip(chunks, shape, strict=True))
+    assert math.prod(chunks) <= _grids.CHUNK_VALUES or chunks == tuple(max(1, n) for n in shape)
+    if along is not None and len(shape) > 1:
+        series = shape[along] * math.prod(c for i, c in enumerate(chunks) if i != along)
+        across = chunks[along] * math.prod(n for i, n in enumerate(shape) if i != along)
+        assert max(series, across) <= 4 * min(series, across)  # about as costly as each other

@@ -240,7 +240,12 @@ then:
   that returns the root (or the root and what it made); the fixture is `built_once(_build_x)`, plus
   `monkeypatch.chdir(root)` if the tests need it. Each test gets its own copy, so tests can change it
   freely. The common shapes (an empty project, two factors, a triangle, the SD bathtub) are
-  ready-made: `empty_project_root`, `two_node_project_root` and the rest.
+  ready-made: `empty_project_root`, `two_node_project_root` and the rest. What is copied has its git
+  objects in one pack (`built_once` repacks what it built): a project with a few dozen commits is
+  about a thousand object files, and copying and deleting them for every test was about 6% of a
+  run. When the build itself takes seconds, give the file an `xdist_group` too (next), or
+  every worker builds it; two files that start from the same project share one build function and one
+  group (`tests/exporters/full_report.py`).
 - **A module- or session-scoped fixture** runs once on every worker that gets one of the module's
   tests. When it is costly, mark the file `pytestmark = pytest.mark.xdist_group("<name>")`: the suite
   runs with `--dist loadgroup`, so one worker runs the whole file. (xdist 3.8 ignores groups under
@@ -254,6 +259,21 @@ Two costs sit in the package, so they speed up the CLI and the server too: every
 made with two git processes (`auto_commit`: add, then commit, with HEAD's SHA read from the ref file),
 and YAML is read with libyaml's C parser (`repo/yaml_io.py`: the same data as the pure-Python parser,
 which still writes every file).
+
+Importing the package is paid by every worker as it collects the tests, and by every `latris` a test
+starts. A slow import is a slow suite and a slow command: registering each command once walked the whole
+call stack with `inspect.stack()`, which made importing the CLI take 3.7 seconds where 1.6 do, and
+collecting the tests 13 where 6 do. `python -X importtime -c "import latris.cli.app"` shows where an
+import goes, and `python -m cProfile -m pytest --collect-only -q -n0` where collection does.
+
+**The same commit takes very different times in CI, because the machines differ.** The runs of a week
+fall into groups: the Linux test step took 9 to 12 minutes on some and 13 to 20 on others, for the same
+tests, often on one branch within the hour. The step before it, which only installs the package and runs
+no test, splits the same way (46 to 61 seconds against 66 to 85, with no overlap), and so does every
+test in the log's `--durations`: the job landed on a slower machine (#533). So before looking for a slow
+test, compare the install step of a slow run with a fast one's, and read the line each run's log now
+ends with, which names the processor, its CPUs and the workers (`machine: ...`, `tests/machine.py`). The
+limit in `tests/suite_minutes.txt` is on the median, so the suite has to fit on the slower machines too.
 
 Coverage costs most under CI's tracer. On Python 3.14 coverage.py measures branches with the
 interpreter's own monitoring (`COVERAGE_CORE=sysmon`), which CI's coverage run uses; on older Pythons
