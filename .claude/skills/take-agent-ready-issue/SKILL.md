@@ -111,12 +111,20 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    free, say so and stop.
 4. Claim it before reading in depth, since other builders choose at the same moment:
    `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
-   exists, someone else has it: choose the next. Right after the push, check that no builder that
+   exists, someone else has it: choose the next. The one exception is a task `candidates` offers
+   with "`agent/issue-<n>` is an empty claim a builder stepped back from": its step-back couldn't
+   delete the branch, which still sits, with no commit of its own, at the `main` it was claimed
+   from. Claim it by moving that branch to the latest `main`, only if it is still at that commit:
+   `git fetch origin agent/issue-<n>`, then `git push --force-with-lease=refs/heads/agent/issue-<n>:$(git rev-parse FETCH_HEAD) origin HEAD:refs/heads/agent/issue-<n>`
+   (a fast-forward over `main`'s own history, refused if anyone pushed to the branch since). If
+   the push is refused, or says everything is up to date, another builder has it: choose the next. Right after the push, check that no builder that
    started with you claimed a task in the same files:
    `python scripts/issue_gate.py clear --repo Shannon-Bengtson/latris --issue <n>`. When it says
    the task is clear (it marks the piece as being worked on for you), go on, and run it once more before your first push of work (a builder that
    claimed a task in the same files a moment after you may come first in the queue). Otherwise it has stepped back for you (a comment on the issue, and
-   your empty branch deleted, so the task is offered again later): choose the next. Then claim each other issue you take into the
+   your empty branch deleted, so the task is offered again later; when this session may not delete
+   a branch, the comment says the branch is still there, holding no work, and the task is offered
+   again all the same): choose the next. Then claim each other issue you take into the
    piece: `python scripts/nightly_batch.py claim --issue latris#<m> --piece latris#<n>` (it marks
    the issue so `candidates` offers it to nobody else). Run `candidates` once more after claiming:
    if another builder took one of them first, drop it from your piece. A branch with no hand-over
