@@ -29,10 +29,11 @@ class EntryBase(Provenanced):
     names the attribute within the file (redundant with filename but lets a file
     hold more than one attribute type if we ever want to; keeps diffs explicit).
 
-    Maturity is no longer per-attribute — it lives on the parent Entity/Edge.
-    Per-cell uncertainty is still expressible via Confidence and the
-    Evidence audit axes. Full design in
-    docs/engineering/SCHEMA_NOTES.md → "The ladder".
+    No rung is stored. The entry's own ``checked`` (inherited) is a person's check of
+    this value alone, apart from the check of the factor or link that holds it
+    (``operations/maturity.py``: ``mark_checked`` with an attribute); a sign-off is
+    about the factor or link. Per-cell uncertainty is still expressible via Confidence
+    and the Evidence audit axes. Design: docs/engineering/PROVENANCE.md → "One ladder".
     """
 
     target_id: str

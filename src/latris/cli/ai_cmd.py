@@ -108,10 +108,17 @@ def _called(c: Any) -> None:
                       f"…[/bold][/dim]")
 
 
+def _skipped(r: Any) -> None:
+    """What an applied proposal left out, and why: a line each."""
+    for s in r.skipped:
+        console.print(f"[yellow]skipped[/yellow]: {escape(s.statement)}: {escape(s.why)}", highlight=False)
+
+
 def _applied(r: Any, sha: str | None) -> None:
     console.print(f"[green]applied[/green] interaction [cyan]{r.interaction_id}[/cyan]"
                   + (f": {', '.join(r.applied_ids)}" if r.applied_ids else " (nothing to write)")
                   + (f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""))
+    _skipped(r)
 
 
 def _rejected(r: Any) -> None:

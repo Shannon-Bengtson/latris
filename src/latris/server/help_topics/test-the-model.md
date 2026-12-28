@@ -26,7 +26,7 @@ All five are available now. The report lists the steps with no test, so a reader
 
 ## The Test stage in the app
 
-Pick a model type from **Test** in the stepper. The stage has three parts.
+Pick a model type from **Test** in the Model area's pipeline row. The stage has three parts.
 
 - **The table** lists that model type's tests under the five steps. Every step is shown: one with no test says so, and one the model type can't have says why. Each row gives the test's mark (who or what wrote it, and whether a person has checked it), its statement and kind, the criterion, what the last run measured, and where it stands: Passed, Failed, Failed · waived, Inconclusive or Not run. A row also says when a test was proposed by an AI and not checked, when the model or the test has changed since its last run, and when the criterion was edited after a run.
 - **The model** sits beside the table. Select a test and the factors it changes and the ones it observes are marked on it; the bar over the model names them. Select the test again to let go of it.
@@ -95,8 +95,8 @@ A step that prepares data turns inputs into outputs, as a model does, so you can
 `latris test add limiting-case --step climate/anomaly --input temperature=tests/fixtures/calendar.csv --dates temperature=date --column anomaly --statistic max-abs --equals 0 --tolerance 1e-9 --rationale "A temperature that depends only on the calendar day has an anomaly of zero."`
 
 - `--step` names the step, as `<recipe>/<step>`.
-- `--input` says what each data input of the step is handed. That is a few rows written in the command (`--input 'rain=[{"station": "a", "mm": 2.0}, {"station": "a", "mm": 6.0}]'`), a CSV or Parquet file in the project (keep it small, and commit it with the project), or a registered dataset (`--input rain=dataset:rain`). `--dates temperature=date` reads a column of rows or of a CSV file as dates. The test never reads the recipe's own data, so every input is given.
-- `--column` is the column of the step's output to read, and `--where "station=a"` keeps only the rows with that value (repeat it for more columns). With a `--statistic` the test reads that of those rows: `min`, `max`, `mean`, `median`, `sum`, `std`, `max-abs` (the largest size whatever the sign, which is zero only when every value is), `count`, `missing` or `distinct`. With none, `--where` must name one row, and the test reads its value.
+- `--input` says what each data input of the step is handed. That is a few rows written in the command (`--input 'rain=[{"station": "a", "mm": 2.0}, {"station": "a", "mm": 6.0}]'`), a CSV or Parquet file in the project (keep it small, and commit it with the project), a NetCDF file in the project for a step that takes a grid (`--input field=tests/fixtures/field.nc`), or a registered dataset (`--input rain=dataset:rain`). `--dates temperature=date` reads a column of rows or of a CSV file as dates. The test never reads the recipe's own data, so every input is given.
+- `--column` is the column of the step's output to read, and `--where "station=a"` keeps only the rows with that value (repeat it for more columns). With a `--statistic` the test reads that of those rows: `min`, `max`, `mean`, `median`, `sum`, `std`, `max-abs` (the largest size whatever the sign, which is zero only when every value is), `count`, `missing` or `distinct`. With none, `--where` must name one row, and the test reads its value. When the step makes a grid, `--column` is one of its variables and `--where` gives values of its coordinates (`--where "lat=-10" --where "time=2001-03-01"`): the statistic is over every cell they keep, and with none they must name one cell.
 - The step runs with the settings it has in the recipe. `--set "scale=2"` gives a setting another value for the test, and `--change "rain.mm=+20%"` moves a column of an input (or a setting that is a number) by an amount.
 
 Five kinds apply to a step, with the criteria they have for a model:
@@ -185,7 +185,7 @@ Nothing is blocked by a failing test. You can go on to interpret and share the m
 
 ## Tests an AI writes
 
-An AI can propose tests and run them. A test it proposes is marked AI-proposed until a person confirms it (`latris test confirm <id>`), and the report says whether that happened before the test first ran, after, or never. An AI can't confirm a test or accept a failure, unless you looked yourself and asked it to record that. When an AI builds your model it asks you about its tests before it interprets the results: which failures you accept, and whether the tests it wrote say what the model must do.
+An AI can propose tests and run them. Without an agent, `latris ai call run ProposeTests` asks the configured AI model for tests of a model type from the model alone, never its results, and `latris ai apply <id>` writes the ones you choose (see AI Assistance). A test it proposes is marked AI-proposed until a person confirms it (`latris test confirm <id>`), and the report says whether that happened before the test first ran, after, or never. An AI can't confirm a test or accept a failure, unless you looked yourself and asked it to record that. When an AI builds your model it asks you about its tests before it interprets the results: which failures you accept, and whether the tests it wrote say what the model must do.
 
 ## Sharing a model with its tests
 

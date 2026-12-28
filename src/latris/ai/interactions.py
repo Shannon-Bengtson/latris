@@ -116,6 +116,12 @@ def apply_proposal(proposal, paths, *, interaction_id: str, model_id: str) -> li
         return proposal.apply(paths)
 
 
+def skipped(proposal) -> list[dict[str, str]]:  # noqa: ANN001
+    """What the proposal just applied left out and why, each ``{statement, why}``: a proposal that writes its
+    items one by one, and skips one Latris refuses, says so here (``TestsProposal``). None for the others."""
+    return list(getattr(proposal, "skipped", None) or [])
+
+
 def set_built_proposal(query: str, proposal_json: str, *, root: Path | None = None) -> str:
     """Record the proposal Latris built from an interaction's response (``AIInteraction.built_proposal``), so
     applying it later, from any surface, applies what the person was shown. Returns the commit."""

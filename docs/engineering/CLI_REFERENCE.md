@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data shapes`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data map`, `data map-series`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data shapes`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -340,9 +340,22 @@ time) and the sign-offs about it.
 ```bash
 latris mature propose <target-id>    # back to proposed: clears the check, withdraws a standing sign-off
 latris mature review <target-id>     # checked: records you and the time on the thing
+latris mature review <factor-or-link> --attribute sd:constant   # one value it holds: the value's own check
+latris mature propose <factor-or-link> --attribute sd:constant  # clears that value's check and nothing else
 latris mature review <recipe>/<step> --how code|behaviour   # a step of a recipe: a review of its definition
 latris mature approve <target-id> [--role ...] [--statement ...] [--rationale ...]   # signed off: writes a sign-off
 ```
+
+A value a factor or a link holds (a constant, a probability table, an assessment of a claim, a
+score) carries a check of its own. `--attribute` names it as its model type does (`sd:constant`,
+`bn:cpt`, `argument_map:claim`; `polarity` and `weight` need no model type), and `mature review` and
+`mature propose` then set and clear that value's check alone: the factor's or link's own check, and
+any sign-off about it, stay as they are. A value is proposed or checked; `mature approve` takes no
+attribute, since a sign-off is about the factor or link. A probability table is checked on each of
+its rows, and counts as checked only while every row is. An attribute the factor can't have is
+refused naming the ones it can, and a value it doesn't hold yet is refused naming the ones it does.
+`latris provenance <factor> --attribute sd:constant` (and `GET /api/provenance` with `attribute`)
+shows the value's own origin, check and rung.
 
 A sign-off covers the thing as it was when given. Change the thing (rename
 a factor, edit a finding, change the model under a signed-off version) and
@@ -790,7 +803,7 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv|.nc|folder.zarr|.gpkg|.geojson|.geoparquet|shapefile.zip> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+latris data add <file.csv|.tsv|.parquet|.nc|folder.zarr|.gpkg|.geojson|.geoparquet|shapefile.zip> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
                                          # the bytes to the data store, the registration committed
 latris data list                         # name, rows, columns, fingerprint, where from
 latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
@@ -801,7 +814,10 @@ latris data remove <name>                # the registration and the evidence abo
 (`data/datasets.yaml`): the bytes' `fingerprint`, `size` and `retrieved_at`, where they came from
 (`location`: `--location` as given, or else the file's path in the project, or its name when it is outside),
 the reference it is cited by (`--reference`, stored as `reference_id`), its `kind` (`table`) and `format`
-(`csv` or `tsv`), and its columns. A table is also put in the store as a Parquet copy that a step asking
+(`csv`, `tsv` or `parquet`), and its columns. A table that is already a Parquet file is kept as that file,
+with the column types it has, and a step asking for it lazily reads it in part directly: no copy is made
+(`table_stored_as` is its own `fingerprint`); a nested column, a column type a table's fingerprint doesn't
+cover and a folder of Parquet parts are refused, saying why. A CSV or TSV table is also put in the store as a Parquet copy that a step asking
 for it lazily reads in part, named on the registration with the table's fingerprint (`table_stored_as`,
 `table_fingerprint`; DATA.md → "Datasets" says which tables get one). A name already registered with changed
 bytes is a new version: a new fingerprint, the earlier bytes kept in `history`, and a person's check cleared.
@@ -951,6 +967,8 @@ latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # wha
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
 latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]   # a step that made a grid: statistics, a slice, a series, what changed
 latris data shapes <recipe> <step> [--sample N] [--listed N] [--drawn N]   # a step that made shapes: the layer, its attributes, a drawing, what changed
+latris data map <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--value COLUMN] [--features N]   # a map preview of a step's grid or shapes: values to draw, not colours
+latris data map-series <recipe> <step> --latitude LAT --longitude LON [--variable NAME] [--at NAME=VALUE…]   # a grid cell's values over time
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
@@ -997,7 +1015,9 @@ as a diff from the template's text, `other-version` when the file is of another 
 than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
 version 1, unmodified"), and the `text` of the file as it is now (empty when the file is missing; its
 line ends are `\n` whatever the file's are), read and never imported or run; line endings don't count as
-an edit. A hand edit is a step too: `set_cells`,
+an edit. It also gives the step's `output_type`: the kind of data its newest successful run made
+(`table`, `grid` or `shapes`, so an app knows whether `data view`, `data grid`, `data shapes` or `data map`
+shows it), and `null` when no run of it has succeeded. A hand edit is a step too: `set_cells`,
 `add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
 
 Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each step": a draft step):
@@ -1350,6 +1370,47 @@ count of the change are over every feature (`whole_layer`); only the rows shown 
 down (`sampled`). A key the step declares that doesn't name each feature once is refused (exit 2), as
 `data view` refuses a table's. A step that made a table or a grid is refused, naming the command that
 shows it.
+
+`data map` gives a map preview of the grid or the shapes a step made in its newest successful run
+([DATA.md](DATA.md) → "Map previews"), for an app to draw: values, never colours (`GET
+/api/data/recipes/{recipe}/steps/{step}/map`). It reads the run's record and the stored data and runs no
+step. The answer names the step and the run, and its `preview` is one format for both kinds of layer:
+
+- `layer` (`grid` or `shapes`), `name` (the variable, or the value column) and `units`; `bounds` in degrees
+  (`west`, `south`, `east`, `north`, longitudes from -180 to 180: a grid stored from 0 to 360 comes out
+  shifted); `range`, the lowest and highest value (over every cell of the slice, or every feature); `scale`,
+  the one suggested for colouring them: `sequential` from `low` to `high`, or `diverging` around a `centre`
+  of zero for a difference (a variable or column whose name, `long_name` or `standard_name` says anomaly,
+  difference or change); `how`, in words, how far it was coarsened or simplified; and `cap`, the most it
+  holds;
+- for a grid, `grid`: one slice of `--variable` (the first by name unless given) across latitude and
+  longitude, every other dimension at the first place or where `--at` says (`at`; `time` lists the time
+  steps and the one shown). `values` has a row for each of `latitudes`, north to south, and a column for
+  each of `longitudes`, west to east; a missing value is null. It is coarsened to at most `--cells` values a
+  side (100 unless given): each value is the mean of `coarsened_by` cells, `stored` and `shown` give the
+  sizes;
+- for shapes, `shapes`: the first `--features` features (2000 unless given) as a GeoJSON `geojson`
+  FeatureCollection, each with its attributes as `properties` and its place in the layer as `id`, outlines
+  simplified to within `tolerance` degrees; with `--value`, a numeric column, `values` has each feature's.
+
+The cap is 400 values a side or 5000 features, and about a megabyte of JSON: a larger request is coarsened
+or simplified further (then the last features left out), never refused, and `how` says so. Shapes in a
+projected system are reprojected into latitude and longitude for the preview alone (`coordinate_system` stays
+the layer's own), and a feature across the antimeridian is cut there. A grid on a rotated pole, in a projected
+system its `grid_mapping` defines, or with two-dimensional latitude and longitude is resampled onto regular
+latitudes and longitudes for display (`grid.latitude` and `grid.longitude` then name its two-dimensional
+coordinates or its own dimensions, along which `stored` counts), and `how` says so; the data is never
+reprojected. A grid whose place can't be worked out gives no preview (`unavailable` says why). So does an
+empty grid (no values along one of
+its dimensions; `data map-series` refuses one with no cells), and a step whose grid was lazy and never
+computed (mark it keep and run the recipe), or whose output isn't in this machine's store (`data pull`). A
+step that made a table, or never ran, is refused.
+
+`data map-series` gives the values over time of the grid cell nearest `--latitude` and `--longitude` (from
+-180 to 180, or 0 to 360) in the grid a step made (`GET /api/data/recipes/{recipe}/steps/{step}/map-series`):
+the cell's own `cell_latitude` and `cell_longitude`, the time steps (`points`) and the `values`, thinned past
+2,000 and saying so; on a grid not in latitude and longitude, the cell nearest there in its own coordinates.
+A grid with no time dimension, or whose place can't be worked out, is refused.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
@@ -1851,9 +1912,12 @@ known answer, with the kinds `direction`, `monotonic`, `magnitude`,
 the step a table: rows written there (`'table=[{"day": 1, "rain": 0.5}]'`), a
 CSV or Parquet file of the project by its path, or `dataset:<name>` for a
 registered dataset; `--dates "ARG=column"` reads a column of rows or
-of a CSV file as dates. The test reads `--column` of the step's output over
+of a CSV file as dates. A NetCDF file of the project hands the input a grid.
+The test reads `--column` of the step's output over
 the rows `--where` keeps: a `--statistic` of them, or, with none, the value
-of the one row they name. `--set` gives a setting a value and `--change`
+of the one row they name. Of a grid the step makes, `--column` is a variable
+and `--where` gives values of its coordinates: the cells they keep are read
+as rows are. `--set` gives a setting a value and `--change`
 moves a setting or an input's column (`input.column`) by an amount;
 `--across "setting=low..high"` takes a setting across a range, and
 `--across "input.column=low..high"` multiplies the column by each factor of
@@ -1861,7 +1925,8 @@ it. The step runs with its own settings otherwise. A step test runs the
 step's code, so `test run` runs it on the command line only: over the API
 one that is named is refused, and running every test leaves step tests as
 they stand. Adding a step from a template (`data step add --template`)
-writes the template's own tests as tests of that step.
+writes the template's own tests as tests of that step, with any fixture
+file they name (`tests/fixtures/`).
 
 The kinds: `direction` (an output moves up, down or not at all when inputs
 change), `monotonic` (across a range of one input, read at 11 points unless
@@ -2235,3 +2300,11 @@ operations). `--apply` (`--yes`) on a call applies at once: the first
 framing, every item. Nothing asks interactively. `ai task emit`/`ai task
 apply` let an external terminal agent answer any prompt without an API key —
 the answer is recorded like a call and attributed to `external-agent[:name]`.
+
+`latris ai call run ProposeTests [-i model_type=<type>] [-i focus=TEXT]`
+proposes tests of one model type from the model, never its results. `ai
+apply ID` writes each as `test add` does, AI-proposed and unconfirmed, and
+runs nothing; a test Latris refuses is left out and listed with why
+(`skipped` in `ai apply`'s JSON, a `skipped:` line each on the command line;
+at the end of the text when the call was made with `--apply`).
+AI_LAYER.md → "Proposing tests".

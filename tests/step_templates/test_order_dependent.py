@@ -33,6 +33,7 @@ from latris.step_templates.fill_missing import fill_missing
 from latris.step_templates.lag import lag
 from latris.step_templates.percent_change import percent_change
 from latris.step_templates.rolling import rolling
+from tests.step_templates._inputs import data_arguments
 
 NAN = float("nan")
 PACKAGE = Path(step_templates.__file__).parent
@@ -734,8 +735,10 @@ def test_a_template_has_one_function_its_name_and_version(name):
     function = getattr(module, name)
     assert function.__doc__ and len(function.__doc__) > 200, f"{name}: the docstring says every choice"
     parameters = list(inspect.signature(function).parameters.values())
-    assert parameters[0].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
-    assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters[1:]), f"{name}: settings are keyword-only"
+    data = len(data_arguments(function))  # the table, or a grid template's grids
+    assert data >= 1 and parameters[0].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters[data:]), \
+        f"{name}: settings are keyword-only"
 
 
 def _shared(name: str) -> str:

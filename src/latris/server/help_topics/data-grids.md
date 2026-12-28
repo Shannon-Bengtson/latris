@@ -62,6 +62,23 @@ Two grids are compared at two levels. They are identical when their fingerprints
 
 The statistics, the counts and the list of largest changes are over the whole grid. Only the slice and the series are cut down for the screen, and they are labelled as such.
 
+## A map preview
+
+`latris data map <recipe> <step>` gives a map preview of a step's grid: what an app draws it with. It is one slice of a variable across latitude and longitude, coarsened to at most `--cells` values along a side (100 unless you say), with its bounds, its units, the time steps and the one shown, the range of its values and a suggested scale: sequential for values, or diverging around zero for a difference (a variable whose name says it is an anomaly, a difference or a change). It carries numbers, not colours: the app colours them. Longitudes stored from 0 to 360 come out from -180 to 180. `--variable` and `--at` choose the variable and where its other dimensions are fixed, as for the view.
+
+A preview has a cap (400 values a side, about a megabyte): a larger request is coarsened further, never refused, and says so. A grid on a rotated pole, in a projected coordinate system its `grid_mapping` describes (that needs pyproj, from `latris[geo]`), or with two-dimensional latitude and longitude is resampled onto regular latitudes and longitudes for the preview alone, and the preview says so: the grid itself is never reprojected. One whose place can't be worked out gives no preview and says why. A preview is made only from what is stored, so a lazy grid nobody kept gives none until the step is kept and run. `latris data map-series <recipe> <step> --latitude 15 --longitude 120` gives the values over time at the nearest cell. A grid a step made is stored in chunks that keep both quick: a slice across the map and a cell's series each read a few of them, even on years of daily values.
+
+In the app, select a step that made a grid on the recipe and switch the centre to **Data**: the grid is on a map. **Input**, **Output** and **What changed** switch between the grid the step read (when it read another step's, which has a preview; a dataset has none yet), the grid it made, and the output less the input, cell by cell, when Latris compared the two and both previews are of the same cells, not coarsened (otherwise it says why). The slider moves through the time steps, and a click on a cell shows its values over time beside the map. A step that made shapes shows them the same way; under **What changed** its features are coloured added, changed or removed by the step's key, as `latris data shapes` lists them, and a click on a feature shows its attributes.
+
+## Templates for grids
+
+Two of the starter steps Latris ships work on grids (`latris data template show climatology`):
+
+- `climatology`: the mean of each variable on each calendar day over the baseline years you give (`--set first_year=1991 --set last_year=2020`), at every cell. Days are matched by month and day, so 1 March is 1 March in a leap year and in any other. `leap_day` says what is done with 29 February: its own day (the default), counted as 28 February, or left out.
+- `anomaly`: each value minus its climatology on the same calendar day, with the field and the climatology as its two inputs (`--input field=tas --input climatology=normal`). `leap_day` says whether a 29 February is matched to the climatology's 29 February, its 28 February, or left missing.
+
+Both refuse a calendar other than the standard one rather than convert it, and the anomaly refuses a field and a climatology whose cells differ, or a day the climatology doesn't have, rather than leave values missing. Like the other templates, each brings tests of its own into your project (`latris test list`). They hand the step a small NetCDF file, copied into `tests/fixtures/` with them, in which the temperature depends only on the calendar day: its climatology is itself and its anomaly is zero, and a step that matched days by day of the year would fail.
+
 ## What isn't here yet
 
 Regridding and reprojection are steps you write. Polygons and other shapes are a kind of data of their own (see the Shapes topic). A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.

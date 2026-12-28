@@ -309,6 +309,23 @@ def register_gui_defaults() -> None:
         ),
     )
     mock.register_default(
+        response_cls=p.TestsProposal,
+        result=ChatResult(
+            # A placeholder can't know the project's factors: applying this writes nothing and reports the
+            # test as skipped, with why. Tests register an answer that names their own model's factors.
+            parsed=p.TestsProposal(
+                model_type="PLACEHOLDER",
+                proposals=[p.ProposedTest(
+                    kind="direction", observe="PLACEHOLDER", change=["PLACEHOLDER=+10%"], expect="increases",
+                    statement="(mock) The output rises when the input does.",
+                    rationale="(mock) More of the input means more of the output.",
+                )],
+            ),
+            raw="(mock)",
+            model_id="mock-model",
+        ),
+    )
+    mock.register_default(
         response_cls=p.AttributeSuggestionsResult,
         result=ChatResult(
             parsed=p.AttributeSuggestionsResult(suggestions=[]),

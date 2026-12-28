@@ -42,9 +42,9 @@ class ColumnSpec(_Base):
 
 
 DatasetKind = Literal["table", "grid", "shapes"]  # what the bytes hold
-# How the bytes are read: into a table (CSV, TSV), into a grid (a NetCDF file, a Zarr folder), or into shapes
-# (a GeoPackage, GeoJSON, GeoParquet, or a shapefile as a .zip of its parts).
-DatasetFormat = Literal["csv", "tsv", "netcdf", "zarr", "gpkg", "geojson", "geoparquet", "shapefile"]
+# How the bytes are read: into a table (CSV, TSV, a Parquet file), into a grid (a NetCDF file, a Zarr folder),
+# or into shapes (a GeoPackage, GeoJSON, GeoParquet, or a shapefile as a .zip of its parts).
+DatasetFormat = Literal["csv", "tsv", "parquet", "netcdf", "zarr", "gpkg", "geojson", "geoparquet", "shapefile"]
 # Each kind as a sentence names it: "dataset X holds a grid", "step Y made shapes".
 KIND_SAID: dict[str, str] = {"table": "a table", "grid": "a grid", "shapes": "shapes"}
 
@@ -83,7 +83,9 @@ class Dataset(Provenanced):
     object, a Parquet file a step that asks for the dataset lazily scans, and ``table_fingerprint`` the
     table's fingerprint (``operations/_table_identity.py``), which is what a run records for the dataset as
     an input. Both are written when the bytes are registered, both or neither, and they are of the current
-    bytes only: a dataset registered before they existed has neither and is read whole as it always was."""
+    bytes only: a dataset registered before they existed has neither and is read whole as it always was.
+    A table registered from a Parquet file (``format`` ``parquet``) has no copy: the file can be read in part
+    itself, so its ``table_stored_as`` is its own ``fingerprint``, the object it was registered with."""
 
     # Left out of the file while unset, so a registration with no copy is written as it always was.
     OMIT_WHEN_DEFAULT: ClassVar[tuple[str, ...]] = ("table_stored_as", "table_fingerprint")

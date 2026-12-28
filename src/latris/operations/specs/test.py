@@ -422,8 +422,8 @@ class TestAddInput(TestCriterion):
     inputs: list[str] = Opt([], "--input", help="A test of a step: what one data input of the step is handed, "
                                                 "'ARG=VALUE'. VALUE is rows written here ('[{\"day\": 1, "
                                                 "\"rain\": 0.5}]'), a CSV or Parquet file of the project by its "
-                                                "path, or dataset:NAME for a registered dataset. Repeat for each "
-                                                "input.")
+                                                "path (a NetCDF file hands the step a grid), or dataset:NAME for "
+                                                "a registered dataset. Repeat for each input.")
     dates: list[str] = Opt([], "--dates", help="A test of a step: a column of rows written here, or of a CSV "
                                                "file, to read as dates, 'ARG=column'. Repeat for more.")
     statistic: Literal["min", "max", "mean", "median", "sum", "std", "max-abs", "count", "missing",
@@ -592,7 +592,8 @@ class TestAddImpliedInput(BaseModel):
 
 
 class Skipped(BaseModel):
-    """An implied independence no test was written for, and why."""
+    """What wasn't written, and why: an implied independence no test was written for, or (from `ai apply`) a
+    proposed test Latris refused."""
 
     statement: str
     why: str

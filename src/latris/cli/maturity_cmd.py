@@ -25,7 +25,8 @@ _WORDS = {"proposed": "[dim]proposed[/dim]", "checked": "[blue]checked[/blue]",
 
 def _moved(r: Any, sha: str | None) -> None:
     done = f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
-    console.print(f"{_WORDS.get(r.level, r.level)} [cyan]{escape(r.target)}[/cyan]{done}")
+    value = f" ({escape(r.attribute)})" if getattr(r, "attribute", None) else ""
+    console.print(f"{_WORDS.get(r.level, r.level)} [cyan]{escape(r.target)}{value}[/cyan]{done}")
 
 
 command(app, "mature.propose", human=_moved)

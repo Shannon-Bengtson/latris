@@ -42,6 +42,7 @@ class Called:
     proposal: dict[str, Any] | None
     commit_sha: str | None = None
     choices: dict[str, Any] = field(default_factory=dict)
+    skipped: list[dict[str, str]] = field(default_factory=list)  # what an applied proposal left out: {statement, why}
 
 
 def approver(root: Path | None):  # noqa: ANN201 — HumanActor
@@ -59,6 +60,15 @@ def _head(root: Path | None) -> str | None:
     from latris.repo.project import require_project
 
     return git.head_sha(require_project(root).root)
+
+
+def _saying_what_was_skipped(rendered: str, skipped: list[dict[str, str]]) -> str:
+    """A proposal applied at once, as a person reads it, with what it left out and why at the end (`ai apply`
+    answers with the same as a list)."""
+    if not skipped:
+        return rendered
+    lines = [f"  - {s['statement']}: {s['why']}" for s in skipped]
+    return "\n".join([rendered, "", "Skipped, not written:", *lines]).lstrip("\n")
 
 
 def _choose_defaults(parsed: Any) -> None:
@@ -98,7 +108,7 @@ def call(
         return Called(prompt_name=prompt_name, model=outcome.model, interaction_id=outcome.interaction_id,
                       adoption="dry-run", applied_ids=[], cost_usd=None, token_usage={},
                       rendered=outcome.applied_ids[0] if outcome.applied_ids else "", proposal=None)
-    proposal, rendered = outcome.proposal_json, outcome.rendered
+    proposal, rendered = outcome.proposal_json, _saying_what_was_skipped(outcome.rendered, outcome.skipped)
     if bibliography:
         proposal, rendered = _search(outcome.proposal_json or {"queries": []}, outcome.interaction_id, root)
     elif proposal and prompt_name == "SuggestCitations":
@@ -107,7 +117,7 @@ def call(
         proposal = ai_bibliography.validate_proposal_urls(proposal)
     out = Called(prompt_name=prompt_name, model=outcome.model, interaction_id=outcome.interaction_id,
                  adoption=outcome.adoption, applied_ids=outcome.applied_ids, cost_usd=outcome.cost_usd,
-                 token_usage=outcome.token_usage, rendered=rendered, proposal=proposal)
+                 token_usage=outcome.token_usage, rendered=rendered, proposal=proposal, skipped=outcome.skipped)
     if bibliography and apply:
         out.applied_ids, _ = apply_pending(outcome.interaction_id, root=root)
         out.adoption = "approved"
@@ -136,20 +146,21 @@ def _search(plan: dict[str, Any], interaction_id: str, root: Path | None) -> tup
     return found, "\n".join(lines)
 
 
-def apply_pending(
+def apply_reporting(
     interaction_id: str,
     *,
     selected_index: int | None = None,
     approved_indices: list[int] | None = None,
     root: Path | None = None,
-) -> tuple[list[str], str]:
-    """Apply a pending proposal with the person's choices. Returns (the IDs it wrote, the adoption's commit).
+) -> tuple[list[str], list[dict[str, str]], str]:
+    """Apply a pending proposal with the person's choices. Returns (the IDs it wrote, what it left out and why
+    as ``{statement, why}``, the adoption's commit).
 
     Refused (``ValueError``) when the interaction isn't pending, or its prompt only answers (nothing to apply).
     """
     from latris.ai import prompts
     from latris.ai.call import READ_ONLY_PROMPTS
-    from latris.ai.interactions import apply_proposal, get_interaction, set_adoption
+    from latris.ai.interactions import apply_proposal, get_interaction, set_adoption, skipped
     from latris.repo.project import require_project
 
     paths = require_project(root)
@@ -178,6 +189,19 @@ def apply_pending(
     applied = apply_proposal(proposal, paths, interaction_id=record.id, model_id=record.model_id)
     _, sha = set_adoption(record.id, adoption="approved", approved_by=approver(paths.root), root=paths.root)
     _completed(record, paths, "approved")
+    return applied, skipped(proposal), sha
+
+
+def apply_pending(
+    interaction_id: str,
+    *,
+    selected_index: int | None = None,
+    approved_indices: list[int] | None = None,
+    root: Path | None = None,
+) -> tuple[list[str], str]:
+    """``apply_reporting`` for a caller that reads only what was written: (the IDs, the adoption's commit)."""
+    applied, _, sha = apply_reporting(interaction_id, selected_index=selected_index,
+                                      approved_indices=approved_indices, root=root)
     return applied, sha
 
 
@@ -254,5 +278,6 @@ def finish_task(
     after = _head(root)
     return Called(prompt_name=spec.name, model=outcome.model, interaction_id=outcome.interaction_id,
                   adoption=outcome.adoption, applied_ids=outcome.applied_ids, cost_usd=outcome.cost_usd,
-                  token_usage=outcome.token_usage, rendered=outcome.rendered, proposal=outcome.proposal_json,
-                  commit_sha=after if after != before else None)
+                  token_usage=outcome.token_usage,
+                  rendered=_saying_what_was_skipped(outcome.rendered, outcome.skipped), proposal=outcome.proposal_json,
+                  commit_sha=after if after != before else None, skipped=outcome.skipped)

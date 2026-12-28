@@ -28,7 +28,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
 - [`src/latris/step_templates/`](./src/latris/step_templates/) — starter data steps, one
   plain function per file, copied into a project when used: they import nothing of Latris
   (docs/engineering/DATA.md → "Templates"; the convention is at the top of the package). Each
-  ships with tests (`_tests.yaml` there), which come into the project as tests of the step.
+  ships with tests (`_tests.yaml` there), which come into the project as tests of the step; a grid
+  template's hand it a small NetCDF file (`_fixtures/` there, made by `tests/step_templates/_fixtures.py`).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library
@@ -621,7 +622,12 @@ work: of two tasks just claimed that name one
 file, the one first in the queue (`priority`, then the oldest, whatever the
 tier) keeps it, and the other steps back, saying so on its issue and
 freeing its empty branch (`clear` marks a task that is clear as being
-worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
+worked on, so the claim has a date). Where the session may not delete the
+branch, the step-back says so and frees the task all the same: an empty
+claim stepped back from takes nothing and holds no file, and of the
+builders that take the task back, the first to mark it after the step-back
+has it (`clear` tells the others; the `take-agent-ready-issue` skill says
+how). For a sent-back piece, `pieces` names the open
 pieces that hold the same files and which goes first (the one the other's
 `## Waits on` names, otherwise the queue's order); only that one is reworked
 now. A piece that is merged while its issue stays open (its hand-over said

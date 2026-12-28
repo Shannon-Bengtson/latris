@@ -22,11 +22,11 @@ What the file doesn't say is listed, never guessed. The one that matters most is
 
 A coordinate system says what the numbers in a geometry mean: degrees of longitude and latitude, or metres on some map projection. Two layers in different systems don't line up, even when they show the same place.
 
-Latris never converts one into another. Shapes reach your step in the system their file gives, are stored in the system your step returns them in, and are described and drawn in it. If a step needs another system, it converts in its own code (`regions.to_crs("EPSG:3577")`), where you can see it and review it, and the view of that step then says the coordinate system changed. A template that combines shapes with a grid refuses when the two are in different systems and names both, so a mismatch is something you are told, not something quietly worked around.
+Latris never converts one into another. Shapes reach your step in the system their file gives, are stored in the system your step returns them in, and are described and drawn in it. The one exception is a map preview, which reprojects the copy it draws into latitude and longitude and says so. If a step needs another system, it converts in its own code (`regions.to_crs("EPSG:3577")`), where you can see it and review it, and the view of that step then says the coordinate system changed. A template that combines shapes with a grid refuses when the two are in different systems and names both, so a mismatch is something you are told, not something quietly worked around.
 
 ## Across the antimeridian
 
-Places that straddle 180° of longitude (Fiji, the Aleutians, Chukotka) have features on both sides of the line. Latris gives such a layer an extent taken across the line, a box a few degrees wide whose west is greater than its east, and says it crosses. It doesn't move or wrap any coordinate.
+Places that straddle 180° of longitude (Fiji, the Aleutians, Chukotka) have features on both sides of the line. Latris gives such a layer an extent taken across the line, a box a few degrees wide whose west is greater than its east, and says it crosses. It doesn't move or wrap any coordinate. A map preview, which is only for drawing, cuts such an outline at the line so that it draws as two parts on either edge of the map.
 
 A single outline drawn across the line and not cut there looks, to any program, like one that runs the long way round the world. GeoJSON asks for such outlines to be cut at the line. Where one isn't, Latris reads it as written and lists it as "not found", since it can't tell which was meant.
 
@@ -60,6 +60,10 @@ The fingerprint of a set of shapes is worked out from its coordinate system, eac
 Latris tells which feature is which by the step's key (`--key` on `latris data step add`), or else by a column named `id` that both the input and the output have, with a different value for every feature. Without either, the input and the output are shown side by side and it isn't called a change.
 
 Whether a geometry changed is worked out from the stored shapes, not from the drawing, so a point that moved by a millimetre counts. Every count and statistic is over every feature; only the rows shown and the drawing are cut down for the screen, and they say so. `--drawn` sets how many features are drawn, `--sample` how many rows are shown and `--listed` how many changes are listed.
+
+## A map preview
+
+`latris data map <recipe> <step>` gives a map preview of a step's shapes, in the same format as a grid's (see the Gridded Data topic): the first `--features` features (2000 unless you say) as GeoJSON, outlines simplified and labelled so, each with its attributes. `--value <column>` names a numeric column to colour the features by: its values come with their range and a suggested scale. The colours are the app's. Shapes in another coordinate system are reprojected into latitude and longitude for the preview alone, and it says so; a feature lying wholly east of 180° comes out from -180 to 180, and one across the antimeridian is cut there. Past the cap (5000 features, about a megabyte) the outlines are simplified further, and then the last features left out, and it says so.
 
 ## What isn't here
 

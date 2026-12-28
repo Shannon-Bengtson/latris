@@ -8,7 +8,7 @@ here changes a dataset (docs/engineering/DATA.md → "What this replaced").
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,8 @@ _PANDAS_MISSING_MSG = (
     "  pip install pandas"
 )
 
-FORMATS: dict[str, DatasetFormat] = {".csv": "csv", ".tsv": "tsv", ".tab": "tsv"}  # a file's suffix → format
+# A file's suffix → format. A Parquet file is read by ``_parquet_tables.py``, which says how.
+FORMATS: dict[str, DatasetFormat] = {".csv": "csv", ".tsv": "tsv", ".tab": "tsv", ".parquet": "parquet"}
 
 
 def require_pandas() -> None:
@@ -39,29 +40,43 @@ def format_of(name: str) -> DatasetFormat:
     """The format a file name's suffix says its bytes are in; ``ValueError`` for one Latris doesn't read."""
     suffix = Path(name).suffix.lower()
     if suffix not in FORMATS:
-        raise ValueError(f"Unsupported file type {suffix or name!r}. Use .csv or .tsv for a table, .nc or a Zarr "
-                         "folder for a grid, or .gpkg, .geojson, .geoparquet or a zipped shapefile for shapes")
+        raise ValueError(f"Unsupported file type {suffix or name!r}. Use .csv, .tsv or .parquet for a table, .nc or a "
+                         "Zarr folder for a grid, or .gpkg, .geojson, .geoparquet or a zipped shapefile for shapes")
     return FORMATS[suffix]
 
 
 def read_table(file_path: Path, fmt: DatasetFormat) -> pd.DataFrame:
-    """Read bytes in *fmt* (``csv`` or ``tsv``) into a DataFrame; pandas infers each column's type."""
+    """Read bytes in *fmt* into a DataFrame: pandas infers each column's type of ``csv`` and ``tsv``, from
+    all of the column's values (``_reading``), so a column has one type whatever the file's size; a
+    ``parquet`` file's columns have the types the file gives them (``_parquet_tables.read``)."""
     require_pandas()
+    if fmt == "parquet":
+        from latris.operations import _parquet_tables
+
+        return _parquet_tables.read(Path(file_path))
     return pd.read_csv(file_path, **_reading(fmt))
 
 
-def read_table_batches(file_path: Path, fmt: DatasetFormat, rows: int) -> Iterator[pd.DataFrame]:
+def read_table_batches(file_path: Path, fmt: DatasetFormat, rows: int,
+                       text: Sequence[str] = ()) -> Iterator[pd.DataFrame]:
     """The same bytes read *rows* rows at a time, as ``read_table`` would read each run of rows alone. A
     column's type is inferred from each batch's own values, so it can differ between batches and from the
-    type ``read_table`` gives the whole column: ``_table_copy.py`` says when the two are sure to agree."""
+    type ``read_table`` gives the whole column: ``_table_copy.py`` says when the two are sure to agree.
+    The columns named in *text* aren't inferred: each value is the text the file holds (a missing value is
+    still missing), which is what ``read_table`` gives a column it settles as text."""
     require_pandas()
-    with pd.read_csv(file_path, chunksize=rows, **_reading(fmt)) as batches:
+    as_text: dict[str, Any] = {"dtype": dict.fromkeys(text, str)} if text else {}
+    with pd.read_csv(file_path, chunksize=rows, **_reading(fmt), **as_text) as batches:
         yield from batches
 
 
 def _reading(fmt: DatasetFormat) -> dict[str, Any]:
-    """How a table's bytes are read, whole or a batch at a time."""
-    return {"sep": "\t" if fmt == "tsv" else ",", "keep_default_na": True}
+    """How a table's bytes are read, whole or a batch at a time. ``low_memory`` is off so that pandas
+    settles a column's type from every value it is reading at once. Left on, it reads a large file in parts
+    of its own choosing and joins them, and a column that is numbers in one part and text in another comes
+    back as mixed Python values, which no table's fingerprint covers: whether a file could be used then
+    depended on its size (docs/engineering/DATA.md → "Datasets")."""
+    return {"sep": "\t" if fmt == "tsv" else ",", "keep_default_na": True, "low_memory": False}
 
 
 # ---------------------------------------------------------------------------

@@ -37,7 +37,7 @@ from latris.operations import pending_code, recipes
 from latris.operations._template_settings import Setting, read_settings
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
-from latris.repo.layout import ProjectPaths
+from latris.repo.layout import ProjectPaths, contained_path
 from latris.repo.project import require_project
 from latris.repo.yaml_io import dump_model, load_raw_text
 from latris.schema import new_id
@@ -267,18 +267,28 @@ def _template_file(paths: ProjectPaths, template: Template) -> tuple[str, list[P
 def template_tests(paths: ProjectPaths, recipe: Recipe, step: Step, template: str | None) -> Iterator[list[Path]]:
     """Inside, the tests *template* ships are in the test register as tests of *step* (DATA.md →
     "Templates": a template comes with its tests), and what is yielded is the file to commit with the step
-    (nothing when there is no template, or it ships no tests). A change refused inside leaves the register
-    as it was."""
-    from latris.operations import model_tests
+    (nothing when there is no template, or it ships no tests). A fixture file those tests name is copied
+    into the project first, when none of that name is there, and is yielded too. A change refused inside
+    leaves the register as it was and no fixture behind."""
+    from latris.operations import model_tests, step_tests
 
-    register = model_tests.with_template_tests(paths, recipe, step, template) if template else None
-    if register is None:
-        yield []
-        return
+    fixtures: list[Path] = []
+    for rel, data in (step_tests.template_fixtures(template) if template else {}).items():
+        file = contained_path(paths.root, paths.root / rel)
+        if not file.exists():
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+            fixtures.append(file)
     before = paths.tests_yaml.read_bytes() if paths.tests_yaml.exists() else None
     try:
-        yield [model_tests.save(paths, register)]
+        register = model_tests.with_template_tests(paths, recipe, step, template) if template else None
+        if register is None:
+            yield []
+            return
+        yield [*fixtures, model_tests.save(paths, register)]
     except BaseException:
+        for file in fixtures:
+            file.unlink(missing_ok=True)
         if before is None:
             paths.tests_yaml.unlink(missing_ok=True)
         else:

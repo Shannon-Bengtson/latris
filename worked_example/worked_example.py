@@ -2185,6 +2185,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["sd", "set-role", "Winter Inversion", "auxiliary"])
     ex.run(["sd", "set-role", "One Year", "constant"])
     ex.run(["sd", "set-constant", "One Year", "1", "--units", "year"])
+    ex.note("A value carries a check of its own. Checking the constant leaves the factor that holds it as it "
+            "was, and the value's line says who checked it.")
+    ex.run(["mature", "review", "One Year", "--attribute", "sd:constant"])
+    ex.run(["provenance", "One Year", "--attribute", "sd:constant"])
     ex.note("Strongest at the turn of each year: a cosine of the time within the year.")
     ex.run(["sd", "set-equation", "Winter Inversion", "1 + 0.3 * COS(2 * PI * MODULO(TIME, one_year) / one_year)",
             "--units", "dimensionless"])
@@ -3109,6 +3113,20 @@ def build_example(ex: WorkedExample) -> None:
             "change only the steps it touches run. --fresh runs every step regardless.")
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
     ex.run(["data", "run", "heart-by-age", "--output", "means", "--fresh"])
+    ex.note("A table that is already a Parquet file is registered as it is: the file is kept in the store "
+            "unchanged, with the column types it has, and no copy is made, because a step that asks for it "
+            "lazily can read the file in part itself. Its columns come from the file's schema and its rows "
+            "from its metadata. It has to be one file holding one table: a nested column and a folder of "
+            "Parquet parts are refused, with the reason.")
+    _survey_parquet = Path(_tempfile.gettempdir()) / "latris_demo_survey.parquet"
+    _pd.read_csv(_survey).to_parquet(_survey_parquet, index=False)
+    ex.run(["data", "add", str(_survey_parquet), "--name", "survey-parquet", "--description",
+            "The same survey, as a Parquet file."])
+    ex.run(["data", "show", "survey-parquet"])
+    _survey_parts = Path(_tempfile.gettempdir()) / "latris_demo_survey_parts.parquet"
+    _survey_parts.mkdir(exist_ok=True)
+    _pd.read_csv(_survey).to_parquet(_survey_parts / "part-0.parquet", index=False)
+    ex.run(["data", "add", str(_survey_parts), "--name", "survey-parts"], expect_fail=True)
     ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
             "don't run. Here the survey is held to ages it doesn't keep to.")
     _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[
@@ -3386,6 +3404,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
     ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
     ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("A map preview is what an app draws a grid with: the values of one slice, coarsened to a stated "
+            "budget, with their bounds in latitude and longitude, the units, the time steps and a suggested "
+            "scale, but no colours, which are the app's. Longitudes stored from 0 to 360 come out from -180 to "
+            "180. The values are in --json; a cell's series over time is a command of its own.")
+    ex.run(["data", "map", "heat", "spiked", "--at", "time=2024-01-03"])
+    ex.run(["data", "map-series", "heat", "spiked", "--latitude", "15", "--longitude", "120"])
+    ex.note("A preview is made from stored data only and never runs a step: a lazy grid nobody kept gives none, "
+            "and says why.")
+    ex.run(["data", "map", "heat", "passed"])
     ex.note("Shapes are a kind of dataset as well (they need latris[geo]): regions, lines or points with "
             "their attributes, from a GeoPackage, a GeoJSON or GeoParquet file, or a shapefile in a .zip. "
             "Latris reads how many features there are and of which geometry types, the coordinate system, the "
@@ -3447,6 +3474,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A step with no key is matched by a column named id, when what it read and its output both have "
             "one that names each feature once.")
     ex.run(["data", "shapes", "places", "mainland", "--sample", "2"])
+    ex.note("Shapes have the same map preview: simplified outlines as GeoJSON with their attributes, and with "
+            "--value a number per feature to colour them by, its range and a suggested scale.")
+    ex.run(["data", "map", "places", "corrected", "--value", "population"])
     ex.note("Each kind of data has a view of its own, and says so when asked for another's.")
     ex.run(["data", "view", "places", "corrected"], expect_fail=True)
     ex.note("Trying a draft step that makes shapes says what it made: its layer and its attributes.")
@@ -4154,6 +4184,29 @@ def build_example(ex: WorkedExample) -> None:
             "model must behave this way. An AI can propose and run tests, never confirm one or accept a "
             "failure.")
     ex.run(["test", "confirm", deeper])
+    ex.note("A person working without an agent can ask for tests: the `ProposeTests` prompt reads the model "
+            "and the kinds of test this model type can have, never a result, and proposes what the model must "
+            "do if it is right. Nothing is written until the proposal is applied. Here the (mocked) answer "
+            "holds two tests, and one names a factor the model doesn't have: it is skipped and reported, and "
+            "the other is written as proposed by an AI, waiting for a person to confirm it. Nothing is run.")
+    from latris.ai.interactions import list_interactions as _proposals_waiting
+    from latris.ai.proposals import ProposedTest as _ProposedTest
+    from latris.ai.proposals import TestsProposal as _TestsProposal
+
+    MockAdapter.shared().register_default(
+        response_cls=_TestsProposal,
+        result=ChatResult(
+            parsed=_TestsProposal(model_type="equation_model", proposals=[
+                _ProposedTest(kind="direction", observe="Discharge", change=["Channel width=+10%"],
+                              expect="increases", rationale="A wider channel carries more water."),
+                _ProposedTest(kind="direction", observe="Sediment load", change=["Flow depth=+10%"],
+                              expect="increases", rationale="Deeper, faster water moves more sediment."),
+            ]),
+            raw="(mock proposed tests)", model_id="mock-model",
+        ),
+    )
+    ex.run(["ai", "call", "run", "ProposeTests", "-i", "focus=the channel's geometry"])
+    ex.run(["ai", "apply", _proposals_waiting(adoption="pending", limit=1, root=Path.cwd())[0].id])
     ex.note("A test that no longer applies is retired with a reason. It leaves the active list and stays on "
             "the record with its run.")
     ex.run(["test", "retire", scour, "--rationale", "The bed has since been armoured."])
