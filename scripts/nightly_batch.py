@@ -265,10 +265,11 @@ def status(issue: dict, comments: list[dict], heads_now: dict[str, tuple[str, st
     hand-over, and the newest mark is ``issue_gate.py clear`` stepping back from an empty claim
     (``read_files`` makes it ``building`` again if its branch has a commit of its own).
     Also ``founder`` (the founder commented since the hand-over), ``busy`` (a builder marked it as being
-    worked on within ``LOCK``, and hasn't handed over or sent it back since), and what its hand-over says
+    worked on within ``LOCK``, and hasn't handed over or sent it back since), ``stepped`` (a builder stepped
+    back from it and nobody has handed it over since: ``issue_gate.retaken_by`` applies), and what its hand-over says
     it is built on (``on``, ``from``); ``stack`` then judges a ready piece against those."""
     out = {"state": "", "why": "", "handover": None, "heads": heads_now, "review": "none", "round": 0,
-           "founder": False, "busy": False, "on": {}, "from": {}, "layer": 1, "active": ""}
+           "founder": False, "busy": False, "on": {}, "from": {}, "layer": 1, "active": "", "stepped": False}
     now = now or dt.datetime.now(dt.UTC)
     if issue.get("state") == "closed":
         out["state"] = "closed"
@@ -290,6 +291,9 @@ def status(issue: dict, comments: list[dict], heads_now: dict[str, tuple[str, st
             working, stepped = comment, None
         elif body.startswith(STEPPED_BACK) and last_handover is None:
             working, stepped = None, comment
+    out["stepped"] = stepped is not None or (last_handover is None and any(
+        (c.get("user") or {}).get("login") == owner and (c.get("body") or "").startswith(STEPPED_BACK)
+        for c in comments))  # a step-back with no hand-over since, whoever has marked it after
     if working is not None and working.get("created_at"):
         out["busy"] = now - dt.datetime.fromisoformat(working["created_at"].replace("Z", "+00:00")) <= LOCK
     if last_handover is None:

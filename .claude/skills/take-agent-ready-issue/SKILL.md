@@ -113,11 +113,12 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
    exists, someone else has it: choose the next. The one exception is a task `candidates` offers
    with "`agent/issue-<n>` is an empty claim a builder stepped back from": its step-back couldn't
-   delete the branch, which still sits, with no commit of its own, at the `main` it was claimed
-   from. Claim it by moving that branch to the latest `main`, only if it is still at that commit:
-   `git fetch origin agent/issue-<n>`, then `git push --force-with-lease=refs/heads/agent/issue-<n>:$(git rev-parse FETCH_HEAD) origin HEAD:refs/heads/agent/issue-<n>`
-   (a fast-forward over `main`'s own history, refused if anyone pushed to the branch since). If
-   the push is refused, or says everything is up to date, another builder has it: choose the next. Right after the push, check that no builder that
+   delete the branch, which still sits, with no commit of its own, at an older `main`. Check that
+   it still holds no commit of its own (`git fetch origin agent/issue-<n>` and
+   `git merge-base --is-ancestor FETCH_HEAD origin/main`; if that fails, someone has work on it:
+   choose the next). Pushing to it proves nothing (the push above is a fast-forward, or "up to
+   date"): the claim is `clear`, below, whose mark is the first after the step-back or is told
+   another builder's was. Never force-push to it. Right after the push, check that no builder that
    started with you claimed a task in the same files:
    `python scripts/issue_gate.py clear --repo Shannon-Bengtson/latris --issue <n>`. When it says
    the task is clear (it marks the piece as being worked on for you), go on, and run it once more before your first push of work (a builder that

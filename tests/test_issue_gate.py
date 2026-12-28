@@ -640,3 +640,43 @@ def test_a_task_stepped_back_from_is_offered_again_and_its_empty_branch_can_be_c
          "user": {"login": OWNER}}]
     take, skip = issue_gate.candidates(repo, "standard")
     assert not take and "already has it" in skip[0][1]
+
+
+def test_a_task_taken_back_after_a_step_back_is_had_by_the_first_builder_to_mark_it(monkeypatch, tmp_path):
+    """Pushing to the empty branch proves nothing (a fast-forward, or "up to date"): the first ``working``
+    mark after the step-back is the claim, and a builder knows its own marks from another's."""
+    repo = f"{OWNER}/latris"
+    nb = issue_gate.nightly_batch
+    mine = {"number": 25, "state": "open", "body": TASK, "labels": []}
+    step = {"id": 1, "user": {"login": OWNER}, "body": nb.STEPPED_BACK + "\nStepped back.",
+            "created_at": "2026-12-28T10:00:00Z"}
+    comments = [step]
+    posted = iter(range(100, 200))
+
+    def gh(*argv, **kwargs):
+        if "POST" in argv:
+            made = {"id": next(posted), "user": {"login": OWNER}, "body": kwargs.get("stdin") or ""}
+            comments.append(made)
+            return json.dumps(made)
+        raise AssertionError(argv)
+    monkeypatch.setattr(nb, "_gh", gh)
+    monkeypatch.setattr(nb, "_pages", lambda _path: list(comments))
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: mine)
+    monkeypatch.setattr(nb, "pieces", lambda _owner: [_piece(25, "open", TASK, list(comments))])
+    _fake_changes(monkeypatch, {})
+    here, there = tmp_path / "here.json", tmp_path / "there.json"  # two builders' checkouts
+
+    # a builder that moved the branch and stopped before marking it holds nothing: the next one has it
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: here)
+    assert issue_gate.clear(repo, 25) == 0
+    # another builder, which pushed at the same moment, is told it came second
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: there)
+    assert issue_gate.clear(repo, 25) == 1
+    # the first one's second `clear`, before its first push of work, still finds the task its own
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: here)
+    assert issue_gate.clear(repo, 25) == 0
+    # with no step-back on the issue, nothing of this applies
+    comments[:] = []
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: there)
+    assert issue_gate.clear(repo, 25) == 0
+    assert issue_gate.retaken_by([], OWNER) is None
