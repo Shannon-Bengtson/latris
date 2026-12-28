@@ -3386,6 +3386,15 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "grid", "heat", "celsius", "--at", "time=2024-01-02", "--at", "lat=-40", "--cells", "3"])
     ex.note("A lazy grid nobody kept has nothing stored to show; the refusal says how to keep it.")
     ex.run(["data", "grid", "heat", "passed"], expect_fail=True)
+    ex.note("A map preview is what an app draws a grid with: the values of one slice, coarsened to a stated "
+            "budget, with their bounds in latitude and longitude, the units, the time steps and a suggested "
+            "scale, but no colours, which are the app's. Longitudes stored from 0 to 360 come out from -180 to "
+            "180. The values are in --json; a cell's series over time is a command of its own.")
+    ex.run(["data", "map", "heat", "spiked", "--at", "time=2024-01-03"])
+    ex.run(["data", "map-series", "heat", "spiked", "--latitude", "15", "--longitude", "120"])
+    ex.note("A preview is made from stored data only and never runs a step: a lazy grid nobody kept gives none, "
+            "and says why.")
+    ex.run(["data", "map", "heat", "passed"])
     ex.note("Shapes are a kind of dataset as well (they need latris[geo]): regions, lines or points with "
             "their attributes, from a GeoPackage, a GeoJSON or GeoParquet file, or a shapefile in a .zip. "
             "Latris reads how many features there are and of which geometry types, the coordinate system, the "
@@ -3447,6 +3456,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A step with no key is matched by a column named id, when what it read and its output both have "
             "one that names each feature once.")
     ex.run(["data", "shapes", "places", "mainland", "--sample", "2"])
+    ex.note("Shapes have the same map preview: simplified outlines as GeoJSON with their attributes, and with "
+            "--value a number per feature to colour them by, its range and a suggested scale.")
+    ex.run(["data", "map", "places", "corrected", "--value", "population"])
     ex.note("Each kind of data has a view of its own, and says so when asked for another's.")
     ex.run(["data", "view", "places", "corrected"], expect_fail=True)
     ex.note("Trying a draft step that makes shapes says what it made: its layer and its attributes.")

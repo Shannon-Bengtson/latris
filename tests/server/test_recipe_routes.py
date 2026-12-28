@@ -128,11 +128,13 @@ def test_no_route_runs_a_recipe(client: TestClient, root: Path) -> None:
         "/api/data/recipes/{recipe}/steps/{step}/chart",  # they run nothing
         "/api/data/recipes/{recipe}/steps/{step}/grid",  # nor does a grid step's view (#370): records and stored grids
         "/api/data/recipes/{recipe}/steps/{step}/shapes",  # nor that of a step that made shapes (#371)
+        "/api/data/recipes/{recipe}/steps/{step}/map",  # nor a map preview, from stored data only (#399)
+        "/api/data/recipes/{recipe}/steps/{step}/map-series",
         # building a recipe (#360) edits files and runs no step's code
         "/api/data/recipes/{recipe}/datasets", "/api/data/recipes/{recipe}/outputs/{step}",
         "/api/data/recipes/{recipe}/steps", "/api/data/recipes/{recipe}/steps/{step}",
         "/api/data/recipes/{recipe}/steps/{step}/rename"}
-    for read in ("view", "chart", "grid", "shapes"):
+    for read in ("view", "chart", "grid", "shapes", "map", "map-series"):
         assert set(client.get("/openapi.json").json()["paths"][f"/api/data/recipes/{{recipe}}/steps/{{step}}/{read}"]) == {"get"}
     assert not [p for p in paths if "run" in p.split("/") and p.startswith("/api/data")]
     for method in ("post", "put"):
