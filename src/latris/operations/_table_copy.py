@@ -243,10 +243,11 @@ def _as_settled(batch: pd.DataFrame, settled: dict[str, Any]) -> pd.DataFrame | 
     import pandas as pd
 
     columns: dict[str, Any] = {}
+    text_type = _text_type() if "text" in settled.values() else None
     for name, kind in settled.items():
         column = batch[name]
         if kind == "text":
-            if column.dtype != _text_type() or _seen(column) not in _TEXT:
+            if column.dtype != text_type or _seen(column) not in _TEXT:
                 return None
         elif _seen(column) not in _MAY_BE[kind]:
             return None
