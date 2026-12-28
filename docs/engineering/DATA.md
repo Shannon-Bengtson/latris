@@ -265,7 +265,8 @@ table ("Datasets", above).
 **Latris reprojects nothing.** Shapes are registered, handed to a step, stored, described and drawn in the
 coordinate system they came in; a layer that names none is handed on with none. A step that needs another
 system reprojects in its own code (`to_crs`), where the choice is seen, reviewed and recorded, and the view
-then says the coordinate system changed. A template that combines shapes with a grid, or two sets of shapes,
+then says the coordinate system changed. The one exception is a map preview, which reprojects the copy it
+draws, for display alone, and says so ("Map previews"). A template that combines shapes with a grid, or two sets of shapes,
 refuses when their coordinate systems differ, naming both ("Templates").
 
 **The extent across the antimeridian.** For a layer in longitude and latitude whose features lie on both
@@ -497,7 +498,12 @@ reads it records, as that input's fingerprint, the fingerprint of the run that m
 version is the fingerprint of the step run that made it", above). Such a step has nothing stored to reuse:
 when its fingerprint matches an earlier run's it isn't run, unless a step that reads it has to run, and
 then its function is called again, under the same watch, with no new record. A grid in memory when its step
-returns it is always fingerprinted and stored. A stored grid is Zarr (format 3), a tree in the store.
+returns it is always fingerprinted and stored. A stored grid is Zarr (format 3), a tree in the store. **Its
+chunks are Latris's**, whatever chunks the step's grid had: at most a million values each, cut so that a
+slice across the map at one time and one cell's series over time each read a few of them, and about as much
+as each other (`_grids.stored_chunks`). A grid handed over a time step a chunk, as many NetCDF files are,
+would otherwise make a ten-year daily series read 3650 chunks. The chunks don't touch the grid's
+fingerprint, which is of its values.
 
 ### What a step read: observed, not guaranteed
 
@@ -1015,10 +1021,21 @@ places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_pre
 - **Labelled as a preview**: `how` says how far it was coarsened or simplified, and that it is not for
   measuring. The range is over every cell of the slice, or every feature, not over what is drawn.
 - **In latitude and longitude, longitudes from -180 to 180** (a grid stored from 0 to 360 comes out
-  shifted; a feature wholly east of 180 is moved a turn west). A grid or shapes in another coordinate
-  system, or a grid whose latitude and longitude are two-dimensional coordinates, gives no preview yet and
-  says why; nothing is reprojected to make one, as everywhere else ("Shapes"). So does an empty grid, one
-  with no values along one of its dimensions: there is nothing to draw, and it says along which.
+  shifted; a feature wholly east of 180 is moved a turn west, and one across the antimeridian, whether it
+  runs past 180 or jumps from 180 to -180, is cut there into two parts, as GeoJSON asks).
+- **Reprojected or resampled for display only.** A preview is the one place Latris puts data into another
+  coordinate system, and only the copy it draws; the data, the store, the runner and every view stay as
+  they were ("Shapes"), and `how` says what was done. Shapes in a projected system are reprojected into
+  latitude and longitude. A grid on a rotated pole (CF `rotated_latitude_longitude`, worked out by Latris),
+  in a projected system its `grid_mapping` defines (through pyproj, which the `geo` extra brings), or with
+  two-dimensional latitude and longitude coordinates is first coarsened along its own rows and columns as
+  any grid is, then **resampled** onto as many regular latitudes and longitudes: each value the nearest
+  block's where the system's transform is known, otherwise the mean of the blocks that fall in it (a gap
+  inside the grid filled from its neighbours, never beyond its edge). The range is still over every
+  stored cell. A grid whose place can't be worked out (no `grid_mapping` and no coordinates that say they
+  are latitude and longitude, or a `grid_mapping` that can't be read) gives no preview and says why. So
+  does an empty grid, one with no values along one of its dimensions: there is nothing to draw, and it
+  says along which.
 - **A stated cap**: at most 400 values a side, 5000 features, and about a megabyte of JSON. A larger
   request is coarsened or simplified further (then the last features left out), never refused, and says so.
 - **From stored data only.** An output that wasn't kept (a lazy grid never computed) or isn't in this
@@ -1026,9 +1043,9 @@ places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_pre
   server can give one.
 
 `latris data map-series <recipe> <step> --latitude --longitude` (`GET …/map-series`) is a grid cell's values
-over time, for the app to show beside the map. Reprojection into a preview, rotated-pole grids, shapes across
-the antimeridian and a faster series on a long grid are
-[#468](https://github.com/Shannon-Bengtson/latris/issues/468). Drawing, colour maps and tiles are an app's.
+over time, for the app to show beside the map: on a grid not in latitude and longitude, of the cell nearest
+there in the grid's own coordinates. It reads only the chunks along that cell's place, a few on a stored
+grid (above, "Grids"). Drawing, colour maps and tiles are an app's.
 
 **A draft step is `latris data step try <recipe> <name>`** (`operations/recipe_drafts.py`): the options of
 `data step add`, or `--replace <step>` for a new version of one. It holds the recipe with the draft in it to
