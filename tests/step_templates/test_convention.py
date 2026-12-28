@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import latris.step_templates as package
+from tests.step_templates._inputs import handed, is_grid_template
 
 FOLDER = Path(package.__file__).parent
 NAMES = sorted(p.stem for p in FOLDER.glob("*.py") if p.stem != "__init__")
@@ -56,22 +57,37 @@ def test_a_template_is_one_function_with_its_name_and_version(name: str):
     function = getattr(module, name)
     assert function.__doc__, f"{name} must say what it does and every choice it makes"
     params = list(inspect.signature(function).parameters.values())
-    assert params[0].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD  # the table
-    assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in params[1:]), f"{name}: settings are keyword-only"
+    data = [p for p in params if p.kind is not inspect.Parameter.KEYWORD_ONLY]
+    assert data and all(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD for p in data)  # the table, or grids
+    assert params[:len(data)] == data, f"{name}: data arguments come first"
+    assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in params[len(data):]), \
+        f"{name}: settings are keyword-only"
+    assert len(data) == 1 or is_grid_template(function), f"{name}: a table template takes one table"
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_a_missing_setting_is_answered_with_what_to_give(name: str):
     """Left out, a required setting is a ValueError saying what to give, never Python's TypeError."""
-    import pandas as pd
 
     function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+    given = handed(function)
     try:
-        out = function(pd.DataFrame({"a": [1.0, 2.0]}))
+        out = function(*given)
     except ValueError as exc:
         assert "give" in str(exc).lower(), exc
     else:
-        assert isinstance(out, pd.DataFrame)  # every setting has a default
+        assert isinstance(out, type(given[0]))  # every setting has a default
+
+
+@pytest.mark.parametrize("name", [n for n in NAMES if is_grid_template(
+    getattr(importlib.import_module(f"latris.step_templates.{n}"), n))])
+def test_a_grid_template_refuses_a_table_saying_to_give_a_grid(name: str):
+    import pandas as pd
+
+    function = getattr(importlib.import_module(f"latris.step_templates.{name}"), name)
+    tables = [pd.DataFrame({"a": [1.0]}) for _ in handed(function)]
+    with pytest.raises(ValueError, match="as a grid"):
+        function(*tables, first_year=2000, last_year=2000) if name == "climatology" else function(*tables)
 
 
 # The words the founder settled for the templates' settings (latris#357, 2026-12-18): the library's

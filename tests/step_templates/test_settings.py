@@ -17,6 +17,7 @@ import pytest
 import latris.step_templates as package
 from latris.operations import recipe_edit
 from latris.operations._template_settings import SETTING_TYPES, read_settings, setting_items, setting_type
+from tests.step_templates._inputs import data_arguments, handed, is_grid_template
 
 FOLDER = Path(package.__file__).parent
 NAMES = sorted(p.stem for p in FOLDER.glob("*.py") if p.stem != "__init__")
@@ -38,7 +39,8 @@ def test_every_setting_has_a_type_and_a_help_line(name: str) -> None:
         assert (s.choices is not None) == (s.type == "choice")
         if s.type == "choice":
             assert s.choices and len(set(s.choices)) == len(s.choices)
-    assert template.inputs == ["table"]
+    assert template.inputs == data_arguments(function)
+    assert template.inputs == ["table"] or is_grid_template(function)
     assert template.summary.endswith(".") and "\n" not in template.summary
 
 
@@ -47,7 +49,6 @@ def test_a_required_setting_is_one_the_template_asks_for(name: str) -> None:
     """``(required)`` in the docstring is held to the code: such a setting defaults to None (so leaving it
     out is answered by the template), the file has the message that says to give it, and a template is
     refused with no settings exactly when it has a required one."""
-    import pandas as pd
 
     module = importlib.import_module(f"latris.step_templates.{name}")
     source = inspect.getsource(module)
@@ -58,7 +59,7 @@ def test_a_required_setting_is_one_the_template_asks_for(name: str) -> None:
         assert inspect.signature(function).parameters[setting].default is None
         assert re.search(rf"[Gg]ive {setting}[:=]", source), f"{name}: nothing says to give {setting}"
     try:
-        function(pd.DataFrame({"a": [1.0, 2.0]}))
+        function(*handed(function))
     except ValueError:
         assert required, f"{name} refuses a call with no settings, and marks none required"
     else:
