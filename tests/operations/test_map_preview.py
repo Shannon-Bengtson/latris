@@ -259,6 +259,22 @@ def test_a_table_step_has_no_map(root: Path) -> None:
         map_preview.step_map("heat", "table", root=root)
 
 
+def test_step_show_says_which_kind_of_data_a_steps_run_made(root: Path) -> None:
+    """An app asks which view shows a step before it asks for one: `data step show` names
+    the kind of data the step's newest successful run made, and nothing for a step that never ran."""
+    from fastapi.testclient import TestClient
+
+    from latris.operations import recipe_edit
+    from latris.server.app import create_app
+
+    client = TestClient(create_app(project_root=root))
+    shown = {s: client.get(f"/api/data/recipes/{r}/steps/{s}").json()["output_type"]
+             for r, s in (("heat", "warm"), ("heat", "table"), ("places", "kept"))}
+    assert shown == {"warm": "grid", "table": "table", "kept": "shapes"}
+    recipe_edit.add_step("heat", "again", run="steps/maps.py:same", inputs={"field": "tas"}, root=root)
+    assert client.get("/api/data/recipes/heat/steps/again").json()["output_type"] is None
+
+
 # ── Shapes ─────────────────────────────────────────────────────────────────────────────────────────────
 
 

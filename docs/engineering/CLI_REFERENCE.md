@@ -1015,7 +1015,9 @@ as a diff from the template's text, `other-version` when the file is of another 
 than this Latris ships, `own` or `missing`) and the `sentence` that says it ("from template `lag`,
 version 1, unmodified"), and the `text` of the file as it is now (empty when the file is missing; its
 line ends are `\n` whatever the file's are), read and never imported or run; line endings don't count as
-an edit. A hand edit is a step too: `set_cells`,
+an edit. It also gives the step's `output_type`: the kind of data its newest successful run made
+(`table`, `grid` or `shapes`, so an app knows whether `data view`, `data grid`, `data shapes` or `data map`
+shows it), and `null` when no run of it has succeeded. A hand edit is a step too: `set_cells`,
 `add_rows` and `remove_rows` find a row by its key and carry each edit's rationale.
 
 Trying a step before it joins the recipe ([DATA.md](DATA.md) → "Seeing each step": a draft step):

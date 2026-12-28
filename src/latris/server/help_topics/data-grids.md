@@ -68,6 +68,8 @@ The statistics, the counts and the list of largest changes are over the whole gr
 
 A preview has a cap (400 values a side, about a megabyte): a larger request is coarsened further, never refused, and says so. A grid in another coordinate system, or one whose latitude and longitude are two-dimensional, gives no preview yet and says why: Latris doesn't reproject it. A preview is made only from what is stored, so a lazy grid nobody kept gives none until the step is kept and run. `latris data map-series <recipe> <step> --latitude 15 --longitude 120` gives the values over time at the nearest cell.
 
+In the app, select a step that made a grid on the recipe and switch the centre to **Data**: the grid is on a map. **Input**, **Output** and **What changed** switch between the grid the step read (when it read another step's, which has a preview; a dataset has none yet), the grid it made, and the output less the input, cell by cell, when Latris compared the two and both previews are of the same cells, not coarsened (otherwise it says why). The slider moves through the time steps, and a click on a cell shows its values over time beside the map. A step that made shapes shows them the same way; under **What changed** its features are coloured added, changed or removed by the step's key, as `latris data shapes` lists them, and a click on a feature shows its attributes.
+
 ## What isn't here yet
 
 Regridding and reprojection are steps you write. Polygons and other shapes are a kind of data of their own (see the Shapes topic). A draft step that makes a grid (`latris data step try`) shows its statistics, not the full view.

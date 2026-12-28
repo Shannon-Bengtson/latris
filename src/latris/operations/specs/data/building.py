@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, Done, OpContext, Opt, operation
+from latris.schema.recipes import DataType
 
 if TYPE_CHECKING:
     pass
@@ -187,7 +188,9 @@ class CodeShown(_Shown):
 
 
 class StepDetail(_Shown):
-    """A step of a recipe, and where its code came from."""
+    """A step of a recipe, and where its code came from. ``output_type`` is the kind of data the step's
+    newest successful run made (``table``, ``grid`` or ``shapes``), so an app knows which view shows it:
+    None when no run of it has succeeded."""
 
     recipe: str
     step: StepShown
@@ -195,6 +198,7 @@ class StepDetail(_Shown):
     origin: str  # who or what wrote the step: human-direct, ai-proposed, …
     checked: bool  # whether a person has checked it
     rationale: str
+    output_type: DataType | None = None
 
 
 @operation("data.step.show", cli="data step show", route=("GET", f"{STEPS}/{{step}}"), step=STEP,
@@ -202,12 +206,14 @@ class StepDetail(_Shown):
 def step_show(inp: StepInput, ctx: OpContext) -> StepDetail:
     """Show a step: what it reads, its settings, who wrote it, where its code came from ("from template
     lag, version 1, unmodified", or "edited from", with the edit), and the code itself: the text of its
-    file. Reads files; runs nothing."""
-    from latris.operations import recipe_edit
+    file, and the kind of data its newest successful run made. Reads files; runs nothing."""
+    from latris.operations import recipe_edit, recipes
 
     recipe, step, code = recipe_edit.show_step(inp.recipe, inp.step, root=ctx.root)
+    made = [r for r in recipes.list_runs(recipe=recipe.id, root=ctx.root) if r.step_id == step.id and r.succeeded]
     return StepDetail(recipe=recipe.name, step=_step_shown(recipe, step), origin=step.origin,
-                      checked=step.checked is not None, rationale=step.rationale, code=_code_shown(step, code))
+                      checked=step.checked is not None, rationale=step.rationale, code=_code_shown(step, code),
+                      output_type=(made[-1].output_type or "table") if made else None)
 
 
 def _code_shown(step: Any, code: Any) -> CodeShown:
