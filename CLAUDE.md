@@ -622,7 +622,12 @@ work: of two tasks just claimed that name one
 file, the one first in the queue (`priority`, then the oldest, whatever the
 tier) keeps it, and the other steps back, saying so on its issue and
 freeing its empty branch (`clear` marks a task that is clear as being
-worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
+worked on, so the claim has a date). Where the session may not delete the
+branch, the step-back says so and frees the task all the same: an empty
+claim stepped back from takes nothing and holds no file, and of the
+builders that take the task back, the first to mark it after the step-back
+has it (`clear` tells the others; the `take-agent-ready-issue` skill says
+how). For a sent-back piece, `pieces` names the open
 pieces that hold the same files and which goes first (the one the other's
 `## Waits on` names, otherwise the queue's order); only that one is reworked
 now. A piece that is merged while its issue stays open (its hand-over said
