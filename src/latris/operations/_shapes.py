@@ -62,7 +62,8 @@ def require_shapes_libraries() -> None:
 def format_of(path: Path) -> str | None:
     """The format of a file of shapes, by its name: ``gpkg``, ``geojson``, ``geoparquet`` (also a
     ``.parquet`` file that says it holds geometry) or ``shapefile`` (a ``.zip`` holding a ``.shp``). None for
-    anything else, a Parquet file that says nothing of geometry among it (it is a table). ``ValueError`` for what is nearly one, saying what to give instead."""
+    anything else, a Parquet file that says nothing of geometry among it (it is a table). ``ValueError`` for
+    what is nearly one, saying what to give instead."""
     path = Path(path)
     if path.is_dir():
         return None

@@ -206,7 +206,6 @@ def _checked(paths: ProjectPaths, fingerprint: str, what: str, came_from: str) -
 
 def load_source(source: Source, root: Path | ProjectPaths | None = None) -> Loaded:
     """Read what *source* holds. Without pandas (``latris[data]``), says how to install it."""
-    from latris.operations import _parquet_tables
     from latris.operations._tables import read_table, require_pandas
 
     require_pandas()
@@ -220,10 +219,7 @@ def load_source(source: Source, root: Path | ProjectPaths | None = None) -> Load
                              "a table: "
                              "add a step that turns it into a table to a recipe, and name that output "
                              "(<recipe>/<output>)")
-        where = dataset_bytes(dataset, paths)
-        if dataset.format == _parquet_tables.FORMAT:  # read as registering fingerprinted it, a row group at a time
-            return Loaded(source, _parquet_tables.read(where, f"dataset {dataset.name!r}"), dataset.fingerprint)
-        return Loaded(source, read_table(where, dataset.format), dataset.fingerprint)
+        return Loaded(source, read_table(dataset_bytes(dataset, paths), dataset.format), dataset.fingerprint)
     run = _latest_run(source, paths)
     if run is None or run.stored_as is None or run.output is None:
         assert source.recipe is not None

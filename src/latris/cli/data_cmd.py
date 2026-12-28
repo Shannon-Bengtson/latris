@@ -33,8 +33,8 @@ console = Console()
 @app.command("add")
 @handle_cli_errors
 def add(
-    file: Path = typer.Argument(..., help="A CSV, TSV or Parquet file (a table); a NetCDF file or a Zarr folder (a grid; "
-                                "needs latris[grid]); or a GeoPackage, GeoJSON or GeoParquet file or a shapefile "
+    file: Path = typer.Argument(..., help="A CSV, TSV or Parquet file (a table); a NetCDF file or a Zarr folder (a "
+                                "grid; needs latris[grid]); or a GeoPackage, GeoJSON or GeoParquet file or a shapefile "
                                 "in a .zip (shapes; needs latris[geo]). Its bytes go to the project's data store, "
                                 "outside git."),
     name: str = typer.Option(None, "--name", help="Name to refer to it by; default: the file name. A name already "

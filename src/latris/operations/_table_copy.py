@@ -1,7 +1,8 @@
 """The Parquet copy of a table dataset, made when it is registered (docs/engineering/DATA.md → "Datasets",
 "A large table, lazily").
 
-A table dataset's bytes are a CSV or TSV file, which can't be read in part. So registering one also puts
+A table dataset registered from a CSV or TSV file has bytes that can't be read in part (one registered
+from a Parquet file can, and has no copy: ``_parquet_tables.py``). So registering one also puts
 its table in the store as Parquet and records the table's fingerprint, and a step that asks for the dataset
 lazily scans that copy: the runner reads no table to prepare it. The copy is made a batch of rows at a
 time, and its fingerprint is worked out from the copy itself, a column of a row group at a time

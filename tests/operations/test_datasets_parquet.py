@@ -314,3 +314,41 @@ def test_an_uploaded_parquet_file_is_registered(project: Path, parquet_file: Pat
     refused = client.post("/api/datasets/upload",
                           files={"file": ("odd.parquet", sink.getvalue().to_pybytes(), "application/octet-stream")})
     assert refused.status_code == 422 and "nested" in refused.text
+
+
+# ── A run on a host's runner ────────────────────────────────────────────────────────────────────────
+
+
+def test_a_hosted_run_reads_a_parquet_dataset_as_a_run_here_does(project: Path, parquet_file: Path, tmp_path: Path) -> None:
+    """The request carries the dataset's file and its format, and the runner's folder reads it by that
+    format: the record it sends back is the one a run here writes."""
+    from latris.operations import recipe_edit, recipe_runner, recipes
+    from tests.testing.fake_runner import FakeRunner
+
+    registered, _ = ds_ops.add_dataset(parquet_file, root=project)
+    steps = ProjectPaths(project).data_steps_dir
+    steps.mkdir(parents=True)
+    (steps / "river.py").write_text("def wet(table):\n    return table[table['wet']]\n", encoding="utf-8")
+    git.run_git(["add", "data/steps"], cwd=project)
+    git.run_git(["commit", "-m", "steps"], cwd=project)
+    recipe_edit.new_recipe("wet-years", root=project)
+    recipe_edit.add_dataset("wet-years", "levels", root=project)
+    recipe_edit.add_step("wet-years", "wet", run="steps/river.py:wet", inputs={"table": "levels"}, root=project)
+    recipe_edit.set_output("wet-years", "wet", root=project)
+
+    request, files = recipe_runner.request_for_run("wet-years", root=project)
+    [(name, item)] = request.inputs.items()
+    assert (name, item.format, item.kind) == ("levels", "parquet", "table") and list(files) == [registered.fingerprint]
+    runner = FakeRunner(tmp_path / "sandbox")
+    run = recipe_runner.start_run(runner, "wet-years", root=project)
+    runner.start(run.run_id)
+    runner.finish(run.run_id)
+    assert recipe_runner.follow(runner, run.run_id, project).state == "finished"
+    done = recipe_runner.settle(runner, run.run_id, project)
+    assert done.settled, done
+    [hosted] = recipes.list_runs(root=project)
+    assert hosted.succeeded and hosted.isolated and hosted.rows == 2
+    assert hosted.inputs == {"table": registered.table_fingerprint}
+    outcome, _ = recipes.run("wet-years", root=project, fresh=True)
+    [here] = outcome.runs
+    assert (here.output, here.inputs, here.stored_as) == (hosted.output, hosted.inputs, hosted.stored_as)

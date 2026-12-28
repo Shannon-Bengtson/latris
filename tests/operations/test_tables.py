@@ -53,10 +53,20 @@ class TestFiles:
         assert _vals(back["b"]) == ["x, y", None]
         assert _vals(back["c"]) == [1.5, None]
 
-    @pytest.mark.parametrize("name", ["f.xlsx", "f", "f.parquet"])
+    @pytest.mark.parametrize("name", ["f.xlsx", "f", "f.feather"])
     def test_a_format_latris_doesnt_read_is_refused(self, name):
-        with pytest.raises(ValueError, match="Use .csv or .tsv"):
+        with pytest.raises(ValueError, match="Use .csv, .tsv or .parquet for a table"):
             format_of(name)
+
+    def test_a_parquet_file_is_a_table_read_with_the_types_it_has(self, tmp_path):
+        """#494: it used to be refused. ``tests/operations/test_datasets_parquet.py`` holds how it is read."""
+        frame = pd.DataFrame({"a": [1, 2], "b": ["x, y", None], "c": [1.5, None]})
+        frame.to_parquet(tmp_path / "f.parquet", index=False)
+        assert format_of("f.PARQUET") == format_of("f.parquet") == "parquet"
+        back = read_table(tmp_path / "f.parquet", "parquet")
+        assert back["a"].tolist() == [1, 2] and back["a"].dtype == "int64"
+        assert _vals(back["b"]) == ["x, y", None]
+        assert _vals(back["c"]) == [1.5, None]
 
     def test_infer_column_specs(self):
         frame = pd.DataFrame(

@@ -120,7 +120,8 @@ def add_dataset(
     of its own, and the same bytes registered again get one when they had none. A Parquet file is kept as
     it is, with no copy: it is read in part itself, so the object its registration names to scan is its own,
     and its columns, rows and table's fingerprint are read from it a row group at a time
-    (``_parquet_tables.py``, which also says what is refused: a nested column, a folder of parts). Registering a file under a
+    (``_parquet_tables.py``, which also says what is refused: a nested column, a folder of parts).
+    Registering a file under a
     name already registered is a new version of that dataset: the bytes get a new fingerprint, the earlier
     ones go to its ``history``, and a person's check of it is cleared, as what was checked is no longer what
     is there. The same bytes again change nothing (no commit: ``None``), unless the dataset had no copy of

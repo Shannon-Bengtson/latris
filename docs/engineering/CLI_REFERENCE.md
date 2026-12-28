@@ -790,7 +790,7 @@ options in `options`).
 ## Data
 
 ```bash
-latris data add <file.csv|.tsv|.nc|folder.zarr|.gpkg|.geojson|.geoparquet|shapefile.zip> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
+latris data add <file.csv|.tsv|.parquet|.nc|folder.zarr|.gpkg|.geojson|.geoparquet|shapefile.zip> [--name NAME] [--description TEXT] [--location WHERE] [--reference KEY]
                                          # the bytes to the data store, the registration committed
 latris data list                         # name, rows, columns, fingerprint, where from
 latris data show <name>                  # columns and types, fingerprint, size, when retrieved, earlier versions
@@ -801,7 +801,10 @@ latris data remove <name>                # the registration and the evidence abo
 (`data/datasets.yaml`): the bytes' `fingerprint`, `size` and `retrieved_at`, where they came from
 (`location`: `--location` as given, or else the file's path in the project, or its name when it is outside),
 the reference it is cited by (`--reference`, stored as `reference_id`), its `kind` (`table`) and `format`
-(`csv` or `tsv`), and its columns. A table is also put in the store as a Parquet copy that a step asking
+(`csv`, `tsv` or `parquet`), and its columns. A table that is already a Parquet file is kept as that file,
+with the column types it has, and a step asking for it lazily reads it in part directly: no copy is made
+(`table_stored_as` is its own `fingerprint`); a nested column, a column type a table's fingerprint doesn't
+cover and a folder of Parquet parts are refused, saying why. A CSV or TSV table is also put in the store as a Parquet copy that a step asking
 for it lazily reads in part, named on the registration with the table's fingerprint (`table_stored_as`,
 `table_fingerprint`; DATA.md → "Datasets" says which tables get one). A name already registered with changed
 bytes is a new version: a new fingerprint, the earlier bytes kept in `history`, and a person's check cleared.

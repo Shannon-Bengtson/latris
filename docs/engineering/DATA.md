@@ -151,7 +151,7 @@ exist: Frictionless Table Schema for tables (columns, types, units, missing-valu
 conventions for grids (dimensions, units, calendar), read from the file where it follows them;
 extent and coordinate system as STAC writes them for anything spatial.
 
-A table (a CSV or TSV file) is kept in the store twice: the bytes it was registered with, and a Parquet
+A table registered from a CSV or TSV file is kept in the store twice: the bytes it was registered with, and a Parquet
 copy of its table, made when it is registered and named on the registration with the table's
 fingerprint (`table_stored_as`, `table_fingerprint`; `operations/_table_copy.py`). The copy is what a
 step that asks for the dataset lazily scans (below, "A large table, lazily"), and it is one of the
@@ -178,6 +178,29 @@ the registration, so a person's check of the dataset is cleared and a sign-off a
 for an earlier state (PROVENANCE.md → "What a sign-off covers"). Where pyarrow
 isn't installed (it comes with the `data` extra; reading a CSV file needs pandas alone) a table is
 registered without a copy, the same way.
+
+**A Parquet file is kept as it is** ([#494](https://github.com/Shannon-Bengtson/latris/issues/494); `operations/_parquet_tables.py`).
+A table that is already a Parquet file (`.parquet`; its `format` is `parquet`) is registered as that
+file: its bytes go to the store unchanged and no copy is made, since the file can be read in part
+itself. Its registration names the file's own object as the one a lazy step scans (`table_stored_as`
+is its `fingerprint`), its columns come from the file's schema, its rows from the file's metadata,
+and its table's fingerprint is read a column of a row group at a time, so registering never holds the
+table whole. The table is read one way, whole by the loader and in part at registration, so the two
+agree for any file:
+
+- the columns are the file's, in the file's order. What pandas wrote beside the schema (which columns
+  were an index) isn't read, so an index pandas wrote is a column like any other, as it is to a step
+  that scans the file;
+- a whole number or true/false column stays what it is where a value is missing (pandas' nullable
+  types), and is the plain type where none is, as the same data read from CSV is; a date is a datetime
+  at midnight; a dictionary column is a category.
+
+So the same table registered from CSV and from Parquet has one table fingerprint, wherever its types
+survive CSV. What isn't one table is refused when it is registered, saying why: a file that can't be
+opened as Parquet, a nested column (a list, a struct, a map), a column of a type a table's
+fingerprint doesn't cover (a decimal, a time of day, bytes), two columns of one name, and a folder of
+Parquet parts. A Parquet file that says it holds geometry is GeoParquet, and is shapes (below,
+"Shapes").
 
 **One run, one fingerprint for a dataset.** The registration's fingerprint is the table's as it read
 where the copy was made, and a step handed the dataset whole records the table as it reads here.
@@ -592,7 +615,7 @@ def one_year(table: ds.Dataset, *, year):
   (above, "What a step read").
 - **The object is checked first**, like any read from the store: its bytes are re-hashed against
   their fingerprint before the scan is opened. That reads the file in blocks and keeps none of it.
-- **A dataset** is in the store as the bytes it was registered with (a CSV or TSV file), which
+- **A dataset** registered from a CSV or TSV file is in the store as those bytes, which
   can't be read in part, and as a Parquet copy of its table, made when it was registered (above,
   "Datasets"). A step that asks for the dataset lazily scans that copy, and its input's fingerprint
   is the one on the registration: the runner reads no table to prepare it, and only such a step has
@@ -603,6 +626,11 @@ def one_year(table: ds.Dataset, *, year):
   Either copy isn't one of the step's own files (above): the scan reads it through pyarrow, which
   the runner doesn't see, but a step that opens the copy itself is stopped like any other store
   object.
+- **A dataset registered from a Parquet file** has no copy: the scan is over the dataset's own
+  object, the file it was registered with, and the input's fingerprint is the registration's, the
+  same one a step handed the table whole records. Nothing is put in the store to prepare it. That
+  object is the dataset's registered file, so it is one of the step's own files, as it is for any
+  step that reads the dataset.
 - **The library** is pyarrow's own dataset scan. pyarrow is in the `data` extra already, for the
   stored tables, so nothing joins it. Stored tables are written with the row group size pyarrow
   already used (`operations/data_kinds.py::ROW_GROUP_ROWS`), now written out, so their bytes are as

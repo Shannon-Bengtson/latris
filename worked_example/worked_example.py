@@ -3109,6 +3109,20 @@ def build_example(ex: WorkedExample) -> None:
             "change only the steps it touches run. --fresh runs every step regardless.")
     ex.run(["data", "run", "heart-by-age", "--output", "means"])
     ex.run(["data", "run", "heart-by-age", "--output", "means", "--fresh"])
+    ex.note("A table that is already a Parquet file is registered as it is: the file is kept in the store "
+            "unchanged, with the column types it has, and no copy is made, because a step that asks for it "
+            "lazily can read the file in part itself. Its columns come from the file's schema and its rows "
+            "from its metadata. It has to be one file holding one table: a nested column and a folder of "
+            "Parquet parts are refused, with the reason.")
+    _survey_parquet = Path(_tempfile.gettempdir()) / "latris_demo_survey.parquet"
+    _pd.read_csv(_survey).to_parquet(_survey_parquet, index=False)
+    ex.run(["data", "add", str(_survey_parquet), "--name", "survey-parquet", "--description",
+            "The same survey, as a Parquet file."])
+    ex.run(["data", "show", "survey-parquet"])
+    _survey_parts = Path(_tempfile.gettempdir()) / "latris_demo_survey_parts.parquet"
+    _survey_parts.mkdir(exist_ok=True)
+    _pd.read_csv(_survey).to_parquet(_survey_parts / "part-0.parquet", index=False)
+    ex.run(["data", "add", str(_survey_parts), "--name", "survey-parts"], expect_fail=True)
     ex.note("A check that fails marks the step's output as failed: the run stops there, and the steps after it "
             "don't run. Here the survey is held to ages it doesn't keep to.")
     _recipes.create_recipe("under-forties", datasets={"survey": "survey"}, outputs=["means"], root=est_root, steps=[
