@@ -120,7 +120,7 @@ def make(root: Path, file_path: Path, fmt: DatasetFormat) -> TableCopy | None:
     rows = 0
     for batch in read_table_batches(file_path, fmt, BATCH_ROWS):
         if names is None:
-            names, header = [str(name) for name in batch.columns], batch
+            names, header = [str(name) for name in batch.columns], batch.head(0)
         if not _plain(batch, names):
             return None
         for name in names:
