@@ -7,8 +7,6 @@ until ``INTERPRETATION_CHUNK`` does.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from latris.exporters import markdown, report
@@ -16,18 +14,18 @@ from latris.exporters.packs import ALL_SECTIONS, ANALYSIS, APPENDIX, CONFIDENCE,
 from latris.exporters.report import structure
 from latris.operations.interpret_registry import INTERPRET_SECTION_REGISTRY
 from latris.repo.layout import ProjectPaths
-from latris.testing import build_full_report
+from tests.exporters import full_report
 
 MAJORS = [SUMMARY, THE_MODEL, ANALYSIS, CONFIDENCE, APPENDIX]
 
 
-def _build(base: Path) -> Path:
-    return build_full_report(base / "full")
+# One worker runs this file and test_pack_coverage.py, so the project they share is built once in a run.
+pytestmark = pytest.mark.xdist_group(full_report.GROUP)
 
 
 @pytest.fixture
 def paths(built_once) -> ProjectPaths:
-    return ProjectPaths(built_once(_build))
+    return ProjectPaths(built_once(full_report.build))
 
 
 def _headings(text: str, level: int) -> list[str]:

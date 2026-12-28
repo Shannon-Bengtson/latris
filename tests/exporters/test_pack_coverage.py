@@ -13,8 +13,6 @@ and held to it there, so what holds here holds for them.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from markdown_it import MarkdownIt
 
@@ -23,7 +21,8 @@ from latris.exporters.packs import ALL_SECTIONS, PACKS, PART_CHUNKS
 from latris.exporters.report import structure
 from latris.exporters.report.context import READER_PACKS
 from latris.repo.layout import ProjectPaths
-from latris.testing import FULL_REPORT_FINDINGS, build_full_report
+from latris.testing import FULL_REPORT_FINDINGS
+from tests.exporters import full_report
 
 # What a reader sees when a section is in the report: its heading, at whatever level the pack gives it.
 # Two sections have none of their own: the foundation opens the report with the question, and a reader
@@ -61,13 +60,13 @@ SHOWS = {
 NO_HEADING = {"foundation", "interpretation"}  # found in the text instead
 
 
-def _build(base: Path) -> Path:
-    return build_full_report(base / "full")
+# One worker runs this file and test_report_structure.py, so the project they share is built once in a run.
+pytestmark = pytest.mark.xdist_group(full_report.GROUP)
 
 
 @pytest.fixture
 def paths(built_once) -> ProjectPaths:
-    return ProjectPaths(built_once(_build))
+    return ProjectPaths(built_once(full_report.build))
 
 
 def _has(text: str, section: str) -> bool:
