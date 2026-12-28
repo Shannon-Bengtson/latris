@@ -100,7 +100,7 @@ def add_dataset(
 ) -> tuple[Dataset, str | None]:
     """Register a file, or a folder: its bytes go to the data store, its registration is committed.
 
-    A CSV or TSV file is a table. A NetCDF file or a Zarr folder is a grid (``kind`` ``grid``; needs
+    A CSV, TSV or Parquet file is a table. A NetCDF file or a Zarr folder is a grid (``kind`` ``grid``; needs
     ``latris[grid]``): its registration says what it holds (``Dataset.grid``: variables, dimensions, units,
     calendar and coordinate system, read from the file where it follows the CF conventions, and what the file
     doesn't say). A folder is stored as a tree: each file an object, and a manifest naming them. A GeoPackage,
@@ -117,7 +117,10 @@ def add_dataset(
     and its registration names that copy and the table's fingerprint (``table_stored_as``,
     ``table_fingerprint``; ``_table_copy.py``), so a step that asks for it lazily reads only what it uses; a
     new version gets a copy
-    of its own, and the same bytes registered again get one when they had none. Registering a file under a
+    of its own, and the same bytes registered again get one when they had none. A Parquet file is kept as
+    it is, with no copy: it is read in part itself, so the object its registration names to scan is its own,
+    and its columns, rows and table's fingerprint are read from it a row group at a time
+    (``_parquet_tables.py``, which also says what is refused: a nested column, a folder of parts). Registering a file under a
     name already registered is a new version of that dataset: the bytes get a new fingerprint, the earlier
     ones go to its ``history``, and a person's check of it is cleared, as what was checked is no longer what
     is there. The same bytes again change nothing (no commit: ``None``), unless the dataset had no copy of
@@ -218,18 +221,21 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
     """Read what is at *file_path* as the kind of data it is, store its bytes, and give what a registration
     says of it: the bytes' fingerprint, size and format, the fields that describe it (``facts``), and a few
     words for the commit (``what``). What can't be read is refused before anything is stored."""
-    from latris.operations import _grids, _shapes
+    from latris.operations import _grids, _parquet_tables, _shapes
 
     nothing: dict[str, Any] = {"rows": None, "columns": [], "grid": None, "shapes": None, "files": None,
                                "schema_info": None, "table_stored_as": None, "table_fingerprint": None}
     grid_format = _grids.format_of(file_path)
     if file_path.is_dir() and grid_format is None:
+        _parquet_tables.refuse_folder(file_path)
         raise ValueError(f"{file_path.name} is a folder that isn't a Zarr folder (it has no zarr.json or .zgroup): "
-                         "a dataset is a CSV or TSV file, a NetCDF file or a Zarr folder, or a file of shapes "
+                         "a dataset is a CSV, TSV or Parquet file, a NetCDF file or a Zarr folder, or a file of shapes "
                          "(a GeoPackage, GeoJSON, GeoParquet, or a shapefile in a .zip)")
     shapes_format = None if grid_format is not None else _shapes.format_of(file_path)
     if shapes_format is not None:
         return _read_shapes(root, file_path, shapes_format, nothing)
+    if grid_format is None and _parquet_tables.is_file(file_path):
+        return _read_parquet(root, file_path, nothing)
     if grid_format is None:
         from latris.operations import _table_copy
         from latris.operations._tables import format_of, infer_column_specs, read_table, require_pandas
@@ -282,6 +288,24 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
             "what": f"a grid: {len(info.variables)} variable{'' if len(info.variables) == 1 else 's'} over "
                     f"{', '.join(f'{d} ({n})' for d, n in info.dimensions.items()) or 'no dimensions'}",
             "facts": {**nothing, "kind": "grid", "grid": info, "files": files}}
+
+
+def _read_parquet(root: Path, file_path: Path, nothing: dict[str, Any]) -> dict[str, Any]:
+    """``_read_for_registration`` for a table that is a Parquet file (``_parquet_tables.py``): its columns
+    from the file's schema, its rows from its metadata, and its table's fingerprint read a column of a row
+    group at a time, so the table is never held whole. The file is kept as it is and no copy is made: the
+    object a lazy step scans (``table_stored_as``) is the file's own."""
+    from latris.operations import _parquet_tables
+    from latris.operations._tables import require_pandas
+
+    require_pandas()
+    described = _parquet_tables.describe(file_path)  # refuses what isn't one table, before anything is stored
+    fingerprint = store.put_file(root, file_path)
+    return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": _parquet_tables.FORMAT,
+            "what": f"{described.rows} rows, {len(described.columns)} columns",
+            "facts": {**nothing, "kind": "table", "rows": described.rows, "columns": described.columns,
+                      "schema_info": {"columns": [c.name for c in described.columns]},
+                      "table_stored_as": fingerprint, "table_fingerprint": described.fingerprint}}
 
 
 def _read_shapes(root: Path, file_path: Path, fmt: str, nothing: dict[str, Any]) -> dict[str, Any]:

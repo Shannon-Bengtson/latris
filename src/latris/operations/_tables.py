@@ -39,7 +39,7 @@ def format_of(name: str) -> DatasetFormat:
     """The format a file name's suffix says its bytes are in; ``ValueError`` for one Latris doesn't read."""
     suffix = Path(name).suffix.lower()
     if suffix not in FORMATS:
-        raise ValueError(f"Unsupported file type {suffix or name!r}. Use .csv or .tsv for a table, .nc or a Zarr "
+        raise ValueError(f"Unsupported file type {suffix or name!r}. Use .csv, .tsv or .parquet for a table, .nc or a Zarr "
                          "folder for a grid, or .gpkg, .geojson, .geoparquet or a zipped shapefile for shapes")
     return FORMATS[suffix]
 
