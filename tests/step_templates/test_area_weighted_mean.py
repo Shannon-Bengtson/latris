@@ -201,3 +201,13 @@ def test_a_time_coordinate_that_isn_t_dates_in_the_standard_calendar_once_each_i
         area_weighted_mean(gap, regions, key="basin")
     with pytest.raises(ValueError, match="no time dimension 'when'"):
         area_weighted_mean(_field(), regions, key="basin", time="when")
+
+
+def test_no_regions_give_the_same_columns_and_no_rows() -> None:
+    field = _field(days=3)
+    regions = _regions(a=(0, 0, 1, 1))
+    some = area_weighted_mean(field, regions, key="basin")
+    none = area_weighted_mean(field, regions.iloc[:0], key="basin")
+    assert len(none) == 0
+    assert list(none.columns) == list(some.columns)
+    assert dict(none.dtypes) == dict(some.dtypes)

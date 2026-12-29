@@ -244,7 +244,8 @@ def area_weighted_mean(
     ``missing`` (any missing cell in the region makes the region's mean missing at that time). A region not
     wholly over the grid's cells is ``outside``: ``refuse`` (refused, naming it and how much is outside) or
     ``ignore`` (averaged over the part over the grid; missing when no part is). Longitudes are compared as
-    written, never wrapped: regions from -180 to 180 over a grid from 0 to 360 are partly outside it.
+    written, never wrapped: regions from -180 to 180 over a grid from 0 to 360 are partly outside it. No
+    regions give a table with the same columns and no rows.
 
     The grid must be in latitude and longitude: its CF grid mapping when one is named, longitude and
     latitude on WGS 84 (EPSG:4326) when none is. The regions' coordinate system must be the same one;
@@ -303,6 +304,14 @@ def area_weighted_mean(
             frame[column] = mean
             columns[column] = name
         placed.append((label, columns))
+    if not placed:  # no regions: no rows, and the columns a table of regions would have
+        empty = {key: regions[key].iloc[:0].reset_index(drop=True)}
+        for dim in blank.dims:
+            empty[str(dim)] = pd.Series(blank[dim].values[:0] if dim in blank.coords else [], dtype=(
+                blank[dim].dtype if dim in blank.coords else "int64"))
+        for name in names:
+            empty[name] = pd.Series([], dtype=float)
+        return pd.DataFrame(empty)
     frame = frame.drop_vars(names)
     whole = frame.compute().to_dataframe()  # one pass over a lazy field, for every region and variable
     tables = []
