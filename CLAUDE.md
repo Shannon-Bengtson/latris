@@ -62,7 +62,10 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (the weekly mutation report; TESTING.md → "Weekly"), `wait_for_pypi.py`
   (how Publish's `follow-ups` waits until pip can install a release; see "The
   four repos and a release"), `smoke_wheel.py` (run by CI against the
-  installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
+  installed wheel; TESTING.md → "The built wheel"), `refresh_constraints.py`
+  (writes `.github/ci-constraints.txt`, the exact versions CI installs for the
+  tests, and says what a refresh would move; a change to `pyproject.toml`'s
+  dependencies runs it with `--keep`; TESTING.md → "What CI installs"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
   "Versioning"), `publish_repeat.py` (asked by Publish's first job: whether
