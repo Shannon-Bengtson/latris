@@ -16,8 +16,8 @@ machine isn't CI's), and, where the repository pins the versions CI installs
 (``scripts/refresh_constraints.py --check``). A scheduled agent runs it weekly in its own session;
 ``.github/workflows/health.yml`` runs it when started by hand. It writes Markdown to stdout (and to the
 job summary in a workflow), and exits 1 on a known vulnerability in a dependency, a test that fails with
-today's releases of the dependencies, CI's suite over its limit at the median, or a section that crashed. Everything else is
-information.
+today's releases of the dependencies, CI's suite over its limit at the median, or a section that crashed.
+Everything else is information.
 
     python scripts/health_report.py --src src/latris --ratchet tests/complexity_exceptions.txt ...
 
