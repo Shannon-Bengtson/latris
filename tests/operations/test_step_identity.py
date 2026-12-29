@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import shutil
-import stat
 import subprocess
 from pathlib import Path
 
@@ -21,6 +19,7 @@ from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import iter_jsonl, load_model
 from latris.schema import StepRun
 from latris.schema.recipes import CODE_NOTE, CodeIdentity, Environment, Recipe, Step, StepCheck
+from tests.store_objects import remove_object
 
 RAIN = "station,day,rain\na,1,2.0\na,2,\nb,1,5.5\nb,2,1.0\n"
 
@@ -229,9 +228,7 @@ def test_a_stored_output_that_is_gone_is_made_again(root: Path) -> None:
     from latris.repo import store
 
     before = _first(root)
-    gone = store.path(root, before["grown"].stored_as)  # type: ignore[arg-type]
-    os.chmod(gone, stat.S_IRUSR | stat.S_IWUSR)  # a stored object is read-only, and Windows won't delete one
-    gone.unlink()
+    remove_object(root, before["grown"].stored_as)  # type: ignore[arg-type]
     outcome, _ = recipes.run("chain", root=root)
     assert outcome.reused == ["filled", "totals"]
     assert store.path(root, before["grown"].stored_as).is_file()  # type: ignore[arg-type]
@@ -256,11 +253,8 @@ def test_a_renamed_step_runs_again_and_is_named_as_it_is_now(root: Path) -> None
 
 def test_a_step_whose_input_cannot_be_read_still_records_its_code_and_environment(root: Path) -> None:
     from latris.operations import datasets
-    from latris.repo import store
 
-    gone = store.path(root, datasets.get_dataset("rain", root=root).fingerprint)
-    gone.chmod(0o644)
-    gone.unlink()  # its bytes aren't in the store
+    remove_object(root, datasets.get_dataset("rain", root=root).fingerprint)  # its bytes aren't in the store
     outcome, _ = recipes.run("chain", root=root)
     failed = outcome.runs[0]
     assert not failed.succeeded and failed.error

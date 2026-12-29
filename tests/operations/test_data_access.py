@@ -15,6 +15,7 @@ from latris.operations import datasets as ds_ops
 from latris.operations.init import init_project
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
+from tests.store_objects import remove_object
 
 RAIN = "station,day,rain\na,1,2.0\na,2,\nb,1,5.5\nb,2,1.0\n"
 STEPS = '''
@@ -45,9 +46,7 @@ def root(built_once) -> Path:
 
 
 def _drop_object(root: Path, fingerprint: str) -> None:
-    target = store.path(root, fingerprint)
-    os.chmod(target, stat.S_IWUSR | stat.S_IRUSR)
-    target.unlink()
+    remove_object(root, fingerprint)
 
 
 def _change_object(root: Path, fingerprint: str) -> None:

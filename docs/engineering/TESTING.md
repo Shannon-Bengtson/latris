@@ -82,6 +82,18 @@ named (`tests/encoding_probe.py`, which the suite itself never collects).
 
 A library of someone else's that trips the warning gets one `ignore` line there, with the library named.
 
+**A test removes a store object with `tests.store_objects.remove_object(root, fingerprint)`**, never with
+`unlink` or `os.remove`. The store makes every object read-only, and Windows refuses to delete a read-only
+file where Linux and macOS allow it, so a test that deleted one by hand to play "the bytes are gone" passed
+everywhere but Windows, and three releases stopped on it (#548). The helper removes an object as the store's
+own removal does. Every run refuses any other deletion of a file under a store's `objects` folder made from
+a test's own code, on every machine (`tests/store_objects.py`, installed by `tests/conftest.py`,
+`pytest_configure`): the test fails with a `HandRemovalError` naming the helper, even when it made the file
+writable first, or deleted it by its name inside a folder held open (`dir_fd`, read through `/proc` on Linux).
+The store removing its own objects (`trim`) and a whole folder's removal (`shutil.rmtree`,
+a `TemporaryDirectory` ending, pytest clearing a test's folder) are let through; `tests/test_store_objects.py`
+holds both.
+
 Two things this does not catch, both left to the full matrix. A fault only Windows has for another
 reason: a file still open when it is deleted, a path's separators, text printed to a console that is
 not UTF-8. And a line that runs only in a process a test starts (`python -c`, a script): that process
@@ -173,6 +185,7 @@ what to do.
 | `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/report/assemble.py::SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and moves none out of the major section the report's structure places it under (`exporters/report/structure.py`; `tests/exporters/test_report_structure.py` holds that structure: every section placed exactly once, chosen sections laid out by it, an unknown one refused), and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
 | `tests/step_templates/test_convention.py` | Every step template follows the convention its package states (`latris/step_templates/__init__.py`), since a template is copied into people's projects and must stand alone: one public function named as its file, `TEMPLATE` and `VERSION`, no import beyond pandas, settings keyword-only, a required setting left out refused with what to give, settings in the library's words (`into` with `overwrite`, `rationale`, `statistic`, `remove_`; never `target`, `reason`, `func` or `drop_`) (that each leaves its input unchanged is checked in its own tests). |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
+| `tests/test_store_objects.py` | A test removes a store object through `tests.store_objects.remove_object` alone: any other deletion of one from a test's code fails on every machine, as Windows makes it fail ("Every machine"). |
 | `tests/repo/test_store.py::test_the_store_folder_is_touched_by_the_store_alone` | The data store is a chokepoint (ARCHITECTURE.md → "The chokepoint files"): no module but `repo/store.py` (and `repo/layout.py`, which gives the paths) uses the store's paths, by attribute or by import, so every object is written atomically, read-only and checked by its fingerprint. |
 | `tests/test_layering.py` | The layers hold: the import contracts in `pyproject.toml` (`[tool.importlinter]`, run with import-linter from the `dev` extra) pass; no module imports another package's private name, beyond the per-file counts in `tests/layering_exceptions.txt`, which only go down; the contract against cycles inside `operations/` ignores no more imports than that file's `acyclic` line, which only goes down too; nothing outside `repo/` calls `run_git`; and `.graph-tooling` is spelled as a path in `repo/layout.py` only. |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
@@ -288,7 +301,10 @@ the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The Dev Dri
 folders, all kept, came to more than that (8.3 GB on Linux on 2026-12-24, when a release stopped on it,
 #481): so a passing test's `tmp_path` is removed as the test ends and a failing one's is kept to look at
 (`tmp_path_retention_policy = "failed"` in `pyproject.toml`; the same run then peaked at 440 MB). A fixture's folder made with
-`tmp_path_factory` (a `built_once` project) stays for the run.
+`tmp_path_factory` (a `built_once` project) stays for the run. pytest removes a passing test's folder with
+`shutil.rmtree(..., ignore_errors=True)`, which on Windows leaves every read-only file (a store object, a
+git object) without saying so; so on Windows `tests/conftest.py` (`pytest_runtest_teardown`) clears the
+read-only flag under the test's `tmp_path` first (`tests/store_objects.py`, `writable_tree`).
 
 Windows is still the slowest machine by far, and it slowed faster than the suite grew: 30 minutes for
 6,597 tests on 2026-12-10, 54 for 9,720 on 2026-12-24 (Linux: 8 and 11). So CI runs Windows as three
