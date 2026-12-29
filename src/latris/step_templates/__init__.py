@@ -78,7 +78,11 @@ grid they are handed, so the file runs with whatever reads the grid, and listing
 grid library. A setting that names variables of the grid is ``variables``, a list; a template refuses a
 table, and a time coordinate that isn't dates in the standard calendar. Their helpers are written out the
 same in each file, between the ``# --- shared`` markers; ``tests/step_templates/test_grid_templates.py``
-checks they stay the same. Days are matched by month and day, never by day of the year (docs/engineering/
+checks they stay the same. The third, ``area_weighted_mean``, is handed shapes beside its grid (``regions``, a
+GeoDataFrame, as the runner hands shapes over) and returns a table: it works out the geometry of cells and
+regions with ``shapely``, the one library a template may import, inside its function and never at the top of
+its file, so that listing the templates still needs none; anything else it does through the methods of what
+it is handed. Days are matched by month and day, never by day of the year (docs/engineering/
 DATA.md → "A recorded step that was wrong").
 
 Each template ships with tests of its own, in ``_tests.yaml`` beside these files: a small table, the
@@ -87,7 +91,8 @@ settings to run it with, what to read from the output and the known answer, writ
 as tests of the step it was added for. A new template adds its list there;
 ``tests/step_templates/test_shipped_tests.py`` holds every template to having one, and each to passing.
 A grid template's test hands each input a small NetCDF file instead (``file: tests/fixtures/<template>_
-<input>.nc``; latris#507): the file ships in ``_fixtures/`` under that name and is copied into the project
+<input>.nc``; latris#507), and shapes a GeoJSON file (``<template>_<input>.geojson``; latris#372): the file ships in
+``_fixtures/`` under that name and is copied into the project
 with the step. ``tests/step_templates/_fixtures.py`` makes those files, and the same test holds each to
 what it makes; change one there and write it again, never by hand.
 

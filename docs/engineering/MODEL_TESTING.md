@@ -326,7 +326,8 @@ place of a model type's setup and observation:
   or a registered `dataset`. `dates` names the columns of rows or of a CSV
   file to read as dates. A fixture `file` that is NetCDF hands the step a
   grid, read whole and as a run hands one over (DATA.md → "Grids"), so it is
-  kept small. Every input the step's function requires must be
+  kept small; one that is GeoJSON or a GeoPackage hands it shapes, read as a
+  dataset of shapes is (DATA.md → "Shapes"). Every input the step's function requires must be
   given: the test never reads the recipe's own data.
 - **Its settings** are the step's own, as the recipe has them. A test that
   came with a template states its own (`params`), since it holds the
@@ -377,7 +378,7 @@ with known answers (`step_templates/_tests.yaml`). Adding a step from a
 template, or keeping a draft of one, writes them into the register as tests
 of that step, in the same commit, recorded as `imported`; nothing runs until
 `latris test run`. A fixture file one of them names (a grid template's small
-NetCDF files, `step_templates/_fixtures/`) is copied to the path the test
+NetCDF files, and the area-weighted mean's GeoJSON file of regions, `step_templates/_fixtures/`) is copied to the path the test
 gives, under `tests/fixtures/`, in that commit too, unless the project
 already holds a file there, which is left as it is. They pass on the template as shipped, and one fails when
 an edit to the project's copy changes what it holds.
@@ -535,8 +536,9 @@ not a person's model.
 - Running step tests where Latris is hosted: with a host's runner
   ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)). A step
   test hands a step a grid from a NetCDF fixture file only
-  ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)): a
-  registered grid dataset isn't handed to one, nor are shapes.
+  ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)), and shapes
+  from a GeoJSON or GeoPackage one only: a registered grid or shapes dataset
+  isn't handed to one.
 
 ## Sources
 

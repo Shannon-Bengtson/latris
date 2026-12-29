@@ -13,7 +13,8 @@
 # of the grid the step makes it reads a variable (`column`) at the cells whose coordinates have the values
 # `where` gives. `tests/step_templates/_fixtures.py` makes those files and says what each holds: a
 # temperature `tas` that depends only on the calendar day (the month plus a hundredth of the day), daily
-# over 2000 to 2005 at two latitudes, and its climatology by month and day.
+# over 2000 to 2005 at two latitudes, and its climatology by month and day. Shapes are handed a GeoJSON file
+# the same way (`file: tests/fixtures/<template>_<input>.geojson`): the area-weighted mean's regions.
 # `tests/step_templates/test_shipped_tests.py` holds every template to having at least one, and each to
 # passing on the template as shipped.
 
