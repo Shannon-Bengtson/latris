@@ -8,7 +8,11 @@ place: communicate.report
 
 Report mode assembles project material into exportable documents. It combines project data, model structure, provenance, evidence, findings, and Interpret-phase prose.
 
-Reports are per-formalism: the report is scoped to one model type: the one you were working on when you opened **Communicate**, or the project's first. The model structure, findings, and interpretation are filtered to that formalism's view; project-level material (evidence, references, history) is shared. Each formalism remembers its own section selection, voice, and depth.
+## What a report covers
+
+A report covers the whole model: every model type's diagrams, findings and interpretation. That is what the shared link and the chat connector give, and what the app downloads unless you choose otherwise. To download one model type's report alone, choose it under **Covers** in the report's toolbar: the model structure, findings and interpretation are then filtered to that formalism's view, and project-level material (evidence, references, history) is shared. The section selection, voice and depth are remembered for the model type you were working on when you opened **Communicate**.
+
+For the same model, pack and scope, the report says the same thing in the app's Markdown and Word downloads, on the shared link and in chat; only what the format needs differs (Word draws the diagrams and charts as pictures, the hosted page links to itself). No download asks an AI to write anything: the model's structure and its history are described in the plain wording worked out from the model, so two downloads of an unchanged model read the same. What an AI helped write in Interpret, and you kept, is in the report as you saved it. (`latris export md` on the command line still has the AI write that text unless you give `--no-ai`.)
 
 ## Section types
 
