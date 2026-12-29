@@ -209,8 +209,10 @@ holds and in what order (a missing value kept as the text the file writes it wit
 numbers, text or decimals), and differs from one pandas to the next, so no batch's own values
 settle it. Such a dataset is registered from the whole table, as every table once was, and its copy
 is that table, stored with its fingerprint: nothing has to be settled, and only then is the whole
-table held. Whether it stays so is
-[#553](https://github.com/Shannon-Bengtson/latris/issues/553).
+table held. It stays so, by decision
+([#553](https://github.com/Shannon-Bengtson/latris/issues/553)): such files are rare, the only cost
+is memory while one is registered, and reading that column alone, or giving it a rule of its own in
+the loader, would add a second way of reading or change what datasets already registered read as.
 
 A table with no fingerprint at all (a column
 of true and false with gaps) has no copy, and a step that asks
