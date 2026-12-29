@@ -89,8 +89,9 @@ everywhere but Windows, and three releases stopped on it (#548). The helper remo
 own removal does. Every run refuses any other deletion of a file under a store's `objects` folder made from
 a test's own code, on every machine (`tests/store_objects.py`, installed by `tests/conftest.py`,
 `pytest_configure`): the test fails with a `HandRemovalError` naming the helper, even when it made the file
-writable first. The store removing its own objects (`trim`) and pytest clearing a test's folder are let
-through; `tests/test_store_objects.py` holds both.
+writable first. The store removing its own objects (`trim`) and a whole folder's removal (`shutil.rmtree`,
+a `TemporaryDirectory` ending, pytest clearing a test's folder) are let through; `tests/test_store_objects.py`
+holds both.
 
 Two things this does not catch, both left to the full matrix. A fault only Windows has for another
 reason: a file still open when it is deleted, a path's separators, text printed to a console that is
