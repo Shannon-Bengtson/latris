@@ -44,6 +44,7 @@ def wheel(index: Path, name: str, version: str, *, requires: tuple[str, ...] = (
 def pyproject(project: Path, *, dependencies: str = '"alpha>=1,<3"') -> None:
     project.mkdir(exist_ok=True)
     (project / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["builder>=1"]\n'
         '[project]\nname = "made-up"\nversion = "1"\nrequires-python = ">=3.11"\n'
         f"dependencies = [{dependencies}]\n"
         '[project.optional-dependencies]\ndev = ["beta>=1"]\nunused = ["delta"]\n', encoding="utf-8")
@@ -53,9 +54,10 @@ def pyproject(project: Path, *, dependencies: str = '"alpha>=1,<3"') -> None:
 def made_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     """A project, an index, and the script run on them: ``run("--check")`` gives the exit code."""
     if refresh.find_uv() is None:
-        # CI installs uv for this test (ci.yml), so there a missing uv is a failure; a machine without it
-        # can't run the script either.
-        assert not os.environ.get("CI"), "uv isn't installed, so the refresh script can't be tested"
+        # CI's test job installs uv for this test and says so (ci.yml, LATRIS_TEST_NEEDS_UV), so there a
+        # missing uv is a failure. Anywhere else the suite runs without uv (a person's machine, another
+        # workflow), the script can't run either, and these are skipped.
+        assert not os.environ.get("LATRIS_TEST_NEEDS_UV"), "uv isn't installed, so the refresh script can't be tested"
         pytest.skip("uv isn't installed (`pip install uv`)")
     index, project = tmp_path / "index", tmp_path / "project"
     wheel(index, "alpha", "1.0")
@@ -66,6 +68,9 @@ def made_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     wheel(index, "beta", "1.1", requires=("gamma>=1; sys_platform == 'win32'",))
     wheel(index, "gamma", "1.0")
     wheel(index, "delta", "1.0")
+    wheel(index, "builder", "1.0")
+    wheel(index, "builder", "1.1", requires=("helper",))  # what builds the project, and what that needs
+    wheel(index, "helper", "1.0")
     wheel(index, "tool", "0.1")
     wheel(index, "tool", "0.2")
     pyproject(project)
@@ -90,13 +95,15 @@ def test_a_refresh_pins_the_newest_each_range_allows_for_every_python_and_system
         "alpha==1.5 ; python_full_version < '3.12'",
         "alpha==2.0 ; python_full_version >= '3.12'",
         "beta==1.1",
+        "builder==1.1",
         "gamma==1.0 ; sys_platform == 'win32'",
+        "helper==1.0",
         "tool==0.2",
     ]
     found = refresh.parse(made_up.file.read_text(encoding="utf-8"))
     assert (found.refreshed, found.extras, found.also) == (DAY, ("dev",), ("tool",))
     said = capsys.readouterr().out
-    assert "5 package(s) moved" not in said and "4 package(s) moved (5 pins)" in said
+    assert "6 package(s) moved (7 pins)" in said
     assert "- beta: new, 1.1" in said
     assert "- alpha: new, 1.5 (where python_full_version < '3.12'), 2.0 (where python_full_version >= '3.12')" in said
 
@@ -106,7 +113,7 @@ def test_check_says_the_file_is_current_and_changes_nothing(made_up, capsys) -> 
     before = made_up.file.read_bytes()
     capsys.readouterr()
     assert made_up("--check") == 0
-    assert "is the newest the ranges allow (4 pins, refreshed 2026-12-29)" in capsys.readouterr().out
+    assert "is the newest the ranges allow (6 pins, refreshed 2026-12-29)" in capsys.readouterr().out
     assert made_up.file.read_bytes() == before
 
 
@@ -190,6 +197,7 @@ def test_another_file_and_project_are_named(made_up, tmp_path: Path) -> None:  #
     elsewhere = tmp_path / "elsewhere" / "pins.txt"
     assert made_up("--file", str(elsewhere), "--extra", "unused") == 0
     assert "delta==1.0" in pins(elsewhere) and "beta==1.1" not in pins(elsewhere)
+    assert "builder==1.1" in pins(elsewhere)  # whatever the extras, the project is built to be installed
     assert not made_up.file.exists()
 
 

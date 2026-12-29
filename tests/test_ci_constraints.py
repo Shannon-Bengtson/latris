@@ -3,7 +3,7 @@
 A run should go red because a change of ours is wrong, never because a dependency released a version
 between the pull request's run and the release's. So every install step of ``ci.yml`` that feeds the
 tests names the constraints file, the file pins everything ``pyproject.toml`` names for the extras CI
-installs, in each environment CI has, and every pin is a version ``pyproject.toml`` allows: the file
+installs and to build the project, in each environment CI has, and every pin is a version ``pyproject.toml`` allows: the file
 narrows what CI installs, never what people may install. The job that builds the wheel stays unpinned on
 purpose, so the newest versions are still tried there.
 
@@ -36,7 +36,17 @@ SYSTEMS = {
     "macos": {"sys_platform": "darwin", "os_name": "posix", "platform_system": "Darwin", "platform_machine": "arm64"},
     "windows": {"sys_platform": "win32", "os_name": "nt", "platform_system": "Windows", "platform_machine": "AMD64"},
 }
+# The extras the tests need (#545): the workflow installs at least these, and the file pins them, whatever
+# either says of itself.
+REQUIRED_EXTRAS = {"server", "data", "dev"}
+# What a build needs that no metadata names: hatchling asks for `editables` when the project is installed
+# with `-e`, and pip builds a dependency that has no wheel and no build system of its own with setuptools.
+BUILD_NEEDS = ("editables", "setuptools")
 FIX = "run `python scripts/refresh_constraints.py --keep` and commit the file"
+
+
+def _steps(text: str) -> list[tuple[str, dict]]:
+    return [(name, step) for name, job in YAML(typ="safe").load(text)["jobs"].items() for step in job.get("steps", [])]
 
 
 def _installs(text: str) -> list[tuple[str, str]]:
@@ -68,6 +78,13 @@ def workflow_problems(text: str) -> list[str]:
                        f"versions there (`{line}`)")
         if job != UNPINNED_JOB and not pinned:
             out.append(f"the `{job}` job installs without the constraints file (`{line}`): add `-c {NAME}`")
+    # pip builds the project (and a dependency with no wheel) in an environment of its own, which reads
+    # the file only from PIP_BUILD_CONSTRAINT: `-c` doesn't reach it (nor, since pip 25.3, does PIP_CONSTRAINT).
+    for job, step in _steps(text):
+        if job != UNPINNED_JOB and re.search(r'pip install .*-e\s+"?\.', str(step.get("run", ""))) \
+                and not str((step.get("env") or {}).get("PIP_BUILD_CONSTRAINT", "")).endswith("/" + NAME):
+            out.append(f"the `{job}` job builds the project without the constraints file: set PIP_BUILD_CONSTRAINT "
+                       "on the step that installs it")
     # A cache made with other versions is not restored: pip's, and mypy's (whose answer depends on the
     # dependencies' own type information).
     for name, job in YAML(typ="safe").load(text)["jobs"].items():
@@ -101,10 +118,11 @@ def _header(field: str) -> list[str]:
 
 
 def _named(extras: list[str]) -> list[Requirement]:
-    """What ``pyproject.toml`` names for the core install and those extras."""
+    """What ``pyproject.toml`` names for the core install and those extras, and to build the project."""
     with (ROOT / "pyproject.toml").open("rb") as fh:
-        project = tomllib.load(fh)["project"]
-    lines = list(project["dependencies"])
+        whole = tomllib.load(fh)
+    project = whole["project"]
+    lines = list(project["dependencies"]) + list(whole["build-system"]["requires"])
     for extra in extras:
         lines += project["optional-dependencies"][extra]
     return [Requirement(line) for line in lines]
@@ -166,8 +184,19 @@ def test_the_caches_take_the_constraints_file_into_their_keys() -> None:
     assert any("mypy cache key" in p for p in workflow_problems(without_mypy))
 
 
+def test_an_install_of_the_project_that_builds_it_unpinned_is_caught() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert text.count("PIP_BUILD_CONSTRAINT: ") == 2  # the tests' install, and the worked example's
+    without = re.sub(r"\n +env:\n +PIP_BUILD_CONSTRAINT: [^\n]+", "", text)
+    assert "PIP_BUILD_CONSTRAINT: " not in without
+    found = [p for p in workflow_problems(without) if "builds the project without" in p]
+    assert len(found) == 2
+
+
 def test_the_file_is_for_the_extras_ci_installs() -> None:
-    assert set(_header("extras")) == _installed_extras(WORKFLOW.read_text(encoding="utf-8"))
+    installed = _installed_extras(WORKFLOW.read_text(encoding="utf-8"))
+    assert installed >= REQUIRED_EXTRAS, f"ci.yml no longer installs {sorted(REQUIRED_EXTRAS - installed)}"
+    assert set(_header("extras")) == installed
     # A tool an install step names beside the project is pinned too, and the file says so.
     pinned = {name for name, _, _ in _pins()}
     for job, line in _installs(WORKFLOW.read_text(encoding="utf-8")):
@@ -181,7 +210,8 @@ def test_the_file_is_for_the_extras_ci_installs() -> None:
 
 def test_every_named_package_has_one_pin_inside_its_range_wherever_ci_runs() -> None:
     pins = _pins()
-    named = _named(_header("extras")) + [Requirement(tool) for tool in _header("also")]
+    named = _named(sorted(REQUIRED_EXTRAS | set(_header("extras"))))
+    named += [Requirement(name) for name in (*_header("also"), *BUILD_NEEDS)]
     assert len(named) > 30
     for env in _environments():
         for req in named:

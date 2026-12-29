@@ -152,7 +152,7 @@ what to do.
 |-------|------|
 | `tests/server/test_routes_are_tested.py` | Every server route is named by some test. Only latris's own routes count: routes a plugin adds (`latris.server_plugins`) are tested where the plugin lives. The routes latris itself adds when a host supplies a runner for recipes aren't in a server with no plugin, so this guard doesn't see them: `tests/server/test_recipe_runner_routes.py` tests each, with `tests/testing/fake_runner.py` registered by a test plugin. |
 | `tests/test_worked_example_coverage.py` | Every CLI command appears in the worked example. |
-| `tests/test_ci_constraints.py` | CI installs pinned versions: every install step of `ci.yml` that feeds the tests names `.github/ci-constraints.txt` (the `build` job, which tries the wheel against the newest versions, doesn't), and the file has one pin, inside `pyproject.toml`'s range, for every package the installed extras name, on each system and Python CI runs ("What CI installs"). |
+| `tests/test_ci_constraints.py` | CI installs pinned versions: every install step of `ci.yml` that feeds the tests names `.github/ci-constraints.txt` and gives it to pip's builds (the `build` job, which tries the wheel against the newest versions, doesn't), and the file has one pin, inside `pyproject.toml`'s range, for every package the `server`, `data` and `dev` extras, the core install and the build name, on each system and Python CI runs ("What CI installs"). |
 | `tests/operations/test_formalisms.py` | Every model type is complete: its plugin, spec field, analyses, foundations entry, help topic. |
 | `tests/test_no_type_branches.py`, `tests/operations/test_no_type_branches.py` | Shared code doesn't branch on a model type's name (the first scans the whole package outside each type's own modules; the second the shared layers — operations, exporters, server, ai, diff — with a wider pattern). Both take the type ids from the registry. |
 | `tests/test_no_type_tables.py` | Shared code doesn't *name* a model type either: nothing defaults to a type (`or "cld"`, `.get(…, "cld")`, a parameter or field defaulting to one) except the one exception listed with why, and type ids written as literals in shared code — a dict keyed by type, an `applies_to=(…)` tuple, a data path in a module that isn't the type's — only go down (ratchet below). A module belongs to the types whose formalism declares it as `cli`/`routes`, that it registers, whose id or command name its path carries, or that the guard's `OWNED` names with why. |
@@ -359,7 +359,12 @@ The `build` job is left unpinned on purpose, so the wheel still meets the newest
 ("The built wheel", below).
 
 The file is one resolution for every Python and system CI has: a package whose newest version depends on
-the Python, or that one system alone installs, is a line with a marker. `scripts/refresh_constraints.py`
+the Python, or that one system alone installs, is a line with a marker. It also pins what pip installs
+to build things: the project's own build backend (`[build-system] requires`, which the script reads),
+and `editables` and `setuptools`, which an editable install and a dependency with no wheel need and no
+metadata names (they are in the file's `# also:` line, with `uv`). pip builds in an environment of its
+own that `-c` doesn't reach, so the steps that install the project also set `PIP_BUILD_CONSTRAINT` to
+the file; a pip older than 25.3 doesn't know the variable and builds with the newest. `scripts/refresh_constraints.py`
 writes it, and nobody edits it by hand:
 
 ```bash
@@ -383,10 +388,13 @@ file's first lines hold the extras it is for, and a tool pinned beside them (`--
 - The weekly health report still runs the suite against the newest versions where it runs, and says how
   old the file is and what a refresh would move.
 
-`tests/test_ci_constraints.py` holds the workflow to the file (each install for the tests names it, the
-`build` job doesn't, the pip and mypy caches take its hash) and the file to `pyproject.toml` (one pin
-for every package the installed extras name, inside its range, on each system and Python of the matrix).
-`tests/test_refresh_constraints.py` runs the script against a made-up index.
+`tests/test_ci_constraints.py` holds the workflow to the file (each install for the tests names it and
+gives it to pip's builds, the `build` job doesn't, the pip and mypy caches take its hash, and the
+`server`, `data` and `dev` extras are installed) and the file to `pyproject.toml` (one pin for every
+package those extras, the core install and the build name, inside its range, on each system and Python
+of the matrix). `tests/test_refresh_constraints.py` runs the script against a made-up index, with the
+real resolver: CI's test job installs `uv` and sets `LATRIS_TEST_NEEDS_UV`, so there those tests can't
+be skipped; where the suite runs without `uv` (a machine that hasn't it, another workflow) they are.
 
 ## The built wheel
 

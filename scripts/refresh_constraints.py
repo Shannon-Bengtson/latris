@@ -6,7 +6,9 @@ tested against one set and the release, hours later, against another: a dependen
 a run red with no change of ours (#544, #545). So every install step of ``.github/workflows/ci.yml``
 that feeds the tests names a constraints file (``pip install -c .github/ci-constraints.txt``), which
 gives the exact version of everything those steps install: what ``pyproject.toml`` names and what those
-packages need in turn, on every supported Python and system. What people install doesn't change:
+packages need in turn, on every supported Python and system, and what pip installs to build the project
+itself (``[build-system] requires``; a step sets ``PIP_BUILD_CONSTRAINT`` to the file so that pip's build
+environments read it too). What people install doesn't change:
 ``pyproject.toml`` keeps its ranges, and the wheel carries no pins.
 
 This script writes that file. It resolves the newest versions the project's own ranges allow and says
@@ -28,8 +30,9 @@ Python, or that only one system installs, is a line with a marker (``numpy==… 
 resolves only for the Python and system it runs on. uv is needed only to run this script; installing
 from the file is plain pip.
 
-The file's first lines say how it was made (the day, the extras, and any tool pinned beside them with
-``--also``), and a refresh reads them from there, so ``--file`` and ``--project`` are all another
+The file's first lines say how it was made (the day, the extras, and anything pinned beside them with
+``--also``: a tool CI installs, or what a build needs that no metadata names, such as ``setuptools`` for
+a dependency with no wheel), and a refresh reads them from there, so ``--file`` and ``--project`` are all another
 project needs: ``--project ../app --file ../app/.github/ci-constraints.txt --extra dev`` the first
 time, and no ``--extra`` after that.
 """
@@ -131,6 +134,12 @@ def oldest_python(project: Path) -> str:
     return match.group(1)
 
 
+def build_requires(project: Path) -> tuple[str, ...]:
+    """What builds the project (``[build-system] requires``): pip installs it too, to install the project."""
+    with (project / "pyproject.toml").open("rb") as fh:
+        return tuple(tomllib.load(fh).get("build-system", {}).get("requires", ()))
+
+
 def find_uv() -> str | None:
     """uv, from the PATH, or from the package of that name when it is installed for this Python."""
     found = shutil.which("uv")
@@ -145,8 +154,8 @@ def find_uv() -> str | None:
 
 def resolve(project: Path, extras: tuple[str, ...], also: tuple[str, ...], *, index: list[str],
             keep: tuple[str, ...] = ()) -> tuple[str, ...]:
-    """The pins of the project's dependencies, those extras and those tools: the newest the ranges allow,
-    or, given ``keep``, those pins wherever they still fit."""
+    """The pins of the project's dependencies, those extras, what builds the project and those tools: the
+    newest the ranges allow, or, given ``keep``, those pins wherever they still fit."""
     uv = find_uv()
     if uv is None:
         raise Problem("uv isn't installed, and it does the resolving (`pip install uv`): pip resolves only "
@@ -154,15 +163,17 @@ def resolve(project: Path, extras: tuple[str, ...], also: tuple[str, ...], *, in
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "constraints.txt"
         sources = [str(project / "pyproject.toml")]
-        if also:
+        python = oldest_python(project)
+        beside = (*build_requires(project), *also)
+        if beside:
             tools = Path(tmp) / "also.in"
-            tools.write_text("\n".join(also) + "\n", encoding="utf-8")
+            tools.write_text("\n".join(beside) + "\n", encoding="utf-8")
             sources.append(str(tools))
         if keep:
             # uv prefers the versions already in the file it writes to.
             out.write_text("\n".join(keep) + "\n", encoding="utf-8")
         cmd = [uv, "pip", "compile", *sources, *(arg for extra in extras for arg in ("--extra", extra)),
-               "--universal", "--python-version", oldest_python(project), "--no-header", "--no-annotate",
+               "--universal", "--python-version", python, "--no-header", "--no-annotate",
                "--no-config", "--quiet", "--output-file", str(out), *([] if keep else ["--upgrade"]), *index]
         done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
         if done.returncode:
@@ -209,7 +220,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--extra", action="append", default=[],
                     help="an extra of the project to pin (repeat); default: the ones the file names")
     ap.add_argument("--also", action="append", default=[],
-                    help="a tool CI installs beside the extras, to pin as well (repeat); default: the file's")
+                    help="a package CI installs beside the extras (a tool, a build's need), to pin as well "
+                         "(repeat); default: the file's")
     ap.add_argument("--index-url", help="resolve against this index and not PyPI")
     ap.add_argument("--find-links", help="a folder of wheels to resolve from as well")
     ap.add_argument("--no-index", action="store_true", help="resolve from --find-links alone")
