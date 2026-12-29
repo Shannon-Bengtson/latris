@@ -158,7 +158,7 @@ fingerprint (`table_stored_as`, `table_fingerprint`; `operations/_table_copy.py`
 step that asks for the dataset lazily scans (below, "A large table, lazily"), and it is one of the
 objects the project needs, so `data push`, `data pull` and `data store status` carry it. It is made a
 batch of rows at a time and fingerprinted from the copy itself, so registering a table doesn't hold
-the whole of it (the next paragraph says when it does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
+the whole of it (the paragraph after next says the one kind of table for which it still does). A new version of the dataset has a copy of its own; the earlier versions keep their bytes
 alone.
 
 **A column has one type, whatever the file's size.** The one loader reads a CSV or TSV file whole and
@@ -176,24 +176,51 @@ dates is text. Nobody states a column's type when registering; a step that wants
 **The copy is the table the loader reads, or it isn't made.** Everything else reads a dataset's bytes
 whole through the one loader; a batch's type
 comes from its own values alone. So the file is read twice, first only to see what each column is in
-each batch, and the copy is made only where that settles the type the whole read gives: whole numbers
-throughout; whole numbers and decimals (decimals, unless a value is too large for a decimal to hold a
-whole number exactly); true and false throughout; and text wherever some batch is text, whatever the
-other batches read as, since values that don't all read as numbers in part of a column don't in the
-whole of it (the second reading then reads that column as text, so a batch of numbers gives each as
-the file writes it). Batches with no value at all fit a column of decimals or of
-text. Anything else (integers too large for the table's type, alone or among text; true and false
-with gaps; a file with no rows) and the dataset is registered from the
-whole table, as it always was, and its copy is that table, stored with its fingerprint: nothing has
-to be settled, and only then is the whole table held. A table with no fingerprint at all (a column
-of true and false with gaps, which pandas reads as mixed values) has no copy, and a step that asks
+each batch, and the copy is made only where that settles the type the whole read gives:
+
+- whole numbers throughout;
+- whole numbers with gaps, which pandas reads as whole numbers and then holds as decimals; each batch
+  is read and converted the same way;
+- whole numbers and decimals: decimals, and the second reading reads the column as decimals, so each
+  value comes from the file's own text by the reader the whole read uses, however many digits it is
+  written with (`-0` among decimals is -0.0, and among whole numbers with gaps 0.0);
+- whole numbers none of which is below zero, some past the signed 64-bit range: unsigned whole
+  numbers;
+- true and false throughout;
+- true and false with gaps, which pandas reads as mixed values: a table with such a column has no
+  fingerprint and so no copy, and is registered from what the batches counted;
+- text wherever some batch is text, whatever the other batches read as, since values that don't all
+  read as numbers in part of a column don't in the whole of it (the second reading then reads that
+  column as text, so a batch of numbers gives each as the file writes it).
+
+Batches with no value at all fit a column of decimals or of text. A file whose rows have a field
+more than its header (pandas takes the first as an index, which no table has) and a file with no
+rows are registered the same way. Where a batch's type doesn't say enough (decimals so large that
+one may be a whole number past the signed range; a column that looks unsigned; a zero or a number
+past 2^53 in a column that may be whole numbers with gaps or decimals written whole, `3.0`), the
+file is read once more between the two, those columns as text, to see.
+
+**One kind of table is still read whole**
+([#535](https://github.com/Shannon-Bengtson/latris/issues/535)): one with a column that holds a
+whole number past the signed 64-bit range and isn't unsigned throughout. That is such a number
+among text, among missing values, among numbers below zero or among decimals, and any whole number
+too large for an unsigned 64-bit type. What pandas makes of such a column depends on what else it
+holds and in what order (a missing value kept as the text the file writes it with, or not; Python
+numbers, text or decimals), and differs from one pandas to the next, so no batch's own values
+settle it. Such a dataset is registered from the whole table, as every table once was, and its copy
+is that table, stored with its fingerprint: nothing has to be settled, and only then is the whole
+table held. Whether it stays so is
+[#553](https://github.com/Shannon-Bengtson/latris/issues/553).
+
+A table with no fingerprint at all (a column
+of true and false with gaps) has no copy, and a step that asks
 for it lazily is served as below. A
 dataset registered before the copy existed has neither field and is read as it always was;
 registering the same bytes again gives it the copy. That is not a new version, but it is a change to
 the registration, so a person's check of the dataset is cleared and a sign-off about it reads as given
 for an earlier state (PROVENANCE.md → "What a sign-off covers"). Where pyarrow
 isn't installed (it comes with the `data` extra; reading a CSV file needs pandas alone) a table is
-registered without a copy, the same way.
+registered without a copy, in batches all the same: its rows and columns are counted from them.
 
 **A Parquet file is kept as it is** ([#494](https://github.com/Shannon-Bengtson/latris/issues/494); `operations/_parquet_tables.py`).
 A table that is already a Parquet file (`.parquet`; its `format` is `parquet`) is registered as that
