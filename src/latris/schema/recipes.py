@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
 from typing_extensions import TypeAliasType
@@ -162,7 +162,9 @@ class Step(Provenanced):
     parameters), written exactly. ``key`` names the columns that identify a row of its output, for a view
     of what changed (#364). ``keep`` marks a step whose result a full run stores though it is no output.
     ``chart`` names the step's own chart, written as ``run`` is (``steps/charts.py:levels``): a function
-    that takes the step's output and returns a Plotly figure (DATA.md → "A step's own chart").
+    that takes the step's output and returns a Plotly figure (DATA.md → "A step's own chart"). It is a way
+    of looking at the step, no part of what a review of it or a sign-off about it covers, and a recipe's
+    file leaves it out for a step that names none.
     ``checks`` are conditions held on every run's output: one that fails marks that output as failed.
     It carries the provenance fields like every authored thing: who or what wrote it, and whether a person
     has checked it. Its check is a ``Review``: of its definition, and it says how it was made."""
@@ -177,6 +179,8 @@ class Step(Provenanced):
     keep: bool = False
     checks: list[StepCheck] = Field(default_factory=list)
     chart: str | None = None
+
+    OMIT_WHEN_DEFAULT: ClassVar[tuple[str, ...]] = ("chart",)
 
     @field_validator("id")
     @classmethod
@@ -417,7 +421,7 @@ class StepRun(_Base):
 class ChartRun(_Base):
     """One drawing of a step's own chart (``Step.chart``). Appended to ``data/charts.jsonl``; never edited.
 
-    ``step_run_id`` is the run of the step whose output it drew, ``output`` that output's fingerprint and
+    ``run_id`` is the run of the step whose output it drew, ``output`` that output's fingerprint and
     ``inputs`` the fingerprints of what the step was handed. ``chart`` is the function as the recipe named
     it, ``code`` its code (its file and every project file it imports, as a step's is), and ``fingerprint``
     the drawing's identity over them all (``operations/step_charts.py``): a later run draws again only when
@@ -425,14 +429,19 @@ class ChartRun(_Base):
     figure's Plotly JSON as, and ``size`` its bytes. A drawing that failed (the function raised, returned
     no figure, made one over the size cap, or did what the read rule stops) has ``error`` and no figure;
     the step's own record is untouched by it. ``observed`` is what the runner saw the function read, as for
-    a step."""
+    a step.
+
+    Who made it, where and when are said as a run's record says them: ``author``, ``environment`` (which is
+    no part of the drawing's identity: another machine reuses the figure), ``recipe_commit``, ``started_at``
+    and ``duration_seconds``."""
 
     id: str
     step_id: str
     step: str  # the step's name when it was drawn
     recipe_id: str
     recipe: str  # the recipe's name when it was drawn
-    step_run_id: str
+    recipe_commit: str  # the project's commit the recipe was read at ("" before a first commit)
+    run_id: str
     chart: str
     inputs: dict[str, Fingerprint] = Field(default_factory=dict)
     output: Fingerprint
@@ -443,6 +452,7 @@ class ChartRun(_Base):
     observed: Observation | None = None
     fingerprint: Fingerprint
     code: CodeIdentity
+    environment: Environment
     rules: int
     author: HumanActor
     started_at: datetime = Field(default_factory=now_utc)
@@ -453,7 +463,7 @@ class ChartRun(_Base):
     def _chart_run_id(cls, value: str) -> str:
         return validate_id(value, kind="chart-run")
 
-    @field_validator("step_run_id")
+    @field_validator("run_id")
     @classmethod
     def _of_a_run(cls, value: str) -> str:
         return validate_id(value, kind="data-run")

@@ -240,8 +240,10 @@ class Charting:
         assert record.output is not None
         return ChartRun(
             id=new_id("chart-run"), step_id=step.id, step=step.name, recipe_id=running.recipe.id,
-            recipe=running.recipe.name, step_run_id=record.id, chart=str(step.chart), inputs=dict(record.inputs),
-            output=record.output, fingerprint=fingerprint, code=code, rules=RULES, author=running.author,
+            recipe=running.recipe.name, recipe_commit=running.commit, run_id=record.id, chart=str(step.chart),
+            inputs=dict(record.inputs),
+            output=record.output, fingerprint=fingerprint, code=code, environment=running.environment, rules=RULES,
+            author=running.author,
             started_at=started_at, duration_seconds=round(self.clock() - started, 3), **fields,
         )
 
@@ -288,23 +290,21 @@ def _figure_json(step: Step, returned: Any) -> str:
 
 
 class OwnChart(SchemaModel):
-    """A step's own chart, as its newest drawing left it: the chart function as named, the run of the step
-    it drew (``step_run_id``), when it was drawn, and the figure (Plotly's JSON as text, which
-    ``plotly.io.from_json`` and a browser's ``JSON.parse`` read as they are). A drawing that failed has no
-    figure and says why (``error``)."""
+    """Which drawing a step's own chart is given from: the chart function as the recipe names it
+    (``chart``), the drawing's record in ``data/charts.jsonl`` (``chart_run_id``), when it was drawn and
+    the bytes of its figure's JSON."""
 
     chart: str
-    drawing_id: str
-    step_run_id: str
+    chart_run_id: str
     drawn_at: datetime
-    succeeded: bool
-    error: str | None = None
-    figure: str | None = None
+    size: int
 
 
-def own_chart(paths: ProjectPaths, recipe: Any, step: Step, run: StepRun) -> OwnChart:
-    """*step*'s own chart of *run*, the step's newest successful run: its newest drawing of that run's
-    output, read from the store. Runs nothing."""
+def own_chart(paths: ProjectPaths, recipe: Any, step: Step, run: StepRun) -> tuple[ChartRun, str]:
+    """*step*'s own chart of *run*, the step's newest successful run: the newest drawing of that run's
+    output by the chart the step names now, and its figure (Plotly's JSON as text) read from the store.
+    Runs nothing. Refused, saying what to do, when the step names no chart, the chart hasn't been drawn of
+    that output, the drawing failed (with why) or the figure isn't in the store here."""
     if step.chart is None:
         raise ValueError(f"step {step.name!r} names no chart of its own: give it one (latris data step set "
                          f"{recipe.name} {step.name} --chart steps/<file>.py:<function>)")
@@ -314,12 +314,14 @@ def own_chart(paths: ProjectPaths, recipe: Any, step: Step, run: StepRun) -> Own
         raise ValueError(f"step {step.name!r}'s own chart hasn't been drawn of its newest run: run the recipe "
                          f"(latris data run {recipe.name})")
     newest = drawings[-1]
-    figure = None
-    if newest.figure is not None:
-        try:
-            figure = store.path(paths.root, newest.figure).read_text(encoding="utf-8")
-        except (OSError, store.StoreError):
-            raise ValueError(f"step {step.name!r}'s own chart isn't in the store here: fetch it "
-                             f"(latris data pull) or run the recipe again (latris data run {recipe.name})") from None
-    return OwnChart(chart=newest.chart, drawing_id=newest.id, step_run_id=newest.step_run_id,
-                    drawn_at=newest.started_at, succeeded=newest.succeeded, error=newest.error, figure=figure)
+    if not newest.succeeded or newest.figure is None:
+        raise ValueError(f"step {step.name!r}'s own chart ({newest.chart}) failed when it was last drawn, on "
+                         f"{newest.started_at:%Y-%m-%d %H:%M}: {newest.error}. Correct the chart and run the "
+                         f"recipe again (latris data run {recipe.name}): the step itself isn't run again")
+    try:
+        store.verify(paths.root, newest.figure)
+        figure = store.path(paths.root, newest.figure).read_text(encoding="utf-8")
+    except (OSError, store.StoreError):
+        raise ValueError(f"step {step.name!r}'s own chart isn't in the store here: fetch it "
+                         f"(latris data pull) or run the recipe again (latris data run {recipe.name})") from None
+    return newest, figure

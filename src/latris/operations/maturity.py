@@ -100,6 +100,11 @@ class _ParameterEntries(BaseModel):
 _PROVENANCE_FIELDS = frozenset({"origin", "source_id", "source_type", "checked", "supersedes"})
 
 
+# What of a step's entry is a way of looking at it, not part of what it says: its own chart (the founder,
+# 2026-12-29, #549). Naming, changing or taking off a step's chart leaves a sign-off about the step standing,
+# as it leaves its review standing (``step_review.definition`` has no chart in it either).
+_STEP_LOOKS = ("chart",)
+
 # The key bound data is hashed under in ``project_fingerprint``: not a file's path, so it can't meet one.
 _BOUND_DATA = "bound data"
 
@@ -118,11 +123,12 @@ def _digest(content: Any) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def fingerprint_of(thing: BaseModel) -> str:
+def fingerprint_of(thing: BaseModel, *, without: tuple[str, ...] = ()) -> str:
     """Hash of what a thing says, without its provenance block, and without a field its file leaves out
     while it holds its default (``OMIT_WHEN_DEFAULT``): such a field was added to a file earlier versions
-    also wrote, and until it is set the thing says what it said before, so a sign-off given then stands."""
-    said = thing.model_dump(mode="json", exclude=set(_PROVENANCE_FIELDS))
+    also wrote, and until it is set the thing says what it said before, so a sign-off given then stands.
+    *without* names fields that are no part of what the thing says (``_STEP_LOOKS``)."""
+    said = thing.model_dump(mode="json", exclude={*_PROVENANCE_FIELDS, *without})
     for name in getattr(type(thing), "OMIT_WHEN_DEFAULT", ()):
         if getattr(thing, name, None) == type(thing).model_fields[name].get_default(call_default_factory=True):
             said.pop(name, None)
@@ -259,7 +265,7 @@ class Ladder:
             return _digest({"dataset": fingerprint_of(thing), "file": _file_digest(self._paths.root / location)})
         if isinstance(thing, Step):  # a step is its code as well as its entry in the recipe
             definition = step_review.definition(self._paths, thing, ref=self._ref)
-            return _digest({"step": fingerprint_of(thing), "definition": definition})
+            return _digest({"step": fingerprint_of(thing, without=_STEP_LOOKS), "definition": definition})
         if isinstance(thing, Binding):  # accepting a binding accepts what its column is made from
             made_from = _bindings.upstream(self._paths, thing, ref=self._ref)
             return _digest({"binding": fingerprint_of(thing), "upstream": made_from})

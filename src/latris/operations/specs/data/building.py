@@ -130,7 +130,7 @@ class StepSetInput(StepInput):
     chart: str | None = Opt(None, "--chart", help="FILE:FUNCTION: the step's own chart, a function under "
                             "data/steps/ (as 'steps/charts.py:levels') that takes the step's output, and any of its "
                             "inputs by name, and returns a Plotly figure; drawn after the step each run.")
-    no_chart: bool = Opt(False, "--no-chart", help="Take the step's own chart off.")
+    clear_chart: bool = Opt(False, "--clear-chart", help="Take the step's own chart off.")
 
 
 @operation("data.step.set", cli="data step set", route=("PATCH", f"{STEPS}/{{step}}"), step=STEP, mutates=True,
@@ -138,13 +138,15 @@ class StepSetInput(StepInput):
 def step_set(inp: StepSetInput, ctx: OpContext) -> Done[StepShown]:
     """Change a step's inputs, settings, key or rationale, mark it kept, or name its own chart. Held to the
     recipe check like `data step add`.
-    A change clears a person's check of the step; one an AI agent makes also leaves it ai-proposed."""
+    A change clears a person's check of the step; one an AI agent makes also leaves it ai-proposed.
+    Naming, changing or taking off the chart alone does neither: a chart is a way of looking at the step, not
+    part of what a review of it covers."""
     from latris.operations import recipe_edit, recipes
 
     step, sha = recipe_edit.set_step(
         inp.recipe, inp.step, inputs=recipe_edit.parse_pairs(inp.inputs, "input"),
         params=recipe_edit.parse_settings(inp.settings), unset=inp.unset, key=inp.key, rationale=inp.rationale,
-        keep=True if inp.keep else None, chart=inp.chart, no_chart=inp.no_chart, ai=_ai(ctx), root=ctx.root)
+        keep=True if inp.keep else None, chart=inp.chart, clear_chart=inp.clear_chart, ai=_ai(ctx), root=ctx.root)
     return Done(_step_shown(recipes.get_recipe(inp.recipe, ctx.root), step), sha)
 
 

@@ -91,9 +91,14 @@ class Chart(_Shown):
 
     ``edges`` are a histogram's bin edges; ``categories`` a bar's categories in order, ``folded`` how many
     more are in "other"; ``cap`` how many points a line's series or a scatter keeps before thinning or
-    sampling."""
+    sampling.
 
-    kind: ChartKind
+    A step's own chart (``data chart --own``) has ``kind`` ``own``: ``figure`` is what the step's chart function
+    drew, as stored, and there are no ``columns`` or ``series``, since Latris boiled nothing down (``how`` is
+    ``exact``: nothing was thinned or sampled by Latris; what the function itself left out, only it knows).
+    ``note`` says which function drew it and when."""
+
+    kind: ChartKind | Literal["own"]
     columns: list[str]
     how: How
     note: str
@@ -109,8 +114,9 @@ class Chart(_Shown):
 class StepChart(_Shown):
     """A chart of what a step made in its newest successful run: the kind suggested for the columns asked for
     (``suggested``) beside the kind drawn, and the input drawn with it (``input``, its argument), if any.
-    Asked for the step's own chart (``data chart --own``), ``chart`` is None and ``own`` is the drawing its
-    chart function made of that run (``operations/step_charts.py``)."""
+    Asked for the step's own chart (``data chart --own``), ``chart`` is the figure its chart function drew of
+    that run, in the same place and the same Plotly JSON, so whatever draws a standard chart draws it; and
+    ``own`` says which drawing it is (``operations/step_charts.py``). ``own`` is None for a standard chart."""
 
     recipe: str
     step: str
@@ -118,7 +124,7 @@ class StepChart(_Shown):
     ran_at: datetime
     suggested: ChartKind | None = None
     input: str | None = None
-    chart: Chart | None = None
+    chart: Chart
     own: OwnChart | None = None
 
 
@@ -576,8 +582,9 @@ def chart_step(recipe: str, step: str, columns: list[str], *, kind: ChartKind | 
 
 
 def own_step_chart(recipe: str, step: str, *, root: Path | None = None) -> StepChart:
-    """*step*'s own chart, as its chart function drew it of the step's newest successful run. Reads the
-    records and the stored figure; runs nothing."""
+    """*step*'s own chart, as its chart function drew it of the step's newest successful run, in the answer
+    a standard chart has (``Chart.kind`` is ``own``). Reads the records and the stored figure; runs nothing.
+    Refused, saying why, when there is no such figure: no chart named, not drawn yet, or the drawing failed."""
     from latris.operations import recipes, step_charts, step_view  # noqa: F811
     from latris.repo.project import require_project
 
@@ -585,8 +592,15 @@ def own_step_chart(recipe: str, step: str, *, root: Path | None = None) -> StepC
     found = recipes.get_recipe(recipe, paths.root)
     wanted = step_view._step(found, step)
     run, _ = step_view._newest_run(recipes.list_runs(root=paths.root), found, wanted)
-    own = step_charts.own_chart(paths, found, wanted, run)
-    return StepChart(recipe=found.name, step=wanted.name, run_id=run.id, ran_at=run.started_at, own=own)
+    drawing, figure = step_charts.own_chart(paths, found, wanted, run)
+    assert drawing.size is not None
+    note = f"drawn by the step's own chart, {drawing.chart}, on {drawing.started_at:%Y-%m-%d %H:%M} UTC"
+    chart = Chart(kind="own", columns=[], how="exact", note=note,
+                  rule="The step's own chart function drew this figure; Latris boiled nothing down.", series=[],
+                  figure=figure)
+    return StepChart(recipe=found.name, step=wanted.name, run_id=run.id, ran_at=run.started_at, chart=chart,
+                     own=step_charts.OwnChart(chart=drawing.chart, chart_run_id=drawing.id,
+                                              drawn_at=drawing.started_at, size=drawing.size))
 
 
 def _require_plotly() -> None:

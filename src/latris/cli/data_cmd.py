@@ -744,17 +744,14 @@ def _chart(c: Any) -> None:
     from latris.exporters.step_view import number
     from latris.operations.charts import other_label
 
-    if c.own is not None:
-        own = c.own
-        console.print(f"[bold]own chart[/bold] {escape(own.chart)} — step {escape(c.step)} of {escape(c.recipe)}, run "
-                      f"[dim]{c.run_id}[/dim], drawn {own.drawn_at:%Y-%m-%d %H:%M}")
-        if own.succeeded:
-            console.print("[green]a Plotly figure[/green]: --json gives it as Plotly's JSON, for an app to draw")
-        else:
-            console.print(f"[red]the drawing failed[/red]: {escape(own.error or '')}")
-        return
     chart = c.chart
-    assert chart is not None
+    if c.own is not None:
+        console.print(f"[bold]own chart[/bold] {escape(c.own.chart)} — step {escape(c.step)} of {escape(c.recipe)}, "
+                      f"run [dim]{c.run_id}[/dim]")
+        console.print(f"[green]{escape(chart.note)}[/green]")
+        console.print(f"[dim]a Plotly figure of {c.own.size:,} bytes: --json gives it, for an app to draw "
+                      f"(its record: {c.own.chart_run_id})[/dim]")
+        return
     console.print(f"[bold]{chart.kind}[/bold] of {escape(', '.join(chart.columns))} — step {escape(c.step)} of "
                   f"{escape(c.recipe)}, run [dim]{c.run_id}[/dim]"
                   + (f" · input {escape(c.input)} beside it" if c.input else ""))

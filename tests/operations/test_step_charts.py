@@ -74,15 +74,34 @@ def test_a_step_with_its_own_chart_stores_a_figure_plotly_reads_back(root: Path)
     outcome, sha = recipes.run("river", root=root)
     assert outcome.succeeded and sha
     [drawing] = outcome.charts
-    assert drawing.succeeded and drawing.figure and drawing.step_run_id == outcome.runs[0].id
+    assert drawing.succeeded and drawing.figure and drawing.run_id == outcome.runs[0].id
     assert drawing.output == outcome.runs[0].output and drawing.inputs == outcome.runs[0].inputs
     assert set(drawing.code.files) == {"steps/charts.py"}
     figure = pio.from_json(store.path(root, drawing.figure).read_text(encoding="utf-8"))
     assert list(figure.data[0].y) == [2.0, 4.0, 6.0] and list(figure.data[0].x) == [1.0, 2.0, 3.0]
     assert step_charts.list_drawings(ProjectPaths(root)) == [drawing]
+    # Who made it, where and when, as a run's record says them.
+    run = outcome.runs[0]
+    assert drawing.author == run.author and drawing.environment == run.environment
+    assert drawing.recipe_commit == run.recipe_commit and drawing.started_at >= run.started_at
+
+
+def test_own_gives_the_stored_figure_in_the_answer_a_standard_chart_has(root: Path) -> None:
+    outcome, _ = recipes.run("river", root=root)
+    [drawing] = outcome.charts
+    standard = charts.chart_step("river", "doubled", ["level"], root=root)
     own = charts.own_step_chart("river", "doubled", root=root)
-    assert own.chart is None and own.own is not None and own.own.succeeded
-    assert pio.from_json(own.own.figure).data[0].mode == "markers"
+    assert set(type(own).model_fields) == set(type(standard).model_fields)
+    assert (own.recipe, own.step, own.run_id, own.ran_at) == (standard.recipe, standard.step, standard.run_id,
+                                                             standard.ran_at)
+    # The figure is where a standard chart's is, as the same Plotly JSON: one renderer draws both.
+    assert own.chart.kind == "own" and own.chart.columns == [] and own.chart.series == []
+    assert own.chart.figure == store.path(root, drawing.figure).read_text(encoding="utf-8")
+    assert pio.from_json(own.chart.figure).data[0].mode == "markers"
+    assert "steps/charts.py:levels" in own.chart.note
+    assert own.own is not None and standard.own is None
+    assert (own.own.chart, own.own.chart_run_id, own.own.drawn_at, own.own.size) == (
+        "steps/charts.py:levels", drawing.id, drawing.started_at, drawing.size)
 
 
 def test_an_unchanged_step_and_chart_reuse_the_figure_and_append_nothing(root: Path) -> None:
@@ -99,9 +118,10 @@ def test_editing_only_the_chart_draws_again_without_running_the_step(root: Path)
     assert again.reused == ["doubled"] and _runs(root) == 1  # the step didn't run
     [drawing] = again.charts
     assert drawing.succeeded and drawing.figure != first.charts[0].figure
-    assert drawing.step_run_id == first.runs[0].id and drawing.fingerprint != first.charts[0].fingerprint
+    assert drawing.run_id == first.runs[0].id and drawing.fingerprint != first.charts[0].fingerprint
     assert sha and "1 chart drawn" in sha_subject(root, sha)
-    assert pio.from_json(charts.own_step_chart("river", "doubled", root=root).own.figure).data[0].mode == "lines"
+    assert pio.from_json(charts.own_step_chart("river", "doubled", root=root).chart.figure).data[0].mode == "lines"
+    assert len(step_charts.list_drawings(ProjectPaths(root))) == 2  # one new line, and no step record
 
 
 def sha_subject(root: Path, sha: str) -> str:
@@ -120,8 +140,9 @@ def test_a_chart_that_opens_an_undeclared_file_is_stopped_with_the_message(root:
     [drawing] = outcome.charts
     assert not drawing.succeeded and drawing.figure is None
     assert "secret.csv" in (drawing.error or "") and "datasets:" in (drawing.error or "")
-    own = charts.own_step_chart("river", "doubled", root=root).own
-    assert own is not None and not own.succeeded and own.figure is None
+    assert drawing.observed is not None  # what the runner saw is on the drawing's record
+    with pytest.raises(ValueError, match="failed when it was last drawn.*secret.csv"):
+        charts.own_step_chart("river", "doubled", root=root)
 
 
 def test_a_failing_chart_doesnt_fail_the_step_and_is_drawn_again_next_run(root: Path) -> None:
@@ -156,7 +177,7 @@ def test_a_chart_that_cant_be_called_as_written_is_refused_by_the_recipe_check(r
 
 
 def test_a_chart_is_named_and_taken_off_with_step_set(root: Path) -> None:
-    step, _ = recipe_edit.set_step("river", "doubled", no_chart=True, root=root)
+    step, _ = recipe_edit.set_step("river", "doubled", clear_chart=True, root=root)
     assert step.chart is None
     assert recipes.run("river", root=root)[0].charts == []
     with pytest.raises(ValueError, match="no chart of its own"):
@@ -167,6 +188,61 @@ def test_a_chart_is_named_and_taken_off_with_step_set(root: Path) -> None:
     assert step.chart == "steps/charts.py:levels"
     with pytest.raises(ValueError, match="hasn't been drawn"):
         charts.own_step_chart("river", "doubled", root=root)
+
+
+def _reviewed(root: Path) -> tuple[str, str]:
+    """Review the step and sign it off; the definition reviewed and the state the sign-off covers."""
+    from latris.operations import maturity
+
+    maturity.mark_checked("river/doubled", how="code", root=root)
+    maturity.approve("river/doubled", notes="read it", root=root)
+    return _standing(root)
+
+
+def _standing(root: Path) -> tuple[str, str]:
+    from latris.operations import maturity, step_review
+
+    paths = ProjectPaths(root)
+    step = recipes.get_recipe("river", root).steps[0]
+    assert step.checked is not None and step_review.stands(paths, step)
+    ladder = maturity.Ladder(paths)
+    assert ladder.standing(step), "the sign-off about the step no longer stands"
+    return step_review.definition(paths, step), ladder.fingerprint(step)
+
+
+def test_a_chart_is_no_part_of_what_a_review_or_a_signoff_of_the_step_covers(root: Path) -> None:
+    """The founder, 2026-12-29: a chart is a way of looking at a step. Naming, changing or removing it,
+    however that is done, leaves the step's review and every sign-off about it standing."""
+    recipes.run("river", root=root)
+    before = _reviewed(root)
+    # Its code edited in an editor.
+    _write_chart(root, CHART.replace('mode="markers"', 'mode="lines"'))
+    assert _standing(root) == before
+    # Taken off and named again with the command, by a person and by an AI agent.
+    recipe_edit.set_step("river", "doubled", clear_chart=True, root=root)
+    assert _standing(root) == before
+    step, _ = recipe_edit.set_step("river", "doubled", chart="steps/charts.py:levels", ai=True, root=root)
+    assert step.origin != "ai-proposed" and _standing(root) == before
+    # The recipe's file edited by hand.
+    file = ProjectPaths(root).data_recipe("river")
+    file.write_text(file.read_text(encoding="utf-8").replace("steps/charts.py:levels", "steps/charts.py:other"),
+                    encoding="utf-8")
+    assert recipes.get_recipe("river", root).steps[0].chart == "steps/charts.py:other"
+    assert _standing(root) == before
+    # With another change, that change clears the review as it always does.
+    step, _ = recipe_edit.set_step("river", "doubled", chart="steps/charts.py:levels", keep=True, root=root)
+    assert step.checked is None
+
+
+def test_naming_a_chart_doesnt_run_the_step_again_and_a_step_without_one_is_written_as_before(root: Path) -> None:
+    recipe_edit.set_step("river", "doubled", clear_chart=True, root=root)
+    file = ProjectPaths(root).data_recipe("river")
+    assert "chart" not in file.read_text(encoding="utf-8")  # no key for a step that names none
+    first, _ = recipes.run("river", root=root)
+    assert first.charts == [] and not ProjectPaths(root).data_charts_jsonl.exists()
+    recipe_edit.set_step("river", "doubled", chart="steps/charts.py:levels", root=root)
+    again, _ = recipes.run("river", root=root)
+    assert again.reused == ["doubled"] and _runs(root) == 1 and len(again.charts) == 1
 
 
 def test_the_figure_is_among_the_objects_the_project_needs(root: Path) -> None:

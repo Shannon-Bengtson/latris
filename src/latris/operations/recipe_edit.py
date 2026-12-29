@@ -344,13 +344,18 @@ def add_step(
 def set_step(
     recipe_query: str, step_query: str, *, inputs: Mapping[str, str] | None = None,
     params: Mapping[str, Any] | None = None, unset: Sequence[str] = (), key: Sequence[str] | None = None,
-    rationale: str | None = None, keep: bool | None = None, chart: str | None = None, no_chart: bool = False,
+    rationale: str | None = None, keep: bool | None = None, chart: str | None = None, clear_chart: bool = False,
     ai: bool = False, root: Path | None = None,
 ) -> tuple[Step, str]:
     """Change a step: set inputs and settings (adding or replacing each named), take settings out (*unset*),
     replace its key or its rationale, say whether its result is kept though it is no output (*keep*), or
-    name its own chart (*chart*, a function written as ``run`` is; *no_chart* takes it off).
-    A change an agent makes leaves the step ``ai-proposed`` and unchecked."""
+    name its own chart (*chart*, a function written as ``run`` is; *clear_chart* takes it off).
+    A change an agent makes leaves the step ``ai-proposed`` and unchecked.
+
+    The chart is the exception to both: it is a way of looking at the step, no part of what a review of it
+    covers (``step_review.definition``; DATA.md → "Trust"). A change of the chart alone leaves the step's
+    ``checked`` and its ``origin`` as they were, whoever makes it; made with another change, that other
+    change clears the check as it always does."""
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     step = _step(recipe, step_query)
@@ -358,14 +363,14 @@ def set_step(
     if missing:
         raise ValueError(f"step {step.name!r} has no setting {', '.join(map(repr, missing))} to take out "
                          f"(settings: {', '.join(step.params) or 'none'})")
-    if chart is not None and no_chart:
-        raise ValueError("give --chart or --no-chart, not both")
-    if no_chart and step.chart is None:
+    if chart is not None and clear_chart:
+        raise ValueError("give --chart or --clear-chart, not both")
+    if clear_chart and step.chart is None:
         raise ValueError(f"step {step.name!r} has no chart of its own to take off")
-    if not (inputs or params or unset or key is not None or rationale is not None or keep is not None
-            or chart is not None or no_chart):
+    reviewed = bool(inputs or params or unset or key is not None or rationale is not None or keep is not None)
+    if not (reviewed or chart is not None or clear_chart):
         raise ValueError("nothing to change: give --input, --set, --unset, --key, --rationale, --keep, --chart "
-                         "or --no-chart")
+                         "or --clear-chart")
     new_params = {k: v for k, v in step.params.items() if k not in unset}
     new_params.update(params or {})
     changed = step.model_dump()
@@ -376,18 +381,19 @@ def set_step(
         changed["rationale"] = rationale
     if keep is not None:
         changed["keep"] = keep
-    if chart is not None or no_chart:
+    if chart is not None or clear_chart:
         changed["chart"] = chart
-    changed["checked"] = None  # changing a thing clears a person's check of it (PROVENANCE.md → "One ladder")
-    if ai:
-        changed["origin"] = "ai-proposed"
+    if reviewed:  # not a change of the chart alone: a chart is no part of what a review covers
+        changed["checked"] = None  # changing a thing clears a person's check of it (PROVENANCE.md → "One ladder")
+        if ai:
+            changed["origin"] = "ai-proposed"
     new_step = Step.model_validate(changed)
     after = _with(recipe, steps=[new_step.model_dump() if s.id == step.id else s.model_dump() for s in recipe.steps])
     what = [*(f"input {k}={v}" for k, v in (inputs or {}).items()), *(f"set {k}" for k in (params or {})),
             *(f"unset {k}" for k in unset), *(["key"] if key is not None else []),
             *(["rationale"] if rationale is not None else []),
             *([f"keep: {str(keep).lower()}"] if keep is not None else []),
-            *([f"chart: {chart}"] if chart is not None else []), *(["no chart"] if no_chart else [])]
+            *([f"chart: {chart}"] if chart is not None else []), *(["chart taken off"] if clear_chart else [])]
     sha = _save(paths, after, subject=f"Recipe {recipe.name}: change step {step.name}",
                 body=f"step: {step.id}\n" + "\n".join(what), ai=ai)
     return new_step, sha
