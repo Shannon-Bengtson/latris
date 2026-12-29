@@ -1051,7 +1051,7 @@ bar's categories are ranked, the thinning and the sample) is confirmed or change
 The four charts won't fit every step, so a step can come with **its own chart** (#401): a function under
 `data/steps/`, written with Plotly by a person or an AI, so whoever reviews the step sees it the way that makes
 it reviewable. The step names it as it names its function (`chart: steps/charts.py:levels`; `latris data step
-set <recipe> <step> --chart FILE:FUNCTION`, `--no-chart` to take it off). Its first parameter is handed the
+set <recipe> <step> --chart FILE:FUNCTION`, `--clear-chart` to take it off). Its first parameter is handed the
 step's output; each other ordinary parameter that names one of the step's inputs is handed that input, a copy
 of its own; it has no settings. It returns a `plotly.graph_objects.Figure`. The recipe check reads its
 signature from the file's text and refuses one that can't be called so (problem kind `chart`).
@@ -1061,9 +1061,14 @@ signature from the file's text and refuses one that can't be called so (problem 
   Its code is loaded as a step's is.
 - **A drawing has a record of its own** (decided in
   [#537](https://github.com/Shannon-Bengtson/latris/issues/537)): a `ChartRun` appended to `data/charts.jsonl`,
-  committed with the run and never edited, naming the step, the run of the step whose output it drew, the
-  chart function, its code, the figure's object in the store and its size, or why it failed and what the
-  runner saw. The figure is Plotly's JSON, an object in the data store like a step's output, pushed and pulled
+  committed with the run and never edited (written and committed as a run's record is). Its shape:
+  the drawing's `id`; `step_id` and `step`, `recipe_id` and `recipe`, and `recipe_commit`; `run_id`, the run
+  of the step whose output it drew, with that `output`'s fingerprint and the `inputs`' fingerprints; `chart`, the function
+  as the recipe names it, and `code`, the fingerprints of its file and of every project file it imports;
+  `succeeded`, with `figure` (the figure's object in the store) and `size` (its bytes), or `error` (why it
+  failed); `observed`, what the runner saw it read and what the read rule stopped; `fingerprint` and `rules`,
+  its identity; and who made it, where and when, as a run's record says them (`author`, `environment`,
+  `started_at`, `duration_seconds`). The figure is Plotly's JSON, an object in the data store like a step's output, pushed and pulled
   with the rest. A step's records are untouched: reusing a step still appends nothing.
 - **Its identity** is the step's output and inputs, by fingerprint, the chart function as named, and its code
   (its file and every project file it imports, taken as a step's code is), with the version of its rules
@@ -1075,12 +1080,20 @@ signature from the file's text and refuses one that can't be called so (problem 
   is recorded as failed, and the step's output stands and the run goes on.
 - **Only of a table.** A step that made a grid or shapes has its drawing recorded as failed, saying so.
 - **`latris data chart <recipe> <step> --own`** gives the figure its chart drew of the step's newest
-  successful run, or why that drawing failed, from the record and the store; it runs no function, so it has
-  a route (the same as `data chart`'s: `own` in the answer, and no `chart`).
+  successful run, from the record and the store; it runs no function, so it has a route (the same as
+  `data chart`'s). The answer is the one a standard chart has, with the figure in the same place
+  (`chart.figure`, the same Plotly JSON; `chart.kind` is `own`), so one renderer draws both; `own` names the
+  drawing. A drawing that failed is refused with why it failed, as one not yet made is.
+- **A chart is a way of looking at a step, not part of what a review of it covers** (the founder,
+  2026-12-29; "Trust"). The chart function and its code are not in the step's definition, so naming, changing
+  or removing a step's chart leaves the step's `checked` and every sign-off standing, however the change is
+  made: `data step set --chart` or `--clear-chart` alone clears nothing (and an AI agent's leaves the step's
+  origin as it was), and neither does an edit to the chart's file or to the recipe by hand. A recipe's file
+  has no `chart` key for a step that names none. Who drew a figure, where and when is on its own record.
 
 Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code; and the step's
-view doesn't list its own chart beside the standard ones. The names (`chart`, `data/charts.jsonl`, `--own`,
-`--chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
+view doesn't list its own chart beside the standard ones. The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
+`--chart`, `--clear-chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
 since").
 
 **Map previews are `latris data map <recipe> <step>`** (`operations/map_preview.py`; the route `GET
@@ -1220,6 +1233,11 @@ definition has that fingerprint. So `data step set` clears it in the file, and a
 in an editor, to a file it imports, or to the recipe by hand clears it just the same: it is read as no
 longer standing, and so is a sign-off about the step. The step's name, what it reads and its rationale are
 not its definition (a command that changes them still clears the check, as a change to anything does).
+**Its own chart is not its definition either, and a change of the chart clears nothing** (the founder,
+2026-12-29): a chart is a way of looking at a step, so naming, changing or removing one, by a command, in
+the recipe's file or in the chart's code, leaves the review standing, and a sign-off about the step or
+about a binding downstream of it too ("A step's own chart"). Who made each figure is on its record in
+`data/charts.jsonl`.
 The environment isn't either: the run the review names holds the versions it was made under, and when the
 step's latest run used others, `latris provenance` and the report say which. The ladder places a step as it
 places everything: proposed, checked, signed off.

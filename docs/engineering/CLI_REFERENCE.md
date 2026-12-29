@@ -981,7 +981,7 @@ latris data recipe new <name>        # an empty recipe: no datasets, steps or ou
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
 latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
-latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep] [--chart FILE:FUNCTION | --no-chart]
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep] [--chart FILE:FUNCTION | --clear-chart]
 latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
 latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
@@ -1414,13 +1414,18 @@ the cell's own `cell_latitude` and `cell_longitude`, the time steps (`points`) a
 A grid with no time dimension, or whose place can't be worked out, is refused.
 
 `data chart --own` gives a step's own chart instead ([DATA.md](DATA.md) → "A step's own chart"): the
-drawing its chart function (`data step set --chart`) made of the step's newest successful run, as `own` in
-the answer (`chart` is then null): the function as named, the drawing's id and the run it drew, when, and
-the `figure` as Plotly's JSON, or `succeeded: false` and the `error`. A step with no chart of its own, or
-whose chart hasn't been drawn of that run, is refused saying what to do; `--own` with columns, `--kind` or
-`--input` is refused. `data run` draws each step's own chart after the step and answers with the drawings it
-recorded (`charts`, each a `data/charts.jsonl` record) and the steps whose stored figure it reused
-(`charts_reused`).
+figure its chart function (`data step set --chart`) drew of the step's newest successful run, in the answer
+a standard chart has, so whatever draws one draws the other: `chart.figure` is the stored figure, the same
+Plotly JSON text; `chart.kind` is `own`, and `chart.columns` and `chart.series` are empty, since Latris
+boiled nothing down (`chart.note` says which function drew it and when). `own`, null for a standard chart,
+names the drawing: the function as the recipe names it (`chart`), its record in `data/charts.jsonl`
+(`chart_run_id`), `drawn_at` and the figure's `size` in bytes. A step with no chart of its own, one whose
+chart hasn't been drawn of that run, and one whose drawing failed (with why) are each refused saying what to
+do; `--own` with columns, `--kind` or `--input` is refused. `data run` draws each step's own chart after the
+step and answers with the drawings it recorded (`charts`, each a `data/charts.jsonl` record) and the steps
+whose stored figure it reused (`charts_reused`). `data step set --chart` names a step's chart and
+`--clear-chart` takes it off; a change of the chart alone leaves the step's review and its sign-offs
+standing, since a chart is a way of looking at a step and no part of what they cover.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is

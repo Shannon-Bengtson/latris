@@ -167,7 +167,7 @@ for a form: `operations/_template_settings.py` reads each one's type from its an
 `(required)` from the docstring's `Settings:` list, and keeps no list beside the template; change a
 template's text and raise its `VERSION`. `operations/charts.py` is a table's charts (`data chart`): it
 boils a table down to exact counts, a thinned line or a fixed sample, says which, and builds a Plotly figure
-from those numbers alone, with no colours of its own beyond an input's grey; `chart_table` takes any table.
+from those numbers alone, with no colours of its own beyond an input's grey; `chart_table` takes any table. A step's own chart (`Step.chart`, a project function that returns a Plotly figure) is `operations/step_charts.py`: the runner draws it after the step under `_observe`, the figure is an object in the store and each drawing a `ChartRun` appended to `data/charts.jsonl` (never edited; a failed chart never fails the step), with an identity of its own (the step's output and inputs and the chart's code), so a changed chart is drawn again without running the step. A chart is a way of looking at a step: never put it in `step_identity`, in `step_review.definition` or in what a sign-off about a step covers (`maturity._STEP_LOOKS`), and a change of the chart alone clears no check (`recipe_edit.set_step`). `data chart --own` reads the stored figure into the answer a standard chart has (`Chart.kind` `own`) and runs nothing.
 Design: `docs/engineering/DATA.md`.
 
 **Grids** (the `grid` extra; DATA.md → "Grids"). A dataset of kind `grid` (a NetCDF file, a Zarr folder) is

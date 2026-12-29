@@ -3245,7 +3245,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "chart", "heart-rounded", "means", "--own"])
     ex.note("Editing only the chart draws it again from the stored output, without running the step; an "
             "unchanged step and chart reuse the stored figure. A chart that fails is recorded as failed, and "
-            "the step's output still stands.")
+            "the step's output still stands. A chart is a way of looking at a step, not part of it: naming, "
+            "changing or taking one off (--clear-chart) leaves a review of the step and its sign-offs standing.")
     _chart_file = _steps_dir / "band_chart.py"
     _chart_file.write_text(_chart_file.read_text(encoding="utf-8").replace("go.Bar(", "go.Scatter(mode=\"lines\", "),
                            encoding="utf-8", newline="")

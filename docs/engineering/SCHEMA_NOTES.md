@@ -522,10 +522,10 @@ or leaves out one it can.
 | The data store's remote (a place, never a credential; see DATA.md → "No data in git") | `DataRemote` | `data/remote.yaml` |
 | Bindings of data to factors | `BindingRegister` (its `Binding`s inside) | `data/bindings.yaml` |
 | A dataset's bytes, a step's output | *(content-addressed objects, outside git)* | `.graph-tooling/store/objects/<2 hex>/<62 hex>` |
-| Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s and, once a person has reviewed it, its `Review` under `checked`: `author`, `at`, `how` (`code` or `behaviour`), `definition` (the fingerprint of what was reviewed) and `run_id` (the run it was made with); one file per recipe) | `data/recipes/<name>.yaml` |
+| Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s, its own `chart` where it names one (the key is left out otherwise; no part of what a review or a sign-off covers) and, once a person has reviewed it, its `Review` under `checked`: `author`, `at`, `how` (`code` or `behaviour`), `definition` (the fingerprint of what was reviewed) and `run_id` (the run it was made with); one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
 | Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read; what the step made is described by its kind's own fields: a table's `rows` and `columns`, a grid's `grid`, shapes' `shapes`) | `data/runs.jsonl` |
-| Drawings of a step's own chart | `ChartRun` (one per line; appended, never edited; the figure is an object in the data store) | `data/charts.jsonl` |
+| Drawings of a step's own chart | `ChartRun` (one per line; appended, never edited; it names the step, the step's run it drew (`run_id`), the chart function and its `code`, and the `figure` (an object in the data store) with its `size`, or the `error`; and says who drew it, where and when as a `StepRun` does) | `data/charts.jsonl` |
 | Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`, `input_fingerprints`) | `analysis/runs.jsonl` |
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |
