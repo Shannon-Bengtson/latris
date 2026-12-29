@@ -39,8 +39,18 @@ def test_a_template_stands_alone(name: str):
         if isinstance(n, (ast.Import, ast.ImportFrom))
         for a in (n.names if isinstance(n, ast.Import) else [n])
     }
-    # pandas, and of Python's own library only what a signature or a number test needs
-    assert imported <= {"__future__", "numbers", "typing", "pandas"}, f"{name} imports {imported}: pandas only"
+    # pandas, and of Python's own library only what a signature or a number needs; and shapely, which a
+    # template that is handed shapes works with, imported inside its function, so that listing the templates
+    # needs no shapes library (latris#372)
+    at_top = {
+        (n.module or "").split(".")[0] if isinstance(n, ast.ImportFrom) else a.name.split(".")[0]
+        for n in tree.body
+        if isinstance(n, (ast.Import, ast.ImportFrom))
+        for a in (n.names if isinstance(n, ast.Import) else [n])
+    }
+    assert imported <= {"__future__", "numbers", "math", "typing", "pandas", "shapely"}, \
+        f"{name} imports {imported}: pandas only"
+    assert "shapely" not in at_top, f"{name} imports shapely at its top: import it inside the function"
 
 
 @pytest.mark.parametrize("name", NAMES)

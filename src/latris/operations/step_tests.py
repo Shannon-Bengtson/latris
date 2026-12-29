@@ -6,7 +6,8 @@ written in the test, a fixture file of the project, or a registered dataset, for
 arguments), what is read from its output as one number (a column's value at a key, or a column's
 statistic), and a criterion. A fixture file that is NetCDF hands the step a grid, and of a grid the step
 makes the test reads a variable where it reads a table's column: at the cells whose coordinates have the
-values given, or a statistic over them (latris#507). It is a test like any other (``ModelTest`` with a
+values given, or a statistic over them (latris#507). A GeoJSON file or a GeoPackage hands it shapes, read as a
+dataset of shapes is (latris#372). It is a test like any other (``ModelTest`` with a
 ``subject``), kept in the same register under the same rules; this module is what differs: what a step
 test may say, how it runs, how it reads, and what its run stands on.
 
@@ -73,7 +74,8 @@ _STATISTIC_WORDS = {
 }
 _TABLE_FILES = (".csv", ".parquet")
 _GRID_FILES = (".nc", ".nc4", ".netcdf", ".cdf")  # NetCDF, as ``operations/_grids.py`` names it
-_FILE_TYPES = _TABLE_FILES + _GRID_FILES
+_SHAPES_FILES = (".geojson", ".gpkg")  # shapes, as ``operations/_shapes.py`` names them
+_FILE_TYPES = _TABLE_FILES + _GRID_FILES + _SHAPES_FILES
 _FIXTURES = "_fixtures"  # in ``step_templates``: the fixture files the templates' own tests name
 _ROWS_SHOWN = 200  # rows written in a test: more belong in a fixture file
 
@@ -127,7 +129,7 @@ def find(paths: ProjectPaths, subject: StepSubject) -> tuple[Recipe, Step] | Non
 
 def _fixture(paths: ProjectPaths, file: str) -> Path:
     """A fixture file of the project by its path from the project's folder; refused when it is outside the
-    project, in Latris's own folder, missing, or of a type neither a table nor a grid is read from."""
+    project, in Latris's own folder, missing, or of a type no table, grid or shapes are read from."""
     rel = Path(file)
     if rel.is_absolute() or STATE_DIR_NAME in rel.parts:
         raise ValueError(f"a fixture file is named by its path from the project's folder, outside "
@@ -137,8 +139,8 @@ def _fixture(paths: ProjectPaths, file: str) -> Path:
     except ValueError:
         raise ValueError(f"a fixture file is a file of the project: {file!r} is outside its folder") from None
     if found.suffix.lower() not in _FILE_TYPES:
-        raise ValueError(f"a fixture file is a CSV or Parquet file (a table) or a NetCDF file (a grid) "
-                         f"({', '.join(_FILE_TYPES)}): got {file!r}")
+        raise ValueError(f"a fixture file is a CSV or Parquet file (a table), a NetCDF file (a grid) or a GeoJSON "
+                         f"file or GeoPackage (shapes) ({', '.join(_FILE_TYPES)}): got {file!r}")
     if not found.is_file():
         raise ValueError(f"there is no file {file!r} in the project")
     return found
@@ -156,9 +158,10 @@ def _handed_one(paths: ProjectPaths, argument: str, said: dict[str, Any]) -> Ste
         return StepInput(dataset=source.dataset.id, dates=dates)
     if said.get("file"):
         rel = Path(str(said["file"])).as_posix()
-        if _fixture(paths, rel).suffix.lower() in _GRID_FILES and dates:
-            raise ValueError(f"{argument}: a NetCDF file says its own times: `dates` is for rows written in the "
-                             "test and for a CSV file")
+        suffix = _fixture(paths, rel).suffix.lower()
+        if suffix in _GRID_FILES + _SHAPES_FILES and dates:
+            raise ValueError(f"{argument}: a NetCDF, GeoJSON or GeoPackage file says its own types: `dates` is for "
+                             "rows written in the test and for a CSV file")
         return StepInput(file=rel, dates=dates)
     rows = said.get("rows")
     if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) and r for r in rows):
@@ -387,10 +390,23 @@ def _grid_file(file: Path) -> Any:
         grid.close()
 
 
+def _shapes_file(file: Path) -> Any:
+    """The shapes a GeoJSON or GeoPackage fixture file holds, read as a step is handed shapes
+    (``_shapes.read``: one layer, in the coordinate system the file gives)."""
+    from latris.operations import _shapes
+
+    fmt = _shapes.format_of(file)
+    assert fmt is not None  # the suffix is one of ``_SHAPES_FILES``
+    return _shapes.read_file(file, fmt)[0]
+
+
 def _given(paths: ProjectPaths, argument: str, given: StepInput) -> Any:
-    """What a test hands one data input of the step: a table, or the grid of a NetCDF fixture file."""
+    """What a test hands one data input of the step: a table, the grid of a NetCDF fixture file, or the
+    shapes of a GeoJSON or GeoPackage one."""
     if given.file is not None and Path(given.file).suffix.lower() in _GRID_FILES:
         return _grid_file(_fixture(paths, given.file))
+    if given.file is not None and Path(given.file).suffix.lower() in _SHAPES_FILES:
+        return _shapes_file(_fixture(paths, given.file))
     return _table(paths, argument, given)
 
 

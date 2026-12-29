@@ -82,6 +82,37 @@ anomaly:
     statistic: mean
     expect: increases
 
+area_weighted_mean:
+  - kind: limiting-case
+    statement: "area_weighted_mean: a region inside one cell has that cell's value"
+    rationale: Only one cell overlaps the region, so its weight is the whole and the mean is its value, 1, on every day.
+    inputs: {field: {file: tests/fixtures/area_weighted_mean_field.nc}, regions: {file: tests/fixtures/area_weighted_mean_regions.geojson}}
+    params: {key: name}
+    column: tas
+    where: {name: inside}
+    statistic: max
+    equals: 1
+    tolerance: 1.0e-12
+  - kind: limiting-case
+    statement: "area_weighted_mean: two cells are weighted by their area on the sphere, not counted alike"
+    rationale: "The western cells hold 1 (from the equator to 1°N) and 3 (from 1°N to 2°N). Their areas are as sin 1° to sin 2° - sin 1°, so the mean is (1 sin 1° + 3 (sin 2° - sin 1°)) / sin 2° = 1.99984767, a little under the 2 of counting them alike, since the northern cell is smaller."
+    inputs: {field: {file: tests/fixtures/area_weighted_mean_field.nc}, regions: {file: tests/fixtures/area_weighted_mean_regions.geojson}}
+    params: {key: name}
+    column: tas
+    where: {name: west}
+    statistic: mean
+    equals: 1.9998476719560925
+    tolerance: 1.0e-12
+  - kind: direction
+    statement: "area_weighted_mean: a field one degree warmer everywhere has a higher regional mean"
+    rationale: The weights add up to the whole, so a degree added to every cell adds a degree to every region's mean.
+    inputs: {field: {file: tests/fixtures/area_weighted_mean_field.nc}, regions: {file: tests/fixtures/area_weighted_mean_regions.geojson}}
+    params: {key: name}
+    changes: [{name: field.tas, by: "+1"}]
+    column: tas
+    statistic: mean
+    expect: increases
+
 bin_values:
   - kind: limiting-case
     statement: "bin_values: two bins of equal width split 0 to 10 at 5"
