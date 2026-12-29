@@ -3228,6 +3228,29 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "chart", "heart-by-age", "banded", "age_band", "--kind", "bar"])
     ex.run(["data", "chart", "heart-by-age", "banded", "Age", "Heart health"])
     ex.run(["data", "chart", "heart-rounded", "means", "age_band", "band_mean", "--kind", "line"])
+    ex.note("When none of those shows what a step did, the step can have a chart of its own: a function under "
+            "data/steps/, written with Plotly, that takes the step's output (and any of its inputs, by name) and "
+            "returns a figure. The run draws it after the step, under the same rule on what it may read, and keeps "
+            "the figure with a record of its own. Here the band means are drawn as bars. "
+            "The step itself is unchanged, so it is reused: only the chart is drawn.")
+    (_steps_dir / "band_chart.py").write_text(
+        '"""A step\'s own chart: a Plotly figure of the band means."""\n\n'
+        "import plotly.graph_objects as go\n\n\n"
+        "def bands(output):\n"
+        '    """Each band\'s mean heart health, as a bar."""\n'
+        '    return go.Figure([go.Bar(x=list(output["age_band"]), y=list(output["band_mean"]))])\n',
+        encoding="utf-8", newline="")
+    ex.run(["data", "step", "set", "heart-rounded", "means", "--chart", "steps/band_chart.py:bands"])
+    ex.run(["data", "run", "heart-rounded"])
+    ex.run(["data", "chart", "heart-rounded", "means", "--own"])
+    ex.note("Editing only the chart draws it again from the stored output, without running the step; an "
+            "unchanged step and chart reuse the stored figure. A chart that fails is recorded as failed, and "
+            "the step's output still stands.")
+    _chart_file = _steps_dir / "band_chart.py"
+    _chart_file.write_text(_chart_file.read_text(encoding="utf-8").replace("go.Bar(", "go.Scatter(mode=\"lines\", "),
+                           encoding="utf-8", newline="")
+    ex.run(["data", "run", "heart-rounded"])
+    ex.run(["data", "run", "heart-rounded"])
     ex.note("A step is a part of the project like a factor or a dataset, named <recipe>/<step>: a decision, an "
             "assumption, a challenge, evidence or a sign-off can be about it. Checking a step is reviewing its "
             "definition (its code, settings, docstring, checks and key), and the review says how it was made: "

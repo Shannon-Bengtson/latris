@@ -33,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from latris.operations.step_charts import OwnChart
 from latris.schema._base import SchemaModel
 
 if TYPE_CHECKING:
@@ -107,7 +108,9 @@ class Chart(_Shown):
 
 class StepChart(_Shown):
     """A chart of what a step made in its newest successful run: the kind suggested for the columns asked for
-    (``suggested``) beside the kind drawn, and the input drawn with it (``input``, its argument), if any."""
+    (``suggested``) beside the kind drawn, and the input drawn with it (``input``, its argument), if any.
+    Asked for the step's own chart (``data chart --own``), ``chart`` is None and ``own`` is the drawing its
+    chart function made of that run (``operations/step_charts.py``)."""
 
     recipe: str
     step: str
@@ -115,7 +118,8 @@ class StepChart(_Shown):
     ran_at: datetime
     suggested: ChartKind | None = None
     input: str | None = None
-    chart: Chart
+    chart: Chart | None = None
+    own: OwnChart | None = None
 
 
 # ── Column types ────────────────────────────────────────────────────────────────────────────────────────
@@ -569,6 +573,20 @@ def chart_step(recipe: str, step: str, columns: list[str], *, kind: ChartKind | 
     chart, suggested = chart_table(output, columns, kind=kind, input=before, where="the output")
     return StepChart(recipe=found.name, step=wanted.name, run_id=run.id, ran_at=run.started_at,
                      suggested=suggested, input=argument, chart=chart)
+
+
+def own_step_chart(recipe: str, step: str, *, root: Path | None = None) -> StepChart:
+    """*step*'s own chart, as its chart function drew it of the step's newest successful run. Reads the
+    records and the stored figure; runs nothing."""
+    from latris.operations import recipes, step_charts, step_view  # noqa: F811
+    from latris.repo.project import require_project
+
+    paths = require_project(root)
+    found = recipes.get_recipe(recipe, paths.root)
+    wanted = step_view._step(found, step)
+    run, _ = step_view._newest_run(recipes.list_runs(root=paths.root), found, wanted)
+    own = step_charts.own_chart(paths, found, wanted, run)
+    return StepChart(recipe=found.name, step=wanted.name, run_id=run.id, ran_at=run.started_at, own=own)
 
 
 def _require_plotly() -> None:

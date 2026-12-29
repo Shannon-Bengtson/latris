@@ -525,6 +525,7 @@ or leaves out one it can.
 | Recipes | `Recipe` (its `Step`s inside, each with its `StepCheck`s and, once a person has reviewed it, its `Review` under `checked`: `author`, `at`, `how` (`code` or `behaviour`), `definition` (the fingerprint of what was reviewed) and `run_id` (the run it was made with); one file per recipe) | `data/recipes/<name>.yaml` |
 | Step code | *(plain Python, the project's own)* | `data/steps/<file>.py` |
 | Step runs | `StepRun` (one per line; appended, never edited; each check's `CheckResult`, and the `Observation` of what the runner saw the step read; what the step made is described by its kind's own fields: a table's `rows` and `columns`, a grid's `grid`, shapes' `shapes`) | `data/runs.jsonl` |
+| Drawings of a step's own chart | `ChartRun` (one per line; appended, never edited; the figure is an object in the data store) | `data/charts.jsonl` |
 | Analysis runs | `AnalysisRun` (one per line; `result_kind`, `analysis_key`, `model_fingerprint`, `input_fingerprints`) | `analysis/runs.jsonl` |
 | Analysis outputs | `{"kind", "result"}` JSON per recorded result | `analysis/outputs/<run_id>.json` |
 | Results hidden from reports | `ReportSelection` | `analysis/report.yaml` |

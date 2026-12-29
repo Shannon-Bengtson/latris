@@ -589,8 +589,8 @@ have loaded (so a library that starts a process as it loads doesn't count), and 
 step returned is computed as it is written to the store: that is the step's code running, so it is held to
 the same rule, and what it reads joins what the step was seen to read (the files being written, in an empty
 folder of the store's, are the writing's own). A step's own chart
-function is to be held to the same rule when it is built
-([#401](https://github.com/Shannon-Bengtson/latris/issues/401)). Allowed while it runs:
+function is held to the same rule while it draws ("A step's own chart", below), and what it may read is
+what its step may, and the step's output. Allowed while it runs:
 
 - its code and the project files it imports: what the import system loads (told by who opened the
   file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
@@ -1045,6 +1045,43 @@ from any table (`chart_table`), so the same charts can serve a model's results l
 What it settles as built (the names of its options and of the parts of its answer, the bin rule, how a
 bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
 "Decided since" has it.
+
+### A step's own chart
+
+The four charts won't fit every step, so a step can come with **its own chart** (#401): a function under
+`data/steps/`, written with Plotly by a person or an AI, so whoever reviews the step sees it the way that makes
+it reviewable. The step names it as it names its function (`chart: steps/charts.py:levels`; `latris data step
+set <recipe> <step> --chart FILE:FUNCTION`, `--no-chart` to take it off). Its first parameter is handed the
+step's output; each other ordinary parameter that names one of the step's inputs is handed that input, a copy
+of its own; it has no settings. It returns a `plotly.graph_objects.Figure`. The recipe check reads its
+signature from the file's text and refuses one that can't be called so (problem kind `chart`).
+
+- **Drawn after the step, by the runner, under the step's rule** ("What a step read"): a chart that opens a
+  file to read, connects or starts a process is stopped there, and what it was seen to read is recorded.
+  Its code is loaded as a step's is.
+- **A drawing has a record of its own** (decided in
+  [#537](https://github.com/Shannon-Bengtson/latris/issues/537)): a `ChartRun` appended to `data/charts.jsonl`,
+  committed with the run and never edited, naming the step, the run of the step whose output it drew, the
+  chart function, its code, the figure's object in the store and its size, or why it failed and what the
+  runner saw. The figure is Plotly's JSON, an object in the data store like a step's output, pushed and pulled
+  with the rest. A step's records are untouched: reusing a step still appends nothing.
+- **Its identity** is the step's output and inputs, by fingerprint, the chart function as named, and its code
+  (its file and every project file it imports, taken as a step's code is), with the version of its rules
+  (`step_charts.RULES`). Changing only the chart draws again from the stored output without running the step;
+  an unchanged step and chart reuse the stored figure and append nothing. A failed drawing is never reused, as
+  a failed step isn't: the next run draws again. `--fresh` draws every chart.
+- **A chart that fails doesn't fail the step.** One that raises, returns anything but a figure, makes a figure
+  larger than `step_charts.MOST_BYTES` (a megabyte of JSON: summarise before charting) or is stopped by the rule
+  is recorded as failed, and the step's output stands and the run goes on.
+- **Only of a table.** A step that made a grid or shapes has its drawing recorded as failed, saying so.
+- **`latris data chart <recipe> <step> --own`** gives the figure its chart drew of the step's newest
+  successful run, or why that drawing failed, from the record and the store; it runs no function, so it has
+  a route (the same as `data chart`'s: `own` in the answer, and no `chart`).
+
+Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code; and the step's
+view doesn't list its own chart beside the standard ones. The names (`chart`, `data/charts.jsonl`, `--own`,
+`--chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
+since").
 
 **Map previews are `latris data map <recipe> <step>`** (`operations/map_preview.py`; the route `GET
 /api/data/recipes/{recipe}/steps/{step}/map`), from the same record and the stored grid or shapes, running

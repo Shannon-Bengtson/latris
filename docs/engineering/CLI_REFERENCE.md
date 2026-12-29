@@ -965,6 +965,7 @@ latris data recipe check <recipe>    # whether it can run, running nothing; exit
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
+latris data chart <recipe> <step> --own   # the step's own chart, as its chart function drew it
 latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]   # a step that made a grid: statistics, a slice, a series, what changed
 latris data shapes <recipe> <step> [--sample N] [--listed N] [--drawn N]   # a step that made shapes: the layer, its attributes, a drawing, what changed
 latris data map <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--value COLUMN] [--features N]   # a map preview of a step's grid or shapes: values to draw, not colours
@@ -980,7 +981,7 @@ latris data recipe new <name>        # an empty recipe: no datasets, steps or ou
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
 latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
-latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep]
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep] [--chart FILE:FUNCTION | --no-chart]
 latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
 latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
@@ -1411,6 +1412,15 @@ step that made a table, or never ran, is refused.
 the cell's own `cell_latitude` and `cell_longitude`, the time steps (`points`) and the `values`, thinned past
 2,000 and saying so; on a grid not in latitude and longitude, the cell nearest there in its own coordinates.
 A grid with no time dimension, or whose place can't be worked out, is refused.
+
+`data chart --own` gives a step's own chart instead ([DATA.md](DATA.md) → "A step's own chart"): the
+drawing its chart function (`data step set --chart`) made of the step's newest successful run, as `own` in
+the answer (`chart` is then null): the function as named, the drawing's id and the run it drew, when, and
+the `figure` as Plotly's JSON, or `succeeded: false` and the `error`. A step with no chart of its own, or
+whose chart hasn't been drawn of that run, is refused saying what to do; `--own` with columns, `--kind` or
+`--input` is refused. `data run` draws each step's own chart after the step and answers with the drawings it
+recorded (`charts`, each a `data/charts.jsonl` record) and the steps whose stored figure it reused
+(`charts_reused`).
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
