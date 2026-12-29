@@ -295,7 +295,12 @@ Windows is still the slowest machine by far, and it slowed faster than the suite
 jobs at once, each a third of the tests: `python -m pytest --part 2/3` keeps the tests whose ID falls in
 that part (`tests/quiet_run.py`; every test is in exactly one part, on every machine, and
 `tests/test_quiet_run.py` holds that). A part builds its own `built_once` projects, so three parts cost a
-little more machine time than one run and finish in well under half the wait. Each test job ends its log
+little more machine time than one run and finish in well under half the wait. The Linux job that measures
+coverage runs as two parts the same way (#540): on GitHub's slower Linux machines the whole suite took 13
+to 20 minutes, over the limit below. Each part writes its coverage data and reports nothing (one part runs
+only some of the code); the `coverage` job then combines the two, prints the total and the lines no test
+runs, and holds the floor. A direct push to `main` runs the whole suite as one job, which holds the floor
+itself. Each test job ends its log
 with its slowest tests (`--durations=25`, a second and over), which is where to look when a machine slows.
 
 **A run that goes quiet stops itself and says where it was.** On 2026-12-24 a Windows run printed a
@@ -381,7 +386,8 @@ These runs look at what a push doesn't:
   time isn't comparable with CI's machine. How long the suite takes is read from CI instead
   (`--ci-suite-time`): the time of the test step (`Run tests with coverage`) in the past seven days'
   pull-request runs of `ci.yml` on `ubuntu-latest` (a batch's pull request among them; forks' are left
-  out), read through the API, as the median and the slowest, with the median of the week before. The
+  out), the slower of its two parts in each run, which is what a person waits for (since #540; the
+  older Pythons' jobs, which run without coverage, aren't counted), read through the API, as the median and the slowest, with the median of the week before. The
   median is held to the limit in `tests/suite_minutes.txt` (minutes, a number that only goes down); when
   the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
@@ -468,7 +474,7 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), on every pull request into `main`, when it is started by hand and before every release
+  and Windows on the newest (Windows as three jobs, a third of the tests each, and the Linux coverage job as two: "Speed"), on every pull request into `main`, when it is started by hand and before every release
   (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
   scheduled. A direct push to `main` runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,

@@ -63,6 +63,8 @@ jobs:
       pull-requests: read   # is this commit a merged pull request's?
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
+      # Whether the coverage job runs as parts, whose data the `coverage` job combines.
+      split: ${{ contains(steps.m.outputs.matrix, '"os":"ubuntu-latest","python-version":"3.14","part"') }}
       skip: ${{ steps.merged.outputs.skip == 'true' }}
     steps:
       - name: A merged pull request's commit?
@@ -83,7 +85,10 @@ jobs:
           OS: ${{ inputs.os || 'all' }}
         run: |
           if [ "${{ github.event_name }}" != "push" ]; then
-            linux='{"os":"ubuntu-latest","python-version":"3.11"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"ubuntu-latest","python-version":"3.14"}'
+            # The coverage job on Linux runs as two parts at once too (decided on #540): on GitHub's slower
+            # Linux machines the whole suite took 13 to 20 minutes, over the limit in tests/suite_minutes.txt.
+            # Each part keeps its coverage data, and the `coverage` job below combines them and holds the floor.
+            linux='{"os":"ubuntu-latest","python-version":"3.11"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"ubuntu-latest","python-version":"3.14","part":"1/2"},{"os":"ubuntu-latest","python-version":"3.14","part":"2/2"}'
             mac='{"os":"macos-latest","python-version":"3.14"}'
             # Windows is the slowest machine by far (54 minutes for the suite on 2026-12-24), so it runs
             # as three parts at once, each a third of the tests (pytest's --part, tests/conftest.py).
@@ -183,16 +188,69 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
         env:
           COVERAGE_CORE: sysmon
+          # A part writes its data to a file of its own and reports nothing: one part covers only some of
+          # the code, so the floor is held by the `coverage` job, on the parts combined. A whole run (a
+          # direct push to main) reports and holds the floor itself.
+          COVERAGE_FILE: ${{ matrix.part && format('.coverage.part{0}', strategy.job-index) || '.coverage' }}
+          COV_REPORT: ${{ matrix.part && format('--cov-report= --cov-fail-under=0 --part {0}', matrix.part) || '--cov-report=term-missing' }}
         # --reruns guards against transient git-under-parallel flakes on the
         # runner (e.g. "unable to create temporary file" during git add), and
         # --only-rerun keeps it to those: only a test that failed with a git
         # error is run again. Any other failure fails the first time.
         # --durations lists the slowest tests (a second and over) at the end of the log.
-        run: python -m pytest -n auto --cov --cov-report=term-missing --reruns 2 --reruns-delay 1 --only-rerun GitError --durations=25 --durations-min=1 -q
+        run: python -m pytest -n auto --cov $COV_REPORT --reruns 2 --reruns-delay 1 --only-rerun GitError --durations=25 --durations-min=1 -q
+
+      - name: Keep this part's coverage data
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && matrix.part
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-data-${{ strategy.job-index }}
+          path: .coverage.part*
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Run tests
         if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.14'
         run: python -m pytest -n auto --reruns 2 --reruns-delay 1 --only-rerun GitError --durations=25 --durations-min=1 -q ${{ matrix.part && format('--part {0}', matrix.part) || '' }}
+
+  # The coverage of the Linux parts, combined: the total, the lines no test runs, and the floor
+  # (pyproject.toml, fail_under), as the one job reported them before it ran as parts (#540).
+  coverage:
+    name: coverage (the Linux parts combined)
+    needs: [setup, test]
+    if: ${{ !cancelled() && needs.setup.outputs.split == 'true' && needs.setup.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install coverage
+        run: python -m pip install coverage
+
+      - name: Fetch the parts' coverage data
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+
+      - name: Combine and hold the floor
+        # Every part must have written its data: a part that failed before the end leaves the total short,
+        # and its own job is already red.
+        run: |
+          parts="$(ls -a .coverage.part* | wc -l)"
+          if [ "$parts" -ne 2 ]; then
+            echo "The data of $parts of the 2 Linux parts is here: a part's job failed before the end." >&2
+            exit 1
+          fi
+          python -m coverage combine .coverage.part*
+          python -m coverage report
 
   worked-example:
     # Acceptance test: runs the full CLI workflow end-to-end and regenerates
