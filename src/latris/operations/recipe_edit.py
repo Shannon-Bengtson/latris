@@ -178,6 +178,27 @@ def _origin(ai: bool) -> dict[str, Any]:
     return fields
 
 
+def _what_changed(inputs: Mapping[str, str], params: Mapping[str, Any], unset: Sequence[str],
+                  key: Sequence[str] | None, rationale: str | None, keep: bool | None,
+                  chart: str | None) -> list[str]:
+    """What a change to a step changed, a line each, for its commit's message."""
+    return [*(f"input {k}={v}" for k, v in inputs.items()), *(f"set {k}" for k in params),
+            *(f"unset {k}" for k in unset), *(["key"] if key is not None else []),
+            *(["rationale"] if rationale is not None else []),
+            *([f"keep: {str(keep).lower()}"] if keep is not None else []),
+            *([chart] if chart is not None else [])]
+
+
+def _chart_change(step: Step, chart: str | None, clear_chart: bool) -> bool:
+    """Whether ``set_step`` was asked to change *step*'s own chart: name one (*chart*) or take it off
+    (*clear_chart*). Refuses both at once, and taking off a chart the step doesn't have."""
+    if chart is not None and clear_chart:
+        raise ValueError("give --chart or --clear-chart, not both")
+    if clear_chart and step.chart is None:
+        raise ValueError(f"step {step.name!r} has no chart of its own to take off")
+    return chart is not None or clear_chart
+
+
 def _save(
     paths: ProjectPaths, after: Recipe, *, subject: str, body: str, ai: bool, files: Sequence[Path] = (),
 ) -> str:
@@ -363,12 +384,9 @@ def set_step(
     if missing:
         raise ValueError(f"step {step.name!r} has no setting {', '.join(map(repr, missing))} to take out "
                          f"(settings: {', '.join(step.params) or 'none'})")
-    if chart is not None and clear_chart:
-        raise ValueError("give --chart or --clear-chart, not both")
-    if clear_chart and step.chart is None:
-        raise ValueError(f"step {step.name!r} has no chart of its own to take off")
     reviewed = bool(inputs or params or unset or key is not None or rationale is not None or keep is not None)
-    if not (reviewed or chart is not None or clear_chart):
+    charted = _chart_change(step, chart, clear_chart)
+    if not (reviewed or charted):
         raise ValueError("nothing to change: give --input, --set, --unset, --key, --rationale, --keep, --chart "
                          "or --clear-chart")
     new_params = {k: v for k, v in step.params.items() if k not in unset}
@@ -381,7 +399,7 @@ def set_step(
         changed["rationale"] = rationale
     if keep is not None:
         changed["keep"] = keep
-    if chart is not None or clear_chart:
+    if charted:
         changed["chart"] = chart
     if reviewed:  # not a change of the chart alone: a chart is no part of what a review covers
         changed["checked"] = None  # changing a thing clears a person's check of it (PROVENANCE.md → "One ladder")
@@ -389,11 +407,8 @@ def set_step(
             changed["origin"] = "ai-proposed"
     new_step = Step.model_validate(changed)
     after = _with(recipe, steps=[new_step.model_dump() if s.id == step.id else s.model_dump() for s in recipe.steps])
-    what = [*(f"input {k}={v}" for k, v in (inputs or {}).items()), *(f"set {k}" for k in (params or {})),
-            *(f"unset {k}" for k in unset), *(["key"] if key is not None else []),
-            *(["rationale"] if rationale is not None else []),
-            *([f"keep: {str(keep).lower()}"] if keep is not None else []),
-            *([f"chart: {chart}"] if chart is not None else []), *(["chart taken off"] if clear_chart else [])]
+    what = _what_changed(inputs or {}, params or {}, unset, key, rationale, keep,
+                         (f"chart: {chart}" if chart is not None else "chart taken off") if charted else None)
     sha = _save(paths, after, subject=f"Recipe {recipe.name}: change step {step.name}",
                 body=f"step: {step.id}\n" + "\n".join(what), ai=ai)
     return new_step, sha

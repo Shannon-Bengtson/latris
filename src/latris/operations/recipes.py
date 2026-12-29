@@ -1096,22 +1096,31 @@ def run(
             charting.after(step, record, functools.partial(_own_objects, running, step))
     data_remote.make_room(paths.root)  # what this run stored counts towards the store's limit
     runs = list(running.made.values())
+    drawn = charting.done.drawings
+    sha = _commit_run(running, runs, drawn)
+    outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}
+    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused),
+                      fetched=list(running.fetched), charts=drawn, charts_reused=charting.done.reused), sha or None
+
+
+def _commit_run(running: _Running, runs: list[StepRun], drawn: list[ChartRun]) -> str:
+    """Commit what a run appended: the records of the steps that ran, and of the charts drawn. Nothing when
+    every step and every chart was reused."""
+    paths, recipe = running.paths, running.recipe
     ran = [r for r in runs if r.step not in running.reused]
+    if not (ran or drawn):
+        return ""
     failed = "" if runs[-1].succeeded else f", stopped at {runs[-1].step}"
     reused = f", {len(running.reused)} reused" if running.reused else ""
-    drawn = charting.done.drawings
     charted = f", {len(drawn)} chart{'' if len(drawn) == 1 else 's'} drawn" if drawn else ""
-    sha = auto_commit(
+    return auto_commit(
         paths.root,
         subject=f"Data run: {recipe.name} ({len(ran)} step{'' if len(ran) == 1 else 's'} ran{reused}{charted}{failed})",
         body="\n".join([*(f"{r.step}: {(r.output or data_kinds.of_record(r).not_stored) if r.succeeded else r.error}"
                            for r in ran),
                          *(f"{d.step} (its chart): {d.figure if d.succeeded else d.error}" for d in drawn)]),
         paths=[paths.data_runs_jsonl, *([paths.data_charts_jsonl] if drawn else [])],
-    ) if ran or drawn else ""
-    outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}
-    return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused),
-                      fetched=list(running.fetched), charts=drawn, charts_reused=charting.done.reused), sha or None
+    )
 
 
 def list_runs(*, recipe: str | None = None, root: Path | None = None) -> list[StepRun]:
