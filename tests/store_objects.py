@@ -61,12 +61,21 @@ def is_object(path: str) -> bool:
 
 
 def _full_path(path: Any, dir_fd: int | None) -> str | None:
-    if dir_fd is not None:  # a name inside a folder held open: only a folder's removal does that (shutil)
-        return None
+    """The path being deleted, or None when it can't be told (an open file; a folder by its descriptor
+    where there is no ``/proc``, as on macOS and Windows: the guard is held on Linux)."""
     try:
-        return os.path.abspath(os.fsdecode(path))
+        name = os.fsdecode(path)
     except TypeError:  # an open file descriptor: not a path
         return None
+    if dir_fd is None:
+        return os.path.abspath(name)
+    if len(name) != 62 or not _HEX.issuperset(name):  # only an object's name is looked up: it costs a call
+        return None
+    try:
+        folder = os.readlink(f"/proc/self/fd/{dir_fd}")
+    except OSError:
+        return None
+    return os.path.join(folder, name)
 
 
 def _by_hand(frame: FrameType | None) -> bool:

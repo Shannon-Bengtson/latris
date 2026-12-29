@@ -44,6 +44,20 @@ def test_a_relative_path_is_refused_too(project: Path, monkeypatch: pytest.Monke
     assert store.has(project, fp)
 
 
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="a folder's descriptor is read through /proc (Linux)")
+@pytest.mark.parametrize("how", ["remove", "unlink"])
+def test_a_deletion_inside_a_folder_held_open_is_refused_too(project: Path, how: str) -> None:
+    fp = store.put_bytes(project, b"by descriptor " + how.encode())
+    target = store.path(project, fp)
+    folder = os.open(target.parent, os.O_RDONLY)
+    try:
+        with pytest.raises(HandRemovalError):
+            getattr(os, how)(target.name, dir_fd=folder)
+    finally:
+        os.close(folder)
+    assert store.has(project, fp)
+
+
 def test_removing_a_whole_folder_is_not_by_hand(tmp_path: Path) -> None:
     """A folder's removal isn't a file deleted to play "gone": a ``TemporaryDirectory`` holding a project
     (the fake runner's) ends as always, and so does ``shutil.rmtree`` of a copy of one."""
