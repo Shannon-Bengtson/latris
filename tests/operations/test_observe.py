@@ -470,19 +470,28 @@ def test_a_file_opened_again_is_listed_once(tmp_path: Path) -> None:
 
 
 def test_python_s_own_standard_library_zip_is_python_s_own(tmp_path: Path, monkeypatch) -> None:
-    """``sys.path`` names the standard library as one zip (``python313.zip``) whether or not it is there, and
-    the import system looks in it: that open, or a failed one, is Python's own, never a step's read
-    (latris#372, where it showed in a step's record as a file outside the project)."""
-    own = tmp_path / "lib" / f"python{sys.version_info.major}{sys.version_info.minor}.zip"
-    other = tmp_path / "lib" / "elsewhere.zip"
-    own.parent.mkdir()
-    for archive in (own, other):
+    """``sys.path`` names the standard library as one zip (``python313.zip``) beside Python's library folder,
+    whether or not it is there, and the import system looks in it: that open is Python's own, never a step's
+    read (latris#372, where it showed in a step's record as a file outside the project). A zip of the same
+    name anywhere else is a file like any other, noted and stopped."""
+    name = f"python{sys.version_info.major}{sys.version_info.minor}.zip"
+    home = tmp_path / "python"
+    own, same_name = home / "lib" / name, tmp_path / "project" / "data" / name
+    for archive in (own, same_name):
+        archive.parent.mkdir(parents=True, exist_ok=True)
         archive.write_bytes(b"PK")
-    monkeypatch.setattr(sys, "path", [*sys.path, str(own), str(other)])
+    monkeypatch.setattr(sys, "base_prefix", str(home))
+    monkeypatch.setattr(sys, "base_exec_prefix", str(home))
+    monkeypatch.setattr(sys, "path", [*sys.path, str(own), str(same_name)])
     with _observe.listening(tmp_path / "project") as observed:
         open(own, "rb").close()  # noqa: SIM115 - each open is the event under test
-        open(other, "rb").close()  # noqa: SIM115
-    assert [s.what for s in observed().seen] == ["elsewhere.zip"]
+        open(same_name, "rb").close()  # noqa: SIM115
+    assert [s.what for s in observed().seen] == [f"data/{name}"]
+    with _observe.listening(tmp_path / "project", step="peeks") as listener:
+        open(own, "rb").close()  # noqa: SIM115
+        with pytest.raises(_observe.StepStopped):
+            open(same_name, "rb").close()  # noqa: SIM115
+    assert listener.stopped is not None and name in listener.stopped
 
 
 def test_a_file_read_inside_a_child_process_is_not_seen(tmp_path: Path) -> None:

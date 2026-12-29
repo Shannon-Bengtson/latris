@@ -161,6 +161,7 @@ def _checked(field: typing.Any, regions: typing.Any, key: typing.Any, variables:
     if key not in regions.columns or key == regions.geometry.name:
         raise ValueError(f"The regions have no column {key!r} (their columns: "
                          f"{sorted(str(c) for c in regions.columns if c != regions.geometry.name)}).")
+    _times(field, time, "field")
     names = _variables(field, variables, time)
     for axis in (latitude, longitude):
         if axis not in field.dims or axis not in field.coords or field[axis].ndim != 1:
@@ -249,7 +250,9 @@ def area_weighted_mean(
     latitude on WGS 84 (EPSG:4326) when none is. The regions' coordinate system must be the same one;
     anything else is refused, never reprojected (bring one into the other's in a step of its own). Each
     region is a polygon or multipolygon with a geometry, named by its ``key``, each name once. The other
-    dimensions of a variable besides latitude and longitude (time, a height) become columns. Every value is
+    dimensions of a variable besides latitude and longitude (time, a height) become columns. The time
+    coordinate must be dates in the standard calendar, each once, as in the other grid templates: any other
+    calendar is refused, not converted, and so are a missing or repeated date. Every value is
     computed here, a lazy grid included, since a table holds numbers.
 
     The result has the column ``key``, then a column for each of the other dimensions, then one for each

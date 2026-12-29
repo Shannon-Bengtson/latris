@@ -4,12 +4,12 @@ Run standalone:
     python -m worked_example.spatial_example
 
 Run via pytest:
-    pytest tests/test_spatial_example.py
+    pytest tests/test_spatial_example.py --slow
 
 Both write worked_example/spatial_example_output.md, a transcript of every command and its output. The
 data is small and synthetic and ships beside this script (``worked_example/spatial_data/``, made by
 ``spatial_data_make.py``): two daily fields and two catchments. The walk-through in words is
-docs/guides/SPATIAL_DATA.md; the design is docs/engineering/DATA.md.
+docs/SPATIAL_DATA.md; the design is docs/engineering/DATA.md.
 
 The example is built on the main worked example's harness (``worked_example.py``): the same fixed clock
 and ids, the same stand-ins for commit ids, so two runs on one commit write the same bytes. Its project
@@ -47,7 +47,7 @@ class SpatialExample(WorkedExample):
             "Do not edit by hand: rerun the script to regenerate.\n\n"
             "From two daily gridded fields and a set of catchments to a table of each catchment's anomalies and "
             "their lags, bound to factors of a model, on small synthetic data that ships with the example "
-            "(`worked_example/spatial_data/`). The walk-through in words is `docs/guides/SPATIAL_DATA.md`.\n"
+            "(`worked_example/spatial_data/`). The walk-through in words is `docs/SPATIAL_DATA.md`.\n"
         )
         self.commits.record("(at the end)")
         path.parent.mkdir(parents=True, exist_ok=True)

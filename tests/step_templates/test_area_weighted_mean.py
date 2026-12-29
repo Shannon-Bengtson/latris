@@ -183,3 +183,21 @@ def test_the_whole_sphere_weighs_as_its_area() -> None:
     table = area_weighted_mean(field, _regions(globe=(0, -90, 360, 90)), key="basin")
     bands = [_band(a - 15, a + 15) for a in lat]
     assert _mean(table, "globe") == pytest.approx(sum(i * w for i, w in enumerate(bands)) / sum(bands), abs=1e-12)
+
+
+def test_a_time_coordinate_that_isn_t_dates_in_the_standard_calendar_once_each_is_refused() -> None:
+    """As in the other grid templates (the convention at the top of the package): the second review of the
+    piece found this one didn't check (latris#372)."""
+    regions = _regions(a=(0, 0, 1, 1))
+    other = _field().assign_coords(time=[0, 1])
+    other["time"].attrs = {"units": "days since 2001-01-01", "calendar": "360_day"}
+    with pytest.raises(ValueError, match="standard calendar"):
+        area_weighted_mean(other, regions, key="basin")
+    twice = _field().assign_coords(time=pd.to_datetime(["2001-03-01", "2001-03-01"]))
+    with pytest.raises(ValueError, match="more than once"):
+        area_weighted_mean(twice, regions, key="basin")
+    gap = _field().assign_coords(time=pd.to_datetime(["2001-03-01", None]))
+    with pytest.raises(ValueError, match="missing date"):
+        area_weighted_mean(gap, regions, key="basin")
+    with pytest.raises(ValueError, match="no time dimension 'when'"):
+        area_weighted_mean(_field(), regions, key="basin", time="when")
