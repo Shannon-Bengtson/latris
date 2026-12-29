@@ -152,6 +152,7 @@ what to do.
 |-------|------|
 | `tests/server/test_routes_are_tested.py` | Every server route is named by some test. Only latris's own routes count: routes a plugin adds (`latris.server_plugins`) are tested where the plugin lives. The routes latris itself adds when a host supplies a runner for recipes aren't in a server with no plugin, so this guard doesn't see them: `tests/server/test_recipe_runner_routes.py` tests each, with `tests/testing/fake_runner.py` registered by a test plugin. |
 | `tests/test_worked_example_coverage.py` | Every CLI command appears in the worked example. |
+| `tests/test_ci_constraints.py` | CI installs pinned versions: every install step of `ci.yml` that feeds the tests names `.github/ci-constraints.txt` (the `build` job, which tries the wheel against the newest versions, doesn't), and the file has one pin, inside `pyproject.toml`'s range, for every package the installed extras name, on each system and Python CI runs ("What CI installs"). |
 | `tests/operations/test_formalisms.py` | Every model type is complete: its plugin, spec field, analyses, foundations entry, help topic. |
 | `tests/test_no_type_branches.py`, `tests/operations/test_no_type_branches.py` | Shared code doesn't branch on a model type's name (the first scans the whole package outside each type's own modules; the second the shared layers — operations, exporters, server, ai, diff — with a wider pattern). Both take the type ids from the registry. |
 | `tests/test_no_type_tables.py` | Shared code doesn't *name* a model type either: nothing defaults to a type (`or "cld"`, `.get(…, "cld")`, a parameter or field defaulting to one) except the one exception listed with why, and type ids written as literals in shared code — a dict keyed by type, an `applies_to=(…)` tuple, a data path in a module that isn't the type's — only go down (ratchet below). A module belongs to the types whose formalism declares it as `cli`/`routes`, that it registers, whose id or command name its path carries, or that the guard's `OWNED` names with why. |
@@ -346,12 +347,54 @@ worked example, and the built wheel's smoke test (below). A test that fails with
 error (`GitError`: git can trip over itself on a busy runner) is run again, up to twice; any other failure
 fails the first time, so a flaky test shows up instead of passing on a retry.
 
+## What CI installs
+
+CI installs the exact versions `.github/ci-constraints.txt` pins, not whatever is newest that minute:
+every install step of `ci.yml` that feeds the tests says `pip install -c .github/ci-constraints.txt`.
+A pull request and the release that follows it (Publish calls the same workflow) are therefore tested
+against the same versions, and a run goes red because a change of ours is wrong, not because a
+dependency released something in between (#544 was numpy, between a batch's run and the release's).
+What people install doesn't change: `pyproject.toml` keeps its ranges and the wheel carries no pins.
+The `build` job is left unpinned on purpose, so the wheel still meets the newest versions there
+("The built wheel", below).
+
+The file is one resolution for every Python and system CI has: a package whose newest version depends on
+the Python, or that one system alone installs, is a line with a marker. `scripts/refresh_constraints.py`
+writes it, and nobody edits it by hand:
+
+```bash
+python scripts/refresh_constraints.py --check   # what a refresh would move; changes nothing
+python scripts/refresh_constraints.py           # the newest versions the ranges allow; says what moved
+python scripts/refresh_constraints.py --keep    # pin a new dependency or a changed range; move nothing else
+```
+
+The script needs `uv` on the machine it runs on (`pip install uv`): uv resolves for every Python and
+system at once, where pip resolves only for the one it runs on. Installing from the file is plain pip.
+`--check` exits 0 when the file is the newest the ranges allow, 1 when something would move and 2 when
+it couldn't tell. `--project` and `--file` point it at another project's `pyproject.toml` and file; the
+file's first lines hold the extras it is for, and a tool pinned beside them (`--also`).
+
+- **A change that adds a dependency or changes a range** in `pyproject.toml` runs `--keep` and commits
+  the file with it. `tests/test_ci_constraints.py` fails until it does, and says so.
+- **Newer versions arrive once a week.** The weekly health agent runs the refresh and hands the file
+  over in its weekly piece ("Weekly", below), so a new release of a dependency is first met in a pull
+  request's CI, on the whole matrix. When the refreshed file fails there, that is a finding to file and
+  fix on that pull request; `main` and the release keep the versions that passed.
+- The weekly health report still runs the suite against the newest versions where it runs, and says how
+  old the file is and what a refresh would move.
+
+`tests/test_ci_constraints.py` holds the workflow to the file (each install for the tests names it, the
+`build` job doesn't, the pip and mypy caches take its hash) and the file to `pyproject.toml` (one pin
+for every package the installed extras name, inside its range, on each system and Python of the matrix).
+`tests/test_refresh_constraints.py` runs the script against a made-up index.
+
 ## The built wheel
 
 The suite runs from the source tree, where every file is present whether or not the wheel packs it. A
 help topic, a library model or an example project left out of the wheel passes every test and fails
 for whoever installs the release. CI's `build` job therefore installs the wheel it has just built into
-an empty environment and runs `scripts/smoke_wheel.py` from another directory: the console script, the
+an empty environment, with the newest versions of its dependencies and not the pinned ones ("What CI
+installs", above), and runs `scripts/smoke_wheel.py` from another directory: the console script, the
 bundled guide (`latris docs`), a project started from the library with its checks and its report, the
 step templates with the tests each ships with (a step added from one brings them, and they pass), an
 example project (`latris.testing`), and the server's health, help topics, library and state. The script
@@ -405,7 +448,7 @@ These runs look at what a push doesn't:
   out), the slower of its two parts in each run, which is what a person waits for (since #540; the
   older Pythons' jobs, which run without coverage, aren't counted), read through the API, as the median and the slowest, with the median of the week before. The
   median is held to the limit in `tests/suite_minutes.txt` (minutes, a number that only goes down); when
-  the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
+  the API can't be read or there were no runs, it says so and fails nothing. Its **CI constraints** section says how old `.github/ci-constraints.txt` is and what a refresh would move (`scripts/refresh_constraints.py --check`; "What CI installs"), calling it out when it is more than a week behind; it fails nothing, and says so when it couldn't check (no `uv`, no network). The weekly agent then runs the refresh itself and puts the file in its weekly piece; what the newer versions break in that piece's CI it files. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd; the Python measure leaves out `src/latris/step_templates/` and says so: each template is copied into a project and imports nothing of Latris, so it repeats the others on purpose (DATA.md → "Templates"), and counted they would hide real duplication elsewhere), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
