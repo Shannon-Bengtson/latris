@@ -252,8 +252,11 @@ def area_weighted_mean(
     flat = flat.drop_vars([c for c in flat.coords if stacked in flat[c].dims])
     blank = field[names].isel({latitude: 0, longitude: 0}, drop=True).reset_coords(drop=True)
 
-    tables = []
-    for label, shape in zip(labels, regions.geometry, strict=True):
+    # Every region's mean of every variable goes into one grid, a variable each, so that a lazy field is
+    # computed once for all of them; the table is then cut from it region by region.
+    frame = blank.copy()
+    placed: list[tuple[typing.Any, dict[str, str]]] = []
+    for number, (label, shape) in enumerate(zip(labels, regions.geometry, strict=True)):
         if shape is None or shape.is_empty:
             raise ValueError(f"The region {label!r} has no geometry.")
         if shape.geom_type not in ("Polygon", "MultiPolygon"):
@@ -269,16 +272,22 @@ def area_weighted_mean(
             raise ValueError(f"The region {label!r} is {short:.1%} outside the grid's cells: give outside=ignore to "
                              "average it over the part over the grid, or bring the two together in a step of "
                              "its own (longitudes are compared as written, never wrapped).")
-        frame = blank.copy()
+        columns = {}
         for name in names:
             if kept:
                 values = flat[name].isel({stacked: [i for i, _ in kept]})
                 mean = _weighted(values, [w for _, w in kept], stacked, missing)
             else:
                 mean = blank[name] * float("nan")
-            frame[name] = mean
-            frame[name].attrs = dict(field[name].attrs)
-        table = frame.to_dataframe().reset_index()
+            column = f"{number}\0{name}"  # no variable of the grid has a name like it
+            frame[column] = mean
+            columns[column] = name
+        placed.append((label, columns))
+    frame = frame.drop_vars(names)
+    whole = frame.compute().to_dataframe()  # one pass over a lazy field, for every region and variable
+    tables = []
+    for label, columns in placed:
+        table = whole[list(columns)].rename(columns=columns).reset_index()
         table.insert(0, key, [label] * len(table))
         tables.append(table)
     return pd.concat(tables, ignore_index=True)

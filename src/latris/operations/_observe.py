@@ -233,6 +233,10 @@ def _pythons_own_folders() -> tuple[str, ...]:
         found = ssl.get_default_verify_paths()
         places.update(p for p in (found.cafile, found.capath, found.openssl_cafile, found.openssl_capath) if p)
     places.update(p for p in sys.path if p and os.path.basename(p.rstrip("/\\")) in ("site-packages", "dist-packages"))
+    # The standard library as one zip (``python313.zip``), which ``sys.path`` names whether or not it is there:
+    # the import system looks in it, and opening it, or failing to, is Python's own (latris#372).
+    own_zip = f"python{sys.version_info.major}{sys.version_info.minor}.zip"
+    places.update(p for p in sys.path if p and os.path.basename(p).lower() == own_zip)
     out: set[str] = set()
     for place in places:
         if place:

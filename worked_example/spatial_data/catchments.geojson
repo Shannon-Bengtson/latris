@@ -1,0 +1,79 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "catchment": "upper"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       145.3,
+       -34.9
+      ],
+      [
+       146.8,
+       -33.2
+      ],
+      [
+       148.6,
+       -33.4
+      ],
+      [
+       148.9,
+       -34.6
+      ],
+      [
+       147.1,
+       -35.2
+      ],
+      [
+       145.3,
+       -34.9
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "catchment": "lower"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       145.2,
+       -36.8
+      ],
+      [
+       145.4,
+       -35.1
+      ],
+      [
+       147.1,
+       -35.2
+      ],
+      [
+       148.9,
+       -34.6
+      ],
+      [
+       148.7,
+       -36.9
+      ],
+      [
+       145.2,
+       -36.8
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
