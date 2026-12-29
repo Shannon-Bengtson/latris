@@ -34,7 +34,9 @@ as a pass.
    `python -m pytest tests/test_worked_example.py --slow -n0`.
 8. **Ratchets**: no list grew (`tests/complexity_exceptions.txt`, `tests/type_errors.txt`,
    `tests/server/untested_routes.txt`, `tests/server/untyped_responses.txt`, `worked_example/not_in_worked_example.txt`). If your change
-   fixed a listed item, take it off. If coverage rose, raise `fail_under`.
+   fixed a listed item, take it off. If coverage rose, raise `fail_under`. If the change added a
+   dependency or changed a range in `pyproject.toml`, pin it for CI:
+   `python scripts/refresh_constraints.py --keep` (TESTING.md → "What CI installs").
 9. **CI or not**: a change that touches only documentation (Markdown, help topics, `llms.txt`,
    these notes, this folder) gets `[skip ci]` in every commit message and in the squash-merge
    title; run the tests that read docs locally first
