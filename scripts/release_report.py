@@ -10,7 +10,9 @@ publishes nothing, and until this script nothing asked anyone to fix it. Publish
 It reads the run's failed jobs and their logs, and:
 
 - for the library's own tests, opens (or rewrites) the one open issue here labelled ``release-failed``,
-  with ``bug``, ``priority`` and ``agent-ready``, naming the tests that failed and on which machines;
+  with ``bug``, ``priority`` and ``agent-ready``, naming the tests that failed and on which machines.
+  The issue records the commit in a line a script reads (``commit_mark``), and while it is open a run
+  that chose to release by itself doesn't try that commit again (``scripts/publish_repeat.py``);
 - for the app or the examples, sends the app's repository a ``latris-release-failed`` event, and that
   repository opens its own issue. What failed there is not written here: this repository is public;
 - for a failure of the first job, which decides whether to release and which version (so before any
@@ -44,6 +46,21 @@ TEST = re.compile(r"^(?:FAILED|ERROR) (\S+)(?: - (.*))?$")
 ERROR = re.compile(r"^##\[error\](.*)$")
 NOT_A_CAUSE = re.compile(r"^Process completed with exit code \d+\.$")
 MATRIX = re.compile(r"tests \((\S+?)(?:-latest)?, py(\S+)\)")
+# The commit a library issue was written for, as ``scripts/publish_repeat.py`` reads it. Only a whole
+# commit id counts: the text above it gives seven characters for a person.
+COMMIT = re.compile(r"^<!-- release-failed-commit: ([0-9a-f]{40}) -->$", re.M)
+
+
+def commit_mark(sha: str) -> str:
+    """The line that records which commit failed its checks, or nothing when the id isn't a whole one."""
+    mark = f"<!-- release-failed-commit: {sha} -->"
+    return mark if COMMIT.match(mark) else ""
+
+
+def failed_commit(body: str) -> str:
+    """The commit an issue's text says failed its checks; empty when it records none."""
+    found = COMMIT.search(body.replace("\r\n", "\n"))
+    return found[1] if found else ""
 
 
 def failures(log: str) -> list[str]:
@@ -118,6 +135,16 @@ def render_library(version: str, run_url: str, sha: str, jobs: list[dict], elsew
         "",
         "This issue is rewritten if the next release fails the same way, and closes with the fix.",
     ]
+    if commit_mark(sha):
+        lines += [
+            "",
+            "While this issue is open, Publish doesn't try this commit again by itself: its morning "
+            "and evening runs stop at their first job and say so. A new commit on `main` is tried as "
+            "usual. If the failure wasn't the commit's fault (a server that was down), try the same "
+            "commit again with `gh workflow run publish.yml -f anyway=true`, or with a version.",
+            "",
+            commit_mark(sha),
+        ]
     return "\n".join(lines) + "\n"
 
 

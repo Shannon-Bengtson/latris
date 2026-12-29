@@ -65,7 +65,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
-  "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
+  "Versioning"), `publish_repeat.py` (asked by Publish's first job: whether
+  the commit it would release already failed its checks; "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
   issue; see "When `main` is red"), `issue_gate.py` (which `agent-ready`
   issues an agent may take, the founder's approval of a task, and the
   `/ready` command; see "Open work lives in GitHub issues"),
@@ -855,7 +856,23 @@ upload, the follow-up requests) opens the issue with `priority` and without
 `agent-ready`, since finishing it takes an account. A failure of the first
 job, which decides whether to release and which version, opens it like the
 library's when the run chose its own version on `main`: every later run would
-stop the same way. The full test matrix
+stop the same way.
+
+**A commit that failed its checks isn't tried again by itself.** Publish is
+started several times a day, and a commit whose tests fail would fail them at
+every start. So the issue for the library's own tests records the commit, and
+while it is open a run that chose to release by itself (no version, no
+`anyway`) stops at its first job, green, when `main` still holds that commit
+(`scripts/publish_repeat.py`): "No release: this commit already failed its
+checks; see #n", in the run's summary. A new commit on `main` is tried as
+usual. A run with a version or `-f anyway=true` always tries, which is also
+how a failure that wasn't the commit's fault (a server that was down) is
+tried again; the issue says so. When the issues can't be read, the release is
+tried. A commit the app or the examples failed against is still tried at
+every start: that failure is recorded in the app's repository, not here.
+`tests/test_publish_repeat.py` holds this.
+
+The full test matrix
 (Linux on each supported Python, macOS and Windows on the newest, Windows as
 three jobs that each run a third of the tests, and the Linux job that measures
 coverage as two) runs on every pull request
