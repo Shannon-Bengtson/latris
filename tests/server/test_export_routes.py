@@ -89,3 +89,22 @@ def test_export_markdown_refuses_an_unknown_section(client: TestClient) -> None:
     assert resp.status_code == 422
     assert "Unknown report section: interp_answr" in resp.json()["detail"] and "answer_to_question" in resp.json()["detail"]
     assert client.get("/api/export/markdown", params={"sections": ["nodes", "interp_answer"]}).status_code == 200
+
+
+def test_export_markdown_makes_no_ai_call(client: TestClient, project: Path, monkeypatch) -> None:
+    """The route writes the plain wording worked out from the model, as the shared page and chat do, so a
+    download reads the same wherever it comes from and every time; it never asks an AI."""
+    from latris.exporters import markdown as md_exporter
+    from latris.exporters import narrative
+    from latris.repo.layout import ProjectPaths
+
+    def no_ai(*args, **kwargs):
+        raise AssertionError("the Markdown route asked an AI")
+
+    monkeypatch.setattr(narrative, "_try_ai_narrative", no_ai)
+    for params in ({}, {"pack": "client"}, {"pack": "client", "sections": ["structure", "history"]}):
+        resp = client.get("/api/export/markdown", params=params)
+        assert resp.status_code == 200, resp.text
+        plain = md_exporter.render(ProjectPaths(project), pack=params.get("pack"), sections=params.get("sections"),
+                                   ai=False)
+        assert resp.text == plain

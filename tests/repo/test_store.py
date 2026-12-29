@@ -13,6 +13,7 @@ from latris.operations.commit import auto_commit
 from latris.repo import git, store
 from latris.repo.layout import STORE_GITIGNORE_LINE, ProjectPaths
 from latris.schema.fingerprint import fingerprint_hex
+from tests.store_objects import remove_object
 
 
 @pytest.fixture
@@ -391,7 +392,7 @@ def test_a_tree_with_a_file_gone_or_changed_fails_verification(project: Path, tm
     chunk.write_bytes(b"changed")
     with pytest.raises(store.CorruptObjectError):
         store.verify_tree(project, tree)
-    chunk.unlink()
+    remove_object(project, _sha(b"\x00\x01chunk"))
     with pytest.raises(store.MissingObjectError):
         store.verify_tree(project, tree)
 

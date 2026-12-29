@@ -169,19 +169,62 @@ def fetch_external(rep_id: str, *, download: Any = None) -> list[Path]:
     return out
 
 
-def _download(ext: ExternalData, download: Any) -> bytes:
-    try:
-        if download is not None:
-            raw = download(ext.url)
-        else:
-            import httpx
+# How a fetch of external data is tried: up to ``TRIES`` times when it fails in a way that passes (a busy or
+# failing server, a timeout, a dropped connection), waiting ``FIRST_WAIT`` seconds after the first failure and
+# twice as long after each one since. A failure that won't pass (404, a wrong checksum) is final at once.
+TRIES = 4
+FIRST_WAIT = 2.0
 
-            resp = httpx.get(ext.url, follow_redirects=True, timeout=60)
-            resp.raise_for_status()
-            raw = resp.content
-    except Exception as e:  # noqa: BLE001 — any failure to fetch reads the same to the person
-        raise ExternalDataError(f"couldn't fetch {ext.name} from {ext.url} ({e}); it isn't shipped with "
-                                f"Latris ({ext.licence})") from e
+
+def _sleep(seconds: float) -> None:
+    """Wait between tries (a test replaces it, so no test waits in real time)."""
+    import time
+
+    time.sleep(seconds)
+
+
+def _passes(exc: BaseException) -> bool:
+    """Whether a failed fetch may succeed if tried again: an answer of 5xx or 429, a timeout, or a connection
+    refused, reset or dropped. Anything else (404 and the other answers, a URL that can't be fetched) won't."""
+    try:
+        import httpx
+    except ImportError:  # pragma: no cover - httpx comes with Latris
+        httpx = None  # type: ignore[assignment]
+    if httpx is not None:
+        if isinstance(exc, httpx.HTTPStatusError):
+            code = exc.response.status_code
+            return code >= 500 or code == 429
+        if isinstance(exc, httpx.TimeoutException | httpx.NetworkError | httpx.RemoteProtocolError):
+            return True
+    return isinstance(exc, TimeoutError | ConnectionError)
+
+
+def _fetch(ext: ExternalData, download: Any) -> bytes:
+    if download is not None:
+        return download(ext.url)  # type: ignore[no-any-return]
+    import httpx
+
+    resp = httpx.get(ext.url, follow_redirects=True, timeout=60)
+    resp.raise_for_status()
+    return resp.content
+
+
+def _download(ext: ExternalData, download: Any) -> bytes:
+    """*ext*'s bytes, fetched (through *download*, url → bytes, when given), tried again when the failure is
+    one that passes (``_passes``), and checked against its checksum."""
+    wait = FIRST_WAIT
+    for attempt in range(1, TRIES + 1):
+        try:
+            raw = _fetch(ext, download)
+            break
+        except Exception as e:  # noqa: BLE001 — any failure to fetch reads the same to the person
+            if attempt < TRIES and _passes(e):
+                _sleep(wait)
+                wait *= 2
+                continue
+            tried = f"; tried {attempt} times" if attempt > 1 else ""
+            raise ExternalDataError(f"couldn't fetch {ext.name} from {ext.url} ({e}{tried}); it isn't shipped "
+                                    f"with Latris ({ext.licence})") from e
     digest = hashlib.sha256(raw).hexdigest()
     if digest != ext.sha256:
         raise ExternalDataError(f"{ext.url} has changed: its SHA-256 is {digest}, not {ext.sha256}, so the "

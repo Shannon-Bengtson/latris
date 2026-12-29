@@ -514,6 +514,19 @@ def test_only_the_linux_test_step_that_passed_counts_and_forks_are_left_out():
     assert not any("/runs/3/" in path for path in recorded.asked)  # a fork's run isn't read at all
 
 
+def test_a_run_of_two_parts_takes_its_slower_part_and_the_other_pythons_dont_count():
+    """Since #540 the coverage job runs as two parts at once: a run's time is the slower one, what a person
+    waits for. The jobs on the older Pythons run the suite without coverage (step "Run tests") and aren't it."""
+    part = "tests (ubuntu-latest, py3.14), part {}/2"
+    runs = [_pr_run(1, "2026-12-19T10:00:00Z"), _pr_run(2, "2026-12-19T11:00:00Z")]
+    jobs = {1: [_job(6.0, name=part.format(1)), _job(8.5, name=part.format(2)),
+                _job(19.0, name="tests (ubuntu-latest, py3.12)", step="Run tests"),
+                _job(0.0, name="tests (ubuntu-latest, py3.12)", conclusion="skipped")],
+            2: [_job(5.0, name=part.format(1)), _job(30.0, name=part.format(2), conclusion="failure")]}
+    found, _ = health_report.suite_runs(RecordedTimes(runs, jobs).api, REPO, "ci.yml", "2026-12-06")
+    assert [(r.minutes, r.url) for r in found] == [(8.5, "https://github.com/o/latris/actions/runs/1")]
+
+
 def test_a_week_without_runs_says_so():
     text, rep = _times(RecordedTimes([_pr_run(4, "2026-12-10T10:00:00Z")], {4: [_job(10.0)]}))
     assert not rep.failed and "isn't known this week" in text and "| CI suite time | not measured: no runs |" in text
@@ -534,6 +547,8 @@ def test_the_step_and_job_names_are_ci_ymls():
     ci = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "name: tests (${{ matrix.os }}, py${{ matrix.python-version }})" in ci
     assert "- name: Run tests with coverage" in ci and "matrix.os == 'ubuntu-latest'" in ci
+    assert '"os":"ubuntu-latest","python-version":"3.14","part":"1/2"' in ci  # its parts (#540)
+    assert '"os":"ubuntu-latest","python-version":"3.14","part":"2/2"' in ci
 
 
 @pytest.mark.parametrize(("count", "cut"), [(300, False), (301, True)])

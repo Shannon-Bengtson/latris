@@ -34,7 +34,10 @@ A replication is a folder in `src/latris/replications/<id>/`:
 - `external_data` in `replication.yaml` (optional) — data whose licence doesn't let Latris ship them
   (`flexsurv-bc`'s, from a GPL package). Each names its URL, pinned to a fixed version, and the SHA-256
   of the file. The first build fetches it, checks the checksum, converts it to CSV (an R `.rda` file is
-  read without R, `operations/_rdata.py`) and caches it (`repo/layout.py::replication_cache_dir`).
+  read without R, `operations/_rdata.py`) and caches it (`repo/layout.py::replication_cache_dir`). A
+  fetch that fails in a way that passes (an answer of 5xx or 429, a timeout, a dropped connection) is
+  tried again a few times, waiting longer each time, and the error after the last says how many times;
+  any other failure (404, a checksum that differs) is final at once (`replications._download`).
   Offline, `latris replicate check` skips the replication rather than failing it, and so do its tests.
 
 Each check states where its expected value comes from, in `basis`:

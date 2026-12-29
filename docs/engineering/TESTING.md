@@ -82,6 +82,18 @@ named (`tests/encoding_probe.py`, which the suite itself never collects).
 
 A library of someone else's that trips the warning gets one `ignore` line there, with the library named.
 
+**A test removes a store object with `tests.store_objects.remove_object(root, fingerprint)`**, never with
+`unlink` or `os.remove`. The store makes every object read-only, and Windows refuses to delete a read-only
+file where Linux and macOS allow it, so a test that deleted one by hand to play "the bytes are gone" passed
+everywhere but Windows, and three releases stopped on it (#548). The helper removes an object as the store's
+own removal does. Every run refuses any other deletion of a file under a store's `objects` folder made from
+a test's own code, on every machine (`tests/store_objects.py`, installed by `tests/conftest.py`,
+`pytest_configure`): the test fails with a `HandRemovalError` naming the helper, even when it made the file
+writable first, or deleted it by its name inside a folder held open (`dir_fd`, read through `/proc` on Linux).
+The store removing its own objects (`trim`) and a whole folder's removal (`shutil.rmtree`,
+a `TemporaryDirectory` ending, pytest clearing a test's folder) are let through; `tests/test_store_objects.py`
+holds both.
+
 Two things this does not catch, both left to the full matrix. A fault only Windows has for another
 reason: a file still open when it is deleted, a path's separators, text printed to a console that is
 not UTF-8. And a line that runs only in a process a test starts (`python -c`, a script): that process
@@ -173,6 +185,7 @@ what to do.
 | `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/report/assemble.py::SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and moves none out of the major section the report's structure places it under (`exporters/report/structure.py`; `tests/exporters/test_report_structure.py` holds that structure: every section placed exactly once, chosen sections laid out by it, an unknown one refused), and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
 | `tests/step_templates/test_convention.py` | Every step template follows the convention its package states (`latris/step_templates/__init__.py`), since a template is copied into people's projects and must stand alone: one public function named as its file, `TEMPLATE` and `VERSION`, no import beyond pandas, settings keyword-only, a required setting left out refused with what to give, settings in the library's words (`into` with `overwrite`, `rationale`, `statistic`, `remove_`; never `target`, `reason`, `func` or `drop_`) (that each leaves its input unchanged is checked in its own tests). |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
+| `tests/test_store_objects.py` | A test removes a store object through `tests.store_objects.remove_object` alone: any other deletion of one from a test's code fails on every machine, as Windows makes it fail ("Every machine"). |
 | `tests/repo/test_store.py::test_the_store_folder_is_touched_by_the_store_alone` | The data store is a chokepoint (ARCHITECTURE.md → "The chokepoint files"): no module but `repo/store.py` (and `repo/layout.py`, which gives the paths) uses the store's paths, by attribute or by import, so every object is written atomically, read-only and checked by its fingerprint. |
 | `tests/test_layering.py` | The layers hold: the import contracts in `pyproject.toml` (`[tool.importlinter]`, run with import-linter from the `dev` extra) pass; no module imports another package's private name, beyond the per-file counts in `tests/layering_exceptions.txt`, which only go down; the contract against cycles inside `operations/` ignores no more imports than that file's `acyclic` line, which only goes down too; nothing outside `repo/` calls `run_git`; and `.graph-tooling` is spelled as a path in `repo/layout.py` only. |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
@@ -288,14 +301,22 @@ the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The Dev Dri
 folders, all kept, came to more than that (8.3 GB on Linux on 2026-12-24, when a release stopped on it,
 #481): so a passing test's `tmp_path` is removed as the test ends and a failing one's is kept to look at
 (`tmp_path_retention_policy = "failed"` in `pyproject.toml`; the same run then peaked at 440 MB). A fixture's folder made with
-`tmp_path_factory` (a `built_once` project) stays for the run.
+`tmp_path_factory` (a `built_once` project) stays for the run. pytest removes a passing test's folder with
+`shutil.rmtree(..., ignore_errors=True)`, which on Windows leaves every read-only file (a store object, a
+git object) without saying so; so on Windows `tests/conftest.py` (`pytest_runtest_teardown`) clears the
+read-only flag under the test's `tmp_path` first (`tests/store_objects.py`, `writable_tree`).
 
 Windows is still the slowest machine by far, and it slowed faster than the suite grew: 30 minutes for
 6,597 tests on 2026-12-10, 54 for 9,720 on 2026-12-24 (Linux: 8 and 11). So CI runs Windows as three
 jobs at once, each a third of the tests: `python -m pytest --part 2/3` keeps the tests whose ID falls in
 that part (`tests/quiet_run.py`; every test is in exactly one part, on every machine, and
 `tests/test_quiet_run.py` holds that). A part builds its own `built_once` projects, so three parts cost a
-little more machine time than one run and finish in well under half the wait. Each test job ends its log
+little more machine time than one run and finish in well under half the wait. The Linux job that measures
+coverage runs as two parts the same way (#540): on GitHub's slower Linux machines the whole suite took 13
+to 20 minutes, over the limit below. Each part writes its coverage data and reports nothing (one part runs
+only some of the code); the `coverage` job then combines the two, prints the total and the lines no test
+runs, and holds the floor. A direct push to `main` runs the whole suite as one job, which holds the floor
+itself. Each test job ends its log
 with its slowest tests (`--durations=25`, a second and over), which is where to look when a machine slows.
 
 **A run that goes quiet stops itself and says where it was.** On 2026-12-24 a Windows run printed a
@@ -381,7 +402,8 @@ These runs look at what a push doesn't:
   time isn't comparable with CI's machine. How long the suite takes is read from CI instead
   (`--ci-suite-time`): the time of the test step (`Run tests with coverage`) in the past seven days'
   pull-request runs of `ci.yml` on `ubuntu-latest` (a batch's pull request among them; forks' are left
-  out), read through the API, as the median and the slowest, with the median of the week before. The
+  out), the slower of its two parts in each run, which is what a person waits for (since #540; the
+  older Pythons' jobs, which run without coverage, aren't counted), read through the API, as the median and the slowest, with the median of the week before. The
   median is held to the limit in `tests/suite_minutes.txt` (minutes, a number that only goes down); when
   the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
@@ -468,8 +490,10 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), on every pull request into `main`, when it is started by hand and before every release
-  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
+  and Windows on the newest (Windows as three jobs, a third of the tests each, and the Linux coverage job as two: "Speed"), on every pull request into `main`, when it is started by hand and before every release
+  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes; a commit
+  that failed there isn't run again by the next morning's or evening's release while its
+  `release-failed` issue is open: CLAUDE.md → "Versioning", `tests/test_publish_repeat.py`). It isn't
   scheduled. A direct push to `main` runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
   `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A run started by hand

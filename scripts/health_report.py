@@ -724,9 +724,11 @@ def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | Non
 # them) on GitHub's Linux machine, read through the API. A suite timed where this report runs (an agent's
 # container, or the health workflow's machine) isn't comparable with that.
 
-SUITE_JOB = re.compile(r"^tests \(ubuntu-latest\b")  # ci.yml's test job on Linux, the one that runs coverage
-SUITE_STEP = re.compile(r"^Run tests\b")  # its step that runs pytest ("Run tests with coverage")
-SUITE_WHERE = "the test step (`Run tests with coverage`) of the Linux test job"  # the two above, in words
+# Since #540 that job runs as two parts at once ("tests (ubuntu-latest, py3.14), part 1/2"), and a run's
+# time is its slower part's: what a person waits for. A run from before then has one such job, the whole suite.
+SUITE_JOB = re.compile(r"^tests \(ubuntu-latest\b")  # ci.yml's test jobs on Linux
+SUITE_STEP = re.compile(r"^Run tests with coverage$")  # the step that runs pytest under coverage, on one of them
+SUITE_WHERE = "the test step (`Run tests with coverage`) of the Linux test job (its slower part)"  # in words
 SUITE_PAGES = 3  # pages of a hundred runs a week; a busier week is cut short and says so
 
 
@@ -744,8 +746,10 @@ def _when(stamp: str) -> dt.datetime:
 
 def suite_runs(api, repo: str, workflow: str, since: str) -> tuple[list[SuiteRun], bool]:  # noqa: ANN001
     """The test step of each finished pull-request run of the workflow created since ``since`` (a date),
-    where the step passed; and whether the list was cut short. A step that failed or was cancelled says
-    nothing about how long the suite takes, and a fork's pull request is left out, as in the flaky list."""
+    where the step passed, timed by its slowest part when the job ran as parts; and whether the list was cut
+    short. A step that failed or was cancelled says nothing about how long the suite takes (a run with a
+    part that didn't pass is left out, since its other part isn't the suite's time), and a fork's pull
+    request is left out, as in the flaky list."""
     runs: list[dict] = []
     cut = False
     ask = (f"repos/{repo}/actions/workflows/{workflow}/runs?event=pull_request&status=completed"
@@ -762,15 +766,21 @@ def suite_runs(api, repo: str, workflow: str, since: str) -> tuple[list[SuiteRun
         if (r.get("head_repository") or {}).get("full_name") != repo:
             continue
         jobs = (api(f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100") or {}).get("jobs", [])
+        parts: list[float] = []
+        passed = True
         for job in jobs:
             if not SUITE_JOB.match(job.get("name") or ""):
                 continue
             for step in job.get("steps") or []:
-                if (SUITE_STEP.match(step.get("name") or "") and step.get("conclusion") == "success"
-                        and step.get("started_at") and step.get("completed_at")):
-                    seconds = (_when(step["completed_at"]) - _when(step["started_at"])).total_seconds()
-                    found.append(SuiteRun(_when(r["created_at"]), seconds / 60, r.get("head_branch") or "?",
-                                          r.get("html_url") or ""))
+                if not SUITE_STEP.match(step.get("name") or "") or step.get("conclusion") == "skipped":
+                    continue
+                if step.get("conclusion") == "success" and step.get("started_at") and step.get("completed_at"):
+                    parts.append((_when(step["completed_at"]) - _when(step["started_at"])).total_seconds() / 60)
+                else:
+                    passed = False
+        if parts and passed:
+            found.append(SuiteRun(_when(r["created_at"]), max(parts), r.get("head_branch") or "?",
+                                  r.get("html_url") or ""))
     return found, cut
 
 

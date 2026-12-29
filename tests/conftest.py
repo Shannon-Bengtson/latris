@@ -128,6 +128,9 @@ def pytest_configure(config: pytest.Config) -> None:
     except ValueError as err:
         raise pytest.UsageError(str(err)) from None
     quiet_run.start()
+    from tests import store_objects
+
+    store_objects.guard()  # a test removes a store object only through store_objects.remove_object
     if sys.flags.warn_default_encoding or hasattr(config, "workerinput"):
         return
     if os.environ.get(_ENCODING_RESTART) or not started_from_the_command_line(sys.argv[0]):
@@ -154,6 +157,23 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, config: p
         return
     workers = getattr(config.option, "numprocesses", None)
     terminalreporter.write_line(machine.line(workers if isinstance(workers, int) else None))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):  # type: ignore[no-untyped-def]
+    """On Windows, make a test's temporary folder removable before pytest removes it.
+
+    pytest removes a passing test's ``tmp_path`` with ``shutil.rmtree(..., ignore_errors=True)``, which on
+    Windows leaves every read-only file (a store object, a git object) and says nothing, so the folders
+    filled the disk (#481, #548). Clearing the flag first lets the removal finish.
+    """
+    if sys.platform == "win32":
+        folder = getattr(item, "funcargs", {}).get("tmp_path")
+        if isinstance(folder, Path):
+            from tests import store_objects
+
+            store_objects.writable_tree(folder)
+    return (yield)
 
 
 def pytest_runtest_logstart(nodeid: str, location: tuple[str, int | None, str]) -> None:
