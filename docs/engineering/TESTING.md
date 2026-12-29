@@ -469,7 +469,9 @@ These runs look at what a push doesn't:
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
   and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), on every pull request into `main`, when it is started by hand and before every release
-  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
+  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes; a commit
+  that failed there isn't run again by the next morning's or evening's release while its
+  `release-failed` issue is open: CLAUDE.md → "Versioning", `tests/test_publish_repeat.py`). It isn't
   scheduled. A direct push to `main` runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
   `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A run started by hand
