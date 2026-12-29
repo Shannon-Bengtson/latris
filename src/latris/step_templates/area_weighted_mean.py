@@ -142,6 +142,78 @@ def _grid_system(field: typing.Any, names: list[str], regions_crs: typing.Any) -
                          f"({exc}).") from None
 
 
+def _checked(field: typing.Any, regions: typing.Any, key: typing.Any, variables: typing.Any, time: typing.Any,
+             latitude: typing.Any, longitude: typing.Any, missing: typing.Any, outside: typing.Any,
+             ) -> tuple[list[str], list[typing.Any]]:
+    """The variables to average and the regions' names, once every setting and input is as it must be."""
+    if missing not in _MISSING:
+        raise ValueError(f"Give missing as skip or missing: got {missing!r}.")
+    if outside not in _OUTSIDE:
+        raise ValueError(f"Give outside as refuse or ignore: got {outside!r}.")
+    for setting, value in (("time", time), ("latitude", latitude), ("longitude", longitude)):
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"Give {setting} as the name of the grid's {setting} dimension.")
+    _grid(field, "field")
+    if not (hasattr(regions, "geometry") and hasattr(regions, "crs")):
+        raise ValueError(f"Give regions as shapes (a GeoDataFrame): got a {type(regions).__name__}.")
+    if key is None:
+        raise ValueError("Give key: the column of the regions naming each region.")
+    if key not in regions.columns or key == regions.geometry.name:
+        raise ValueError(f"The regions have no column {key!r} (their columns: "
+                         f"{sorted(str(c) for c in regions.columns if c != regions.geometry.name)}).")
+    names = _variables(field, variables, time)
+    for axis in (latitude, longitude):
+        if axis not in field.dims or axis not in field.coords or field[axis].ndim != 1:
+            raise ValueError(f"The grid has no dimension {axis!r} with a coordinate of its own (its dimensions: "
+                             f"{sorted(map(str, field.dims))}). Give latitude and longitude: their names.")
+    for name in names:
+        if latitude not in field[name].dims or longitude not in field[name].dims:
+            raise ValueError(f"The variable {name!r} isn't on {latitude!r} and {longitude!r}.")
+    labels = list(regions[key])
+    if any(label is None or label != label for label in labels):
+        raise ValueError(f"A region has no {key!r}: every region is named.")
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"A region is named more than once in {key!r}: each name once.")
+    if regions.crs is None:
+        raise ValueError("The regions name no coordinate system, and the grid is in latitude and longitude: say "
+                         "the regions' coordinate system in a step of its own (set_crs), as it was made.")
+    system = _grid_system(field, names, regions.crs)
+    if not regions.crs.equals(system, ignore_axis_order=True):
+        raise ValueError(f"The regions are in {regions.crs.to_string()} ({regions.crs.name}) and the grid in "
+                         f"{system.to_string()} ({system.name}): bring one into the other's in a step of its own. "
+                         "Nothing is reprojected here.")
+    return names, labels
+
+
+def _overlaps(label: typing.Any, shape: typing.Any, cells: list[typing.Any], tree: typing.Any, cover: typing.Any,
+              outside: str) -> list[tuple[int, float]]:
+    """Each cell the region overlaps, by its number, with the area of the overlap in longitude and sine of
+    latitude; the region refused when it isn't a polygon or isn't wholly over the grid, as *outside* says."""
+    import shapely
+
+    def equal_area(points: typing.Any) -> typing.Any:
+        out = points.copy()
+        out[:, 1] = [_sine(y) for y in points[:, 1]]
+        return out
+
+    if shape is None or shape.is_empty:
+        raise ValueError(f"The region {label!r} has no geometry.")
+    if shape.geom_type not in ("Polygon", "MultiPolygon"):
+        raise ValueError(f"The region {label!r} is a {shape.geom_type}: a region is a polygon or a multipolygon.")
+    region = shapely.transform(shape, equal_area)
+    total = region.area
+    inside = [int(i) for i in tree.query(region)]
+    weights = [shapely.intersection(cells[i], region).area for i in inside]
+    kept = [(i, w) for i, w in zip(inside, weights, strict=True) if w > 0]
+    covered = shapely.intersection(region, cover).area
+    short = 1 - covered / total if total > 0 else 1.0
+    if outside == "refuse" and short > _SHORT:
+        raise ValueError(f"The region {label!r} is {short:.1%} outside the grid's cells: give outside=ignore to "
+                         "average it over the part over the grid, or bring the two together in a step of "
+                         "its own (longitudes are compared as written, never wrapped).")
+    return kept
+
+
 def area_weighted_mean(
     field: typing.Any,
     regions: typing.Any,
@@ -195,50 +267,9 @@ def area_weighted_mean(
     - ``outside``: what is done with a region not wholly over the grid: refused, or averaged over the part
       that is.
     """
-    if missing not in _MISSING:
-        raise ValueError(f"Give missing as skip or missing: got {missing!r}.")
-    if outside not in _OUTSIDE:
-        raise ValueError(f"Give outside as refuse or ignore: got {outside!r}.")
-    for setting, value in (("time", time), ("latitude", latitude), ("longitude", longitude)):
-        if not isinstance(value, str) or not value:
-            raise ValueError(f"Give {setting} as the name of the grid's {setting} dimension.")
-    _grid(field, "field")
-    if not (hasattr(regions, "geometry") and hasattr(regions, "crs")):
-        raise ValueError(f"Give regions as shapes (a GeoDataFrame): got a {type(regions).__name__}.")
-    if key is None:
-        raise ValueError("Give key: the column of the regions naming each region.")
-    if key not in regions.columns or key == regions.geometry.name:
-        raise ValueError(f"The regions have no column {key!r} (their columns: "
-                         f"{sorted(str(c) for c in regions.columns if c != regions.geometry.name)}).")
-    names = _variables(field, variables, time)
-    for axis in (latitude, longitude):
-        if axis not in field.dims or axis not in field.coords or field[axis].ndim != 1:
-            raise ValueError(f"The grid has no dimension {axis!r} with a coordinate of its own (its dimensions: "
-                             f"{sorted(map(str, field.dims))}). Give latitude and longitude: their names.")
-    for name in names:
-        if latitude not in field[name].dims or longitude not in field[name].dims:
-            raise ValueError(f"The variable {name!r} isn't on {latitude!r} and {longitude!r}.")
-    labels = list(regions[key])
-    if any(label is None or label != label for label in labels):
-        raise ValueError(f"A region has no {key!r}: every region is named.")
-    if len(set(labels)) != len(labels):
-        raise ValueError(f"A region is named more than once in {key!r}: each name once.")
-
-    if regions.crs is None:
-        raise ValueError("The regions name no coordinate system, and the grid is in latitude and longitude: say "
-                         "the regions' coordinate system in a step of its own (set_crs), as it was made.")
-    system = _grid_system(field, names, regions.crs)
-    if not regions.crs.equals(system, ignore_axis_order=True):
-        raise ValueError(f"The regions are in {regions.crs.to_string()} ({regions.crs.name}) and the grid in "
-                         f"{system.to_string()} ({system.name}): bring one into the other's in a step of its own. "
-                         "Nothing is reprojected here.")
+    names, labels = _checked(field, regions, key, variables, time, latitude, longitude, missing, outside)
 
     import shapely  # the geometries the regions are made of: installed wherever shapes are read
-
-    def equal_area(points: typing.Any) -> typing.Any:
-        out = points.copy()
-        out[:, 1] = [_sine(y) for y in points[:, 1]]
-        return out
 
     lat_edges = _edges(field, latitude, -90.0, 90.0)
     lon_edges = _edges(field, longitude, None, None)
@@ -257,21 +288,7 @@ def area_weighted_mean(
     frame = blank.copy()
     placed: list[tuple[typing.Any, dict[str, str]]] = []
     for number, (label, shape) in enumerate(zip(labels, regions.geometry, strict=True)):
-        if shape is None or shape.is_empty:
-            raise ValueError(f"The region {label!r} has no geometry.")
-        if shape.geom_type not in ("Polygon", "MultiPolygon"):
-            raise ValueError(f"The region {label!r} is a {shape.geom_type}: a region is a polygon or a multipolygon.")
-        region = shapely.transform(shape, equal_area)
-        total = region.area
-        inside = [int(i) for i in tree.query(region)]
-        weights = [shapely.intersection(cells[i], region).area for i in inside]
-        kept = [(i, w) for i, w in zip(inside, weights, strict=True) if w > 0]
-        covered = shapely.intersection(region, grid_cover).area
-        short = 1 - covered / total if total > 0 else 1.0
-        if outside == "refuse" and short > _SHORT:
-            raise ValueError(f"The region {label!r} is {short:.1%} outside the grid's cells: give outside=ignore to "
-                             "average it over the part over the grid, or bring the two together in a step of "
-                             "its own (longitudes are compared as written, never wrapped).")
+        kept = _overlaps(label, shape, cells, tree, grid_cover, outside)
         columns = {}
         for name in names:
             if kept:
