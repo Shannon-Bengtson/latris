@@ -89,21 +89,27 @@ async def upload_dataset(
     """Register an uploaded file: a CSV, TSV or Parquet file (a table), a NetCDF file (a grid) or a GeoPackage,
     GeoJSON or GeoParquet file or a shapefile in a .zip (shapes); a grid and shapes where their libraries are installed
     (without them the answer says what to install). Its bytes go to the store. It is named
-    after the file the person chose (never the temporary copy), which is also where it came from; a second
+    after the file the person chose (never the temporary copy), which is also where it came from, and a
+    refusal of what the file holds names that file too; a second
     upload of the same file name gets a number, and one given the name of a dataset already registered is a
     new version of it."""
+    chosen = _chosen_name(file.filename)
     if not (name and name.strip()):
-        name = ds_ops.free_name(Path(file.filename or "upload.csv").stem, root)
-    suffix = Path(file.filename or "upload.csv").suffix
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=tempfile.gettempdir()) as tmp:
-        tmp.write(await file.read())
-        tmp_path = Path(tmp.name)
-    try:
-        dataset, sha = ds_ops.add_dataset(tmp_path, name=name, description=description,
-                                          location=Path(file.filename or tmp_path.name).name, root=root)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+        name = ds_ops.free_name(Path(chosen).stem, root)
+    # The copy is written under the chosen file's own name, in a folder of its own: what Latris says about
+    # the file (a refusal of what it holds, its readers' words) names the file the person chose (#541).
+    with tempfile.TemporaryDirectory(prefix="latris-upload-", ignore_cleanup_errors=True) as folder:
+        path = Path(folder) / chosen
+        path.write_bytes(await file.read())
+        dataset, sha = ds_ops.add_dataset(path, name=name, description=description, location=chosen, root=root)
     return Result(result=dataset, commit_sha=sha)
+
+
+def _chosen_name(filename: str | None) -> str:
+    """The name of the file the person chose, without any folder its name came with (a browser may send one);
+    ``upload.csv`` when it has none."""
+    chosen = Path((filename or "").replace("\\", "/")).name
+    return chosen if chosen not in ("", ".", "..") else "upload.csv"
 
 
 # ---------------------------------------------------------------------------
