@@ -52,6 +52,10 @@ Everything that lays a report out reads it, so nothing keeps a second list:
   packs that hold it, and the packs. With a pack it is laid out as that pack's report is; with a model type,
   a section that report can't have is marked. An app that lets a person choose sections lists them from
   this, and sends the ids back as `sections` on `GET /api/export/markdown`, with the pack.
+- **`GET /api/export/markdown` makes no AI call** (`ai=False`): the structure and history text is the
+  plain wording worked out from the model, as the hosted page and the chat connector give it, so a report
+  reads the same from every surface and on every download. Interpretation a person kept is read as saved.
+  `latris export md` keeps its `--no-ai` option.
 - **A name that is no section is refused**, naming it and the ones there are (`structure.resolve`).
   `interpretation` still means all of the interpretation's sections, and the keys an app's report view saved
   in `communicate/report_config.yaml` before it read the structure (`interp_answer` and the like;
