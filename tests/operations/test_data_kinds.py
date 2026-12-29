@@ -22,6 +22,7 @@ from latris.operations.init import init_project
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.schema import StepRun
+from tests.store_objects import remove_object
 
 STEPS = '''
 def remarks(table):
@@ -144,9 +145,7 @@ def test_its_output_is_reused_while_the_store_has_it_and_made_again_when_it_does
     assert second.reused == ["remarks", "counted"] and sha is None
     assert [r.id for r in second.runs] == [r.id for r in first.runs]
 
-    gone = store.path(root, first.runs[0].stored_as)
-    gone.chmod(0o644)  # a stored object is read-only, and Windows won't delete one
-    gone.unlink()  # the kind's own check finds it gone
+    remove_object(root, first.runs[0].stored_as)  # the kind's own check finds it gone
     third, _ = recipes.run("river", root=root)
     assert third.reused == ["counted"]
     assert third.runs[0].id != first.runs[0].id and third.runs[0].output == first.runs[0].output

@@ -17,6 +17,7 @@ from latris.operations.errors import NotFoundError
 from latris.operations.step_view import KeyNotUniqueError, view_step
 from latris.repo import store
 from latris.repo.layout import ProjectPaths
+from tests.store_objects import remove_object
 
 ROWS = 5000  # "a large table": far more rows than a sample shows
 
@@ -468,7 +469,7 @@ def test_an_output_the_store_does_not_hold_or_no_longer_matches_is_refused(root:
     target.write_bytes(kept[:-1] + bytes([kept[-1] ^ 1]))
     with pytest.raises(ValueError, match="no longer match their fingerprint"):
         view_step("r", "s", root=root)
-    target.unlink()
+    remove_object(root, stored_as)
     with pytest.raises(ValueError, match=r"the data store doesn't hold it .* Run the recipe again \(latris data run r\)"):
         view_step("r", "s", root=root)
 

@@ -21,6 +21,7 @@ from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Dataset, DatasetLibrary, StepRun
+from tests.store_objects import remove_object
 
 YEARS = list(range(2000, 2020))
 PER_YEAR = 2000  # the rows of one year; the tests store one row group per year
@@ -599,9 +600,7 @@ def test_a_dataset_whose_copy_is_not_here_is_handed_lazily_from_its_bytes(root: 
     the step is served as a dataset without one is, with the same record."""
     _directly(root)
     first = _run(root, "direct")
-    copy = store.path(root, datasets.get_dataset("readings", root=root).table_stored_as)
-    copy.chmod(0o644)
-    copy.unlink()
+    remove_object(root, datasets.get_dataset("readings", root=root).table_stored_as)
     again = _run(root, "direct", fresh=True)
     assert again["year"].inputs == first["year"].inputs and again["year"].output == first["year"].output
 

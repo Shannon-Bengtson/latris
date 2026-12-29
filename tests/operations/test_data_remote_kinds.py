@@ -22,6 +22,7 @@ from latris.operations.commit import auto_commit
 from latris.repo import git, store
 from latris.repo.layout import ProjectPaths
 from latris.schema.fingerprint import fingerprint_hex
+from tests.store_objects import remove_object
 
 STEPS = '''
 def warmer(field, *, by=1.0):
@@ -396,8 +397,6 @@ def test_a_copy_on_neither_side_leaves_a_lazy_step_to_read_the_bytes_from_the_re
 def test_a_copy_that_went_missing_is_stored_again_for_the_next_step_that_scans_it(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import os
-    import stat
 
     _recipe(root, [{"name": name, "run": "steps/grid.py:a_site", "inputs": {"table": "readings"},
                     "params": {"site": site}} for site, name in enumerate(["first", "second"])],
@@ -407,9 +406,7 @@ def test_a_copy_that_went_missing_is_stored_again_for_the_next_step_that_scans_i
     def then_lose_the_copy(running: data_kinds.Running, step, *args: object, **kw: object):
         record = real_step(running, step, *args, **kw)
         for fp in data_kinds.TABLE.in_use(running):
-            target = store.path(running.paths.root, fp)
-            os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
-            target.unlink()
+            remove_object(running.paths.root, fp)
         return record
 
     monkeypatch.setattr(recipes, "_run_step", then_lose_the_copy)
