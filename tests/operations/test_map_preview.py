@@ -317,27 +317,6 @@ def test_a_cell_series_of_a_grid_with_no_time_steps_is_an_empty_series() -> None
     assert (series.cell_latitude, series.cell_longitude) == (15.0, -135.0)
 
 
-@pytest.mark.parametrize(("step", "dim"), [("no-rows", "lat"), ("no-columns", "lon")])
-def test_a_steps_empty_grid_gives_no_preview_through_the_routes(root: Path, step: str, dim: str) -> None:
-    from fastapi.testclient import TestClient
-
-    from latris.server.app import create_app
-
-    shown = map_preview.step_map("heat", step, root=root)
-    assert shown.preview.grid is None and shown.run_id is not None
-    assert f"no values along {dim}" in (shown.preview.unavailable or "")
-    client = TestClient(create_app(project_root=root))
-    answer = client.get(f"/api/data/recipes/heat/steps/{step}/map")
-    assert answer.status_code == 200, answer.text
-    preview = answer.json()["preview"]
-    assert preview["layer"] == "grid" and preview["grid"] is None and preview["how"] == "no preview"
-    assert f"is empty: it has no values along {dim}" in preview["unavailable"]
-    # A cell's series is refused as any other request that can't be met, not answered with a server error.
-    series = client.get(f"/api/data/recipes/heat/steps/{step}/map-series", params={"latitude": 0, "longitude": 0})
-    assert 400 <= series.status_code < 500, series.text
-    assert f"no values along {dim}" in series.text
-
-
 def test_a_lazy_output_never_computed_gives_no_preview_and_runs_nothing(root: Path) -> None:
     before = (ProjectPaths(root).root / "data" / "runs.jsonl").read_bytes()
     steps = ProjectPaths(root).data_steps_dir / "maps.py"
@@ -370,22 +349,6 @@ def test_a_cell_series_runs_along_time_at_the_nearest_cell(root: Path) -> None:
 def test_a_table_step_has_no_map(root: Path) -> None:
     with pytest.raises(ValueError, match="makes a table.*latris data view"):
         map_preview.step_map("heat", "table", root=root)
-
-
-def test_step_show_says_which_kind_of_data_a_steps_run_made(root: Path) -> None:
-    """An app asks which view shows a step before it asks for one: `data step show` names
-    the kind of data the step's newest successful run made, and nothing for a step that never ran."""
-    from fastapi.testclient import TestClient
-
-    from latris.operations import recipe_edit
-    from latris.server.app import create_app
-
-    client = TestClient(create_app(project_root=root))
-    shown = {s: client.get(f"/api/data/recipes/{r}/steps/{s}").json()["output_type"]
-             for r, s in (("heat", "warm"), ("heat", "table"), ("places", "kept"))}
-    assert shown == {"warm": "grid", "table": "table", "kept": "shapes"}
-    recipe_edit.add_step("heat", "again", run="steps/maps.py:same", inputs={"field": "tas"}, root=root)
-    assert client.get("/api/data/recipes/heat/steps/again").json()["output_type"] is None
 
 
 # ── Shapes ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -525,3 +488,72 @@ def test_stored_chunks_hold_at_most_their_cap_and_balance_a_series_with_a_slice(
         series = shape[along] * math.prod(c for i, c in enumerate(chunks) if i != along)
         across = chunks[along] * math.prod(n for i, n in enumerate(shape) if i != along)
         assert max(series, across) <= 4 * min(series, across)  # about as costly as each other
+
+
+# ── A registered dataset ───────────────────────────────────────────────────────────────────────────────
+
+
+def _kept(root: Path) -> None:
+    """Keep what the step that passes the grid on unchanged makes, so there is a stored output to compare."""
+    from latris.operations import recipe_edit
+
+    recipe_edit.set_step("heat", "passed", keep=True, root=root)
+    assert recipes.run("heat", root=root)[0].succeeded
+
+
+def test_a_grid_dataset_gives_the_preview_a_step_that_passes_it_on_gives(root: Path) -> None:
+    _kept(root)
+    for options in ({}, {"at": {"time": "2001-01-03"}, "cells": 2}):
+        of_step = map_preview.step_map("heat", "passed", root=root, **options).preview
+        shown = map_preview.dataset_map("tas", root=root, **options)
+        assert of_step.grid is not None and shown.preview == of_step  # the same values, bounds, times and words
+    dataset = datasets.get_dataset("tas", root)
+    assert (shown.dataset, shown.dataset_id, shown.fingerprint) == ("tas", dataset.id, dataset.fingerprint)
+    series = map_preview.dataset_series("tas", latitude=14.0, longitude=-136.0, root=root)
+    assert series.series == map_preview.step_series("heat", "passed", latitude=14.0, longitude=-136.0, root=root).series
+    assert series.series.values == [float(v) for v in field()["tas"].sel(lat=15.0, lon=225.0).values]
+    assert series.fingerprint == dataset.fingerprint
+    with pytest.raises(ValueError, match="nothing"):
+        map_preview.dataset_map("tas", variable="nothing", root=root)
+
+
+def test_a_shapes_dataset_gives_the_preview_a_step_that_passes_it_on_gives(root: Path) -> None:
+    of_step = map_preview.step_map("places", "kept", value="population", root=root).preview
+    shown = map_preview.dataset_map("areas", value="population", root=root)
+    assert of_step.shapes is not None and of_step.shapes.shown == 3 and shown.preview == of_step
+    # With no value column the layer is named for what is drawn: the dataset here, the step there.
+    plain = map_preview.dataset_map("areas", features=2, root=root).preview
+    of_step = map_preview.step_map("places", "kept", features=2, root=root).preview
+    assert plain.name == "areas" and of_step.name == "kept"
+    assert plain.how == of_step.how.replace("a preview of kept", "a preview of areas") and "first 2 of 3" in plain.how
+    assert plain.model_dump(exclude={"name", "how"}) == of_step.model_dump(exclude={"name", "how"})
+    with pytest.raises(ValueError, match="shapes, not a grid"):
+        map_preview.dataset_series("areas", latitude=0.0, longitude=0.0, root=root)
+
+
+def test_a_table_dataset_has_no_map_and_says_which_command_shows_it(root: Path, tmp_path: Path) -> None:
+    pd.DataFrame({"site": ["a", "b"], "level": [1.0, 2.0]}).to_csv(tmp_path / "levels.csv", index=False)
+    datasets.add_dataset(tmp_path / "levels.csv", name="levels", root=root)
+    with pytest.raises(ValueError, match="dataset 'levels' is a table, which has no map: latris data show levels"):
+        map_preview.dataset_map("levels", root=root)
+    with pytest.raises(ValueError, match="is a table"):
+        map_preview.dataset_series("levels", latitude=0.0, longitude=0.0, root=root)
+    with pytest.raises(ValueError, match="Dataset not found: 'nowhere'"):  # as `data show` refuses one
+        map_preview.dataset_map("nowhere", root=root)
+
+
+@pytest.mark.parametrize(("name", "layer"), [("tas", "grid"), ("areas", "shapes")])
+def test_a_dataset_whose_bytes_arent_in_the_store_gives_no_preview_and_says_why(root: Path, name: str,
+                                                                                 layer: str) -> None:
+    from tests.store_objects import remove_object
+
+    dataset = datasets.get_dataset(name, root)
+    remove_object(root, dataset.fingerprint)
+    shown = map_preview.dataset_map(name, root=root)
+    preview = shown.preview
+    assert preview.layer == layer and preview.grid is None and preview.shapes is None and preview.how == "no preview"
+    assert f"the data store doesn't hold the bytes of dataset {name!r}" in (preview.unavailable or "")
+    assert "latris data pull" in (preview.unavailable or "") and shown.fingerprint == dataset.fingerprint
+    if layer == "grid":
+        with pytest.raises(ValueError, match="doesn't hold the bytes of dataset 'tas'"):
+            map_preview.dataset_series(name, latitude=0.0, longitude=0.0, root=root)

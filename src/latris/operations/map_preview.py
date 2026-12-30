@@ -27,6 +27,10 @@ simplified further, never refused, and ``how`` says so.
 **Nothing runs.** A preview is made only from stored data: a step's output that wasn't kept (a lazy grid
 never computed) or isn't in this machine's store gives no preview and says what to do. Nothing here imports
 a step's file, so a server can give one.
+
+**A registered dataset has the same preview** (``dataset_map``, ``dataset_series``): a grid or shapes
+dataset is read from the bytes it is registered with, as a step is handed them, so a dataset and a step that
+passes it on unchanged give the same values and bounds.
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ from latris.operations.shapes_view import Coordinates
 from latris.schema._base import SchemaModel
 
 if TYPE_CHECKING:
+    from latris.schema.datasets import Dataset
     from latris.schema.recipes import Recipe, Step, StepRun
 
 CELLS = 100  # the most values a grid preview has along a side, unless asked otherwise
@@ -252,6 +257,25 @@ class StepMapSeries(_Shown):
     step_id: str
     run_id: str
     ran_at: datetime
+    series: MapCellSeries
+
+
+class DatasetMap(_Shown):
+    """The map preview of a registered grid or shapes dataset, from the bytes it is registered with now
+    (``fingerprint``). ``preview.unavailable`` says so when those bytes aren't in this machine's store."""
+
+    dataset: str
+    dataset_id: str
+    fingerprint: str
+    preview: MapPreview
+
+
+class DatasetMapSeries(_Shown):
+    """A grid cell's series over time, from a registered grid dataset's current bytes (``fingerprint``)."""
+
+    dataset: str
+    dataset_id: str
+    fingerprint: str
     series: MapCellSeries
 
 
@@ -1138,14 +1162,15 @@ def _found(recipe: str, step: str, root: Path | None) -> tuple[Path, Recipe, Ste
     return paths.root, found, step_view._step(found, step), recipes.list_runs(root=paths.root)
 
 
-def _missing(stored_as: str, exc: Exception) -> str:
+def _missing(stored_as: str, exc: Exception, what: str = "the step's output",
+             again: str = "run the recipe again") -> str:
     from latris.repo import store
 
     if isinstance(exc, store.MissingObjectError):
-        return (f"the data store doesn't hold the step's output ({stored_as}): it was stored on another machine, "
+        return (f"the data store doesn't hold {what} ({stored_as}): it was stored on another machine, "
                 "or removed to keep the store under its limit (latris data pull fetches what the project's "
                 "remote holds)")
-    return f"the step's output can't be read ({exc}): run the recipe again"
+    return f"{what} can't be read ({exc}): {again}"
 
 
 def step_map(
@@ -1218,3 +1243,87 @@ def step_series(
         raise ValueError(_missing(stored_as, exc)) from None
     return StepMapSeries(recipe=found.name, step=wanted.name, step_id=wanted.id, run_id=run.id,
                          ran_at=run.started_at, series=series)
+
+
+# ── A registered dataset ───────────────────────────────────────────────────────────────────────────────
+
+
+def _dataset(dataset: str, root: Path | None) -> tuple[Path, Dataset]:
+    """The project and the registered grid or shapes dataset *dataset* names. ``ValueError`` for a table,
+    saying which command shows it."""
+    from latris.operations import datasets
+    from latris.repo.project import require_project
+    from latris.schema.datasets import KIND_SAID
+
+    paths = require_project(root)
+    found = datasets.get_dataset(dataset, paths.root)
+    if found.kind not in ("grid", "shapes"):
+        raise ValueError(f"dataset {found.name!r} is {KIND_SAID[found.kind]}, which has no map: "
+                         f"latris data show {found.name}")
+    return paths.root, found
+
+
+def _dataset_missing(found: Dataset, exc: Exception) -> str:
+    return _missing(found.fingerprint, exc, f"the bytes of dataset {found.name!r}",
+                    f"register the file again (latris data add <file> --name {found.name})")
+
+
+def dataset_map(
+    dataset: str, *, variable: str | None = None, at: dict[str, str] | None = None, cells: int = CELLS,
+    value: str | None = None, features: int = FEATURES, root: Path | None = None,
+) -> DatasetMap:
+    """The map preview of a registered grid or shapes dataset, as ``step_map`` gives a step's: a grid's slice
+    (``grid_preview``: *variable*, *at*, *cells*) or shapes (``shapes_preview``: *value*, *features*), read
+    as a step is handed them. A dataset whose bytes aren't in this machine's store gives no preview and says
+    what to do. ``ValueError`` for a dataset that isn't registered, a table, or a name that isn't the
+    dataset's. Reads the registration and the stored bytes; runs nothing."""
+    from latris.operations import _grids, _shapes
+    from latris.repo import store
+
+    root_path, found = _dataset(dataset, root)
+    kind: LayerKind = "grid" if found.kind == "grid" else "shapes"
+    head = {"dataset": found.name, "dataset_id": found.id, "fingerprint": found.fingerprint}
+    cap = MapCap(cells=MOST_CELLS, bytes=MOST_BYTES) if kind == "grid" else MapCap(features=MOST_FEATURES,
+                                                                                   bytes=MOST_BYTES)
+
+    def none(exc: Exception) -> DatasetMap:
+        said = _dataset_missing(found, exc)
+        return DatasetMap(**head, preview=MapPreview(layer=kind, name=variable or value or found.name, cap=cap,
+                                                     how="no preview", unavailable=f"No map preview: {said}."))
+
+    if kind == "grid":
+        _grids.require_grid_libraries()
+        try:
+            with _grids.from_store(root_path, found.fingerprint, fmt=found.format) as (grid, _):
+                return DatasetMap(**head, preview=grid_preview(grid, variable=variable, at=at, cells=cells))
+        except (store.StoreError, OSError) as exc:
+            return none(exc)
+    _shapes.require_shapes_libraries()
+    try:
+        store.verify(root_path, found.fingerprint)
+        shapes, _ = _shapes.read_file(store.path(root_path, found.fingerprint), found.format)
+    except (store.StoreError, OSError) as exc:
+        return none(exc)
+    return DatasetMap(**head, preview=shapes_preview(shapes, value=value, features=features, name=found.name))
+
+
+def dataset_series(
+    dataset: str, *, latitude: float, longitude: float, variable: str | None = None,
+    at: dict[str, str] | None = None, root: Path | None = None,
+) -> DatasetMapSeries:
+    """The series over time of the grid cell nearest *latitude* and *longitude*, from a registered grid
+    dataset (``grid_series``), as ``step_series`` gives a step's. ``ValueError`` for a dataset that isn't a
+    grid, or whose bytes aren't in this machine's store, saying what to do. Runs nothing."""
+    from latris.operations import _grids
+    from latris.repo import store
+
+    root_path, found = _dataset(dataset, root)
+    if found.kind != "grid":
+        raise ValueError(f"dataset {found.name!r} is shapes, not a grid: a series over time is a grid cell's")
+    _grids.require_grid_libraries()
+    try:
+        with _grids.from_store(root_path, found.fingerprint, fmt=found.format) as (grid, _):
+            series = grid_series(grid, latitude=latitude, longitude=longitude, variable=variable, at=at)
+    except (store.StoreError, OSError) as exc:
+        raise ValueError(_dataset_missing(found, exc)) from None
+    return DatasetMapSeries(dataset=found.name, dataset_id=found.id, fingerprint=found.fingerprint, series=series)
