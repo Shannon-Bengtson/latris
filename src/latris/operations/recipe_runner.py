@@ -201,7 +201,9 @@ def _scanned(paths: ProjectPaths, steps: Iterable[Step]) -> set[str]:
 def _copy_for(paths: ProjectPaths, dataset: Dataset) -> dict[str, str]:
     """What a run's input says of the copy of *dataset*'s table a lazy step scans (``RunInput``): the copy its
     registration names and the table's fingerprint, when it is a table that has one here. Nothing when it
-    hasn't: the runner then reads the table whole to scan it, as a run here does without a copy."""
+    hasn't: the runner then reads the table whole to scan it, as a run here does without a copy. A copy only
+    the project's remote holds isn't fetched for it: a request is made by a route, and nothing a route
+    reaches makes the server reach a remote (#403; ``data_remote.ensure`` is a run's alone)."""
     if dataset.kind != "table" or dataset.table_stored_as is None or dataset.table_fingerprint is None:
         return {}
     if not store.has(paths.root, dataset.table_stored_as):

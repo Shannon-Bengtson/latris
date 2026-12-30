@@ -843,6 +843,26 @@ def test_a_dataset_without_a_copy_is_handed_over_as_it_always_was(root: Path) ->
     assert list(files) == [roster.fingerprint]
 
 
+def test_a_copy_that_is_not_here_is_not_fetched_and_the_run_is_recorded_the_same(
+        root: Path, runner: FakeRunner, monkeypatch) -> None:
+    from latris.operations import data_remote, datasets
+    from tests.store_objects import remove_object
+
+    _lazily(root)
+    roster = datasets.get_dataset("roster", root=root)
+    remove_object(root, roster.table_stored_as)  # trimmed: only the remote would hold it
+    reached: list[object] = []
+    monkeypatch.setattr(data_remote, "ensure", lambda *a, **k: reached.append(a) or [])
+    run = recipe_runner.start_run(runner, "lazily", root=root)
+    assert reached == []  # making a request reaches no remote (#403)
+    item = run.request.inputs["roster"]
+    assert (item.table_stored_as, item.table_fingerprint, item.objects) == (None, None, [])
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    [record] = done.steps
+    assert record.inputs == {"table": roster.table_fingerprint} and record.rows == 2
+
+
 @pytest.mark.parametrize("passes_copy", [True, False])
 def test_a_lazy_step_run_elsewhere_is_recorded_as_a_run_here_records_it(
         root: Path, runner: FakeRunner, monkeypatch, passes_copy: bool) -> None:

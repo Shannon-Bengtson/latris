@@ -822,7 +822,9 @@ Parquet file's). So the step is handed a scan of the copy wherever it runs, and 
 table to prepare it. Which steps ask is read from each step file's text, as the run reads it once the
 file is loaded; a step the text reading misses is still run lazily, over a table the runner reads whole
 and stores first, as a run here does for a dataset with no copy. A dataset no step asks for lazily, or one
-with no copy, is in the request as it always was, and the two fields are left out of it. What the run
+with no copy here, is in the request as it always was, and the two fields are left out of it. A copy only
+the project's remote holds isn't fetched to make the request, as the dataset's own bytes aren't: a
+request is made by a route, and nothing a route reaches makes the server reach a remote (#403). What the run
 records is the same either way, and the server holds it to the same input fingerprint, the table's. It names no
 folder, machine or project, and making one runs and imports nothing. So where a run happens is the
 runner's business: the same machine now, other machines or many workers later, with the same records.
