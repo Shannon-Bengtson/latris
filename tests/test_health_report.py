@@ -91,7 +91,8 @@ def _record_sections(monkeypatch) -> list[str]:  # noqa: ANN001
     ran: list[str] = []
     for fn in ("pip_dependencies", "npm_dependencies", "tests_and_coverage", "library_coverage",
                "security_patterns", "complexity", "sizes", "dead_code", "test_only_code", "duplication",
-               "lint_breadth", "layering", "ratchets", "stale_status", "flaky_tests", "ci_suite_time"):
+               "lint_breadth", "layering", "ratchets", "stale_status", "flaky_tests", "ci_suite_time",
+               "ci_constraints"):
         monkeypatch.setattr(health_report, fn, lambda *a, _fn=fn, **kw: ran.append(_fn))
     return ran
 
@@ -136,7 +137,87 @@ def test_a_full_run_leaves_out_what_wasnt_asked_for(monkeypatch, capsys):
     ran.clear()
     assert _main(monkeypatch, "--repo", "o/latris", "--ci-workflow", "ci.yml", "--ci-suite-time", "--skip-tests") == 0
     assert "ci_suite_time" in ran and "flaky_tests" in ran
+    assert "ci_constraints" in ran  # this repository pins what CI installs, so the section is in a full run
     capsys.readouterr()
+
+
+# ── CI constraints: how old the pins are, and what a refresh would move ──────
+
+
+def _constraints(monkeypatch, tmp_path: Path, *, refreshed: str, code: int, out: str = "", err: str = "") -> list:  # noqa: ANN001
+    """A repository with a constraints file, and a refresh script that answers as told."""
+    path = tmp_path / health_report.CONSTRAINTS
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# refreshed: {refreshed}\n# extras: dev\n\nalpha==1\n", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    def run(cmd, **kw):  # noqa: ANN001, ANN003, ANN202
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, code, out, err)
+
+    monkeypatch.setattr(health_report, "ROOT", tmp_path)
+    monkeypatch.setattr(health_report, "run", run)
+    return calls
+
+
+def test_constraints_that_are_current_say_so_and_how_old_they_are(monkeypatch, tmp_path: Path):
+    calls = _constraints(monkeypatch, tmp_path, refreshed="2026-12-27", code=0,
+                         out="x is the newest the ranges allow (170 pins, refreshed 2026-12-27).\n")
+    rep = health_report.Report()
+    health_report.ci_constraints(rep, today=dt.date(2026, 12, 29))
+    text = rep.markdown("t")
+    assert "| CI constraints | ✅ the newest the ranges allow (refreshed 2 days ago) |" in text
+    assert "was last refreshed 2 days ago (2026-12-27)." in text
+    assert not rep.failed
+    (cmd,) = calls  # the repository's own script, asked what would move, changing nothing
+    assert cmd[1].endswith("refresh_constraints.py") and "--check" in cmd and str(tmp_path) in cmd
+
+
+def test_what_a_refresh_would_move_is_listed_and_fails_nothing(monkeypatch, tmp_path: Path):
+    moves = "A refresh of x would move 2 package(s) (of 170 pins):\n- numpy: 2.5.5 -> 2.6.0\n- scipy: 1.18.0 -> 1.18.1\n"
+    _constraints(monkeypatch, tmp_path, refreshed="2026-12-28", code=1, out=moves)
+    rep = health_report.Report()
+    health_report.ci_constraints(rep, today=dt.date(2026, 12, 29))
+    text = rep.markdown("t")
+    assert "| CI constraints | a refresh would move 2 packages (refreshed 1 day ago) |" in text
+    assert "- numpy: 2.5.5 -> 2.6.0" in text and "hand the file over in the week's piece" in text
+    assert "more than a week behind" not in text
+    assert not rep.failed
+
+
+def test_constraints_more_than_a_week_behind_are_called_out(monkeypatch, tmp_path: Path):
+    _constraints(monkeypatch, tmp_path, refreshed="2026-12-20", code=1, out="A refresh…:\n- numpy: 2.5.5 -> 2.6.0\n")
+    rep = health_report.Report()
+    health_report.ci_constraints(rep, today=dt.date(2026, 12, 29))
+    text = rep.markdown("t")
+    assert "| CI constraints | ⚠️ more than a week behind: a refresh would move 1 package (refreshed 9 days ago) |" in text
+    assert "**It is more than a week behind.**" in text
+    assert not rep.failed
+    # Old and current is fine: nothing newer has come out.
+    monkeypatch.setattr(health_report, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "current\n", ""))
+    rep = health_report.Report()
+    health_report.ci_constraints(rep, today=dt.date(2026, 12, 29))
+    assert "✅ the newest the ranges allow (refreshed 9 days ago)" in rep.markdown("t")
+
+
+def test_a_refresh_that_cant_be_checked_says_why_and_fails_nothing(monkeypatch, tmp_path: Path):
+    _constraints(monkeypatch, tmp_path, refreshed="2026-12-29", code=2, err="refresh_constraints: uv isn't installed\n")
+    rep = health_report.Report()
+    health_report.ci_constraints(rep, today=dt.date(2026, 12, 29))
+    text = rep.markdown("t")
+    assert "| CI constraints | not checked (refreshed today) |" in text
+    assert "uv isn't installed" in text and "was last refreshed today." in text
+    assert not rep.failed
+
+
+def test_a_repository_without_a_constraints_file_has_no_such_section(monkeypatch, tmp_path: Path, capsys):
+    ran = _record_sections(monkeypatch)
+    monkeypatch.setattr(health_report, "ROOT", tmp_path)
+    assert _main(monkeypatch, "--repo", "", "--skip-tests") == 0
+    assert "ci_constraints" not in ran and "dead_code" in ran
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, "--only", "CI constraints")
+    assert "CI constraints needs a constraints file" in capsys.readouterr().err
 
 
 
@@ -514,6 +595,19 @@ def test_only_the_linux_test_step_that_passed_counts_and_forks_are_left_out():
     assert not any("/runs/3/" in path for path in recorded.asked)  # a fork's run isn't read at all
 
 
+def test_a_run_of_two_parts_takes_its_slower_part_and_the_other_pythons_dont_count():
+    """Since #540 the coverage job runs as two parts at once: a run's time is the slower one, what a person
+    waits for. The jobs on the older Pythons run the suite without coverage (step "Run tests") and aren't it."""
+    part = "tests (ubuntu-latest, py3.14), part {}/2"
+    runs = [_pr_run(1, "2026-12-19T10:00:00Z"), _pr_run(2, "2026-12-19T11:00:00Z")]
+    jobs = {1: [_job(6.0, name=part.format(1)), _job(8.5, name=part.format(2)),
+                _job(19.0, name="tests (ubuntu-latest, py3.12)", step="Run tests"),
+                _job(0.0, name="tests (ubuntu-latest, py3.12)", conclusion="skipped")],
+            2: [_job(5.0, name=part.format(1)), _job(30.0, name=part.format(2), conclusion="failure")]}
+    found, _ = health_report.suite_runs(RecordedTimes(runs, jobs).api, REPO, "ci.yml", "2026-12-06")
+    assert [(r.minutes, r.url) for r in found] == [(8.5, "https://github.com/o/latris/actions/runs/1")]
+
+
 def test_a_week_without_runs_says_so():
     text, rep = _times(RecordedTimes([_pr_run(4, "2026-12-10T10:00:00Z")], {4: [_job(10.0)]}))
     assert not rep.failed and "isn't known this week" in text and "| CI suite time | not measured: no runs |" in text
@@ -534,6 +628,8 @@ def test_the_step_and_job_names_are_ci_ymls():
     ci = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "name: tests (${{ matrix.os }}, py${{ matrix.python-version }})" in ci
     assert "- name: Run tests with coverage" in ci and "matrix.os == 'ubuntu-latest'" in ci
+    assert '"os":"ubuntu-latest","python-version":"3.14","part":"1/2"' in ci  # its parts (#540)
+    assert '"os":"ubuntu-latest","python-version":"3.14","part":"2/2"' in ci
 
 
 @pytest.mark.parametrize(("count", "cut"), [(300, False), (301, True)])

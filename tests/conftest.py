@@ -27,7 +27,7 @@ from typing import TypeVar
 
 import pytest
 
-from tests import quiet_run
+from tests import machine, quiet_run
 
 # CLI output is the same plain text on every machine. On GitHub Actions (``GITHUB_ACTIONS``) Typer forces
 # Rich to colour its output, which splits an error such as "--weight must be" with escape codes, so a test
@@ -128,6 +128,9 @@ def pytest_configure(config: pytest.Config) -> None:
     except ValueError as err:
         raise pytest.UsageError(str(err)) from None
     quiet_run.start()
+    from tests import store_objects
+
+    store_objects.guard()  # a test removes a store object only through store_objects.remove_object
     if sys.flags.warn_default_encoding or hasattr(config, "workerinput"):
         return
     if os.environ.get(_ENCODING_RESTART) or not started_from_the_command_line(sys.argv[0]):
@@ -145,6 +148,32 @@ def pytest_configure(config: pytest.Config) -> None:
     if os.name == "posix":
         os.execve(sys.executable, args, env)
     os._exit(subprocess.call(args, env=env))  # Windows: exec starts a new process and returns at once
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, config: pytest.Config) -> None:
+    """End the run's log with the machine it ran on (``tests/machine.py``): CI's machines differ in speed,
+    and the line says which kind a slow run had."""
+    if hasattr(config, "workerinput"):
+        return
+    workers = getattr(config.option, "numprocesses", None)
+    terminalreporter.write_line(machine.line(workers if isinstance(workers, int) else None))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):  # type: ignore[no-untyped-def]
+    """On Windows, make a test's temporary folder removable before pytest removes it.
+
+    pytest removes a passing test's ``tmp_path`` with ``shutil.rmtree(..., ignore_errors=True)``, which on
+    Windows leaves every read-only file (a store object, a git object) and says nothing, so the folders
+    filled the disk (#481, #548). Clearing the flag first lets the removal finish.
+    """
+    if sys.platform == "win32":
+        folder = getattr(item, "funcargs", {}).get("tmp_path")
+        if isinstance(folder, Path):
+            from tests import store_objects
+
+            store_objects.writable_tree(folder)
+    return (yield)
 
 
 def pytest_runtest_logstart(nodeid: str, location: tuple[str, int | None, str]) -> None:
@@ -382,6 +411,21 @@ def _built_projects() -> dict[tuple[str, str], tuple[Path, object]]:
     return {}
 
 
+def _pack_git_objects(base: Path) -> None:
+    """Put the objects of every git repository under ``base`` into one pack.
+
+    A project built with a few dozen commits holds about a thousand object files, one per object, and
+    every test that starts from it copies each of them and deletes each again. Packed, they are one
+    file: the copy of such a project went from 35 ms to 5 ms, and deleting it from 28 ms to 6 ms, for
+    every one of the thousands of tests that start from a built project (#533). Git reads a packed
+    object as it reads a loose one, and nothing else changes: branches and HEAD stay files of their
+    own. TESTING.md -> "Speed".
+    """
+    for objects in base.glob("**/.git/objects"):
+        subprocess.run(["git", "-C", str(objects.parent.parent), "repack", "-a", "-d", "-q"],
+                       check=True, capture_output=True)
+
+
 @pytest.fixture
 def built_once(_built_projects, tmp_path_factory: pytest.TempPathFactory, tmp_path: Path, git_identity):
     """``built_once(build)``: what ``build(base)`` made, copied into this test's ``tmp_path``.
@@ -391,7 +435,8 @@ def built_once(_built_projects, tmp_path_factory: pytest.TempPathFactory, tmp_pa
     ``tmp_path``, and gives each test a copy of everything in it (projects are relocatable: nothing in
     one records its own path). ``build`` returns what the fixture would have (a root, or a root and the
     IDs it made); paths in it under ``base`` come back under ``tmp_path``, and the rest is a deep copy,
-    so a test can't change what the next one gets. The build runs as the same person ``git_identity``
+    so a test can't change what the next one gets. What is copied has its git objects in one pack
+    (``_pack_git_objects``), so a copy is a hundred or so files and not a thousand. The build runs as the same person ``git_identity``
     sets, so authorship is what building in the test would give. Keep ``build`` a module-level function
     of its inputs alone: it runs under whichever test asks first, and its name is the cache key.
     """
@@ -399,7 +444,9 @@ def built_once(_built_projects, tmp_path_factory: pytest.TempPathFactory, tmp_pa
         key = (build.__module__, build.__qualname__)
         if key not in _built_projects:
             base = tmp_path_factory.mktemp("built")
-            _built_projects[key] = (base, build(base))
+            value = build(base)
+            _pack_git_objects(base)
+            _built_projects[key] = (base, value)
         base, value = _built_projects[key]
         for child in base.iterdir():
             if child.is_dir():

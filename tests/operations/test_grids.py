@@ -15,6 +15,7 @@ from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import iter_jsonl
 from latris.schema import StepRun
+from tests.store_objects import remove_object
 
 STEPS = '''
 """Steps for the temperature grid. Plain functions: nothing here knows about Latris."""
@@ -393,16 +394,12 @@ def _with_attrs(grid: xr.Dataset) -> xr.Dataset:
 
 
 def test_a_stored_grid_with_a_file_gone_from_the_store_is_not_reused(root: Path) -> None:
-    import os
-    import stat
 
     _recipe(root, [{"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}}], ["warm"])
     first = recipes.run("warm", root=root)[0].runs[0]
     assert first.stored_as is not None
     chunk = next(f for f in store.tree_files(root, first.stored_as) if f.path.startswith("tas/c/"))
-    target = store.path(root, chunk.fingerprint)
-    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
-    target.unlink()
+    remove_object(root, chunk.fingerprint)
     again, _ = recipes.run("warm", root=root)
     assert again.reused == [] and again.succeeded
     assert again.runs[0].stored_as == first.stored_as and store.has(root, chunk.fingerprint)
@@ -431,14 +428,10 @@ def test_checks_on_a_grid(root: Path) -> None:
 
 
 def test_a_dataset_grid_whose_bytes_are_not_here_stops_the_run_saying_which(root: Path) -> None:
-    import os
-    import stat
 
     _recipe(root, [{"name": "zonal", "run": "steps/grid.py:zonal", "inputs": {"field": "tas"}}], ["zonal"])
     dataset = datasets.get_dataset("tas", root=root)
-    target = store.path(root, dataset.fingerprint)
-    os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
-    target.unlink()
+    remove_object(root, dataset.fingerprint)
     run = recipes.run("warm", root=root)[0].runs[0]
     assert not run.succeeded and "dataset 'tas': its bytes" in (run.error or "")
 

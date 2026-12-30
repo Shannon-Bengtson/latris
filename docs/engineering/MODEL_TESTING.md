@@ -324,7 +324,9 @@ place of a model type's setup and observation:
   the test (a small table, at most 200 rows), a fixture `file` of the project
   (CSV or Parquet, by its path from the project's folder, committed with it),
   or a registered `dataset`. `dates` names the columns of rows or of a CSV
-  file to read as dates. Every input the step's function requires must be
+  file to read as dates. A fixture `file` that is NetCDF hands the step a
+  grid, read whole and as a run hands one over (DATA.md → "Grids"), so it is
+  kept small. Every input the step's function requires must be
   given: the test never reads the recipe's own data.
 - **Its settings** are the step's own, as the recipe has them. A test that
   came with a template states its own (`params`), since it holds the
@@ -333,7 +335,10 @@ place of a model type's setup and observation:
   the values `where` gives. With a `statistic` (`min`, `max`, `mean`,
   `median`, `sum`, `std`, `max-abs`, `count`, `missing`, `distinct`), that
   statistic of those rows; with none, the value of the one row they must then
-  be (a column's value at a key).
+  be (a column's value at a key). When the output is a grid, `column` names
+  one of its variables and `where` gives values of its coordinates: the
+  statistic is over every cell they keep, and with none they must name one
+  cell. A step test reads a table or a grid, never shapes.
 - **What is moved**: `changes` set a setting or a column of an input `to` a
   value, or move a number `by` an amount (`+20%`, `-5`); `sweep` takes a
   setting across a range, or multiplies an input column by each factor of
@@ -371,7 +376,10 @@ column.
 with known answers (`step_templates/_tests.yaml`). Adding a step from a
 template, or keeping a draft of one, writes them into the register as tests
 of that step, in the same commit, recorded as `imported`; nothing runs until
-`latris test run`. They pass on the template as shipped, and one fails when
+`latris test run`. A fixture file one of them names (a grid template's small
+NetCDF files, `step_templates/_fixtures/`) is copied to the path the test
+gives, under `tests/fixtures/`, in that commit too, unless the project
+already holds a file there, which is left as it is. They pass on the template as shipped, and one fails when
 an edit to the project's copy changes what it holds.
 
 **The report** says how many of the project's steps have tests, and under
@@ -524,10 +532,11 @@ not a person's model.
   checked against the originals: [#172](https://github.com/Shannon-Bengtson/latris/issues/172).
 - A path model's fit statistics as tests against data, once path models
   exist: [#47](https://github.com/Shannon-Bengtson/latris/issues/47).
-- A step test of a step that reads a grid, and running step tests where
-  Latris is hosted: with gridded data
-  ([#370](https://github.com/Shannon-Bengtson/latris/issues/370)) and a
-  host's runner ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)).
+- Running step tests where Latris is hosted: with a host's runner
+  ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)). A step
+  test hands a step a grid from a NetCDF fixture file only
+  ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)): a
+  registered grid dataset isn't handed to one, nor are shapes.
 
 ## Sources
 

@@ -217,9 +217,10 @@ STEP_STATISTICS: tuple[str, ...] = ("min", "max", "mean", "median", "sum", "std"
 
 class StepInput(SchemaModel):
     """What a step test hands one data argument of the step: a small table written in the test (``rows``,
-    each a row as column → value), a fixture ``file`` of the project (a CSV or Parquet file, by its path
-    from the project's folder), or a registered ``dataset`` (its ID). ``dates`` names the columns of
-    ``rows`` or of a CSV file that are read as dates: neither can say so itself."""
+    each a row as column → value), a fixture ``file`` of the project (a CSV or Parquet file, or a NetCDF
+    file, which hands the step a grid; by its path from the project's folder), or a registered ``dataset``
+    (its ID). ``dates`` names the columns of ``rows`` or of a CSV file that are read as dates: neither can
+    say so itself."""
 
     rows: list[dict[str, Value]] | None = None
     file: str | None = None

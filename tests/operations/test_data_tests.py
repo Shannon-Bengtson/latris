@@ -303,6 +303,17 @@ def test_coverage_of_the_models_interval(members: Path) -> None:
     assert 0 <= s.run.measured <= 1 and "at least 0.8" in detail
 
 
+def test_a_coverage_test_past_the_end_of_the_run_says_to_lengthen_it(members: Path) -> None:
+    from latris.operations import sd
+
+    test = _add(members, data={"measure": "coverage"}, minimum=0.8)
+    ranges.set_range("sd", "Referral rate", "uniform", {"min": 0.01, "max": 0.6}, root=members)
+    sd.set_settings(final_time=6, root=members)
+    [s], _ = model_tests.run_tests([test.id], root=members)
+    assert "the model's run ends at 6, before the held-out rows do (12)" in s.run.detail, s.run.detail
+    assert "lengthen the run" in s.run.detail
+
+
 def test_rows_the_model_was_fitted_to_outside_the_test_mark_the_run(members: Path) -> None:
     clean = _add(members, data=FITTED)
     [s], _ = model_tests.run_tests(root=members)

@@ -1394,9 +1394,14 @@ step. The answer names the step and the run, and its `preview` is one format for
   simplified to within `tolerance` degrees; with `--value`, a numeric column, `values` has each feature's.
 
 The cap is 400 values a side or 5000 features, and about a megabyte of JSON: a larger request is coarsened
-or simplified further (then the last features left out), never refused, and `how` says so. A grid or shapes
-not in latitude and longitude, or a grid whose latitude and longitude are two-dimensional coordinates, gives
-no preview (`unavailable` says why): nothing is reprojected. So does an empty grid (no values along one of
+or simplified further (then the last features left out), never refused, and `how` says so. Shapes in a
+projected system are reprojected into latitude and longitude for the preview alone (`coordinate_system` stays
+the layer's own), and a feature across the antimeridian is cut there. A grid on a rotated pole, in a projected
+system its `grid_mapping` defines, or with two-dimensional latitude and longitude is resampled onto regular
+latitudes and longitudes for display (`grid.latitude` and `grid.longitude` then name its two-dimensional
+coordinates or its own dimensions, along which `stored` counts), and `how` says so; the data is never
+reprojected. A grid whose place can't be worked out gives no preview (`unavailable` says why). So does an
+empty grid (no values along one of
 its dimensions; `data map-series` refuses one with no cells), and a step whose grid was lazy and never
 computed (mark it keep and run the recipe), or whose output isn't in this machine's store (`data pull`). A
 step that made a table, or never ran, is refused.
@@ -1404,7 +1409,8 @@ step that made a table, or never ran, is refused.
 `data map-series` gives the values over time of the grid cell nearest `--latitude` and `--longitude` (from
 -180 to 180, or 0 to 360) in the grid a step made (`GET /api/data/recipes/{recipe}/steps/{step}/map-series`):
 the cell's own `cell_latitude` and `cell_longitude`, the time steps (`points`) and the `values`, thinned past
-2,000 and saying so. A grid with no time dimension, or not in latitude and longitude, is refused.
+2,000 and saying so; on a grid not in latitude and longitude, the cell nearest there in its own coordinates.
+A grid with no time dimension, or whose place can't be worked out, is refused.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is
@@ -1906,9 +1912,12 @@ known answer, with the kinds `direction`, `monotonic`, `magnitude`,
 the step a table: rows written there (`'table=[{"day": 1, "rain": 0.5}]'`), a
 CSV or Parquet file of the project by its path, or `dataset:<name>` for a
 registered dataset; `--dates "ARG=column"` reads a column of rows or
-of a CSV file as dates. The test reads `--column` of the step's output over
+of a CSV file as dates. A NetCDF file of the project hands the input a grid.
+The test reads `--column` of the step's output over
 the rows `--where` keeps: a `--statistic` of them, or, with none, the value
-of the one row they name. `--set` gives a setting a value and `--change`
+of the one row they name. Of a grid the step makes, `--column` is a variable
+and `--where` gives values of its coordinates: the cells they keep are read
+as rows are. `--set` gives a setting a value and `--change`
 moves a setting or an input's column (`input.column`) by an amount;
 `--across "setting=low..high"` takes a setting across a range, and
 `--across "input.column=low..high"` multiplies the column by each factor of
@@ -1916,7 +1925,8 @@ it. The step runs with its own settings otherwise. A step test runs the
 step's code, so `test run` runs it on the command line only: over the API
 one that is named is refused, and running every test leaves step tests as
 they stand. Adding a step from a template (`data step add --template`)
-writes the template's own tests as tests of that step.
+writes the template's own tests as tests of that step, with any fixture
+file they name (`tests/fixtures/`).
 
 The kinds: `direction` (an output moves up, down or not at all when inputs
 change), `monotonic` (across a range of one input, read at 11 points unless

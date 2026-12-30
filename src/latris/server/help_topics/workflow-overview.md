@@ -6,7 +6,7 @@ place: project
 
 ## Stages, steps and tracks
 
-Modelling in Latris moves through eight stages, left to right. Each stage has steps, and the same stage and step names are used everywhere: the stepper, the analysis forms, the report's results, the CLI's command index and these help topics. Beside the stages run the **tracks**: work that can happen at any point (AI assistance, references, data, review and challenge, checks, versions and history).
+Modelling in Latris moves through eight stages, left to right. Each stage has steps, and the same stage and step names are used everywhere: the app's header, the analysis forms, the report's results, the CLI's command index and these help topics. Beside the stages run the **tracks**: work that can happen at any point (AI assistance, references, data, review and challenge, checks, versions and history).
 
 ## Frame
 
@@ -55,8 +55,8 @@ The model called by code. Declare its contract (the inputs a caller may set, the
 
 ## References and data
 
-Data and References are always available from the header: they are tracks, not stages. Import datasets and references whenever they are useful; they inform structure in Build and values in Formalise.
+In the app, the header's top row groups all of this into areas: **Data**, **References**, **Model** (Frame to Interpret, shown as a second row when you are in it), **Communicate** and **Use**, with **Versions and history** on the right. Data and References are tracks, not stages, and always one click away. Import datasets and references whenever they are useful; they inform structure in Build and values in Formalise.
 
 ## Stage gates
 
-The stepper shows a traffic-light gate between stages (`latris gate`; see "Checks and Gates"). A red transition blocks progression because required project material is missing. Yellow means work can continue but the output is not yet strong. Green means the project has the expected inputs for that transition.
+Inside Model, the pipeline row shows a traffic-light gate between stages (`latris gate`; see "Checks and Gates"). A red transition blocks progression because required project material is missing. Yellow means work can continue but the output is not yet strong. Green means the project has the expected inputs for that transition.

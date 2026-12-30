@@ -1,0 +1,42 @@
+"""What each shipped template is handed in the tests that hold every template to the convention.
+
+A table template takes one data argument, ``table``; a grid template takes grids (``field``, and the
+``anomaly``'s ``climatology``), named as the runner hands them over (docs/engineering/DATA.md → "Grids").
+"""
+
+from __future__ import annotations
+
+import inspect
+from typing import Any
+
+import pandas as pd
+
+
+def data_arguments(function: Any) -> list[str]:
+    return [p.name for p in inspect.signature(function).parameters.values()
+            if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+
+
+def is_grid_template(function: Any) -> bool:
+    return data_arguments(function) != ["table"]
+
+
+def small_grid() -> Any:
+    """Two years of daily values on two cells: a leap year, so every calendar day has a climatology."""
+    import numpy as np
+    import xarray as xr
+
+    times = pd.date_range("2000-01-01", "2001-12-31", freq="D")
+    values = np.arange(len(times) * 2, dtype=float).reshape(len(times), 2)
+    return xr.Dataset({"tas": (("time", "lat"), values, {"units": "K"})},
+                      coords={"time": times, "lat": [-10.0, 10.0]})
+
+
+def handed(function: Any) -> list[Any]:
+    """What *function* is handed for each of its data arguments: a small table, or small grids."""
+    if not is_grid_template(function):
+        return [pd.DataFrame({"a": [1.0, 2.0]})]
+    grid = small_grid()
+    key = (grid.time.dt.month * 100 + grid.time.dt.day).rename("month_day")
+    made = {"field": grid, "climatology": grid.groupby(key).mean("time")}
+    return [made[name] for name in data_arguments(function)]

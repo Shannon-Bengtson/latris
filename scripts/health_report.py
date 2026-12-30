@@ -11,11 +11,13 @@ past week's CI runs on every branch show as flaky (`--ci-workflow`), and, where 
 repository has a library of textbook models, how much of what Latris can do that library checks
 (``scripts/library_coverage.py``), and how long the suite took in the past week's pull-request runs
 of CI, against its limit (``--ci-suite-time``; the suite isn't timed where the report runs, since that
-machine isn't CI's). A scheduled agent runs it weekly in its own session; ``.github/workflows/health.yml``
-runs it when started by hand. It writes Markdown to stdout (and to the job summary in a workflow), and
-exits 1 on a known vulnerability in a dependency, a test that fails with today's releases of the
-dependencies, CI's suite over its limit at the median, or a section that crashed. Everything else is
-information.
+machine isn't CI's), and, where the repository pins the versions CI installs
+(``.github/ci-constraints.txt``), how old the pins are and what a refresh would move
+(``scripts/refresh_constraints.py --check``). A scheduled agent runs it weekly in its own session;
+``.github/workflows/health.yml`` runs it when started by hand. It writes Markdown to stdout (and to the
+job summary in a workflow), and exits 1 on a known vulnerability in a dependency, a test that fails with
+today's releases of the dependencies, CI's suite over its limit at the median, or a section that crashed.
+Everything else is information.
 
     python scripts/health_report.py --src src/latris --ratchet tests/complexity_exceptions.txt ...
 
@@ -724,9 +726,11 @@ def flaky_tests(rep: Report, repo: str, workflow: str, *, now: dt.datetime | Non
 # them) on GitHub's Linux machine, read through the API. A suite timed where this report runs (an agent's
 # container, or the health workflow's machine) isn't comparable with that.
 
-SUITE_JOB = re.compile(r"^tests \(ubuntu-latest\b")  # ci.yml's test job on Linux, the one that runs coverage
-SUITE_STEP = re.compile(r"^Run tests\b")  # its step that runs pytest ("Run tests with coverage")
-SUITE_WHERE = "the test step (`Run tests with coverage`) of the Linux test job"  # the two above, in words
+# Since #540 that job runs as two parts at once ("tests (ubuntu-latest, py3.14), part 1/2"), and a run's
+# time is its slower part's: what a person waits for. A run from before then has one such job, the whole suite.
+SUITE_JOB = re.compile(r"^tests \(ubuntu-latest\b")  # ci.yml's test jobs on Linux
+SUITE_STEP = re.compile(r"^Run tests with coverage$")  # the step that runs pytest under coverage, on one of them
+SUITE_WHERE = "the test step (`Run tests with coverage`) of the Linux test job (its slower part)"  # in words
 SUITE_PAGES = 3  # pages of a hundred runs a week; a busier week is cut short and says so
 
 
@@ -744,8 +748,10 @@ def _when(stamp: str) -> dt.datetime:
 
 def suite_runs(api, repo: str, workflow: str, since: str) -> tuple[list[SuiteRun], bool]:  # noqa: ANN001
     """The test step of each finished pull-request run of the workflow created since ``since`` (a date),
-    where the step passed; and whether the list was cut short. A step that failed or was cancelled says
-    nothing about how long the suite takes, and a fork's pull request is left out, as in the flaky list."""
+    where the step passed, timed by its slowest part when the job ran as parts; and whether the list was cut
+    short. A step that failed or was cancelled says nothing about how long the suite takes (a run with a
+    part that didn't pass is left out, since its other part isn't the suite's time), and a fork's pull
+    request is left out, as in the flaky list."""
     runs: list[dict] = []
     cut = False
     ask = (f"repos/{repo}/actions/workflows/{workflow}/runs?event=pull_request&status=completed"
@@ -762,15 +768,21 @@ def suite_runs(api, repo: str, workflow: str, since: str) -> tuple[list[SuiteRun
         if (r.get("head_repository") or {}).get("full_name") != repo:
             continue
         jobs = (api(f"repos/{repo}/actions/runs/{r['id']}/jobs?per_page=100") or {}).get("jobs", [])
+        parts: list[float] = []
+        passed = True
         for job in jobs:
             if not SUITE_JOB.match(job.get("name") or ""):
                 continue
             for step in job.get("steps") or []:
-                if (SUITE_STEP.match(step.get("name") or "") and step.get("conclusion") == "success"
-                        and step.get("started_at") and step.get("completed_at")):
-                    seconds = (_when(step["completed_at"]) - _when(step["started_at"])).total_seconds()
-                    found.append(SuiteRun(_when(r["created_at"]), seconds / 60, r.get("head_branch") or "?",
-                                          r.get("html_url") or ""))
+                if not SUITE_STEP.match(step.get("name") or "") or step.get("conclusion") == "skipped":
+                    continue
+                if step.get("conclusion") == "success" and step.get("started_at") and step.get("completed_at"):
+                    parts.append((_when(step["completed_at"]) - _when(step["started_at"])).total_seconds() / 60)
+                else:
+                    passed = False
+        if parts and passed:
+            found.append(SuiteRun(_when(r["created_at"]), max(parts), r.get("head_branch") or "?",
+                                  r.get("html_url") or ""))
     return found, cut
 
 
@@ -847,11 +859,55 @@ def library_coverage(rep: Report) -> None:
     module.section(rep, root=ROOT)
 
 
+CONSTRAINTS = ".github/ci-constraints.txt"  # the versions CI installs, where a repository pins them
+STALE_CONSTRAINTS = 7  # days: a refresh is at most a week behind
+
+
+def _refresh_script() -> Path | None:
+    """``refresh_constraints.py``: beside this script, or in a latris checkout beside this repository."""
+    for path in (Path(__file__).with_name("refresh_constraints.py"),
+                 ROOT.parent / "latris" / "scripts" / "refresh_constraints.py"):
+        if path.is_file():
+            return path
+    return None
+
+
+def ci_constraints(rep: Report, *, today: dt.date | None = None) -> None:
+    """How old the versions CI installs are, and what a refresh would move; reported only (#545)."""
+    rep.section("CI constraints: the versions CI installs")
+    today = today or dt.datetime.now(dt.UTC).date()
+    stamp = re.search(r"^# refreshed: (\d{4}-\d\d-\d\d)\s*$", (ROOT / CONSTRAINTS).read_text(encoding="utf-8"), re.M)
+    days = (today - dt.date.fromisoformat(stamp.group(1))).days if stamp else None
+    age = "its file doesn't say when" if days is None else "today" if days == 0 else \
+        f"{days} day{'' if days == 1 else 's'} ago"
+    rep.add(f"`{CONSTRAINTS}` was last refreshed {age}"
+            + (f" ({stamp.group(1)})." if stamp and days else "."))
+    script = _refresh_script()
+    out = run([sys.executable, str(script), "--check", "--project", str(ROOT)], timeout=600) if script else None
+    if out is None or out.returncode not in (0, 1):
+        why = (out.stderr or out.stdout).strip()[-1500:] if out else "scripts/refresh_constraints.py isn't here"
+        rep.add("", "_What a refresh would move couldn't be checked:_", "", "```", why, "```")
+        rep.note("CI constraints", f"not checked (refreshed {age})")
+        return
+    rep.add("", *out.stdout.strip().splitlines())
+    if out.returncode == 0:
+        rep.note("CI constraints", f"✅ the newest the ranges allow (refreshed {age})")
+        return
+    moves = sum(1 for line in out.stdout.splitlines() if line.startswith("- "))
+    late = days is None or days > STALE_CONSTRAINTS
+    rep.add("", "Refresh it with `python scripts/refresh_constraints.py` and hand the file over in the week's "
+            "piece: the new versions are then met in a pull request's CI, on every machine."
+            + (" **It is more than a week behind.**" if late else ""))
+    rep.note("CI constraints", ("⚠️ more than a week behind: " if late else "") +
+             f"a refresh would move {moves} package{'' if moves == 1 else 's'} (refreshed {age})")
+
+
 # The sections, by the names ``--only`` takes. Each runs on its own; one that needs an option it wasn't given
-# (``--npm``, ``--docs`` and ``--repo``, ``--ci-workflow`` and ``--repo``) is left out of a full run.
+# (``--npm``, ``--docs`` and ``--repo``, ``--ci-workflow`` and ``--repo``), or a file the repository doesn't
+# have (the library, the constraints file), is left out of a full run.
 SECTIONS = ("Python dependencies", "npm dependencies", "Tests and coverage", "Library coverage", "Security",
             "Complexity", "Size", "Dead code", "Test-only code", "Duplication", "Lint", "Layering", "Ratchets",
-            "Stale status lines", "Flaky test suspects", "CI suite time")
+            "Stale status lines", "Flaky test suspects", "CI suite time", "CI constraints")
 
 
 def main() -> int:
@@ -917,6 +973,8 @@ def main() -> int:
          lambda: stale_status(rep, args.docs, args.repo)),
         ("Flaky test suspects", ci, lambda: flaky_tests(rep, args.repo, args.ci_workflow)),
         ("CI suite time", ci, lambda: ci_suite_time(rep, args.repo, args.ci_workflow, args.suite_minutes)),
+        ("CI constraints", "" if (ROOT / CONSTRAINTS).is_file() else f"a constraints file ({CONSTRAINTS})",
+         lambda: ci_constraints(rep)),
     ]
     assert tuple(name for name, _, _ in sections) == SECTIONS
     skipped = {"Tests and coverage": args.skip_tests, "Library coverage": args.skip_library,

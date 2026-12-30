@@ -28,7 +28,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
 - [`src/latris/step_templates/`](./src/latris/step_templates/) — starter data steps, one
   plain function per file, copied into a project when used: they import nothing of Latris
   (docs/engineering/DATA.md → "Templates"; the convention is at the top of the package). Each
-  ships with tests (`_tests.yaml` there), which come into the project as tests of the step.
+  ships with tests (`_tests.yaml` there), which come into the project as tests of the step; a grid
+  template's hand it a small NetCDF file (`_fixtures/` there, made by `tests/step_templates/_fixtures.py`).
 - [`src/latris/replications/`](./src/latris/replications/) — textbook models
   (the list, with each one's source, is [`docs/engineering/REPLICATIONS.md`](./docs/engineering/REPLICATIONS.md)) with the results each
   must reproduce; `latris replicate check` runs them. They are also the library
@@ -61,10 +62,14 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   (the weekly mutation report; TESTING.md → "Weekly"), `wait_for_pypi.py`
   (how Publish's `follow-ups` waits until pip can install a release; see "The
   four repos and a release"), `smoke_wheel.py` (run by CI against the
-  installed wheel; TESTING.md → "The built wheel"), `pr_review.py`
+  installed wheel; TESTING.md → "The built wheel"), `refresh_constraints.py`
+  (writes `.github/ci-constraints.txt`, the exact versions CI installs for the
+  tests, and says what a refresh would move; a change to `pyproject.toml`'s
+  dependencies runs it with `--keep`; TESTING.md → "What CI installs"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
-  "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
+  "Versioning"), `publish_repeat.py` (asked by Publish's first job: whether
+  the commit it would release already failed its checks; "Versioning"), `ci_alarm.py` (a red `main` is run once more, then opens an
   issue; see "When `main` is red"), `issue_gate.py` (which `agent-ready`
   issues an agent may take, the founder's approval of a task, and the
   `/ready` command; see "Open work lives in GitHub issues"),
@@ -621,7 +626,12 @@ work: of two tasks just claimed that name one
 file, the one first in the queue (`priority`, then the oldest, whatever the
 tier) keeps it, and the other steps back, saying so on its issue and
 freeing its empty branch (`clear` marks a task that is clear as being
-worked on, so the claim has a date). For a sent-back piece, `pieces` names the open
+worked on, so the claim has a date). Where the session may not delete the
+branch, the step-back says so and frees the task all the same: an empty
+claim stepped back from takes nothing and holds no file, and of the
+builders that take the task back, the first to mark it after the step-back
+has it (`clear` tells the others; the `take-agent-ready-issue` skill says
+how). For a sent-back piece, `pieces` names the open
 pieces that hold the same files and which goes first (the one the other's
 `## Waits on` names, otherwise the queue's order); only that one is reworked
 now. A piece that is merged while its issue stays open (its hand-over said
@@ -849,9 +859,26 @@ upload, the follow-up requests) opens the issue with `priority` and without
 `agent-ready`, since finishing it takes an account. A failure of the first
 job, which decides whether to release and which version, opens it like the
 library's when the run chose its own version on `main`: every later run would
-stop the same way. The full test matrix
+stop the same way.
+
+**A commit that failed its checks isn't tried again by itself.** Publish is
+started several times a day, and a commit whose tests fail would fail them at
+every start. So the issue for the library's own tests records the commit, and
+while it is open a run that chose to release by itself (no version, no
+`anyway`) stops at its first job, green, when `main` still holds that commit
+(`scripts/publish_repeat.py`): "No release: this commit already failed its
+checks; see #n", in the run's summary. A new commit on `main` is tried as
+usual. A run with a version or `-f anyway=true` always tries, which is also
+how a failure that wasn't the commit's fault (a server that was down) is
+tried again; the issue says so. When the issues can't be read, the release is
+tried. A commit the app or the examples failed against is still tried at
+every start: that failure is recorded in the app's repository, not here.
+`tests/test_publish_repeat.py` holds this.
+
+The full test matrix
 (Linux on each supported Python, macOS and Windows on the newest, Windows as
-three jobs that each run a third of the tests) runs on every pull request
+three jobs that each run a third of the tests, and the Linux job that measures
+coverage as two) runs on every pull request
 into `main` (since 2026-12-27: a fault only Windows has is found before the
 merge, not by the next release), in a release, and when CI is started by hand
 (`gh workflow run ci.yml --ref <branch>`, with `-f os=windows` or another to

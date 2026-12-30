@@ -15,9 +15,9 @@ from shapely.geometry import LineString, Point, box
 from latris.operations import _shapes, _shapes_identity, datasets, recipes, shapes_view, step_view
 from latris.operations._table_identity import table_fingerprint
 from latris.operations.errors import NotFoundError
-from latris.repo import store
 from latris.repo.layout import ProjectPaths
 from tests.operations.test_shapes import fiji, regions, write
+from tests.store_objects import remove_object
 
 STEPS = '''
 """Steps for the regions. Plain functions: nothing here knows about Latris."""
@@ -394,9 +394,7 @@ def test_a_step_with_no_run_and_a_store_without_its_output_say_so(root: Path) ->
         shapes_view.view_shapes("unrun", "same", root=root)
     run = [r for r in recipes.list_runs(root=root) if r.step == "metres"][-1]
     assert run.stored_as is not None
-    gone = store.path(root, run.stored_as)
-    gone.chmod(0o644)  # a stored object is read-only, and Windows won't delete one
-    gone.unlink()
+    remove_object(root, run.stored_as)
     with pytest.raises(ValueError, match="the output of step 'metres' can't be shown: the data store doesn't hold it"):
         shapes_view.view_shapes("who", "metres", root=root)
 

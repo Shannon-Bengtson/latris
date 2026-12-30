@@ -112,8 +112,8 @@ def add_dataset(
     The registration records the bytes' fingerprint and size, when they were retrieved, where they came from
     (``location``, as the caller gives it; by default the file's path in the project, or its name when it is
     outside), the reference it is cited by (``reference``, a reference's key or ID), and the columns read
-    from it. A table is also put in the store as Parquet (a batch of rows at a time where its columns'
-    types can be settled that way, from the whole table otherwise; none for a table with no fingerprint),
+    from it. A table is also put in the store as Parquet (a batch of rows at a time; from the whole table
+    only where its columns' types can't be settled that way; none for a table with no fingerprint),
     and its registration names that copy and the table's fingerprint (``table_stored_as``,
     ``table_fingerprint``; ``_table_copy.py``), so a step that asks for it lazily reads only what it uses; a
     new version gets a copy
@@ -244,19 +244,21 @@ def _read_for_registration(root: Path, file_path: Path) -> dict[str, Any]:
         fmt = format_of(file_path.name)
         require_pandas()
         # The table goes to the store as Parquet too, for a step that asks for it lazily: a batch of rows
-        # at a time, with what is registered worked out from the batches, so the whole table is never held.
-        # Where the batches can't be sure of being the table the loader reads (``_table_copy.py`` says
-        # when), the table is read whole, as it always was, and the copy is made from that; a table with
-        # no fingerprint at all has none.
+        # at a time, with what is registered worked out from the batches, so the whole table is never held
+        # (a table with no fingerprint has no copy, and nor has any where pyarrow isn't installed: its rows
+        # and columns are still counted from the batches). Only where the batches can't be sure of being
+        # the table the loader reads (a column with a whole number past the signed 64-bit range that isn't
+        # unsigned throughout: ``_table_copy.py`` says why) is the table read whole, as it always was, and
+        # the copy made from that.
         copy = _table_copy.make(root, file_path, fmt)
         if copy is None:
             df = read_table(file_path, fmt)
             rows, columns = len(df), infer_column_specs(df)
             whole = _table_copy.from_table(root, df)
-            table = {} if whole is None else {"table_stored_as": whole[0], "table_fingerprint": whole[1]}
         else:
             rows, columns = copy.rows, copy.columns
-            table = {"table_stored_as": copy.stored_as, "table_fingerprint": copy.fingerprint}
+            whole = None if copy.stored_as is None or copy.fingerprint is None else (copy.stored_as, copy.fingerprint)
+        table = {} if whole is None else {"table_stored_as": whole[0], "table_fingerprint": whole[1]}
         fingerprint = store.put_file(root, file_path)
         return {"fingerprint": fingerprint, "size": store.size(root, fingerprint), "format": fmt,
                 "what": f"{rows} rows, {len(columns)} columns",

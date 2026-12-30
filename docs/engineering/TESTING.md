@@ -82,6 +82,18 @@ named (`tests/encoding_probe.py`, which the suite itself never collects).
 
 A library of someone else's that trips the warning gets one `ignore` line there, with the library named.
 
+**A test removes a store object with `tests.store_objects.remove_object(root, fingerprint)`**, never with
+`unlink` or `os.remove`. The store makes every object read-only, and Windows refuses to delete a read-only
+file where Linux and macOS allow it, so a test that deleted one by hand to play "the bytes are gone" passed
+everywhere but Windows, and three releases stopped on it (#548). The helper removes an object as the store's
+own removal does. Every run refuses any other deletion of a file under a store's `objects` folder made from
+a test's own code, on every machine (`tests/store_objects.py`, installed by `tests/conftest.py`,
+`pytest_configure`): the test fails with a `HandRemovalError` naming the helper, even when it made the file
+writable first, or deleted it by its name inside a folder held open (`dir_fd`, read through `/proc` on Linux).
+The store removing its own objects (`trim`) and a whole folder's removal (`shutil.rmtree`,
+a `TemporaryDirectory` ending, pytest clearing a test's folder) are let through; `tests/test_store_objects.py`
+holds both.
+
 Two things this does not catch, both left to the full matrix. A fault only Windows has for another
 reason: a file still open when it is deleted, a path's separators, text printed to a console that is
 not UTF-8. And a line that runs only in a process a test starts (`python -c`, a script): that process
@@ -140,6 +152,7 @@ what to do.
 |-------|------|
 | `tests/server/test_routes_are_tested.py` | Every server route is named by some test. Only latris's own routes count: routes a plugin adds (`latris.server_plugins`) are tested where the plugin lives. The routes latris itself adds when a host supplies a runner for recipes aren't in a server with no plugin, so this guard doesn't see them: `tests/server/test_recipe_runner_routes.py` tests each, with `tests/testing/fake_runner.py` registered by a test plugin. |
 | `tests/test_worked_example_coverage.py` | Every CLI command appears in the worked example. |
+| `tests/test_ci_constraints.py` | CI installs pinned versions: every install step of `ci.yml` that feeds the tests names `.github/ci-constraints.txt` and gives it to pip's builds (the `build` job, which tries the wheel against the newest versions, doesn't), and the file has one pin, inside `pyproject.toml`'s range, for every package the `server`, `data` and `dev` extras, the core install and the build name, on each system and Python CI runs ("What CI installs"). |
 | `tests/operations/test_formalisms.py` | Every model type is complete: its plugin, spec field, analyses, foundations entry, help topic. |
 | `tests/test_no_type_branches.py`, `tests/operations/test_no_type_branches.py` | Shared code doesn't branch on a model type's name (the first scans the whole package outside each type's own modules; the second the shared layers — operations, exporters, server, ai, diff — with a wider pattern). Both take the type ids from the registry. |
 | `tests/test_no_type_tables.py` | Shared code doesn't *name* a model type either: nothing defaults to a type (`or "cld"`, `.get(…, "cld")`, a parameter or field defaulting to one) except the one exception listed with why, and type ids written as literals in shared code — a dict keyed by type, an `applies_to=(…)` tuple, a data path in a module that isn't the type's — only go down (ratchet below). A module belongs to the types whose formalism declares it as `cli`/`routes`, that it registers, whose id or command name its path carries, or that the guard's `OWNED` names with why. |
@@ -173,6 +186,7 @@ what to do.
 | `tests/exporters/test_pack_coverage.py` | Every report pack shows the sections it declares and no others: the exporter's sections (`exporters/report/assemble.py::SECTIONS`) are exactly the ones a pack can name (`exporters/packs.py::ALL_SECTIONS`), a pack names only those and moves none out of the major section the report's structure places it under (`exporters/report/structure.py`; `tests/exporters/test_report_structure.py` holds that structure: every section placed exactly once, chosen sections laid out by it, an unknown one refused), and on a project with something in every section (`latris.testing.build_full_report`) each pack's report has each of its sections and none of the rest. What a section shows is written in the test, not read back from the exporter. A pack that names a section nobody writes, or a new section no pack list names, would otherwise render without an error and without the section. |
 | `tests/step_templates/test_convention.py` | Every step template follows the convention its package states (`latris/step_templates/__init__.py`), since a template is copied into people's projects and must stand alone: one public function named as its file, `TEMPLATE` and `VERSION`, no import beyond pandas, settings keyword-only, a required setting left out refused with what to give, settings in the library's words (`into` with `overwrite`, `rationale`, `statistic`, `remove_`; never `target`, `reason`, `func` or `drop_`) (that each leaves its input unchanged is checked in its own tests). |
 | `tests/test_complexity_guard.py` | No function is more complex than the limit (cyclomatic complexity 30, counted as `radon cc` counts it). |
+| `tests/test_store_objects.py` | A test removes a store object through `tests.store_objects.remove_object` alone: any other deletion of one from a test's code fails on every machine, as Windows makes it fail ("Every machine"). |
 | `tests/repo/test_store.py::test_the_store_folder_is_touched_by_the_store_alone` | The data store is a chokepoint (ARCHITECTURE.md → "The chokepoint files"): no module but `repo/store.py` (and `repo/layout.py`, which gives the paths) uses the store's paths, by attribute or by import, so every object is written atomically, read-only and checked by its fingerprint. |
 | `tests/test_layering.py` | The layers hold: the import contracts in `pyproject.toml` (`[tool.importlinter]`, run with import-linter from the `dev` extra) pass; no module imports another package's private name, beyond the per-file counts in `tests/layering_exceptions.txt`, which only go down; the contract against cycles inside `operations/` ignores no more imports than that file's `acyclic` line, which only goes down too; nothing outside `repo/` calls `run_git`; and `.graph-tooling` is spelled as a path in `repo/layout.py` only. |
 | `tests/test_type_check_guard.py` | The type annotations are checked: `mypy` (settings in `pyproject.toml`, version pinned in the `dev` extra) finds no more errors in any file than it had. |
@@ -240,7 +254,12 @@ then:
   that returns the root (or the root and what it made); the fixture is `built_once(_build_x)`, plus
   `monkeypatch.chdir(root)` if the tests need it. Each test gets its own copy, so tests can change it
   freely. The common shapes (an empty project, two factors, a triangle, the SD bathtub) are
-  ready-made: `empty_project_root`, `two_node_project_root` and the rest.
+  ready-made: `empty_project_root`, `two_node_project_root` and the rest. What is copied has its git
+  objects in one pack (`built_once` repacks what it built): a project with a few dozen commits is
+  about a thousand object files, and copying and deleting them for every test was about 6% of a
+  run. When the build itself takes seconds, give the file an `xdist_group` too (next), or
+  every worker builds it; two files that start from the same project share one build function and one
+  group (`tests/exporters/full_report.py`).
 - **A module- or session-scoped fixture** runs once on every worker that gets one of the module's
   tests. When it is costly, mark the file `pytestmark = pytest.mark.xdist_group("<name>")`: the suite
   runs with `--dist loadgroup`, so one worker runs the whole file. (xdist 3.8 ignores groups under
@@ -255,6 +274,21 @@ made with two git processes (`auto_commit`: add, then commit, with HEAD's SHA re
 and YAML is read with libyaml's C parser (`repo/yaml_io.py`: the same data as the pure-Python parser,
 which still writes every file).
 
+Importing the package is paid by every worker as it collects the tests, and by every `latris` a test
+starts. A slow import is a slow suite and a slow command: registering each command once walked the whole
+call stack with `inspect.stack()`, which made importing the CLI take 3.7 seconds where 1.6 do, and
+collecting the tests 13 where 6 do. `python -X importtime -c "import latris.cli.app"` shows where an
+import goes, and `python -m cProfile -m pytest --collect-only -q -n0` where collection does.
+
+**The same commit takes very different times in CI, because the machines differ.** The runs of a week
+fall into groups: the Linux test step took 9 to 12 minutes on some and 13 to 20 on others, for the same
+tests, often on one branch within the hour. The step before it, which only installs the package and runs
+no test, splits the same way (46 to 61 seconds against 66 to 85, with no overlap), and so does every
+test in the log's `--durations`: the job landed on a slower machine (#533). So before looking for a slow
+test, compare the install step of a slow run with a fast one's, and read the line each run's log now
+ends with, which names the processor, its CPUs and the workers (`machine: ...`, `tests/machine.py`). The
+limit in `tests/suite_minutes.txt` is on the median, so the suite has to fit on the slower machines too.
+
 Coverage costs most under CI's tracer. On Python 3.14 coverage.py measures branches with the
 interpreter's own monitoring (`COVERAGE_CORE=sysmon`), which CI's coverage run uses; on older Pythons
 coverage falls back to its slower tracer, so measure locally on 3.14 too
@@ -268,14 +302,22 @@ the job went from 53 to 57 minutes to 30 to 46 (five jobs measured). The Dev Dri
 folders, all kept, came to more than that (8.3 GB on Linux on 2026-12-24, when a release stopped on it,
 #481): so a passing test's `tmp_path` is removed as the test ends and a failing one's is kept to look at
 (`tmp_path_retention_policy = "failed"` in `pyproject.toml`; the same run then peaked at 440 MB). A fixture's folder made with
-`tmp_path_factory` (a `built_once` project) stays for the run.
+`tmp_path_factory` (a `built_once` project) stays for the run. pytest removes a passing test's folder with
+`shutil.rmtree(..., ignore_errors=True)`, which on Windows leaves every read-only file (a store object, a
+git object) without saying so; so on Windows `tests/conftest.py` (`pytest_runtest_teardown`) clears the
+read-only flag under the test's `tmp_path` first (`tests/store_objects.py`, `writable_tree`).
 
 Windows is still the slowest machine by far, and it slowed faster than the suite grew: 30 minutes for
 6,597 tests on 2026-12-10, 54 for 9,720 on 2026-12-24 (Linux: 8 and 11). So CI runs Windows as three
 jobs at once, each a third of the tests: `python -m pytest --part 2/3` keeps the tests whose ID falls in
 that part (`tests/quiet_run.py`; every test is in exactly one part, on every machine, and
 `tests/test_quiet_run.py` holds that). A part builds its own `built_once` projects, so three parts cost a
-little more machine time than one run and finish in well under half the wait. Each test job ends its log
+little more machine time than one run and finish in well under half the wait. The Linux job that measures
+coverage runs as two parts the same way (#540): on GitHub's slower Linux machines the whole suite took 13
+to 20 minutes, over the limit below. Each part writes its coverage data and reports nothing (one part runs
+only some of the code); the `coverage` job then combines the two, prints the total and the lines no test
+runs, and holds the floor. A direct push to `main` runs the whole suite as one job, which holds the floor
+itself. Each test job ends its log
 with its slowest tests (`--durations=25`, a second and over), which is where to look when a machine slows.
 
 **A run that goes quiet stops itself and says where it was.** On 2026-12-24 a Windows run printed a
@@ -305,12 +347,62 @@ worked example, and the built wheel's smoke test (below). A test that fails with
 error (`GitError`: git can trip over itself on a busy runner) is run again, up to twice; any other failure
 fails the first time, so a flaky test shows up instead of passing on a retry.
 
+## What CI installs
+
+CI installs the exact versions `.github/ci-constraints.txt` pins, not whatever is newest that minute:
+every install step of `ci.yml` that feeds the tests says `pip install -c .github/ci-constraints.txt`.
+A pull request and the release that follows it (Publish calls the same workflow) are therefore tested
+against the same versions, and a run goes red because a change of ours is wrong, not because a
+dependency released something in between (#544 was numpy, between a batch's run and the release's).
+What people install doesn't change: `pyproject.toml` keeps its ranges and the wheel carries no pins.
+The `build` job is left unpinned on purpose, so the wheel still meets the newest versions there
+("The built wheel", below).
+
+The file is one resolution for every Python and system CI has: a package whose newest version depends on
+the Python, or that one system alone installs, is a line with a marker. It also pins what pip installs
+to build things: the project's own build backend (`[build-system] requires`, which the script reads),
+and `editables` and `setuptools`, which an editable install and a dependency with no wheel need and no
+metadata names (they are in the file's `# also:` line, with `uv`). pip builds in an environment of its
+own that `-c` doesn't reach, so the steps that install the project also set `PIP_BUILD_CONSTRAINT` to
+the file; a pip older than 25.3 doesn't know the variable and builds with the newest. `scripts/refresh_constraints.py`
+writes it, and nobody edits it by hand:
+
+```bash
+python scripts/refresh_constraints.py --check   # what a refresh would move; changes nothing
+python scripts/refresh_constraints.py           # the newest versions the ranges allow; says what moved
+python scripts/refresh_constraints.py --keep    # pin a new dependency or a changed range; move nothing else
+```
+
+The script needs `uv` on the machine it runs on (`pip install uv`): uv resolves for every Python and
+system at once, where pip resolves only for the one it runs on. Installing from the file is plain pip.
+`--check` exits 0 when the file is the newest the ranges allow, 1 when something would move and 2 when
+it couldn't tell. `--project` and `--file` point it at another project's `pyproject.toml` and file; the
+file's first lines hold the extras it is for, and a tool pinned beside them (`--also`).
+
+- **A change that adds a dependency or changes a range** in `pyproject.toml` runs `--keep` and commits
+  the file with it. `tests/test_ci_constraints.py` fails until it does, and says so.
+- **Newer versions arrive once a week.** The weekly health agent runs the refresh and hands the file
+  over in its weekly piece ("Weekly", below), so a new release of a dependency is first met in a pull
+  request's CI, on the whole matrix. When the refreshed file fails there, that is a finding to file and
+  fix on that pull request; `main` and the release keep the versions that passed.
+- The weekly health report still runs the suite against the newest versions where it runs, and says how
+  old the file is and what a refresh would move.
+
+`tests/test_ci_constraints.py` holds the workflow to the file (each install for the tests names it and
+gives it to pip's builds, the `build` job doesn't, the pip and mypy caches take its hash, and the
+`server`, `data` and `dev` extras are installed) and the file to `pyproject.toml` (one pin for every
+package those extras, the core install and the build name, inside its range, on each system and Python
+of the matrix). `tests/test_refresh_constraints.py` runs the script against a made-up index, with the
+real resolver: CI's test job installs `uv` and sets `LATRIS_TEST_NEEDS_UV`, so there those tests can't
+be skipped; where the suite runs without `uv` (a machine that hasn't it, another workflow) they are.
+
 ## The built wheel
 
 The suite runs from the source tree, where every file is present whether or not the wheel packs it. A
 help topic, a library model or an example project left out of the wheel passes every test and fails
 for whoever installs the release. CI's `build` job therefore installs the wheel it has just built into
-an empty environment and runs `scripts/smoke_wheel.py` from another directory: the console script, the
+an empty environment, with the newest versions of its dependencies and not the pinned ones ("What CI
+installs", above), and runs `scripts/smoke_wheel.py` from another directory: the console script, the
 bundled guide (`latris docs`), a project started from the library with its checks and its report, the
 step templates with the tests each ships with (a step added from one brings them, and they pass), an
 example project (`latris.testing`), and the server's health, help topics, library and state. The script
@@ -361,9 +453,10 @@ These runs look at what a push doesn't:
   time isn't comparable with CI's machine. How long the suite takes is read from CI instead
   (`--ci-suite-time`): the time of the test step (`Run tests with coverage`) in the past seven days'
   pull-request runs of `ci.yml` on `ubuntu-latest` (a batch's pull request among them; forks' are left
-  out), read through the API, as the median and the slowest, with the median of the week before. The
+  out), the slower of its two parts in each run, which is what a person waits for (since #540; the
+  older Pythons' jobs, which run without coverage, aren't counted), read through the API, as the median and the slowest, with the median of the week before. The
   median is held to the limit in `tests/suite_minutes.txt` (minutes, a number that only goes down); when
-  the API can't be read or there were no runs, it says so and fails nothing. It audits the dependencies for known
+  the API can't be read or there were no runs, it says so and fails nothing. Its **CI constraints** section says how old `.github/ci-constraints.txt` is and what a refresh would move (`scripts/refresh_constraints.py --check`; "What CI installs"), calling it out when it is more than a week behind; it fails nothing, and says so when it couldn't check (no `uv`, no network). The weekly agent then runs the refresh itself and puts the file in its weekly piece; what the newer versions break in that piece's CI it files. It audits the dependencies for known
   vulnerabilities (pip-audit), and measures risky patterns (bandit), complexity and maintainability
   (radon), size, dead code (vulture, and the functions only the tests name, which vulture can't see; a
   test oracle says "for tests" in its docstring and is left out), duplication (jscpd; the Python measure leaves out `src/latris/step_templates/` and says so: each template is copied into a project and imports nothing of Latris, so it repeats the others on purpose (DATA.md → "Templates"), and counted they would hide real duplication elsewhere), lint beyond the project's rules (its headline counts the imports inside functions), the layering contracts and their listed exceptions, and the length
@@ -448,8 +541,10 @@ These runs look at what a push doesn't:
   `python scripts/tidy_branches.py --repo Shannon-Bengtson/latris --dry-run`, or the workflow
   with `-f keep_branches=true`.
 - **The full matrix**: CI (`ci.yml`) runs Linux on each supported Python (3.11, 3.12, 3.14) and macOS
-  and Windows on the newest (Windows as three jobs, a third of the tests each: "Speed"), on every pull request into `main`, when it is started by hand and before every release
-  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes). It isn't
+  and Windows on the newest (Windows as three jobs, a third of the tests each, and the Linux coverage job as two: "Speed"), on every pull request into `main`, when it is started by hand and before every release
+  (`publish.yml` calls it on the commit it releases, and publishes nothing unless it passes; a commit
+  that failed there isn't run again by the next morning's or evening's release while its
+  `release-failed` issue is open: CLAUDE.md → "Versioning", `tests/test_publish_repeat.py`). It isn't
   scheduled. A direct push to `main` runs Linux on 3.14 alone, and
   a merged pull request's commit on `main` runs nothing. To try a fix on one system,
   `gh workflow run ci.yml --ref <branch> -f os=windows` (or `macos`, `ubuntu`). A run started by hand

@@ -8,7 +8,7 @@ here changes a dataset (docs/engineering/DATA.md → "What this replaced").
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +46,8 @@ def format_of(name: str) -> DatasetFormat:
 
 
 def read_table(file_path: Path, fmt: DatasetFormat) -> pd.DataFrame:
-    """Read bytes in *fmt* into a DataFrame: pandas infers each column's type of ``csv`` and ``tsv``; a
+    """Read bytes in *fmt* into a DataFrame: pandas infers each column's type of ``csv`` and ``tsv``, from
+    all of the column's values (``_reading``), so a column has one type whatever the file's size; a
     ``parquet`` file's columns have the types the file gives them (``_parquet_tables.read``)."""
     require_pandas()
     if fmt == "parquet":
@@ -56,18 +57,29 @@ def read_table(file_path: Path, fmt: DatasetFormat) -> pd.DataFrame:
     return pd.read_csv(file_path, **_reading(fmt))
 
 
-def read_table_batches(file_path: Path, fmt: DatasetFormat, rows: int) -> Iterator[pd.DataFrame]:
+def read_table_batches(file_path: Path, fmt: DatasetFormat, rows: int, text: Sequence[str] = (),
+                       types: Mapping[str, str] | None = None) -> Iterator[pd.DataFrame]:
     """The same bytes read *rows* rows at a time, as ``read_table`` would read each run of rows alone. A
     column's type is inferred from each batch's own values, so it can differ between batches and from the
-    type ``read_table`` gives the whole column: ``_table_copy.py`` says when the two are sure to agree."""
+    type ``read_table`` gives the whole column: ``_table_copy.py`` says when the two are sure to agree.
+    The columns named in *text* aren't inferred: each value is the text the file holds (a missing value is
+    still missing), which is what ``read_table`` gives a column it settles as text. The columns named in
+    *types* are read as the type each names (``float64``, ``uint64``), each value from the file's own text
+    by the reader ``read_table`` reads a column of that type with, so it is the value ``read_table`` gives."""
     require_pandas()
-    with pd.read_csv(file_path, chunksize=rows, **_reading(fmt)) as batches:
+    given: dict[str, Any] = {**dict.fromkeys(text, str), **(types or {})}
+    as_given: dict[str, Any] = {"dtype": given} if given else {}
+    with pd.read_csv(file_path, chunksize=rows, **_reading(fmt), **as_given) as batches:
         yield from batches
 
 
 def _reading(fmt: DatasetFormat) -> dict[str, Any]:
-    """How a table's bytes are read, whole or a batch at a time."""
-    return {"sep": "\t" if fmt == "tsv" else ",", "keep_default_na": True}
+    """How a table's bytes are read, whole or a batch at a time. ``low_memory`` is off so that pandas
+    settles a column's type from every value it is reading at once. Left on, it reads a large file in parts
+    of its own choosing and joins them, and a column that is numbers in one part and text in another comes
+    back as mixed Python values, which no table's fingerprint covers: whether a file could be used then
+    depended on its size (docs/engineering/DATA.md → "Datasets")."""
+    return {"sep": "\t" if fmt == "tsv" else ",", "keep_default_na": True, "low_memory": False}
 
 
 # ---------------------------------------------------------------------------

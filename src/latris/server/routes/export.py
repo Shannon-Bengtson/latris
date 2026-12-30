@@ -44,9 +44,14 @@ def export_markdown(
     model_type: str | None = Query(default=None),
 ) -> PlainTextResponse:
     """The report as Markdown, laid out under its major sections: a pack's, a pack's with the sections named,
-    or those sections in the technical form. With neither, every section in turn."""
+    or those sections in the technical form. With neither, every section in turn. With no `model_type`, the
+    whole model.
+
+    It makes no AI call: the structure and history text is the plain wording worked out from the model, as
+    the shared page and the chat connector give it, so a download reads the same wherever it comes from and
+    every time (what an AI helped write in Interpret, and a person kept, is in it as it was saved)."""
     paths = ProjectPaths(root)
-    content = md_exporter.render(paths, pack=pack, sections=sections, model_type=model_type)
+    content = md_exporter.render(paths, pack=pack, sections=sections, model_type=model_type, ai=False)
     return MarkdownResponse(content)
 
 

@@ -84,6 +84,16 @@ name: Publish
 # `priority` and `agent-ready`, for the library's own tests; in the app's
 # repository (a `latris-release-failed` event, sent with the same token) for
 # the app and the examples.
+#
+# Publish is started several times a day, and a commit whose tests failed
+# fails them again each time. So the issue for the library's own tests
+# records the commit, and while it is open a run that chose to release by
+# itself stops at `plan`, green, when main still holds that commit
+# (scripts/publish_repeat.py): "No release: this commit already failed its
+# checks; see #n". A new commit on main is tried as usual. A run with a
+# version or `-f anyway=true` always tries, which is also how a failure that
+# wasn't the commit's fault (a server that was down) is tried again. When the
+# issues can't be read, the release is tried.
 
 on:
   schedule:
@@ -158,6 +168,15 @@ jobs:
           if git diff --quiet "$last" HEAD -- src pyproject.toml; then
             out "go=false"
             say "No release: nothing under src/ or in pyproject.toml changed since ${last}."
+            exit 0
+          fi
+          # A commit that already failed its checks isn't tried again by a run that chose to release by
+          # itself: the open release-failed issue already says what is wrong (scripts/publish_repeat.py,
+          # which prints nothing when it can't tell). A new commit, a version or `anyway` is tried.
+          repeat="$(python3 scripts/publish_repeat.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --anyway "$INPUT_ANYWAY" || true)"
+          if [ -n "$repeat" ]; then
+            out "go=false"
+            say "$repeat"
             exit 0
           fi
           python3 scripts/next_version.py > "$RUNNER_TEMP/next.txt"

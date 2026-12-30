@@ -545,3 +545,138 @@ def test_candidates_by_tier(monkeypatch):
     assert [i["number"] for i in take] == [7] and skip[0][0]["number"] == 8 and "`hard`" in skip[0][1]
     take, _ = issue_gate.candidates(repo)
     assert [i["number"] for i in take] == [7, 8]
+
+
+# --- a step-back whose branch couldn't be deleted (#538) -----------------------------------------------
+
+def _piece(number: int, state: str, body: str, comments: list[dict] | None = None) -> dict:
+    """An open piece as ``nightly_batch.pieces`` lists it, its state read by ``status`` from its comments."""
+    heads = {"latris": (f"agent/issue-{number}", f"{number:040x}")}
+    found = issue_gate.nightly_batch.status({"state": state}, comments or [], heads, OWNER)
+    found.update({"issue": f"latris#{number}", "title": "", "branch": f"agent/issue-{number}", "url": "",
+                  "body": body, "updated": "", "labels": []})
+    return found
+
+
+def _fake_changes(monkeypatch, ahead: dict[int, int]):
+    monkeypatch.setattr(issue_gate.nightly_batch, "_changes", lambda _owner, _repo, sha: {
+        "files": [], "ahead": ahead.get(int(sha, 16), 0), "committed": ""})
+
+
+def test_a_step_back_is_said_on_the_issue_when_the_branch_cant_be_deleted(monkeypatch):
+    repo = f"{OWNER}/latris"
+    mine = {"number": 25, "state": "open", "body": TASK, "labels": []}
+    found = [_piece(20, "open", TASK), _piece(25, "open", TASK)]  # 20 was claimed first: both just claimed
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: mine)
+    monkeypatch.setattr(issue_gate.nightly_batch, "pieces", lambda _owner: [dict(p) for p in found])
+    _fake_changes(monkeypatch, {})
+    sent = []
+
+    def gh(*argv, **kwargs):
+        if "DELETE" in argv:
+            raise issue_gate.subprocess.CalledProcessError(1, ["gh", *argv], stderr="Permission denied")
+        sent.append((argv, kwargs.get("stdin") or ""))
+        return "{}"
+    monkeypatch.setattr(issue_gate.nightly_batch, "_gh", gh)
+    assert issue_gate.clear(repo, 25) == 1
+    ((where, comment),) = [(a[3], body) for a, body in sent if "comments" in a[3]]
+    assert where == f"repos/{repo}/issues/25/comments"
+    assert comment.startswith(issue_gate.nightly_batch.STEPPED_BACK) and "Stepped back" in comment
+    assert "`agent/issue-25` couldn't be deleted (latris): it holds no work" in comment
+    assert "offered again once that piece is merged" in comment
+
+    # the issue now reads as an empty claim stepped back from, which holds nothing and counts for nothing
+    back = _piece(25, "open", TASK, [commented(OWNER, "2026-12-28T10:00:00Z", comment)])
+    assert back["state"] == "stepped-back" and issue_gate.nightly_batch.waiting([back]) == 0
+    assert issue_gate.nightly_batch.overlaps("latris", ["src/latris/operations/specs/cld.py"], [back]) == []
+
+
+def test_a_task_stepped_back_from_is_offered_again_and_its_empty_branch_can_be_claimed(monkeypatch):
+    repo = f"{OWNER}/latris"
+    stamp = f"<!-- approved-text {issue_gate.text_print(TASK)} -->"
+    note = issue_gate.READY_MARK + "\nApproved by the founder's `/ready`.\n" + stamp
+    approval = [commented(issue_gate.BOT, "2026-12-11T09:00:00Z", note),
+                labelled(issue_gate.BOT, "2026-12-11T09:00:02Z")]
+    working = commented(OWNER, "2026-12-28T09:59:00Z", issue_gate.nightly_batch.WORKING + "\nA builder is at it.")
+    step = commented(OWNER, "2026-12-28T10:00:00Z", issue_gate.nightly_batch.STEPPED_BACK + "\nStepped back.")
+    timeline = approval + [working, step]
+    task = {"number": 25, "title": "Mine", "labels": [{"name": "agent-ready"}, {"name": "standard"}], "body": TASK}
+    other = {"state": "open"}  # the piece that was in its way, latris#20, naming the same file
+    ahead = {25: 0}
+    pages = {f"repos/{repo}/pulls?state=open&per_page=100": [],
+             f"repos/{repo}/branches?per_page=100": [{"name": "agent/issue-20"}, {"name": "agent/issue-25"}]}
+    monkeypatch.setattr(issue_gate, "_owner", lambda _repo: OWNER)
+    monkeypatch.setattr(issue_gate, "_pages", lambda path: pages[path])
+    monkeypatch.setattr(issue_gate, "_open_ready", lambda _repo: [dict(task)])
+    monkeypatch.setattr(issue_gate, "_timeline", lambda _repo, _n: timeline)
+    monkeypatch.setattr(issue_gate, "_last_edited", lambda _repo, _n: None)
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: {"state": "open"})
+    monkeypatch.setattr(issue_gate.nightly_batch, "pieces", lambda _owner: [
+        _piece(20, other["state"], TASK, [commented(OWNER, "2026-12-28T09:58:00Z", issue_gate.nightly_batch.WORKING)]),
+        _piece(25, "open", TASK, [c for c in timeline if c["event"] == "commented" and c["actor"]["login"] == OWNER])])
+    _fake_changes(monkeypatch, ahead)
+
+    # while the piece in its way is open, it is held for the file, not for its own empty branch
+    take, skip = issue_gate.candidates(repo, "standard")
+    assert not take and "latris#20" in skip[0][1] and "already has it" not in skip[0][1]
+    # once that piece is merged, it is offered, with the branch to claim it on
+    other["state"] = "closed"
+    take, skip = issue_gate.candidates(repo, "standard")
+    assert [(i["number"], i["reclaim"]) for i in take] == [(25, "agent/issue-25")] and not skip
+
+    # a commit of its own on the branch since: someone is building it
+    ahead[25] = 1
+    take, skip = issue_gate.candidates(repo, "standard")
+    assert not take and "already has it" in skip[0][1]
+    # a builder marked it after the step-back: it is taken again
+    ahead[25] = 0
+    timeline.append(commented(OWNER, "2026-12-28T11:00:00Z", issue_gate.nightly_batch.WORKING + "\nAt it."))
+    take, skip = issue_gate.candidates(repo, "standard")
+    assert not take and "already has it" in skip[0][1]
+    # and an open pull request on it always takes it
+    timeline.pop()
+    pages[f"repos/{repo}/pulls?state=open&per_page=100"] = [
+        {"head": {"ref": "agent/issue-25", "repo": {"full_name": repo}}, "title": "x", "body": "",
+         "user": {"login": OWNER}}]
+    take, skip = issue_gate.candidates(repo, "standard")
+    assert not take and "already has it" in skip[0][1]
+
+
+def test_a_task_taken_back_after_a_step_back_is_had_by_the_first_builder_to_mark_it(monkeypatch, tmp_path):
+    """Pushing to the empty branch proves nothing (a fast-forward, or "up to date"): the first ``working``
+    mark after the step-back is the claim, and a builder knows its own marks from another's."""
+    repo = f"{OWNER}/latris"
+    nb = issue_gate.nightly_batch
+    mine = {"number": 25, "state": "open", "body": TASK, "labels": []}
+    step = {"id": 1, "user": {"login": OWNER}, "body": nb.STEPPED_BACK + "\nStepped back.",
+            "created_at": "2026-12-28T10:00:00Z"}
+    comments = [step]
+    posted = iter(range(100, 200))
+
+    def gh(*argv, **kwargs):
+        if "POST" in argv:
+            made = {"id": next(posted), "user": {"login": OWNER}, "body": kwargs.get("stdin") or ""}
+            comments.append(made)
+            return json.dumps(made)
+        raise AssertionError(argv)
+    monkeypatch.setattr(nb, "_gh", gh)
+    monkeypatch.setattr(nb, "_pages", lambda _path: list(comments))
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: mine)
+    monkeypatch.setattr(nb, "pieces", lambda _owner: [_piece(25, "open", TASK, list(comments))])
+    _fake_changes(monkeypatch, {})
+    here, there = tmp_path / "here.json", tmp_path / "there.json"  # two builders' checkouts
+
+    # a builder that moved the branch and stopped before marking it holds nothing: the next one has it
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: here)
+    assert issue_gate.clear(repo, 25) == 0
+    # another builder, which pushed at the same moment, is told it came second
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: there)
+    assert issue_gate.clear(repo, 25) == 1
+    # the first one's second `clear`, before its first push of work, still finds the task its own
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: here)
+    assert issue_gate.clear(repo, 25) == 0
+    # with no step-back on the issue, nothing of this applies
+    comments[:] = []
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: there)
+    assert issue_gate.clear(repo, 25) == 0
+    assert issue_gate.retaken_by([], OWNER) is None

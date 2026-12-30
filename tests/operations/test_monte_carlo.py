@@ -27,6 +27,9 @@ from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import Substrate
 from latris.testing import build_example
 
+# The fixtures build several projects, seconds each; one worker runs the file, so each is built once in a run.
+pytestmark = pytest.mark.xdist_group("monte-carlo")
+
 HERE = Path(__file__).parent / "golden"
 GOLDEN = json.loads((HERE / "monte_carlo_risk_eq.json").read_text(encoding="utf-8"))
 PSA = json.loads((HERE / "psa.json").read_text(encoding="utf-8"))
