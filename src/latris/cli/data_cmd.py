@@ -692,6 +692,10 @@ def _map(m: Any) -> None:
     if m.failed_since:
         console.print(f"[red]a newer run of this step failed[/red], so this is the run before it: "
                       f"{escape(m.failed_since)}")
+    _map_layer(p)
+
+
+def _map_layer(p: Any) -> None:
     if p.unavailable:
         console.print(f"[yellow]{escape(p.unavailable)}[/yellow]")
         return
@@ -729,6 +733,27 @@ def _map_series(m: Any) -> None:
 
 
 command(app, "data.map-series", human=_map_series)
+
+
+def _map_dataset(m: Any) -> None:
+    console.print(f"[bold]Map preview[/bold] of dataset {escape(m.dataset)} ({m.preview.layer}) — "
+                  f"[dim]{m.fingerprint}[/dim]")
+    _map_layer(m.preview)
+
+
+command(app, "data.map-dataset", human=_map_dataset)
+
+
+def _map_dataset_series(m: Any) -> None:
+    s = m.series
+    console.print(f"[bold]Series of {escape(s.variable)}[/bold] along {escape(s.along)} at the cell at "
+                  f"{s.cell_latitude:g} latitude, {s.cell_longitude:g} longitude — dataset {escape(m.dataset)} "
+                  f"[yellow]({escape(s.how)})[/yellow]")
+    console.print("  " + escape(", ".join(f"{_short(p)}: {_short(x)}"
+                                          for p, x in zip(s.points, s.values, strict=True))))
+
+
+command(app, "data.map-dataset-series", human=_map_dataset_series)
 
 
 def _chart(c: Any) -> None:

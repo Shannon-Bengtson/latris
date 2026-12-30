@@ -1,12 +1,24 @@
-"""Map previews of what a step made: a grid's slice or shapes, for an app to draw, and a grid cell's series
-over time (``latris data map|map-series``; docs/engineering/DATA.md → "Map previews").
+"""Map previews of what a step made, or of a registered dataset: a grid's slice or shapes, for an app to draw,
+and a grid cell's series over time (``latris data map|map-series|map-dataset|map-dataset-series``;
+docs/engineering/DATA.md → "Map previews").
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel
 
-from latris.operations.map_preview import CELLS, FEATURES, MOST_CELLS, MOST_FEATURES, StepMap, StepMapSeries
+from latris.operations.map_preview import (
+    CELLS,
+    FEATURES,
+    MOST_CELLS,
+    MOST_FEATURES,
+    DatasetMap,
+    DatasetMapSeries,
+    StepMap,
+    StepMapSeries,
+)
 from latris.operations.spec import Arg, OpContext, Opt, operation
 from latris.operations.specs.data import (
     EXAMPLE_GRID_RECIPE,
@@ -15,7 +27,12 @@ from latris.operations.specs.data import (
     EXAMPLE_SHAPES_STEP,
     STEP,
 )
+from latris.operations.specs.data.datasets import BASE as DATASETS
 from latris.operations.specs.data.recipes import RECIPES
+
+# The datasets the parity fixture registers (``tests/test_operation_parity.py``), which its recipes read.
+EXAMPLE_GRID_DATASET = "tas"
+EXAMPLE_SHAPES_DATASET = "areas"
 
 
 class MapInput(BaseModel):
@@ -80,3 +97,57 @@ def series(inp: MapSeriesInput, ctx: OpContext) -> StepMapSeries:
 
     return map_preview.step_series(inp.recipe, inp.step, latitude=inp.latitude, longitude=inp.longitude,
                                    variable=inp.variable, at=grid_view.parse_at(inp.at), root=ctx.root)
+
+
+def _as(inputs: type[BaseModel], option: str) -> Any:
+    """An option exactly as the step's command declares it: one name, default and help for both."""
+    return inputs.model_fields[option]
+
+
+class DatasetMapInput(BaseModel):
+    dataset: str = Arg(help="Dataset name or ID: a grid or shapes.")
+    variable: str | None = _as(MapInput, "variable")
+    at: list[str] = _as(MapInput, "at")
+    cells: int = _as(MapInput, "cells")
+    value: str | None = _as(MapInput, "value")
+    features: int = _as(MapInput, "features")
+
+
+@operation("data.map-dataset", cli="data map-dataset", route=("GET", f"{DATASETS}/{{dataset}}/map"), step=STEP,
+           output=DatasetMap, examples=[{"dataset": EXAMPLE_GRID_DATASET},
+                                        {"dataset": EXAMPLE_SHAPES_DATASET, "value": "population"}])
+def dataset_preview(inp: DatasetMapInput, ctx: OpContext) -> DatasetMap:
+    """Give a map preview of a registered grid or shapes dataset: values to draw, not colours.
+
+    The same preview `data map` gives of what a step made, with the same options, of the bytes the dataset
+    is registered with, read as a step is handed them: a dataset and a step that passes it on unchanged give
+    the same values and bounds. A table dataset has no map (`data show` shows it). A dataset whose bytes
+    aren't in this machine's store gives no preview and says so. Reads the registration and the stored
+    bytes; runs nothing. Needs latris[grid] or latris[geo]."""
+    from latris.operations import grid_view, map_preview
+
+    return map_preview.dataset_map(inp.dataset, variable=inp.variable, at=grid_view.parse_at(inp.at),
+                                   cells=inp.cells, value=inp.value, features=inp.features, root=ctx.root)
+
+
+class DatasetMapSeriesInput(BaseModel):
+    dataset: str = Arg(help="Dataset name or ID: a grid.")
+    latitude: float = _as(MapSeriesInput, "latitude")
+    longitude: float = _as(MapSeriesInput, "longitude")
+    variable: str | None = _as(MapSeriesInput, "variable")
+    at: list[str] = _as(MapSeriesInput, "at")
+
+
+@operation("data.map-dataset-series", cli="data map-dataset-series",
+           route=("GET", f"{DATASETS}/{{dataset}}/map-series"), step=STEP, output=DatasetMapSeries,
+           examples=[{"dataset": EXAMPLE_GRID_DATASET, "latitude": 10.0, "longitude": -120.0}])
+def dataset_series(inp: DatasetMapSeriesInput, ctx: OpContext) -> DatasetMapSeries:
+    """Give the values over time of the grid cell nearest a latitude and longitude, from a grid dataset.
+
+    As `data map-series` gives a step's: the registered grid's cell nearest the place given, along its time
+    dimension; more than 2,000 time steps are thinned and say so. Reads the registration and the stored
+    grid; runs nothing. Needs latris[grid]."""
+    from latris.operations import grid_view, map_preview
+
+    return map_preview.dataset_series(inp.dataset, latitude=inp.latitude, longitude=inp.longitude,
+                                      variable=inp.variable, at=grid_view.parse_at(inp.at), root=ctx.root)

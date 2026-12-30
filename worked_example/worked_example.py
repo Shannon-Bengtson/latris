@@ -3413,6 +3413,10 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("A preview is made from stored data only and never runs a step: a lazy grid nobody kept gives none, "
             "and says why.")
     ex.run(["data", "map", "heat", "passed"])
+    ex.note("A registered dataset has the same preview, read from the bytes it was registered with, so an app "
+            "can draw a grid before any step has read it, and a step's dataset input beside its output.")
+    ex.run(["data", "map-dataset", "temperature", "--at", "time=2024-01-03"])
+    ex.run(["data", "map-dataset-series", "temperature", "--latitude", "15", "--longitude", "120"])
     ex.note("Shapes are a kind of dataset as well (they need latris[geo]): regions, lines or points with "
             "their attributes, from a GeoPackage, a GeoJSON or GeoParquet file, or a shapefile in a .zip. "
             "Latris reads how many features there are and of which geometry types, the coordinate system, the "
@@ -3477,6 +3481,7 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("Shapes have the same map preview: simplified outlines as GeoJSON with their attributes, and with "
             "--value a number per feature to colour them by, its range and a suggested scale.")
     ex.run(["data", "map", "places", "corrected", "--value", "population"])
+    ex.run(["data", "map-dataset", "districts", "--value", "population"])
     ex.note("Each kind of data has a view of its own, and says so when asked for another's.")
     ex.run(["data", "view", "places", "corrected"], expect_fail=True)
     ex.note("Trying a draft step that makes shapes says what it made: its layer and its attributes.")
