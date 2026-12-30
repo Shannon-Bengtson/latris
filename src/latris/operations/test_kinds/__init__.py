@@ -39,8 +39,8 @@ def thin(times: list[float], values: list[float], *, metric: str | None = None,
     The first and last points are always kept, and so are the highest and the lowest and, for a number read
     ``at:T``, the two points T lies between: a run's final value, peak, time of peak, minimum and value at a
     time are then the same read from what is kept as from the whole. A mean or a total is of every point of
-    the run, and no selection of points gives it again: read from what is kept it is another number, close
-    for a smooth series and not for one that swings faster than the kept points follow."""
+    the run, and no selection of points gives it again, so a test read with one keeps no series while #564
+    is open (``behaviour._keeps_series``)."""
     n = len(values)
     if n <= most:
         return RunSeries(times=list(times), values=list(values))

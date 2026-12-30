@@ -131,6 +131,15 @@ def _changed_value(change: Change, c: Candidate) -> Any:
     return c.value * (1 + amount) if relative else c.value + amount
 
 
+def _keeps_series(metric: str | None) -> bool:
+    """Whether a run read with ``metric`` keeps the series it was read from: not for a mean or a total, which
+    no thinned series gives again, while #564 is open (docs/engineering/MODEL_TESTING.md)."""
+    return (metric or "final").strip().lower() not in _WHOLE_RUN_METRICS
+
+
+_WHOLE_RUN_METRICS = frozenset({"mean", "total"})
+
+
 class _Reader:
     """The model loaded once for a test: its inputs set as the test says, one output read."""
 
@@ -222,8 +231,10 @@ class _Reader:
         got = run.outputs
         over_time = run.series.get("observed")
         # A series with a value that isn't a number (a run that overflowed) is not kept: it has no curve to
-        # draw, and the outcome already says what was read.
-        if changed is not None and over_time and over_time.get("values") and all(
+        # draw, and the outcome already says what was read. Nor is one read with a mean or a total, until #564
+        # settles whether a kept series must give that number again (MODEL_TESTING.md).
+        if changed is not None and over_time and over_time.get("values") and _keeps_series(
+                self.output.metric) and all(
                 math.isfinite(x) for x in (*over_time["times"], *over_time["values"])):
             self._series[changed] = thin(over_time["times"], over_time["values"], metric=self.output.metric)
         states = {"observed": self.test.observe.state,

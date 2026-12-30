@@ -99,19 +99,23 @@ def test_the_metric_a_test_names_read_from_the_kept_series_is_the_number_judged(
     assert run.measured == pytest.approx(expected, rel=1e-4)
 
 
-@pytest.mark.parametrize("metric", ["mean", "total"])
-def test_a_mean_or_a_total_is_judged_on_the_whole_run_not_on_the_kept_series(club: Path, metric: str) -> None:
-    """The number judged is the whole run's. No 200 of the run's 385 points give its mean or total again, so
-    the kept series is the curve to draw and not something to work the number out from."""
+@pytest.mark.parametrize("metric", ["mean", "total", " Mean "])
+def test_a_test_read_with_a_mean_or_a_total_keeps_no_series_while_564_is_open(club: Path, metric: str) -> None:
+    """No 200 of the run's 385 points give its mean or total again, and whether a run may keep a series that
+    doesn't is the founder's question (#564): until it is answered such a run records as before this piece."""
     run = _ran(club, "magnitude", observe={"target": "Members", "metric": metric}, minimum=0)
     area = (_members(MONTHS) - 100) / 0.05  # the integral of 100·exp(0.05·t) over 24 months
-    assert run.measured == pytest.approx(area if metric == "total" else area / MONTHS, rel=1e-4)
-    s = run.series
-    assert s is not None and len(s.times) <= SERIES_POINTS and (s.times[0], s.times[-1]) == (0.0, MONTHS)
-    assert all(v == pytest.approx(_members(t), rel=1e-6) for t, v in zip(s.times, s.values, strict=True))
-    again = measure(s.times, s.values, metric)
-    assert again != run.measured  # not the same number …
-    assert again == pytest.approx(run.measured, rel=1e-4)  # … though close, for a curve this smooth
+    whole = metric.strip().lower() == "total"
+    assert run.measured == pytest.approx(area if whole else area / MONTHS, rel=1e-4)
+    assert run.series is None and run.baseline_series is None
+    line = _last_line(club)
+    assert line["id"] == run.id and "series" not in line and "baseline_series" not in line
+
+
+def test_a_direction_test_read_with_a_mean_keeps_neither_series(club: Path) -> None:
+    run = _ran(club, "direction", observe={"target": "Members", "metric": "mean"},
+               changes=[{"target": "Referral rate", "to": 0.1}], expect="increases")
+    assert run.outcome == "passed" and run.series is None and run.baseline_series is None
 
 
 def test_the_kinds_that_hold_one_output_to_a_known_value_keep_the_series(club: Path) -> None:
