@@ -549,6 +549,19 @@ def _table_change(change: Any, title: str) -> None:
             console.print(f"  rows {which} ({count}; the first {len(keys)}): {escape(shown)}")
 
 
+def _own_chart(o: Any, recipe: str, step: str) -> None:
+    """Where the step's own chart stands, in one line."""
+    stale = "" if o.current else " (by an earlier version of the chart: run the recipe to draw it again)"
+    if o.state == "made":
+        where = "" if o.stored_here else " [yellow]not in the store here: latris data pull[/yellow]"
+        console.print(f"  own chart {escape(o.chart)}: drawn {o.drawn_at:%Y-%m-%d %H:%M} UTC, {o.size:,} bytes"
+                      f"{escape(stale)}{where} — latris data chart {escape(recipe)} {escape(step)} --own")
+    elif o.state == "failed":
+        console.print(f"  own chart {escape(o.chart)}: [red]failed[/red]{escape(stale)}: {escape(o.error or '')}")
+    else:
+        console.print(f"  own chart {escape(o.chart)}: not drawn yet — latris data run {escape(recipe)}")
+
+
 def _view(v: Any) -> None:
 
     console.print(f"[bold]{escape(v.step)}[/bold] of {escape(v.recipe)} — run [dim]{v.run_id}[/dim], "
@@ -562,6 +575,8 @@ def _view(v: Any) -> None:
         console.print(f"  check {escape(c.check)}" + (f" ({escape(settings)})" if settings else "") + ": "
                       + ("[green]passed[/green]" if c.passed
                          else f"[red]failed[/red]: {escape('; '.join(c.problems))}"))
+    if v.own_chart is not None:
+        _own_chart(v.own_chart, v.recipe, v.step)
     if v.change is not None:
         _table_change(v.change, "What changed")
     for i in v.inputs:
