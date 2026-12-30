@@ -140,7 +140,7 @@ calendar is refused, not converted, and so are a missing or repeated date. Every
 computed here, a lazy grid included, since a table holds numbers.
 
 The result has the column ``key``, then a column for each of the other dimensions, then one for each
-variable averaged, each in the field's units.
+variable averaged, each in the field's units; a ``key`` named like one of those columns is refused.
 
 Settings:
 
@@ -390,7 +390,7 @@ catchments-climate
   code: data/steps/area_weighted_mean.py, from template `area_weighted_mean`, 
 version 1, unmodified
   written: human-direct, unchecked
-  the code: 335 lines in data/steps/area_weighted_mean.py (--json gives its 
+  the code: 341 lines in data/steps/area_weighted_mean.py (--json gives its 
 text)
 ```
 

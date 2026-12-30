@@ -242,3 +242,12 @@ def test_no_regions_give_the_same_columns_and_no_rows() -> None:
     assert len(none) == 0
     assert list(none.columns) == list(some.columns)
     assert dict(none.dtypes) == dict(some.dtypes)
+
+
+@pytest.mark.parametrize(("column", "what"), [("tas", "variable averaged"), ("time", "dimension kept")])
+@pytest.mark.parametrize("rows", [1, 0])
+def test_a_key_named_like_a_column_of_the_table_is_refused_with_regions_and_with_none(
+        column: str, what: str, rows: int) -> None:
+    regions = _regions(a=(0, 0, 1, 1)).rename(columns={"basin": column}).iloc[:rows]
+    with pytest.raises(ValueError, match=f"The key '{column}' is also the name of a column of the table, the {what}"):
+        area_weighted_mean(_field(), regions, key=column)

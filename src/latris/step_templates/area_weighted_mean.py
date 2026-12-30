@@ -181,6 +181,12 @@ def _checked(field: typing.Any, regions: typing.Any, key: typing.Any, variables:
     for name in names:
         if latitude not in field[name].dims or longitude not in field[name].dims:
             raise ValueError(f"The variable {name!r} isn't on {latitude!r} and {longitude!r}.")
+    kept = [str(d) for d in field[names].dims if d not in (latitude, longitude)] + [str(n) for n in names]
+    if str(key) in kept:
+        raise ValueError(f"The key {key!r} is also the name of a column of the table, the "
+                         f"{'variable averaged' if str(key) in map(str, names) else 'dimension kept'} "
+                         f"{key!r}: give the regions' names a column of another name (rename it in a step "
+                         "of its own).")
     labels = list(regions[key])
     if any(label is None or label != label for label in labels):
         raise ValueError(f"A region has no {key!r}: every region is named.")
@@ -270,7 +276,7 @@ def area_weighted_mean(
     computed here, a lazy grid included, since a table holds numbers.
 
     The result has the column ``key``, then a column for each of the other dimensions, then one for each
-    variable averaged, each in the field's units.
+    variable averaged, each in the field's units; a ``key`` named like one of those columns is refused.
 
     Settings:
 
