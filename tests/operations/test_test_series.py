@@ -146,6 +146,24 @@ def test_a_test_that_could_not_run_keeps_no_series(club: Path, monkeypatch) -> N
     assert run.series is None and run.baseline_series is None
 
 
+def test_a_series_with_a_value_that_is_not_a_number_is_not_kept(club: Path, monkeypatch) -> None:
+    """Infinity is not a number JSON has, so a line of the runs file holding one is not one every reader of
+    the file can read."""
+    from latris.operations.predictors import Run
+    from latris.operations.predictors.sd import SDPredictor
+
+    def overflows(self, values, modes, outputs):
+        times = [0.0, 1.0, 2.0]
+        return Run({o.name: 5.0 for o in outputs}, [],
+                   {o.name: {"times": times, "values": [1.0, float("inf"), 5.0], "time_units": "month"}
+                    for o in outputs})
+
+    monkeypatch.setattr(SDPredictor, "run", overflows)
+    run = _ran(club, "magnitude", minimum=0)
+    assert run.outcome == "passed" and run.measured == 5.0 and run.series is None
+    assert [r.id for r in model_tests.runs(ProjectPaths(club))] == [run.id]  # the file still reads
+
+
 def test_the_series_is_in_the_runs_file_and_a_run_without_one_reads_as_before(club: Path) -> None:
     run = _ran(club, "magnitude", minimum=300)
     path = ProjectPaths(club).test_runs_jsonl

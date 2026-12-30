@@ -52,10 +52,10 @@ def thin(times: list[float], values: list[float], *, time_units: str | None = No
         if at is not None:
             # The first pair of points with T between them: the pair the value at T is read from.
             keep.update(next(((i, i + 1) for i in range(n - 1) if times[i] <= at <= times[i + 1]), ()))
-    # The kept points may fall on the even ones: then fewer than ``most`` are kept.
-    even = max(most - len(keep), 2)
-    step = (n - 1) / (even - 1)
-    chosen = sorted(keep | {round(i * step) for i in range(even)})[:max(most, len(keep))]
+    # The rest are spread evenly. A kept point may fall on one of them: then fewer than ``most`` are kept.
+    even = most - len(keep)
+    step = (n - 1) / (even - 1) if even > 1 else 0.0
+    chosen = sorted(keep | {round(i * step) for i in range(max(even, 0))})
     return RunSeries(times=[times[i] for i in chosen], values=[values[i] for i in chosen], time_units=time_units)
 
 

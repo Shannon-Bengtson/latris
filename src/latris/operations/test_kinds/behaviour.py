@@ -15,6 +15,7 @@ model's own inputs and outputs.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -220,7 +221,10 @@ class _Reader:
         run = self.predictor.run(values, modes, asked)
         got = run.outputs
         over_time = run.series.get("observed")
-        if changed is not None and over_time and over_time.get("values"):
+        # A series with a value that isn't a number (a run that overflowed) is not kept: it has no curve to
+        # draw, and the outcome already says what was read.
+        if changed is not None and over_time and over_time.get("values") and all(
+                math.isfinite(x) for x in (*over_time["times"], *over_time["values"])):
             self._series[changed] = thin(over_time["times"], over_time["values"],
                                          time_units=over_time.get("time_units"), metric=self.output.metric)
         states = {"observed": self.test.observe.state,

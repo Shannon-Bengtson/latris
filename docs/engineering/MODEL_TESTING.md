@@ -110,7 +110,7 @@ only a point:
 | | |
 |---|---|
 | Which kinds | `magnitude`, `direction`, `extreme-condition`, `limiting-case` and `published-value`: the kinds that read one output. `direction` keeps both series; the others keep `series`, of the run with the test's changes made |
-| When | Only when the output read is a time series (`predictors.Run.series`: the predictor hands back the series a measure was taken from). An output that is a single value keeps none, and so does a run that could not be made |
+| When | Only when the output read is a time series (`predictors.Run.series`: the predictor hands back the series a measure was taken from). An output that is a single value keeps none, and so does a run that could not be made, or one whose series holds a value that isn't a finite number |
 | Which kinds don't | `monotonic`, `response-size`, `ordering`, `agreement` and `choice` (more than one reading, or none over time), tests of a step, and tests against data: they record as before |
 | How much | At most `schema.model_tests.SERIES_POINTS` points. A longer series is thinned (`test_kinds.thin`): points taken evenly along it, always with the first and the last, the highest and the lowest, and, for a number read `at:T`, the two points T lies between |
 | What the kept series gives | The final value, the peak, its time, the minimum and the value at a time are the same read from the kept series as from the whole run. A `mean` or a `total` is of every point of the run, so the kept series gives it only nearly: `measured` is the number judged |
