@@ -1425,7 +1425,8 @@ do; `--own` with columns, `--kind` or `--input` is refused. `data run` draws eac
 step and answers with the drawings it recorded (`charts`, each a `data/charts.jsonl` record) and the steps
 whose stored figure it reused (`charts_reused`). `data step set --chart` names a step's chart and
 `--clear-chart` takes it off; a change of the chart alone leaves the step's review and its sign-offs
-standing, since a chart is a way of looking at a step and no part of what they cover.
+standing, since a chart is a way of looking at a step and no part of what they cover. A chart in the
+step's own file, or in a file the step's code imports, is refused: it is kept in a file apart from the step's code.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is

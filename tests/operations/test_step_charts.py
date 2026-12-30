@@ -176,6 +176,47 @@ def test_a_chart_that_cant_be_called_as_written_is_refused_by_the_recipe_check(r
         recipes.run("river", root=root)
 
 
+def test_a_chart_in_the_steps_own_code_is_refused(root: Path) -> None:
+    """A chart is kept apart from the step's code. In the step's file, or one the step imports, an edit of the
+    chart alone would be an edit of the step's code: the step would run again and lose its review."""
+    steps = ProjectPaths(root).data_steps_dir
+    together = STEPS + "\n\n" + CHART  # the step and its chart in one file
+    (steps / "river.py").write_text(together, encoding="utf-8")
+    with pytest.raises(ValueError, match="the step's own file"):
+        recipe_edit.set_step("river", "doubled", chart="steps/river.py:levels", root=root)
+    file = ProjectPaths(root).data_recipe("river")
+    file.write_text(file.read_text(encoding="utf-8").replace("steps/charts.py:levels", "steps/river.py:levels"),
+                    encoding="utf-8")
+    _, problems = recipes.check("river", root=root)
+    assert [p.kind for p in problems] == ["chart"]
+    assert "run the step again and clear its review" in problems[0].message
+    assert "'steps/<file>.py:levels'" in problems[0].message  # it says what to do
+    with pytest.raises(recipes.RecipeError, match="the step's own file"):
+        recipes.run("river", root=root)
+    assert _runs(root) == 0 and not ProjectPaths(root).data_charts_jsonl.exists()  # nothing ran, nothing drawn
+    # A file the step's code imports is the step's code as much as its own file is.
+    (steps / "river.py").write_text("import charts\n" + STEPS, encoding="utf-8")
+    file.write_text(file.read_text(encoding="utf-8").replace("steps/river.py:levels", "steps/charts.py:levels"),
+                    encoding="utf-8")
+    _, problems = recipes.check("river", root=root)
+    assert [p.kind for p in problems] == ["chart"] and "a file the step's code reads or imports" in problems[0].message
+
+
+def test_a_chart_whose_file_imports_the_steps_is_apart_from_it(root: Path) -> None:
+    """The other way round is fine: the chart's file reading the step's changes nothing about the step. An
+    edit of the chart alone appends one chart record and no step record, and the review and sign-off stand."""
+    _write_chart(root, "import river\n" + CHART)
+    assert recipes.check("river", root=root)[1] == []
+    first, _ = recipes.run("river", root=root)
+    before = _reviewed(root)
+    _write_chart(root, "import river\n" + CHART.replace('mode="markers"', 'mode="lines"'))
+    again, _ = recipes.run("river", root=root)
+    assert again.reused == ["doubled"] and _runs(root) == 1
+    assert [d.succeeded for d in again.charts] == [True] and again.charts[0].figure != first.charts[0].figure
+    assert len(step_charts.list_drawings(ProjectPaths(root))) == 2
+    assert _standing(root) == before
+
+
 def test_a_chart_is_named_and_taken_off_with_step_set(root: Path) -> None:
     step, _ = recipe_edit.set_step("river", "doubled", clear_chart=True, root=root)
     assert step.chart is None

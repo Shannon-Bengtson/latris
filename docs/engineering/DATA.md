@@ -1056,6 +1056,13 @@ step's output; each other ordinary parameter that names one of the step's inputs
 of its own; it has no settings. It returns a `plotly.graph_objects.Figure`. The recipe check reads its
 signature from the file's text and refuses one that can't be called so (problem kind `chart`).
 
+**A chart is kept in a file apart from the step's code.** A step's code is its file, its checks' files and
+every project file those import ("each file is fingerprinted by its text"), so a chart in one of them
+couldn't be changed without changing the step: the step would run again and its review would be cleared.
+The recipe check refuses a chart there (the same problem kind), saying to move it to a file the step's code
+doesn't import, so `data run` and `data step set --chart` refuse it too. The chart's file may import the
+step's: that changes nothing about the step.
+
 - **Drawn after the step, by the runner, under the step's rule** ("What a step read"): a chart that opens a
   file to read, connects or starts a process is stopped there, and what it was seen to read is recorded.
   Its code is loaded as a step's is.

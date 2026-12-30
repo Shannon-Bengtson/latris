@@ -82,6 +82,25 @@ def _file(paths: ProjectPaths, step: Step) -> Path:
 # ── The recipe check ───────────────────────────────────────────────────────────────────────────────────
 
 
+def _apart(step: Step, paths: ProjectPaths, file: Path) -> list[str]:
+    """A chart is kept apart from the step's code: *file*, the chart's, may be none of the files the step's
+    runs and its review identify it by (the step's file, its checks' files and every project file those
+    import; ``step_identity.code_files``). In one of them, an edit of the chart alone would be an edit of the
+    step's code: the step would run again and its review and sign-offs would be cleared, which a chart never
+    does. The chart's file may import the step's, which changes nothing about the step."""
+    code = code_of(step)
+    step_file = paths.data_dir / step.file
+    entries = [step_file, *(paths.data_dir / c.file for c in step.checks if c.file)]
+    if file.resolve() not in step_identity.code_files(paths, entries):
+        return []
+    mine = file.resolve() == step_file.resolve()
+    which = "the step's own file" if mine else "a file the step's code reads or imports"
+    return [f"step {step.name!r}: its chart {code.function}() is in data/{code.file}, {which}, so changing the "
+            "chart would run the step again and clear its review; move the chart to a file under data/steps/ that "
+            f"the step's code doesn't import (it may import the step's) and write chart as "
+            f"'steps/<file>.py:{code.function}'"]
+
+
 def problems(step: Step, paths: ProjectPaths) -> list[str]:
     """Where the chart *step* names can't be called as written, read from its file's text without importing
     anything: the file, the function, and its signature. A chart function takes the step's output as its
@@ -100,20 +119,20 @@ def problems(step: Step, paths: ProjectPaths) -> list[str]:
     if not pending_code.is_file(file):
         return [f"step {step.name!r}: there is no file data/{code.file} for its chart; write the function there, "
                 "or correct chart"]
+    out = _apart(step, paths, file)
     try:
         tree = ast.parse(pending_code.read_text(file), filename=str(file))
     except (SyntaxError, UnicodeDecodeError) as exc:
-        return [f"step {step.name!r}: data/{code.file}, its chart's file, isn't valid Python: "
-                f"{getattr(exc, 'msg', None) or exc}"]
+        return [*out, f"step {step.name!r}: data/{code.file}, its chart's file, isn't valid Python: "
+                      f"{getattr(exc, 'msg', None) or exc}"]
     found = [n for n in tree.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name == code.function]
     if not found:
-        return [f"step {step.name!r}: data/{code.file} defines no function {code.function} for its chart"]
+        return [*out, f"step {step.name!r}: data/{code.file} defines no function {code.function} for its chart"]
     node = found[-1]
     if isinstance(node, ast.AsyncFunctionDef):
-        return [f"step {step.name!r}: {where} is async; a chart is a plain function (def, not async def)"]
+        return [*out, f"step {step.name!r}: {where} is async; a chart is a plain function (def, not async def)"]
     args = node.args
     ordinary = [*args.posonlyargs, *args.args]
-    out: list[str] = []
     if not ordinary:
         out.append(f"step {step.name!r}: {where} must take the step's output as its first parameter")
     optional_from = len(ordinary) - len(args.defaults)
