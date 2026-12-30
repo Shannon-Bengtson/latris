@@ -35,6 +35,11 @@ The file's first lines say how it was made (the day, the extras, and anything pi
 a dependency with no wheel), and a refresh reads them from there, so ``--file`` and ``--project`` are all another
 project needs: ``--project ../app --file ../app/.github/ci-constraints.txt --extra dev`` the first
 time, and no ``--extra`` after that.
+
+``--without NAME`` leaves one package's own line out of the file, while what that package needs is still
+pinned. It is for a package the project already holds to one exact version that something else moves (a
+project that names ``latris==X`` and follows each release of it): a line for it in the file would
+refuse the very install that moves it. The file's ``# without:`` line keeps the name, like the extras.
 """
 
 from __future__ import annotations
@@ -63,7 +68,7 @@ HEADER = """\
 # which the weekly health agent runs (docs/engineering/TESTING.md, "What CI installs").
 """
 
-_FIELD = re.compile(r"^# (refreshed|extras|also): ?(.*)$")
+_FIELD = re.compile(r"^# (refreshed|extras|also|without): ?(.*)$")
 _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)\s*(?:;\s*(.+))?$")
 
 
@@ -76,6 +81,7 @@ class Constraints(NamedTuple):
     extras: tuple[str, ...]
     also: tuple[str, ...]
     pins: tuple[str, ...]  # each ``name==version`` line, with its marker when it has one
+    without: tuple[str, ...] = ()  # packages whose own line is left out (the project pins them itself)
 
 
 def today() -> dt.date:
@@ -109,7 +115,7 @@ def parse(text: str) -> Constraints:
     def names(key: str) -> tuple[str, ...]:
         return tuple(part.strip() for part in fields.get(key, "").split(",") if part.strip())
 
-    return Constraints(refreshed, names("extras"), names("also"), tuple(pins))
+    return Constraints(refreshed, names("extras"), names("also"), tuple(pins), names("without"))
 
 
 def render(found: Constraints) -> str:
@@ -117,6 +123,8 @@ def render(found: Constraints) -> str:
              f"# extras: {', '.join(found.extras)}"]
     if found.also:
         lines.append(f"# also: {', '.join(found.also)}")
+    if found.without:
+        lines.append(f"# without: {', '.join(found.without)}")
     return "\n".join([*lines, "", *found.pins]) + "\n"
 
 
@@ -153,9 +161,10 @@ def find_uv() -> str | None:
 
 
 def resolve(project: Path, extras: tuple[str, ...], also: tuple[str, ...], *, index: list[str],
-            keep: tuple[str, ...] = ()) -> tuple[str, ...]:
+            keep: tuple[str, ...] = (), without: tuple[str, ...] = ()) -> tuple[str, ...]:
     """The pins of the project's dependencies, those extras, what builds the project and those tools: the
-    newest the ranges allow, or, given ``keep``, those pins wherever they still fit."""
+    newest the ranges allow, or, given ``keep``, those pins wherever they still fit. A package named in
+    ``without`` is resolved like any other, so what it needs is pinned, and has no line of its own."""
     uv = find_uv()
     if uv is None:
         raise Problem("uv isn't installed, and it does the resolving (`pip install uv`): pip resolves only "
@@ -174,7 +183,8 @@ def resolve(project: Path, extras: tuple[str, ...], also: tuple[str, ...], *, in
             out.write_text("\n".join(keep) + "\n", encoding="utf-8")
         cmd = [uv, "pip", "compile", *sources, *(arg for extra in extras for arg in ("--extra", extra)),
                "--universal", "--python-version", python, "--no-header", "--no-annotate",
-               "--no-config", "--quiet", "--output-file", str(out), *([] if keep else ["--upgrade"]), *index]
+               "--no-config", "--quiet", "--output-file", str(out), *([] if keep else ["--upgrade"]),
+               *(arg for name in without for arg in ("--no-emit-package", name)), *index]
         done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
         if done.returncode:
             raise Problem("the versions couldn't be resolved:\n" + (done.stderr or done.stdout).strip())
@@ -222,6 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--also", action="append", default=[],
                     help="a package CI installs beside the extras (a tool, a build's need), to pin as well "
                          "(repeat); default: the file's")
+    ap.add_argument("--without", action="append", default=[],
+                    help="a package the project holds to an exact version itself: pin what it needs, and leave "
+                         "its own line out (repeat); default: the file's")
     ap.add_argument("--index-url", help="resolve against this index and not PyPI")
     ap.add_argument("--find-links", help="a folder of wheels to resolve from as well")
     ap.add_argument("--no-index", action="store_true", help="resolve from --find-links alone")
@@ -240,7 +253,8 @@ def main(argv: list[str] | None = None) -> int:
         also = tuple(args.also) or old.also
         if args.check and not path.exists():
             raise Problem(f"{path} isn't there: run this without --check to write it")
-        new = resolve(project, extras, also, index=index, keep=old.pins if args.keep else ())
+        without = tuple(args.without) or old.without
+        new = resolve(project, extras, also, index=index, keep=old.pins if args.keep else (), without=without)
     except Problem as exc:
         print(f"refresh_constraints: {exc}", file=sys.stderr)
         return 2
@@ -254,13 +268,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"A refresh of {path} would move {len(lines)} package(s) (of {len(new)} pins{age}):")
         print("\n".join(f"- {line}" for line in lines))
         return 1
-    if not lines and (extras, also) == (old.extras, old.also):
+    if not lines and (extras, also, without) == (old.extras, old.also, old.without):
         print(f"{path}: nothing to move ({len(new)} pins{age}); left as it is.")
         return 0
     # --keep leaves the day alone: the day is when the newest versions were last asked for.
     day = old.refreshed if args.keep and old.refreshed else today()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(Constraints(day, extras, also, new)), encoding="utf-8", newline="\n")
+    path.write_text(render(Constraints(day, extras, also, new, without)), encoding="utf-8", newline="\n")
     print(f"{path}: {len(lines)} package(s) moved ({len(new)} pins):")
     print("\n".join(f"- {line}" for line in lines))
     return 0
