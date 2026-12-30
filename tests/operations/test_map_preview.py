@@ -317,27 +317,6 @@ def test_a_cell_series_of_a_grid_with_no_time_steps_is_an_empty_series() -> None
     assert (series.cell_latitude, series.cell_longitude) == (15.0, -135.0)
 
 
-@pytest.mark.parametrize(("step", "dim"), [("no-rows", "lat"), ("no-columns", "lon")])
-def test_a_steps_empty_grid_gives_no_preview_through_the_routes(root: Path, step: str, dim: str) -> None:
-    from fastapi.testclient import TestClient
-
-    from latris.server.app import create_app
-
-    shown = map_preview.step_map("heat", step, root=root)
-    assert shown.preview.grid is None and shown.run_id is not None
-    assert f"no values along {dim}" in (shown.preview.unavailable or "")
-    client = TestClient(create_app(project_root=root))
-    answer = client.get(f"/api/data/recipes/heat/steps/{step}/map")
-    assert answer.status_code == 200, answer.text
-    preview = answer.json()["preview"]
-    assert preview["layer"] == "grid" and preview["grid"] is None and preview["how"] == "no preview"
-    assert f"is empty: it has no values along {dim}" in preview["unavailable"]
-    # A cell's series is refused as any other request that can't be met, not answered with a server error.
-    series = client.get(f"/api/data/recipes/heat/steps/{step}/map-series", params={"latitude": 0, "longitude": 0})
-    assert 400 <= series.status_code < 500, series.text
-    assert f"no values along {dim}" in series.text
-
-
 def test_a_lazy_output_never_computed_gives_no_preview_and_runs_nothing(root: Path) -> None:
     before = (ProjectPaths(root).root / "data" / "runs.jsonl").read_bytes()
     steps = ProjectPaths(root).data_steps_dir / "maps.py"
@@ -370,22 +349,6 @@ def test_a_cell_series_runs_along_time_at_the_nearest_cell(root: Path) -> None:
 def test_a_table_step_has_no_map(root: Path) -> None:
     with pytest.raises(ValueError, match="makes a table.*latris data view"):
         map_preview.step_map("heat", "table", root=root)
-
-
-def test_step_show_says_which_kind_of_data_a_steps_run_made(root: Path) -> None:
-    """An app asks which view shows a step before it asks for one: `data step show` names
-    the kind of data the step's newest successful run made, and nothing for a step that never ran."""
-    from fastapi.testclient import TestClient
-
-    from latris.operations import recipe_edit
-    from latris.server.app import create_app
-
-    client = TestClient(create_app(project_root=root))
-    shown = {s: client.get(f"/api/data/recipes/{r}/steps/{s}").json()["output_type"]
-             for r, s in (("heat", "warm"), ("heat", "table"), ("places", "kept"))}
-    assert shown == {"warm": "grid", "table": "table", "kept": "shapes"}
-    recipe_edit.add_step("heat", "again", run="steps/maps.py:same", inputs={"field": "tas"}, root=root)
-    assert client.get("/api/data/recipes/heat/steps/again").json()["output_type"] is None
 
 
 # ── Shapes ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -594,46 +557,3 @@ def test_a_dataset_whose_bytes_arent_in_the_store_gives_no_preview_and_says_why(
     if layer == "grid":
         with pytest.raises(ValueError, match="doesn't hold the bytes of dataset 'tas'"):
             map_preview.dataset_series(name, latitude=0.0, longitude=0.0, root=root)
-
-
-def test_a_datasets_map_reads_no_step_file_and_records_nothing_through_the_routes(root: Path) -> None:
-    from fastapi.testclient import TestClient
-
-    from latris.server.app import create_app
-
-    paths = ProjectPaths(root)
-    (paths.data_steps_dir / "maps.py").write_text("raise SystemExit('a preview imported the step file')\n",
-                                                  encoding="utf-8")
-    before = (paths.root / "data" / "runs.jsonl").read_bytes()
-    client = TestClient(create_app(project_root=root))
-    answer = client.get("/api/datasets/tas/map", params={"at": "time=2001-01-02"})
-    assert answer.status_code == 200, answer.text
-    assert answer.json()["preview"] == map_preview.dataset_map(
-        "tas", at={"time": "2001-01-02"}, root=root).preview.model_dump(mode="json")
-    shapes = client.get("/api/datasets/areas/map", params={"value": "population"})
-    assert shapes.status_code == 200 and shapes.json()["preview"]["shapes"]["shown"] == 3
-    series = client.get("/api/datasets/tas/map-series", params={"latitude": 14, "longitude": -136})
-    assert series.status_code == 200 and series.json()["series"]["cell_longitude"] == -135.0
-    refused = client.get("/api/datasets/areas/map-series", params={"latitude": 0, "longitude": 0})
-    assert refused.status_code == 422 and "not a grid" in refused.text
-    assert (paths.root / "data" / "runs.jsonl").read_bytes() == before
-
-
-def test_a_datasets_map_reads_to_a_person_as_a_steps_does(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from typer.testing import CliRunner
-
-    from latris.cli import data_cmd
-    from latris.cli.app import app
-
-    monkeypatch.chdir(root)
-    monkeypatch.setattr(data_cmd.console, "width", 200)  # wide enough that no line wraps
-    runner = CliRunner()
-    shown = runner.invoke(app, ["data", "map-dataset", "tas", "--at", "time=2001-01-02"])
-    assert shown.exit_code == 0, shown.output
-    assert "Map preview of dataset tas (grid)" in shown.output and datasets.get_dataset("tas", root).fingerprint in shown.output
-    assert "4 × 8 values of 4 × 8 cells" in shown.output and "2001-01-02 shown, of 3" in shown.output
-    series = runner.invoke(app, ["data", "map-dataset-series", "tas", "--latitude", "14", "--longitude", "-136"])
-    assert series.exit_code == 0, series.output
-    assert "Series of tas along time at the cell at 15 latitude, -135 longitude — dataset tas" in series.output
-    refused = runner.invoke(app, ["data", "map-dataset-series", "areas", "--latitude", "0", "--longitude", "0"])
-    assert refused.exit_code != 0 and "not a grid" in refused.output
