@@ -40,9 +40,10 @@ def _check(test: ModelTest, paths: ProjectPaths) -> None:
 
 
 def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
+    changed = bool(test.setup.changes)
     try:
         reader = _prepare(test, paths)
-        got = reader.read(changed=bool(test.setup.changes))
+        got = reader.read(changed=changed)
     except ValueError as exc:
         return b._could_not_run(exc)
     want = test.criterion.equals
@@ -50,7 +51,8 @@ def _run(test: ModelTest, paths: ProjectPaths) -> Measured:
     held = abs(got - want) <= b._allowed(test)
     detail = (f"It is {reader.shown(got)}; the source reports {reader.shown(want)}"
               f"{b._tolerance(test, reader.units)}.")
-    return Measured("passed" if held else "failed", detail, got, None, reader.units)
+    return Measured("passed" if held else "failed", detail, got, None, reader.units,
+                    series=reader.series(changed=changed))
 
 
 def _words(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:

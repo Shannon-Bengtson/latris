@@ -336,6 +336,8 @@ def test_a_run_records_the_outcome_what_was_read_and_the_model_it_ran_on(project
     run = found[0].run
     assert (run.baseline, run.measured, run.units) == (pytest.approx(10.8), pytest.approx(12.96), "m**3/s")
     assert "rose from 10.8" in run.detail and run.commit and run.author.name == "Test Runner"
+    # An equation model's output is one value, not a run over time: there is no series to keep.
+    assert all((s.run.series, s.run.baseline_series) == (None, None) for s in found)
     assert found[1].run.detail.startswith("It is 10.8")
     assert model_tests.summary(model_tests.standings(root=project)) == "2 tests: 2 passed."
     assert [r.test_id for r in model_tests.runs(ProjectPaths(project))] == [deeper.id, bounded.id]

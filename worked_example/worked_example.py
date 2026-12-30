@@ -1990,6 +1990,11 @@ def build_example(ex: WorkedExample) -> None:
             "--change", "Emission Rate=+20%", "--expect", "increases",
             "--rationale", "The policy lowers emissions; it doesn't change what emissions do."])
     ex.run(["test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
+    ex.note("The load is read from a run over time, so the test's run keeps the series each number was read "
+            "from: `series` with the change made and `baseline_series` without it, for a figure to draw the "
+            "run as it was judged. A long series is thinned to at most 200 points; an output that is a single "
+            "value keeps none.")
+    ex.run(["--json", "test", "run", _data_tests.load(_ProjectPaths(Path.cwd())).tests[-1].id])
 
     # ── 7.12 SD uncertainty: Monte Carlo ──────────────────────────────
     ex.section(

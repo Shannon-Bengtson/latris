@@ -19,6 +19,7 @@ from latris.schema.model_tests import (
     ModelTestRun,
     Observation,
     Retirement,
+    RunSeries,
     Setup,
 )
 
@@ -58,6 +59,54 @@ def test_a_run_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "runs.jsonl"
     append(run, path)
     assert list(iter_jsonl(ModelTestRun, path)) == [run]
+
+
+def _run(**fields) -> ModelTestRun:
+    return ModelTestRun(**{
+        "id": new_id("test-run"), "test_id": new_id("test"), "outcome": "passed", "measured": 12.5, "baseline": 10,
+        "units": "person", "detail": "It rose.", "definition": "abc", "model_fingerprint": "def",
+        "commit": "0" * 40, "latris_version": "0.0.0", "author": ADA, **fields})
+
+
+def test_a_run_round_trips_with_the_series_it_read_and_without(tmp_path: Path) -> None:
+    after = RunSeries(times=[0, 0.5, 1], values=[10, 11.5, 12.5], time_units="month")
+    before = RunSeries(times=[0, 0.5, 1], values=[10, 10, 10], time_units="month")
+    runs = [_run(), _run(series=after), _run(series=after, baseline_series=before),
+            _run(series=RunSeries(times=[0], values=[12.5]))]
+    path = tmp_path / "runs.jsonl"
+    for run in runs:
+        append(run, path)
+    read = list(iter_jsonl(ModelTestRun, path))
+    assert read == runs
+    assert (read[0].series, read[0].baseline_series) == (None, None)
+    assert read[2].series.values[-1] == read[2].measured and read[2].baseline_series.values[-1] == read[2].baseline
+    assert read[3].series.time_units is None
+
+
+def test_a_run_recorded_before_runs_kept_a_series_still_loads(tmp_path: Path) -> None:
+    # A line of tests/runs.jsonl as Latris 0.35 wrote it: no `series`, no `baseline_series`.
+    line = ('{"id": "test-run_01KDY0000000000000000000AA", "test_id": "test_01KDY0000000000000000000BB", '
+            '"outcome": "failed", "measured": 12.96, "baseline": 10.8, "units": "m**3/s", '
+            '"detail": "It rose from 10.8 m³/s to 12.96 m³/s; the test expects that it decreases.", '
+            '"contaminated": false, "definition": "abc", "model_fingerprint": "def", "commit": null, '
+            '"uncommitted_changes": false, "latris_version": "0.35.0", '
+            '"author": {"kind": "human", "name": "Ada", "email": null}, "agent": null, '
+            '"at": "2026-12-01T09:30:00Z"}')
+    path = tmp_path / "runs.jsonl"
+    path.write_text(line + "\n", encoding="utf-8")
+    [run] = iter_jsonl(ModelTestRun, path)
+    assert (run.outcome, run.measured, run.baseline, run.units) == ("failed", 12.96, 10.8, "m**3/s")
+    assert (run.series, run.baseline_series) == (None, None)
+    assert run.latris_version == "0.35.0" and run.author == ADA and run.at.year == 2026
+
+
+def test_a_series_has_a_value_for_each_time() -> None:
+    with pytest.raises(ValidationError, match="a value for each time"):
+        RunSeries(times=[0, 1], values=[1])
+    with pytest.raises(ValidationError, match="at least one"):
+        RunSeries(times=[], values=[])
+    with pytest.raises(ValidationError):
+        RunSeries(times=[0], values=[1], points=1)  # nothing else is stored on one
 
 
 def test_a_change_sets_or_moves_never_both_or_neither() -> None:

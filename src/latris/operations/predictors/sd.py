@@ -58,14 +58,17 @@ class SDPredictor:
         if not result.success:
             raise ValueError(f"the simulation failed: {result.message}")
         out: dict[str, Any] = {}
+        read_from: dict[str, dict[str, Any]] = {}
         for o in outputs:
             series = result.series[o.target_id]
+            whole = {"times": list(result.times), "values": list(series), "time_units": result.time_units}
             if o.kind == "series":
-                out[o.name] = {"times": list(result.times), "values": list(series), "time_units": result.time_units}
+                out[o.name] = whole
             else:
                 metric, at = parse_metric(o.metric or "final")
                 out[o.name] = measure(result.times, series, metric, at)
-        return Run(out, [(None, w) for w in result.warnings])
+                read_from[o.name] = whole
+        return Run(out, [(None, w) for w in result.warnings], read_from)
 
 
 def build(paths) -> SDPredictor:  # noqa: ANN001

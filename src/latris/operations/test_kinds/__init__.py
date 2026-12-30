@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from latris.repo.layout import ProjectPaths
-from latris.schema.model_tests import ModelTest, TestOutcome
+from latris.schema.model_tests import SERIES_POINTS, ModelTest, RunSeries, TestOutcome
 from latris.schema.workflow import require_step
 
 
@@ -26,6 +26,37 @@ class Measured:
     baseline: float | None = None
     units: str | None = None
     contaminated: bool = False  # held-out rows the model was fitted to outside the test
+    # The time series ``measured`` was read from and the one ``baseline`` was, already thinned (:func:`thin`):
+    # given by the kinds that read one output, when it runs over time.
+    series: RunSeries | None = None
+    baseline_series: RunSeries | None = None
+
+
+def thin(times: list[float], values: list[float], *, time_units: str | None = None, metric: str | None = None,
+         most: int = SERIES_POINTS) -> RunSeries:
+    """The series as a run keeps it: at most ``most`` points, taken evenly along it.
+
+    The first and last points are always kept, and so are the highest and the lowest and, for a number read
+    ``at:T``, the two points T lies between: a run's final value, peak, time of peak, minimum and value at a
+    time are then the same read from what is kept as from the whole. A mean or a total is of every point, so
+    the kept series gives it only nearly."""
+    n = len(values)
+    if n <= most:
+        return RunSeries(times=list(times), values=list(values), time_units=time_units)
+    keep = {0, n - 1, max(range(n), key=values.__getitem__), min(range(n), key=values.__getitem__)}
+    if metric and metric.strip().lower().startswith("at:"):
+        try:
+            at = float(metric.strip()[3:])
+        except ValueError:
+            at = None
+        if at is not None:
+            # The first pair of points with T between them: the pair the value at T is read from.
+            keep.update(next(((i, i + 1) for i in range(n - 1) if times[i] <= at <= times[i + 1]), ()))
+    # The kept points may fall on the even ones: then fewer than ``most`` are kept.
+    even = max(most - len(keep), 2)
+    step = (n - 1) / (even - 1)
+    chosen = sorted(keep | {round(i * step) for i in range(even)})[:max(most, len(keep))]
+    return RunSeries(times=[times[i] for i in chosen], values=[values[i] for i in chosen], time_units=time_units)
 
 
 @dataclass(frozen=True)
@@ -141,4 +172,4 @@ def kind(name: str) -> Kind:
     return found
 
 
-__all__ = ["Kind", "Measured", "Options", "kind", "kinds", "register"]
+__all__ = ["Kind", "Measured", "Options", "kind", "kinds", "register", "thin"]

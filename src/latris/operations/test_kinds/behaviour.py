@@ -21,11 +21,11 @@ from typing import Any
 from latris.operations import contract as contract_ops
 from latris.operations import formalisms
 from latris.operations.predictors import MODEL, Candidate, Predictor, key
-from latris.operations.test_kinds import Kind, Measured, Options, register
+from latris.operations.test_kinds import Kind, Measured, Options, register, thin
 from latris.operations.units import with_units
 from latris.repo.layout import ProjectPaths
 from latris.schema.contract import ContractOutput
-from latris.schema.model_tests import Change, ModelTest, Observation
+from latris.schema.model_tests import Change, ModelTest, Observation, RunSeries
 
 STEP = "test.behaviour"
 
@@ -138,6 +138,9 @@ class _Reader:
         # The output read is the option the model chooses, not a number. None: whichever the output is.
         self.choice = choice
         self.predictor: Predictor = contract_ops.predictor_for(test.model_type, paths)
+        # The time series each reading was taken from (``read``), by whether the test's changes were made:
+        # nothing for an output that is a single value.
+        self._series: dict[bool, RunSeries] = {}
         self.ins = {c.key: c for c in self.predictor.inputs()}
         self.outs = {c.key: c for c in self.predictor.outputs()}
         self.output, self.units = self._output(test.observe, "observed")
@@ -207,11 +210,19 @@ class _Reader:
         contract_ops._check_output(out, output)
         return output, contract_ops.model_units(out, kind, metric)
 
-    def _run(self, values: dict[str, Any], modes: dict[str, str]) -> dict[str, float]:
+    def _run(self, values: dict[str, Any], modes: dict[str, str], *, changed: bool | None = None,
+             ) -> dict[str, float]:
+        """Run the model and read what the test reads. ``changed`` says which reading of the test this is
+        (with its changes made, or without), for the series it was taken from to be kept (``series``)."""
         if self.predictor.problems:
             raise ValueError("the model can't be run: " + "; ".join(self.predictor.problems))
         asked = [self.output] + ([self.other] if self.other is not None else [])
-        got = self.predictor.run(values, modes, asked).outputs
+        run = self.predictor.run(values, modes, asked)
+        got = run.outputs
+        over_time = run.series.get("observed")
+        if changed is not None and over_time and over_time.get("values"):
+            self._series[changed] = thin(over_time["times"], over_time["values"],
+                                         time_units=over_time.get("time_units"), metric=self.output.metric)
         states = {"observed": self.test.observe.state,
                   "other": self.test.criterion.than.state if self.test.criterion.than else None}
         return {o.name: got[o.name] if o.kind == "choice" else float(
@@ -222,7 +233,12 @@ class _Reader:
         return str(self._run(self.values, self.modes)["observed"])
 
     def read(self, *, changed: bool) -> float:
-        return self._run(*((self.values, self.modes) if changed else self.start))["observed"]
+        return self._run(*((self.values, self.modes) if changed else self.start), changed=changed)["observed"]
+
+    def series(self, *, changed: bool) -> RunSeries | None:
+        """The time series ``read`` took its number from, as a run keeps it: None when the output is a single
+        value, or that reading wasn't taken."""
+        return self._series.get(changed)
 
     def both(self) -> tuple[float, float]:
         """The output and the one it is ranked against, with the test's changes made."""
@@ -407,7 +423,8 @@ def _run_direction(test: ModelTest, paths: ProjectPaths) -> Measured:
             else f"{_MOVED[moved]} from {reader.shown(before)} to {reader.shown(after)}")
     held = moved == test.criterion.expect
     detail = f"It {went}" + ("." if held else f"; the test expects that it {test.criterion.expect}.")
-    return Measured("passed" if held else "failed", detail, after, before, reader.units)
+    return Measured("passed" if held else "failed", detail, after, before, reader.units,
+                    series=reader.series(changed=True), baseline_series=reader.series(changed=False))
 
 
 def _words_direction(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
@@ -444,7 +461,8 @@ def _run_magnitude(test: ModelTest, paths: ProjectPaths) -> Measured:
     lo, hi = test.criterion.min, test.criterion.max
     held = (lo is None or got >= lo) and (hi is None or got <= hi)
     detail = f"It is {reader.shown(got)}" + ("." if held else f"; the test requires {_bounds(test, reader.units)}.")
-    return Measured("passed" if held else "failed", detail, got, None, reader.units)
+    return Measured("passed" if held else "failed", detail, got, None, reader.units,
+                    series=reader.series(changed=True))
 
 
 def _words_magnitude(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:
@@ -576,7 +594,8 @@ def _run_known(test: ModelTest, paths: ProjectPaths) -> Measured:
     held = abs(got - want) <= _allowed(test)
     detail = f"It is {reader.shown(got)}" + (
         "." if held else f"; the test requires {reader.shown(want)}{_tolerance(test, reader.units)}.")
-    return Measured("passed" if held else "failed", detail, got, None, reader.units)
+    return Measured("passed" if held else "failed", detail, got, None, reader.units,
+                    series=reader.series(changed=True))
 
 
 def _words_known(test: ModelTest, names: dict[str, str]) -> tuple[str, str]:

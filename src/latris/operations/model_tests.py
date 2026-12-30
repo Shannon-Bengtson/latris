@@ -991,7 +991,8 @@ def run_tests(
         found = _run(test, paths)
         run = ModelTestRun(
             id=new_id("test-run"), test_id=test.id, outcome=found.outcome, measured=found.measured,
-            baseline=found.baseline, units=found.units, detail=found.detail, contaminated=found.contaminated,
+            baseline=found.baseline, units=found.units, series=found.series,
+            baseline_series=found.baseline_series, detail=found.detail, contaminated=found.contaminated,
             definition=definition(test),
             model_fingerprint=_model_fingerprint(test, paths), commit=commit, uncommitted_changes=dirty,
             latris_version=latris.__version__, author=author, agent=agent,

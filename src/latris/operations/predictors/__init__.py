@@ -67,6 +67,10 @@ class Run:
     # (the key (:func:`key`) of the input it is about, or None; the warning). One about a contract input is dropped:
     # the contract's own range check has already said it.
     warnings: list[tuple[str | None, str]] = field(default_factory=list)
+    # For an output whose value is a measure of a time series (its final value, its peak…): the series it was
+    # read from, by the output's name, as a "series" output is given ({"times", "values", "time_units"}). A
+    # model type whose outputs are single values gives none.
+    series: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 class Predictor(Protocol):
