@@ -390,7 +390,7 @@ catchments-climate
   code: data/steps/area_weighted_mean.py, from template `area_weighted_mean`, 
 version 1, unmodified
   written: human-direct, unchecked
-  the code: 341 lines in data/steps/area_weighted_mean.py (--json gives its 
+  the code: 348 lines in data/steps/area_weighted_mean.py (--json gives its 
 text)
 ```
 

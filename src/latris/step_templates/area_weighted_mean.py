@@ -153,6 +153,23 @@ def _grid_system(field: typing.Any, names: list[str], regions_crs: typing.Any) -
                          f"({exc}).") from None
 
 
+def _labels(field: typing.Any, regions: typing.Any, key: typing.Any, names: list[str],
+            axes: tuple[str, str]) -> list[typing.Any]:
+    """The regions' names, once the key is a name no other column of the table has and names each once."""
+    kept = [str(d) for d in field[names].dims if d not in axes] + [str(n) for n in names]
+    if str(key) in kept:
+        raise ValueError(f"The key {key!r} is also the name of a column of the table, the "
+                         f"{'variable averaged' if str(key) in map(str, names) else 'dimension kept'} "
+                         f"{key!r}: give the regions' names a column of another name (rename it in a step "
+                         "of its own).")
+    labels = list(regions[key])
+    if any(label is None or label != label for label in labels):
+        raise ValueError(f"A region has no {key!r}: every region is named.")
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"A region is named more than once in {key!r}: each name once.")
+    return labels
+
+
 def _checked(field: typing.Any, regions: typing.Any, key: typing.Any, variables: typing.Any, time: typing.Any,
              latitude: typing.Any, longitude: typing.Any, missing: typing.Any, outside: typing.Any,
              ) -> tuple[list[str], list[typing.Any]]:
@@ -181,17 +198,7 @@ def _checked(field: typing.Any, regions: typing.Any, key: typing.Any, variables:
     for name in names:
         if latitude not in field[name].dims or longitude not in field[name].dims:
             raise ValueError(f"The variable {name!r} isn't on {latitude!r} and {longitude!r}.")
-    kept = [str(d) for d in field[names].dims if d not in (latitude, longitude)] + [str(n) for n in names]
-    if str(key) in kept:
-        raise ValueError(f"The key {key!r} is also the name of a column of the table, the "
-                         f"{'variable averaged' if str(key) in map(str, names) else 'dimension kept'} "
-                         f"{key!r}: give the regions' names a column of another name (rename it in a step "
-                         "of its own).")
-    labels = list(regions[key])
-    if any(label is None or label != label for label in labels):
-        raise ValueError(f"A region has no {key!r}: every region is named.")
-    if len(set(labels)) != len(labels):
-        raise ValueError(f"A region is named more than once in {key!r}: each name once.")
+    labels = _labels(field, regions, key, names, (latitude, longitude))
     if regions.crs is None:
         raise ValueError("The regions name no coordinate system, and the grid is in latitude and longitude: say "
                          "the regions' coordinate system in a step of its own (set_crs), as it was made.")
