@@ -175,6 +175,8 @@ Before you rely on an effect estimated from the DAG, try to break it. A refutati
 
 A run records the model it ran on, so changing the model afterwards doesn't leave an old pass standing.
 
+When the number a test judged was read from a run over time (a system dynamics variable's final value, its peak, or another `--metric`), the run also keeps the series it was read from, so the run can be drawn as a curve against its criterion and not only as a point. `latris --json test show <id>` gives it as `series` on the run (`times`, `values`, `time_units`), with `baseline_series` on a direction test: the same output before the test's changes. Magnitude, direction, extreme-condition, limiting-case and published-value tests keep it. A long series is thinned to at most 200 points, always with its first, last, highest and lowest; the number judged is `measured`, read from the whole run. Runs made before Latris kept the series, and runs of an output that is a single value, have only the number.
+
 ## When a test fails
 
 A failure stays on the record. Either change the model and run the test again, or accept the failure with a reason: `latris test waive <id> --rationale "..."`. Accepting a failure is a person's call. It is recorded as a decision about the test, and the report shows it beside the failure, with who accepted it and why. If the model changes and the test fails again, the acceptance no longer covers it.

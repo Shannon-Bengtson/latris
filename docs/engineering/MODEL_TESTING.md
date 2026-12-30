@@ -93,6 +93,34 @@ decide: the measure can't be computed, fewer rows than the person's minimum,
 the model failed to run). A test's state adds **waived** and **not run**
 (never run, or not since what it reads changed).
 
+### What a run keeps of a time series
+
+A run records the one number it judged (`measured`, and `baseline` for the
+same output before the test's changes). When that number was read from an
+output that runs over time (a system dynamics variable: its final value, or
+the test's `metric`), the run also keeps the series it was read from, so a
+figure can draw the run as it was judged, the curve against its band and not
+only a point:
+
+- **`series`**: the `times` and `values` the measured number was read from,
+  in the run's `units`, with the clock's `time_units`.
+- **`baseline_series`**: the same for the reading before the test's changes,
+  on a test that compares the two.
+
+| | |
+|---|---|
+| Which kinds | `magnitude`, `direction`, `extreme-condition`, `limiting-case` and `published-value`: the kinds that read one output. `direction` keeps both series; the others keep `series`, of the run with the test's changes made |
+| When | Only when the output read is a time series (`predictors.Run.series`: the predictor hands back the series a measure was taken from). An output that is a single value keeps none, and so does a run that could not be made |
+| Which kinds don't | `monotonic`, `response-size`, `ordering`, `agreement` and `choice` (more than one reading, or none over time), tests of a step, and tests against data: they record as before |
+| How much | At most `schema.model_tests.SERIES_POINTS` points. A longer series is thinned (`test_kinds.thin`): points taken evenly along it, always with the first and the last, the highest and the lowest, and, for a number read `at:T`, the two points T lies between |
+| What the kept series gives | The final value, the peak, its time, the minimum and the value at a time are the same read from the kept series as from the whole run. A `mean` or a `total` is of every point of the run, so the kept series gives it only nearly: `measured` is the number judged |
+| Older runs | A run recorded before runs kept a series has neither field and reads as it always did. Runs are never rewritten, so it gains one only when the test is run again |
+
+Both fields are optional and nothing requires them: a reader that wants the
+curve falls back to the number. Guarded by
+`tests/operations/test_test_series.py` and, for the stored shape,
+`tests/schema/test_model_tests.py`.
+
 ### Rules the record holds to
 
 | Rule | Why | Guarded by (`tests/operations/test_model_tests.py` unless named) |
