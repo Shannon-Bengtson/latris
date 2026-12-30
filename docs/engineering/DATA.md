@@ -1307,7 +1307,8 @@ shapes with a grid, or two sets of shapes, compares their coordinate systems fir
 differ, with a `ValueError` that names both and says to bring one into the other's in a step of its own. Latris reprojects nothing on the way to a step either ("Datasets" → "Shapes"), so what
 a template is handed is what the file or the earlier step gave. The convention at the top of the package says
 so; the area-weighted mean over regions is the first template it binds: a grid is in the system its CF grid
-mapping says, a grid that names none is refused (its datum isn't guessed, as a registration lists it in
+mapping says, a grid that names none is refused, and so is a variable to average that names none
+while another does (its datum isn't guessed, nor taken from another variable's, as a registration lists it in
 `not_found`; the step before says it, as the file was made), and regions in any other system than the
 grid's are refused.
 

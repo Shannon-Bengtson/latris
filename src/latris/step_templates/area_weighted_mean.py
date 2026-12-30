@@ -120,7 +120,14 @@ def _weighted(values: typing.Any, weights: list[float], along: str, missing: str
 
 def _grid_system(field: typing.Any, names: list[str], regions_crs: typing.Any) -> typing.Any:
     """The grid's coordinate system, as the regions' coordinate-system class reads it: the CF grid mapping
-    its variables name. A grid that names none is refused: what the file doesn't say is never guessed."""
+    its variables name. A grid that names none is refused, and so is a variable that names none while
+    another does: what the file doesn't say is never guessed."""
+    unnamed = [n for n in names if "grid_mapping" not in field[n].attrs]
+    if unnamed and len(unnamed) < len(names):
+        raise ValueError(f"The variable(s) {', '.join(unnamed)} name no grid mapping, while the others to average "
+                         "do: what the file doesn't say of a variable is never guessed from another. Name its "
+                         "coordinate system in each variable's grid_mapping attribute, in a step of its own, or "
+                         "average only the variables that name one.")
     mappings = sorted({str(field[n].attrs["grid_mapping"]) for n in names if "grid_mapping" in field[n].attrs})
     if len(mappings) > 1:
         raise ValueError(f"The variables name {len(mappings)} grid mappings ({', '.join(mappings)}): average the "
@@ -253,7 +260,8 @@ def area_weighted_mean(
 
     The grid must be in latitude and longitude, and say in which coordinate system: the CF grid mapping
     its variables name (a grid that names none is refused, never taken to be on WGS 84 or any other
-    datum; say it in a step of its own). The regions' coordinate system must be the same one;
+    datum, and so is a variable to average that names none while another does; say it in a step of its
+    own). The regions' coordinate system must be the same one;
     anything else is refused, never reprojected (bring one into the other's in a step of its own). Each
     region is a polygon or multipolygon with a geometry, named by its ``key``, each name once. The other
     dimensions of a variable besides latitude and longitude (time, a height) become columns. The time

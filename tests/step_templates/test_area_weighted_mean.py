@@ -136,6 +136,28 @@ def test_a_grid_that_names_no_coordinate_system_is_refused_never_taken_to_be_wgs
     assert _mean(table, "a") == 1.0
 
 
+def test_a_variable_that_names_no_coordinate_system_is_refused_even_when_another_names_one() -> None:
+    """One variable's grid mapping is never taken for another's: a grid where ``tas`` names ``crs`` and
+    ``pr`` names nothing is refused, naming ``pr`` (the batch's second review of #565, latris#372)."""
+    field = _field()
+    field["pr"] = field["tas"] * 2
+    del field["pr"].attrs["grid_mapping"]
+    assert "grid_mapping" in field["tas"].attrs
+    with pytest.raises(ValueError, match=r"variable\(s\) pr name no grid mapping"):
+        area_weighted_mean(field, _regions(a=(0, 0, 1, 1)), key="basin", variables=["tas", "pr"])
+    # The variable that names one is still averaged alone, and both once each names it.
+    table = area_weighted_mean(field, _regions(a=(0, 0, 1, 1)), key="basin", variables=["tas"])
+    assert _mean(table, "a") == 1.0
+    field["pr"].attrs["grid_mapping"] = "crs"
+    table = area_weighted_mean(field, _regions(a=(0, 0, 1, 1)), key="basin", variables=["tas", "pr"])
+    assert list(table.columns) == ["basin", "time", "tas", "pr"]
+    # Two different mappings are still refused.
+    field["crs2"] = field["crs"]
+    field["pr"].attrs["grid_mapping"] = "crs2"
+    with pytest.raises(ValueError, match="2 grid mappings"):
+        area_weighted_mean(field, _regions(a=(0, 0, 1, 1)), key="basin", variables=["tas", "pr"])
+
+
 def test_the_grid_s_own_mapping_is_its_coordinate_system() -> None:
     field = in_system(_field().drop_vars("crs"), "EPSG:4283")  # GDA94, in latitude and longitude
     with pytest.raises(ValueError, match="EPSG:4326.*GDA94"):
