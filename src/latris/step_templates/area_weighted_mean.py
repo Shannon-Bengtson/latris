@@ -119,15 +119,19 @@ def _weighted(values: typing.Any, weights: list[float], along: str, missing: str
 
 
 def _grid_system(field: typing.Any, names: list[str], regions_crs: typing.Any) -> typing.Any:
-    """The grid's coordinate system, as the regions' coordinate-system class reads it: its CF grid mapping
-    when a variable names one, otherwise longitude and latitude on WGS 84 (EPSG:4326)."""
+    """The grid's coordinate system, as the regions' coordinate-system class reads it: the CF grid mapping
+    its variables name. A grid that names none is refused: what the file doesn't say is never guessed."""
     mappings = sorted({str(field[n].attrs["grid_mapping"]) for n in names if "grid_mapping" in field[n].attrs})
     if len(mappings) > 1:
         raise ValueError(f"The variables name {len(mappings)} grid mappings ({', '.join(mappings)}): average the "
                          "variables of one grid mapping in each step.")
     system = type(regions_crs)
     if not mappings:
-        return system.from_user_input("EPSG:4326")
+        raise ValueError("The grid names no coordinate system: none of its variables names a CF grid mapping, so "
+                         "its latitudes and longitudes could be on any datum, and nothing is assumed. Say the "
+                         "grid's coordinate system in a step of its own, as it was made: add a variable holding "
+                         "the system's CF attributes (pyproj.CRS(...).to_cf(), e.g. of EPSG:4326 for WGS 84) and "
+                         "name it in each variable's grid_mapping attribute.")
     if mappings[0] not in field.variables:
         raise ValueError(f"The grid mapping {mappings[0]!r} its variables name isn't in the grid.")
     attrs = dict(field[mappings[0]].attrs)
@@ -247,8 +251,9 @@ def area_weighted_mean(
     written, never wrapped: regions from -180 to 180 over a grid from 0 to 360 are partly outside it. No
     regions give a table with the same columns and no rows.
 
-    The grid must be in latitude and longitude: its CF grid mapping when one is named, longitude and
-    latitude on WGS 84 (EPSG:4326) when none is. The regions' coordinate system must be the same one;
+    The grid must be in latitude and longitude, and say in which coordinate system: the CF grid mapping
+    its variables name (a grid that names none is refused, never taken to be on WGS 84 or any other
+    datum; say it in a step of its own). The regions' coordinate system must be the same one;
     anything else is refused, never reprojected (bring one into the other's in a step of its own). Each
     region is a polygon or multipolygon with a geometry, named by its ``key``, each name once. The other
     dimensions of a variable besides latitude and longitude (time, a height) become columns. The time

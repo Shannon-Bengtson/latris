@@ -63,7 +63,8 @@ weighted up (`missing=skip`) or makes the region's mean missing (`missing=missin
 over the grid is refused (`outside=refuse`) or averaged over the part that is (`outside=ignore`).
 Longitudes are compared as written, so regions from -180 to 180 over a grid from 0 to 360 are outside
 it. It refuses regions in another coordinate system than the grid's rather than reproject either: that
-is a step of its own, where the choice can be seen.
+is a step of its own, where the choice can be seen. The grid must say its coordinate system, as a CF grid
+mapping (the example's fields name WGS 84); one that says none is refused, never assumed to be WGS 84.
 
 ## Looking, testing, binding, tracing
 

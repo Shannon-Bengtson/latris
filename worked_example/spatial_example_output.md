@@ -17,15 +17,15 @@ initialised project at <temporary folder>/latris-spatial-demo/catchments
 ### `latris data add ../files/temperature.nc --name temperature --description Synthetic daily air temperature on one-degree cells, 2000 to 2003.`
 
 ```
-added dataset temperature: a grid of tas over time 1461, lat 4, lon 4 · 
-sha256:86d40c8d6fa3… · commit 3f6f0f0657
+added dataset temperature: a grid of crs, tas over time 1461, lat 4, lon 4 · 
+sha256:7d1b594fc176… · commit 3f6f0f0657
 ```
 
 ### `latris data add ../files/rainfall.nc --name rainfall --description Synthetic daily rainfall on the same cells.`
 
 ```
-added dataset rainfall: a grid of pr over time 1461, lat 4, lon 4 · 
-sha256:f201ceedce7b… · commit 5f7a454688
+added dataset rainfall: a grid of crs, pr over time 1461, lat 4, lon 4 · 
+sha256:18b002207e28… · commit 5f7a454688
 ```
 
 ### `latris data add ../files/catchments.geojson --name catchments --description Synthetic outlines of two catchments, drawn across the cells.`
@@ -38,18 +38,21 @@ sha256:b9d3fdde4afa… · commit 60d5cc2f87
 ### `latris data show temperature`
 
 ```
-temperature — a grid of tas over time 1461, lat 4, lon 4 · from temperature.nc
-sha256:86d40c8d6fa33306274713cea47a1c78992ffec3ab0979ca09a01e6bc3e8c825 · 78441 
+temperature — a grid of crs, tas over time 1461, lat 4, lon 4 · from 
+temperature.nc
+sha256:7d1b594fc1766ab25fc6046a2d23fcd4a97b029f774ca8816ceecc533c4a4dcc · 78527 
 bytes · retrieved 2026-01-05 08:10 UTC
 Synthetic daily air temperature on one-degree cells, 2000 to 2003.
 coordinate system: latitude_longitude · extent (west, south, east, north): 
 145.5, -36.5, 148.5, -33.5 · calendar: standard · conventions: CF-1.8
 the grid's own fingerprint: 
-sha256:9b431d6bce26e14a612d4ec55f47533e7964e9e6c5eea81c681210c16c25270c
+sha256:03b0862b3b5a06f29a47b8c6c246ba85f899ff434bea4d4d35a632c1b0ac9218
 ┏━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┓
 ┃      ┃         ┃ Dimensi ┃         ┃          ┃ Standar ┃          ┃         ┃
 ┃ Name ┃         ┃ ons     ┃ Type    ┃ Units    ┃ d name  ┃ From     ┃ To      ┃
 ┡━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━┩
+│ crs  │ variabl │         │ int64   │ —        │ —       │          │         │
+│      │ e       │         │         │          │         │          │         │
 │ tas  │ variabl │ time,   │ float64 │ K        │ air_tem │          │         │
 │      │ e       │ lat,    │         │          │ peratur │          │         │
 │      │         │ lon     │         │          │ e       │          │         │
@@ -122,10 +125,12 @@ whole, so the mean is of the cells with a value; missing only when every cell of
 ``missing`` (any missing cell in the region makes the region's mean missing at that time). A region not
 wholly over the grid's cells is ``outside``: ``refuse`` (refused, naming it and how much is outside) or
 ``ignore`` (averaged over the part over the grid; missing when no part is). Longitudes are compared as
-written, never wrapped: regions from -180 to 180 over a grid from 0 to 360 are partly outside it.
+written, never wrapped: regions from -180 to 180 over a grid from 0 to 360 are partly outside it. No
+regions give a table with the same columns and no rows.
 
-The grid must be in latitude and longitude: its CF grid mapping when one is named, longitude and
-latitude on WGS 84 (EPSG:4326) when none is. The regions' coordinate system must be the same one;
+The grid must be in latitude and longitude, and say in which coordinate system: the CF grid mapping
+its variables name (a grid that names none is refused, never taken to be on WGS 84 or any other
+datum; say it in a step of its own). The regions' coordinate system must be the same one;
 anything else is refused, never reprojected (bring one into the other's in a step of its own). Each
 region is a polygon or multipolygon with a geometry, named by its ``key``, each name once. The other
 dimensions of a variable besides latitude and longitude (time, a height) become columns. The time
@@ -341,14 +346,14 @@ The runner runs each step in order and records it. The climatologies and the rai
 ran heat_normal: a grid of tas over month_day 366, lat 4, lon 4 · lazy: not 
 computed, so no fingerprint or statistics (mark the step keep to force it) · 
 0.001s
-ran heat_anomaly: a grid of tas over time 1461, lat 4, lon 4 · 
-sha256:f521e9562e12… · 0.001s
+ran heat_anomaly: a grid of crs, tas over time 1461, lat 4, lon 4 · 
+sha256:e2025408dc0a… · 0.001s
 ran heat_by_catchment: 2922 rows, 3 columns · sha256:cfe3c22221e4… · 0.001s
 ran heat_lagged: 2922 rows, 4 columns · sha256:bf83f45a37a5… · 0.001s
 ran rain_normal: a grid of pr over month_day 366, lat 4, lon 4 · lazy: not 
 computed, so no fingerprint or statistics (mark the step keep to force it) · 
 0.001s
-ran rain_anomaly: a grid of pr over time 1461, lat 4, lon 4 · lazy: not 
+ran rain_anomaly: a grid of crs, pr over time 1461, lat 4, lon 4 · lazy: not 
 computed, so no fingerprint or statistics (mark the step keep to force it) · 
 0.001s
 ran rain_by_catchment: 2922 rows, 3 columns · sha256:d1ca0095d160… · 0.001s
@@ -384,7 +389,7 @@ catchments-climate
   code: data/steps/area_weighted_mean.py, from template `area_weighted_mean`, 
 version 1, unmodified
   written: human-direct, unchecked
-  the code: 313 lines in data/steps/area_weighted_mean.py (--json gives its 
+  the code: 327 lines in data/steps/area_weighted_mean.py (--json gives its 
 text)
 ```
 
@@ -669,7 +674,7 @@ sha256:b9d3fdde4afa07530a929f503915332648b002425800833ca2d8e684ddc712b6
     written by a person · unchecked · where it came from is claimed: registered 
 with Latris, not recorded by it
   dataset temperature from temperature.nc · 
-sha256:86d40c8d6fa33306274713cea47a1c78992ffec3ab0979ca09a01e6bc3e8c825
+sha256:7d1b594fc1766ab25fc6046a2d23fcd4a97b029f774ca8816ceecc533c4a4dcc
     written by a person · unchecked · where it came from is claimed: registered 
 with Latris, not recorded by it
 
@@ -734,7 +739,7 @@ sha256:b9d3fdde4afa07530a929f503915332648b002425800833ca2d8e684ddc712b6
     written by a person · unchecked · where it came from is claimed: registered 
 with Latris, not recorded by it
   dataset rainfall from rainfall.nc · 
-sha256:f201ceedce7b159d355775421cfb6e5dec3686f0d83b66d2671eab323a9f7174
+sha256:18b002207e281b0456fdc62abcfb47ccd61f11c8288922d549a9648263454b88
     written by a person · unchecked · where it came from is claimed: registered 
 with Latris, not recorded by it
 

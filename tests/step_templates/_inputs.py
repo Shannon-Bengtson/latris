@@ -33,6 +33,20 @@ def small_grid() -> Any:
                       coords={"time": times, "lat": [-10.0, 10.0]})
 
 
+def in_system(grid: Any, system: str = "EPSG:4326") -> Any:
+    """*grid* naming its coordinate system as CF does: a variable ``crs`` holding the system's attributes,
+    named in each other variable's ``grid_mapping``. The ``area_weighted_mean`` refuses a grid that names
+    none, never assuming a datum (docs/engineering/DATA.md → "Templates")."""
+    import pyproj
+    import xarray as xr
+
+    named = grid.copy()
+    for name in list(named.data_vars):
+        named[name].attrs["grid_mapping"] = "crs"
+    named["crs"] = xr.DataArray(0, attrs=pyproj.CRS(system).to_cf())
+    return named
+
+
 def small_regions() -> Any:
     """One square region in longitude and latitude."""
     import geopandas as gpd
@@ -47,5 +61,5 @@ def handed(function: Any) -> list[Any]:
         return [pd.DataFrame({"a": [1.0, 2.0]})]
     grid = small_grid()
     key = (grid.time.dt.month * 100 + grid.time.dt.day).rename("month_day")
-    made = {"field": grid, "climatology": grid.groupby(key).mean("time"), "regions": small_regions()}
+    made = {"field": in_system(grid) if "regions" in data_arguments(function) else grid, "climatology": grid.groupby(key).mean("time"), "regions": small_regions()}
     return [made[name] for name in data_arguments(function)]

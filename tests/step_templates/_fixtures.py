@@ -59,9 +59,13 @@ def regional_field() -> Any:
     southern row (west, east), 3 and 4 along the northern, the same on each of three days."""
     import xarray as xr
 
+    from worked_example.spatial_data_make import WGS84
+
     times = pd.date_range("2000-01-01", periods=3, freq="D")
     values = [[[1.0, 2.0], [3.0, 4.0]]] * len(times)
-    return xr.Dataset({"tas": (("time", "lat", "lon"), values, {"units": "K"})},
+    # The grid says its coordinate system (WGS 84), as CF does: the template never assumes one.
+    return xr.Dataset({"tas": (("time", "lat", "lon"), values, {"units": "K", "grid_mapping": "crs"}),
+                       "crs": ((), 0, dict(WGS84))},
                       coords={"time": times, "lat": ("lat", [0.5, 1.5], {"units": "degrees_north"}),
                               "lon": ("lon", [0.5, 1.5], {"units": "degrees_east"})})
 

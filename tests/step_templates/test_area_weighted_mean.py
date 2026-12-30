@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from latris.step_templates.area_weighted_mean import area_weighted_mean
+from tests.step_templates._inputs import in_system
 
 xr = pytest.importorskip("xarray")
 gpd = pytest.importorskip("geopandas")
@@ -32,9 +33,9 @@ def _field(values: list[list[float]] | None = None, *, days: int = 2) -> object:
     lon = [0.5 + j for j in range(len(values[0]))]
     times = pd.date_range("2001-03-01", periods=days, freq="D")
     data = np.array([values] * days, dtype=float)
-    return xr.Dataset({"tas": (("time", "lat", "lon"), data, {"units": "K"})},
-                      coords={"time": times, "lat": ("lat", lat, {"units": "degrees_north"}),
-                              "lon": ("lon", lon, {"units": "degrees_east"})})
+    return in_system(xr.Dataset({"tas": (("time", "lat", "lon"), data, {"units": "K"})},
+                                coords={"time": times, "lat": ("lat", lat, {"units": "degrees_north"}),
+                                        "lon": ("lon", lon, {"units": "degrees_east"})}))
 
 
 def _regions(**boxes: tuple[float, float, float, float]) -> object:
@@ -80,8 +81,8 @@ def test_a_cell_s_edges_come_from_its_bounds_variable_when_the_grid_has_one() ->
 
 def test_near_a_pole_a_cell_weighs_less_and_no_edge_goes_past_the_pole() -> None:
     times = pd.date_range("2001-01-01", periods=1)
-    field = xr.Dataset({"tas": (("time", "lat", "lon"), [[[1.0, 1.0], [5.0, 5.0]]])},
-                       coords={"time": times, "lat": [80.0, 89.0], "lon": [0.5, 1.5]})
+    field = in_system(xr.Dataset({"tas": (("time", "lat", "lon"), [[[1.0, 1.0], [5.0, 5.0]]])},
+                                 coords={"time": times, "lat": [80.0, 89.0], "lon": [0.5, 1.5]}))
     # Edges halfway between (84.5) and half a step beyond: -> 75.5 and 93.5, clipped to 90.
     table = area_weighted_mean(field, _regions(cap=(0, 70, 1, 90)), key="basin", outside="ignore")
     south, north = _band(75.5, 84.5), _band(84.5, 90)
@@ -123,12 +124,20 @@ def test_regions_in_another_coordinate_system_are_refused_never_reprojected() ->
         area_weighted_mean(_field(), _regions(a=(0, 0, 1, 1)).set_crs(None, allow_override=True), key="basin")
 
 
-def test_the_grid_s_own_mapping_is_its_coordinate_system() -> None:
-    import pyproj
+def test_a_grid_that_names_no_coordinate_system_is_refused_never_taken_to_be_wgs_84() -> None:
+    """What a grid file doesn't say is never guessed (docs/engineering/DATA.md → "Grids"), so regions on
+    WGS 84 aren't averaged over a grid whose datum nobody stated (the batch's second review, latris#372)."""
+    field = _field().drop_vars("crs")
+    del field["tas"].attrs["grid_mapping"]
+    with pytest.raises(ValueError, match=r"names no coordinate system.*grid_mapping attribute"):
+        area_weighted_mean(field, _regions(a=(0, 0, 1, 1)), key="basin")
+    # Said in a step of its own, as the message asks, it is averaged.
+    table = area_weighted_mean(in_system(field), _regions(a=(0, 0, 1, 1)), key="basin")
+    assert _mean(table, "a") == 1.0
 
-    field = _field()
-    field["crs"] = xr.DataArray(0, attrs=pyproj.CRS("EPSG:4283").to_cf())  # GDA94, in latitude and longitude
-    field["tas"].attrs["grid_mapping"] = "crs"
+
+def test_the_grid_s_own_mapping_is_its_coordinate_system() -> None:
+    field = in_system(_field().drop_vars("crs"), "EPSG:4283")  # GDA94, in latitude and longitude
     with pytest.raises(ValueError, match="EPSG:4326.*GDA94"):
         area_weighted_mean(field, _regions(a=(0, 0, 1, 1)), key="basin")
     table = area_weighted_mean(field, _regions(a=(0, 0, 1, 1)).to_crs("EPSG:4283"), key="basin")
@@ -177,9 +186,9 @@ def test_the_whole_sphere_weighs_as_its_area() -> None:
     area-weighted mean: the sum of weights is the sphere's, whatever the cells' sizes."""
     lat = np.arange(-75.0, 90.0, 30.0)
     values = [[float(row)] * 12 for row in range(len(lat))]
-    field = xr.Dataset({"tas": (("time", "lat", "lon"), [values])},
-                       coords={"time": pd.date_range("2001-01-01", periods=1), "lat": lat,
-                               "lon": np.arange(15.0, 360.0, 30.0)})
+    field = in_system(xr.Dataset({"tas": (("time", "lat", "lon"), [values])},
+                                 coords={"time": pd.date_range("2001-01-01", periods=1), "lat": lat,
+                                         "lon": np.arange(15.0, 360.0, 30.0)}))
     table = area_weighted_mean(field, _regions(globe=(0, -90, 360, 90)), key="basin")
     bands = [_band(a - 15, a + 15) for a in lat]
     assert _mean(table, "globe") == pytest.approx(sum(i * w for i, w in enumerate(bands)) / sum(bands), abs=1e-12)

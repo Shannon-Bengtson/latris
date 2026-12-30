@@ -1306,9 +1306,10 @@ listing the templates still needs none. The spatial worked example uses all four
 shapes with a grid, or two sets of shapes, compares their coordinate systems first and refuses when they
 differ, with a `ValueError` that names both and says to bring one into the other's in a step of its own. Latris reprojects nothing on the way to a step either ("Datasets" → "Shapes"), so what
 a template is handed is what the file or the earlier step gave. The convention at the top of the package says
-so; the area-weighted mean over regions is the first template it binds: a grid naming no grid mapping is
-taken to be in longitude and latitude on WGS 84 (EPSG:4326), one that names one is in the system its mapping
-says, and regions in any other system than the grid's are refused.
+so; the area-weighted mean over regions is the first template it binds: a grid is in the system its CF grid
+mapping says, a grid that names none is refused (its datum isn't guessed, as a registration lists it in
+`not_found`; the step before says it, as the file was made), and regions in any other system than the
+grid's are refused.
 
 Today's operations that don't depend on row order are templates in `src/latris/step_templates/` too
 (renaming, casting, filtering, sorting, filling with one value, rescaling, encoding, reshaping and the

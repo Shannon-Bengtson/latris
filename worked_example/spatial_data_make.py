@@ -28,6 +28,18 @@ CATCHMENTS = {  # outlines in longitude and latitude, drawn as a hand would: acr
     "lower": [(145.2, -36.8), (145.4, -35.1), (147.1, -35.2), (148.9, -34.6), (148.7, -36.9)],
 }
 
+# WGS 84 as a CF grid mapping, written out here rather than asked of pyproj, so the committed files don't
+# change with its version. A grid says its coordinate system: the area-weighted mean never assumes one.
+WGS84 = {
+    "grid_mapping_name": "latitude_longitude",
+    "semi_major_axis": 6378137.0,
+    "inverse_flattening": 298.257223563,
+    "longitude_of_prime_meridian": 0.0,
+    "crs_wkt": ('GEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],'
+                'CS[ellipsoidal,2],AXIS["latitude",north,ANGLEUNIT["degree",0.0174532925199433]],'
+                'AXIS["longitude",east,ANGLEUNIT["degree",0.0174532925199433]],ID["EPSG",4326]]'),
+}
+
 
 def _times() -> Any:
     import pandas as pd
@@ -38,6 +50,9 @@ def _times() -> Any:
 def _cf(times: Any, variables: dict[str, Any]) -> Any:
     import xarray as xr
 
+    for _dims, _values, attrs in variables.values():
+        attrs["grid_mapping"] = "crs"
+    variables = {**variables, "crs": ((), 0, dict(WGS84))}
     return xr.Dataset(variables, coords={
         "time": times,
         "lat": ("lat", LATITUDES, {"units": "degrees_north", "standard_name": "latitude"}),

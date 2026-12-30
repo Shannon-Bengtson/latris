@@ -19,6 +19,7 @@ from hypothesis import strategies as st
 
 from latris.step_templates.area_weighted_mean import area_weighted_mean
 from tests.properties import PROPERTY
+from tests.step_templates._inputs import in_system
 
 xr = pytest.importorskip("xarray")
 gpd = pytest.importorskip("geopandas")
@@ -35,10 +36,10 @@ def cases(draw) -> tuple[object, tuple[float, float, float, float]]:
     south = draw(st.integers(-90, 90 - rows))
     west = draw(st.integers(-180, 180 - columns))
     data = [[draw(values) for _ in range(columns)] for _ in range(rows)]
-    field = xr.Dataset({"tas": (("time", "lat", "lon"), [data])},
-                       coords={"time": pd.date_range("2001-01-01", periods=1),
-                               "lat": [south + 0.5 + i for i in range(rows)],
-                               "lon": [west + 0.5 + j for j in range(columns)]})
+    field = in_system(xr.Dataset({"tas": (("time", "lat", "lon"), [data])},
+                                 coords={"time": pd.date_range("2001-01-01", periods=1),
+                                         "lat": [south + 0.5 + i for i in range(rows)],
+                                         "lon": [west + 0.5 + j for j in range(columns)]}))
     x0, x1 = sorted(draw(st.floats(west, west + columns, allow_nan=False)) for _ in range(2))
     y0, y1 = sorted(draw(st.floats(south, south + rows, allow_nan=False)) for _ in range(2))
     assume(x1 - x0 > 1e-3 and y1 - y0 > 1e-3)

@@ -33,7 +33,8 @@ The convention every template follows:
 - **Nothing is reprojected, and two inputs are never assumed to share a coordinate system.** A
   template that combines shapes with a grid, or two sets of shapes, compares their coordinate systems
   first and raises ``ValueError`` when they differ, naming both and saying to bring one into the
-  other's in a step of its own. Latris reprojects nothing on the way to a step either, so what a
+  other's in a step of its own. An input that names no coordinate system is refused, never taken
+  to be in one. Latris reprojects nothing on the way to a step either, so what a
   template is handed is in the system its file or the step before gave it.
 
 The order-dependent templates (``lag``, ``difference``, ``percent_change``, ``cumulative_sum``,
