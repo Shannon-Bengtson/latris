@@ -102,8 +102,8 @@ the test's `metric`), the run also keeps the series it was read from, so a
 figure can draw the run as it was judged, the curve against its band and not
 only a point:
 
-- **`series`**: the `times` and `values` the measured number was read from,
-  in the run's `units`, with the clock's `time_units`.
+- **`series`**: the `times` (on the model's own clock) and `values` (in the
+  run's `units`) the measured number was read from.
 - **`baseline_series`**: the same for the reading before the test's changes,
   on a test that compares the two.
 
@@ -113,7 +113,7 @@ only a point:
 | When | Only when the output read is a time series (`predictors.Run.series`: the predictor hands back the series a measure was taken from). An output that is a single value keeps none, and so does a run that could not be made, or one whose series holds a value that isn't a finite number |
 | Which kinds don't | `monotonic`, `response-size`, `ordering`, `agreement` and `choice` (more than one reading, or none over time), tests of a step, and tests against data: they record as before |
 | How much | At most `schema.model_tests.SERIES_POINTS` points. A longer series is thinned (`test_kinds.thin`): points taken evenly along it, always with the first and the last, the highest and the lowest, and, for a number read `at:T`, the two points T lies between |
-| What the kept series gives | The final value, the peak, its time, the minimum and the value at a time are the same read from the kept series as from the whole run. A `mean` or a `total` is of every point of the run, so the kept series gives it only nearly: `measured` is the number judged |
+| What the kept series gives | The final value, the peak, its time, the minimum and the value at a time are the same read from the kept series as from the whole run. A `mean` or a `total` is of every point of the run, and no 200 of its points give it again: read from the kept series it is another number, close when the series is smooth and not when it swings faster than the kept points follow. `measured` is always the number judged, read from the whole run; a series no longer than the limit is kept whole, and then every metric is exact |
 | Older runs | A run recorded before runs kept a series has neither field and reads as it always did. Runs are never rewritten, so it gains one only when the test is run again |
 
 Both fields are optional and nothing requires them: a reader that wants the

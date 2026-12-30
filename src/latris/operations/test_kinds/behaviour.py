@@ -225,8 +225,7 @@ class _Reader:
         # draw, and the outcome already says what was read.
         if changed is not None and over_time and over_time.get("values") and all(
                 math.isfinite(x) for x in (*over_time["times"], *over_time["values"])):
-            self._series[changed] = thin(over_time["times"], over_time["values"],
-                                         time_units=over_time.get("time_units"), metric=self.output.metric)
+            self._series[changed] = thin(over_time["times"], over_time["values"], metric=self.output.metric)
         states = {"observed": self.test.observe.state,
                   "other": self.test.criterion.than.state if self.test.criterion.than else None}
         return {o.name: got[o.name] if o.kind == "choice" else float(

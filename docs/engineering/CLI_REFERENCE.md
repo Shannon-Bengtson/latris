@@ -1885,7 +1885,7 @@ latris test remove <id>                           # only a test that has never r
 
 In `--json`, a run (`last_run`, and each of `test show`'s `runs_history`)
 gives `measured` and, when that number was read from a time series, the
-series itself: `series` (`times`, `values`, `time_units`), and
+series itself: `series` (`times`, `values`), and
 `baseline_series` on a test that compares before and after. Which kinds keep
 one, and how a long series is thinned:
 [MODEL_TESTING.md](MODEL_TESTING.md) → "What a run keeps of a time series".

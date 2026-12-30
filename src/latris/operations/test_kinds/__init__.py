@@ -32,17 +32,18 @@ class Measured:
     baseline_series: RunSeries | None = None
 
 
-def thin(times: list[float], values: list[float], *, time_units: str | None = None, metric: str | None = None,
+def thin(times: list[float], values: list[float], *, metric: str | None = None,
          most: int = SERIES_POINTS) -> RunSeries:
     """The series as a run keeps it: at most ``most`` points, taken evenly along it.
 
     The first and last points are always kept, and so are the highest and the lowest and, for a number read
     ``at:T``, the two points T lies between: a run's final value, peak, time of peak, minimum and value at a
-    time are then the same read from what is kept as from the whole. A mean or a total is of every point, so
-    the kept series gives it only nearly."""
+    time are then the same read from what is kept as from the whole. A mean or a total is of every point of
+    the run, and no selection of points gives it again: read from what is kept it is another number, close
+    for a smooth series and not for one that swings faster than the kept points follow."""
     n = len(values)
     if n <= most:
-        return RunSeries(times=list(times), values=list(values), time_units=time_units)
+        return RunSeries(times=list(times), values=list(values))
     keep = {0, n - 1, max(range(n), key=values.__getitem__), min(range(n), key=values.__getitem__)}
     if metric and metric.strip().lower().startswith("at:"):
         try:
@@ -56,7 +57,7 @@ def thin(times: list[float], values: list[float], *, time_units: str | None = No
     even = most - len(keep)
     step = (n - 1) / (even - 1) if even > 1 else 0.0
     chosen = sorted(keep | {round(i * step) for i in range(max(even, 0))})
-    return RunSeries(times=[times[i] for i in chosen], values=[values[i] for i in chosen], time_units=time_units)
+    return RunSeries(times=[times[i] for i in chosen], values=[values[i] for i in chosen])
 
 
 @dataclass(frozen=True)

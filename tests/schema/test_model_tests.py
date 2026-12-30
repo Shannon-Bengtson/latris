@@ -69,8 +69,8 @@ def _run(**fields) -> ModelTestRun:
 
 
 def test_a_run_round_trips_with_the_series_it_read_and_without(tmp_path: Path) -> None:
-    after = RunSeries(times=[0, 0.5, 1], values=[10, 11.5, 12.5], time_units="month")
-    before = RunSeries(times=[0, 0.5, 1], values=[10, 10, 10], time_units="month")
+    after = RunSeries(times=[0, 0.5, 1], values=[10, 11.5, 12.5])
+    before = RunSeries(times=[0, 0.5, 1], values=[10, 10, 10])
     runs = [_run(), _run(series=after), _run(series=after, baseline_series=before),
             _run(series=RunSeries(times=[0], values=[12.5]))]
     path = tmp_path / "runs.jsonl"
@@ -80,7 +80,7 @@ def test_a_run_round_trips_with_the_series_it_read_and_without(tmp_path: Path) -
     assert read == runs
     assert (read[0].series, read[0].baseline_series) == (None, None)
     assert read[2].series.values[-1] == read[2].measured and read[2].baseline_series.values[-1] == read[2].baseline
-    assert read[3].series.time_units is None
+    assert set(read[3].series.model_dump()) == {"times", "values"}
 
 
 def test_a_run_recorded_before_runs_kept_a_series_still_loads(tmp_path: Path) -> None:
@@ -106,7 +106,7 @@ def test_a_series_has_a_value_for_each_time() -> None:
     with pytest.raises(ValidationError, match="at least one"):
         RunSeries(times=[], values=[])
     with pytest.raises(ValidationError):
-        RunSeries(times=[0], values=[1], points=1)  # nothing else is stored on one
+        RunSeries(times=[0], values=[1], time_units="month")  # times and values are all one stores
 
 
 def test_a_change_sets_or_moves_never_both_or_neither() -> None:

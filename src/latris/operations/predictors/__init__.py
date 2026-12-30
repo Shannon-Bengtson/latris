@@ -68,8 +68,8 @@ class Run:
     # the contract's own range check has already said it.
     warnings: list[tuple[str | None, str]] = field(default_factory=list)
     # For an output whose value is a measure of a time series (its final value, its peak…): the series it was
-    # read from, by the output's name, as a "series" output is given ({"times", "values", "time_units"}). A
-    # model type whose outputs are single values gives none.
+    # read from, by the output's name: {"times": […], "values": […]}. A model type whose outputs are single
+    # values gives none.
     series: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 

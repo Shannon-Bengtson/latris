@@ -61,13 +61,12 @@ class SDPredictor:
         read_from: dict[str, dict[str, Any]] = {}
         for o in outputs:
             series = result.series[o.target_id]
-            whole = {"times": list(result.times), "values": list(series), "time_units": result.time_units}
             if o.kind == "series":
-                out[o.name] = whole
+                out[o.name] = {"times": list(result.times), "values": list(series), "time_units": result.time_units}
             else:
                 metric, at = parse_metric(o.metric or "final")
                 out[o.name] = measure(result.times, series, metric, at)
-                read_from[o.name] = whole
+                read_from[o.name] = {"times": list(result.times), "values": list(series)}
         return Run(out, [(None, w) for w in result.warnings], read_from)
 
 

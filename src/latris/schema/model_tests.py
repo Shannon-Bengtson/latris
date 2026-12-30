@@ -384,12 +384,11 @@ class RunSeries(SchemaModel):
     """The output a run read its number from, over the model's run: what a figure of the run draws.
 
     At most :data:`SERIES_POINTS` points. A longer series is thinned evenly before it is written, keeping its
-    first and last points and the points the number was read at (``operations/test_kinds/thin``), so it is a
+    first and last points and the points the number was read at (``operations.test_kinds.thin``), so it is a
     picture of the run and not the whole of it."""
 
-    times: list[float]
+    times: list[float]  # on the model's own clock
     values: list[float]  # in the run's ``units``
-    time_units: str | None = None
 
     @model_validator(mode="after")
     def _one_value_a_time(self) -> RunSeries:

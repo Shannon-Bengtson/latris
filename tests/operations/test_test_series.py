@@ -65,7 +65,7 @@ def test_a_magnitude_test_over_a_stock_keeps_the_series_its_number_was_read_from
     s = run.series
     assert s is not None and run.baseline_series is None and run.baseline is None
     assert len(s.times) == len(s.values) <= SERIES_POINTS and len(s.times) > SERIES_POINTS - 10
-    assert (s.times[0], s.times[-1], s.time_units) == (0.0, MONTHS, "month")
+    assert (s.times[0], s.times[-1]) == (0.0, MONTHS)
     assert s.values[0] == 100 and s.values[-1] == run.measured  # the last value is the number judged
     assert s.times == sorted(set(s.times)) and _even(s.times)
     # Each kept point is the model's own value at that time, not a smoothed one.
@@ -99,12 +99,19 @@ def test_the_metric_a_test_names_read_from_the_kept_series_is_the_number_judged(
     assert run.measured == pytest.approx(expected, rel=1e-4)
 
 
-def test_a_mean_is_of_the_whole_run_so_the_kept_series_gives_it_nearly(club: Path) -> None:
-    run = _ran(club, "magnitude", observe={"target": "Members", "metric": "mean"}, minimum=0)
-    whole = (_members(MONTHS) - 100) / (0.05 * MONTHS)  # the integral of 100·exp(0.05·t) over 24 months, averaged
-    assert run.measured == pytest.approx(whole, rel=1e-4)
+@pytest.mark.parametrize("metric", ["mean", "total"])
+def test_a_mean_or_a_total_is_judged_on_the_whole_run_not_on_the_kept_series(club: Path, metric: str) -> None:
+    """The number judged is the whole run's. No 200 of the run's 385 points give its mean or total again, so
+    the kept series is the curve to draw and not something to work the number out from."""
+    run = _ran(club, "magnitude", observe={"target": "Members", "metric": metric}, minimum=0)
+    area = (_members(MONTHS) - 100) / 0.05  # the integral of 100·exp(0.05·t) over 24 months
+    assert run.measured == pytest.approx(area if metric == "total" else area / MONTHS, rel=1e-4)
     s = run.series
-    assert s is not None and measure(s.times, s.values, "mean") == pytest.approx(run.measured, rel=1e-4)
+    assert s is not None and len(s.times) <= SERIES_POINTS and (s.times[0], s.times[-1]) == (0.0, MONTHS)
+    assert all(v == pytest.approx(_members(t), rel=1e-6) for t, v in zip(s.times, s.values, strict=True))
+    again = measure(s.times, s.values, metric)
+    assert again != run.measured  # not the same number …
+    assert again == pytest.approx(run.measured, rel=1e-4)  # … though close, for a curve this smooth
 
 
 def test_the_kinds_that_hold_one_output_to_a_known_value_keep_the_series(club: Path) -> None:
@@ -155,8 +162,7 @@ def test_a_series_with_a_value_that_is_not_a_number_is_not_kept(club: Path, monk
     def overflows(self, values, modes, outputs):
         times = [0.0, 1.0, 2.0]
         return Run({o.name: 5.0 for o in outputs}, [],
-                   {o.name: {"times": times, "values": [1.0, float("inf"), 5.0], "time_units": "month"}
-                    for o in outputs})
+                   {o.name: {"times": times, "values": [1.0, float("inf"), 5.0]} for o in outputs})
 
     monkeypatch.setattr(SDPredictor, "run", overflows)
     run = _ran(club, "magnitude", minimum=0)
@@ -169,7 +175,7 @@ def test_the_series_is_in_the_runs_file_and_a_run_without_one_reads_as_before(cl
     path = ProjectPaths(club).test_runs_jsonl
     line = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
     assert line["series"]["values"][-1] == run.measured and line["baseline_series"] is None
-    assert set(line["series"]) == {"times", "values", "time_units"}
+    assert set(line["series"]) == {"times", "values"}
 
     # The same run as it was written before runs kept a series: the two keys are not in the line at all.
     before = {k: v for k, v in line.items() if k not in ("series", "baseline_series")}
@@ -185,10 +191,13 @@ def test_the_series_is_in_the_runs_file_and_a_run_without_one_reads_as_before(cl
 
 def test_a_series_no_longer_than_the_limit_is_kept_whole() -> None:
     times = [float(i) for i in range(SERIES_POINTS)]
-    kept = thin(times, [t * t for t in times], time_units="day")
-    assert (kept.times, kept.values, kept.time_units) == (times, [t * t for t in times], "day")
+    values = [math.sin(t) for t in times]
+    kept = thin(times, values)
+    assert (kept.times, kept.values) == (times, values)
+    for metric in ("final", "peak", "peak-time", "min", "mean", "total"):  # kept whole, so every metric is exact
+        assert measure(kept.times, kept.values, metric) == measure(times, values, metric)
     one = thin([0.0], [3.0])
-    assert (one.times, one.values, one.time_units) == ([0.0], [3.0], None)
+    assert (one.times, one.values) == ([0.0], [3.0])
 
 
 @pytest.mark.parametrize("n", [SERIES_POINTS + 1, 2 * SERIES_POINTS - 1, 1000, 12345])
@@ -207,6 +216,24 @@ def test_a_longer_series_is_thinned_evenly_keeping_both_ends_and_its_extremes(n:
     # series, so no two neighbours are further apart than that spacing, rounded up to whole points.
     gaps = [b - a for a, b in zip(kept.times, kept.times[1:], strict=False)]
     assert max(gaps) <= 0.5 * math.ceil((n - 1) / (SERIES_POINTS - 5))
+
+
+def test_a_mean_or_total_of_a_series_that_swings_fast_is_not_given_by_what_is_kept() -> None:
+    """What the docs say thinning does not promise: a series that swings faster than the kept points follow
+    keeps its ends and its extremes, and its mean read from what is kept is some other number."""
+    n = 4000
+    times = [float(i) for i in range(n)]
+    values = [100.0 if i == 1000 else 0.0 for i in range(n)]  # one spike, a single point wide
+    kept = thin(times, values)
+    assert len(kept.times) <= SERIES_POINTS and (kept.times[0], kept.times[-1]) == (0.0, n - 1.0)
+    for metric in ("final", "peak", "peak-time", "min"):
+        assert measure(kept.times, kept.values, metric) == measure(times, values, metric)
+    # Whole, the spike is a triangle two points wide: an area of 100. Kept, its neighbours are some twenty
+    # points away on each side, so the same peak spans a triangle many times as wide.
+    whole = measure(times, values, "total")
+    assert whole == pytest.approx(100)
+    assert measure(kept.times, kept.values, "total") > 5 * whole
+    assert measure(kept.times, kept.values, "mean") > 5 * measure(times, values, "mean")
 
 
 def test_the_value_at_a_time_is_the_same_read_from_the_kept_series() -> None:
