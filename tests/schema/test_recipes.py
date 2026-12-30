@@ -206,3 +206,21 @@ def test_a_draft_step_round_trips_through_yaml(tmp_path: Path) -> None:
     assert load_model(DraftStep, tmp_path / "draft.yaml") == draft
     with pytest.raises(ValueError):
         DraftStep.model_validate({**draft.model_dump(), "id": new_id("step")})
+
+
+def test_a_steps_own_chart_round_trips_and_is_left_out_of_the_file_when_there_is_none(tmp_path: Path) -> None:
+    recipe = _recipe()
+    plain = tmp_path / "plain.yaml"
+    dump_model(recipe, plain)
+    assert "chart" not in plain.read_text(encoding="utf-8")  # a recipe written before charts reads the same
+    assert load_model(Recipe, plain) == recipe
+    data = recipe.model_dump()
+    data["steps"][0]["chart"] = "steps/charts.py:levels"
+    charted = Recipe.model_validate(data)
+    file = tmp_path / "charted.yaml"
+    dump_model(charted, file)
+    assert "chart: steps/charts.py:levels" in file.read_text(encoding="utf-8")
+    assert load_model(Recipe, file) == charted
+    data["steps"][0]["chart"] = "levels"
+    with pytest.raises(ValidationError, match="isn't '<file>:<function>'"):
+        Recipe.model_validate(data)
