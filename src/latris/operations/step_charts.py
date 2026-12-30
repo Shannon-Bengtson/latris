@@ -290,9 +290,13 @@ class _Refused(Exception):
 def _call(function: Callable[..., Any], handed: Mapping[str, Any]) -> Any:
     import inspect
 
-    positional = [n for n, p in inspect.signature(function).parameters.items() if p.kind is p.POSITIONAL_ONLY]
-    return function(*[handed[n] for n in positional if n in handed],
-                    **{n: v for n, v in handed.items() if n not in positional})
+    # A positional-only parameter is handed by its place: one the chart isn't handed that stands before one
+    # it is takes its own default, so each value reaches the parameter that names it.
+    positional = [p for p in inspect.signature(function).parameters.values() if p.kind is p.POSITIONAL_ONLY]
+    last = max((i for i, p in enumerate(positional) if p.name in handed), default=-1)
+    by_place = [handed.get(p.name, p.default) for p in positional[:last + 1]]
+    names = {p.name for p in positional}
+    return function(*by_place, **{n: v for n, v in handed.items() if n not in names})
 
 
 def _figure_json(step: Step, returned: Any) -> str:

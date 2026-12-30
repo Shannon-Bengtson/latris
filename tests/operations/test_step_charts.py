@@ -176,6 +176,34 @@ def test_a_chart_that_cant_be_called_as_written_is_refused_by_the_recipe_check(r
         recipes.run("river", root=root)
 
 
+def test_a_positional_only_parameter_is_handed_what_it_names(root: Path) -> None:
+    """A chart may keep a parameter with a default before an input it names. Each value reaches the
+    parameter that names it: the one in between takes its default, never the input."""
+    _write_chart(root, """\
+import plotly.graph_objects as go
+
+
+def levels(output, spare=7, table=None, /):
+    assert spare == 7, f"spare was handed {type(spare).__name__}"
+    return go.Figure([go.Scatter(x=list(table["level"]), y=list(output["level"]))])
+""")
+    assert recipes.check("river", root=root)[1] == []
+    [drawing] = recipes.run("river", root=root)[0].charts
+    assert drawing.succeeded, drawing.error
+    figure = pio.from_json(charts.own_step_chart("river", "doubled", root=root).chart.figure)
+    assert list(figure.data[0].x) == [1.0, 2.0, 3.0] and list(figure.data[0].y) == [2.0, 4.0, 6.0]
+
+
+def test_own_says_to_run_the_recipe_when_the_step_has_no_successful_run(root: Path) -> None:
+    with pytest.raises(ValueError, match="has no run to show: run the recipe first"):
+        charts.own_step_chart("river", "doubled", root=root)
+    steps = ProjectPaths(root).data_steps_dir
+    (steps / "river.py").write_text(STEPS.replace('out["level"] * 2', 'out["nothing"] * 2'), encoding="utf-8")
+    assert not recipes.run("river", root=root)[0].succeeded
+    with pytest.raises(ValueError, match="its last run failed.*run the recipe first"):
+        charts.own_step_chart("river", "doubled", root=root)
+
+
 def test_a_chart_in_the_steps_own_code_is_refused(root: Path) -> None:
     """A chart is kept apart from the step's code. In the step's file, or one the step imports, an edit of the
     chart alone would be an edit of the step's code: the step would run again and lose its review."""
