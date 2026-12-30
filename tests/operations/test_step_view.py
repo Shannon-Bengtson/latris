@@ -618,3 +618,30 @@ def test_a_chart_named_and_not_yet_run_is_listed_as_not_drawn(root: Path) -> Non
     assert own is not None
     assert (own.chart, own.state, own.current, own.chart_run_id, own.figure) == (
         "steps/charts.py:total", "not_drawn", False, None, None)
+
+
+def test_the_view_names_the_drawing_data_chart_own_gives_when_an_earlier_run_is_reused(
+        root: Path, tmp_path: Path) -> None:
+    """The data goes back to what it was: the recipe reuses the first run, not the newest, and the view's
+    chart is the one ``data chart --own`` gives, of that run."""
+    from latris.operations import charts, datasets
+
+    _charted(root, "total")
+    first = recipes.list_runs(root=root)[-1]
+    original = tmp_path / "readings.csv"
+    _readings().to_csv(original, index=False)
+    changed = tmp_path / "changed" / "readings.csv"
+    changed.parent.mkdir()
+    _readings().assign(value=lambda t: t["value"] + 1).to_csv(changed, index=False)
+    datasets.add_dataset(changed, name="readings", root=root)
+    assert recipes.run("r", root=root)[0].succeeded
+    datasets.add_dataset(original, name="readings", root=root)
+    assert recipes.run("r", root=root)[0].succeeded
+    newest = recipes.list_runs(root=root)[-1]
+    assert newest.id != first.id  # the newest run is of the changed data; the first is reused now
+
+    own = view_step("r", "s", root=root).own_chart
+    given = charts.own_step_chart("r", "s", root=root)
+    assert own is not None and given.own is not None
+    assert (own.run_id, own.chart_run_id, own.state, own.current) == (first.id, given.own.chart_run_id, "made", True)
+    assert view_step("r", "s", root=root).run_id == newest.id
