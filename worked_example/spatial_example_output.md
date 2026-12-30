@@ -130,7 +130,8 @@ regions give a table with the same columns and no rows.
 
 The grid must be in latitude and longitude, and say in which coordinate system: the CF grid mapping
 its variables name (a grid that names none is refused, never taken to be on WGS 84 or any other
-datum; say it in a step of its own). The regions' coordinate system must be the same one;
+datum, and so is a variable to average that names none while another does; say it in a step of its
+own). The regions' coordinate system must be the same one;
 anything else is refused, never reprojected (bring one into the other's in a step of its own). Each
 region is a polygon or multipolygon with a geometry, named by its ``key``, each name once. The other
 dimensions of a variable besides latitude and longitude (time, a height) become columns. The time
@@ -389,7 +390,7 @@ catchments-climate
   code: data/steps/area_weighted_mean.py, from template `area_weighted_mean`, 
 version 1, unmodified
   written: human-direct, unchecked
-  the code: 327 lines in data/steps/area_weighted_mean.py (--json gives its 
+  the code: 335 lines in data/steps/area_weighted_mean.py (--json gives its 
 text)
 ```
 
