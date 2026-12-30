@@ -1086,9 +1086,17 @@ step's: that changes nothing about the step.
   larger than `step_charts.MOST_BYTES` (a megabyte of JSON: summarise before charting) or is stopped by the rule
   is recorded as failed, and the step's output stands and the run goes on.
 - **Only of a table.** A step that made a grid or shapes has its drawing recorded as failed, saying so.
-- **`latris data chart <recipe> <step> --own`** gives the figure its chart drew of the step's newest
-  successful run, from the record and the store; it runs no function, so it has a route (the same as
-  `data chart`'s). The answer is the one a standard chart has, with the figure in the same place
+- **`latris data chart <recipe> <step> --own`** gives the figure its chart drew of the step as it stands,
+  from the records and the store; it runs no function, so it has a route (the same as `data chart`'s). The
+  step as it stands is the run a `data run` would reuse now (`recipes.standing_run`: the step's present
+  fingerprint, looked up among its runs without running, loading or fetching anything), and the figure is
+  the newest drawing with the identity a run would look for: that run's output and inputs and the chart's
+  code as it is now. So it is the figure the last run drew or reused, which isn't always the newest line of
+  the log: when the chart's code, or an input the output doesn't depend on, goes back to what it was, the
+  run reuses the earlier figure and appends nothing, and `--own` gives that one (the answer's `run_id` is
+  the run it was drawn of). Where no drawing has that identity (the chart was edited and the recipe not run
+  since) it gives the newest drawing of that output by the chart the step names; where the step itself would
+  run again, or that can't be told here, the newest drawing of its newest successful run's output. The answer is the one a standard chart has, with the figure in the same place
   (`chart.figure`, the same Plotly JSON; `chart.kind` is `own`), so one renderer draws both; `own` names the
   drawing. A drawing that failed is refused with why it failed, as one not yet made is.
 - **A chart is a way of looking at a step, not part of what a review of it covers** (the founder,

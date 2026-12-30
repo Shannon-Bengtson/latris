@@ -326,3 +326,130 @@ def test_the_record_round_trips(root: Path) -> None:
 
     [drawing] = recipes.run("river", root=root)[0].charts
     assert ChartRun.model_validate(json.loads(drawing.model_dump_json())) == drawing
+
+
+# ── `--own` after something went back to what it was (the drawing a run reused isn't the newest line) ──
+
+
+def _mode(root: Path) -> str:
+    return str(pio.from_json(charts.own_step_chart("river", "doubled", root=root).chart.figure).data[0].mode)
+
+
+def test_own_gives_the_figure_the_run_reused_after_the_charts_code_went_back(root: Path) -> None:
+    first, _ = recipes.run("river", root=root)
+    _write_chart(root, CHART.replace('mode="markers"', 'mode="lines"'))
+    recipes.run("river", root=root)
+    assert _mode(root) == "lines"
+    _write_chart(root, CHART)
+    third, sha = recipes.run("river", root=root)
+    # The first figure is reused and nothing is appended, so the newest line is still the second chart's.
+    assert third.charts == [] and third.charts_reused == ["doubled"] and sha is None
+    assert step_charts.list_drawings(ProjectPaths(root))[-1].id != first.charts[0].id
+    own = charts.own_step_chart("river", "doubled", root=root)
+    assert pio.from_json(own.chart.figure).data[0].mode == "markers"
+    assert own.own is not None and own.own.chart_run_id == first.charts[0].id
+
+
+def test_own_gives_the_figure_the_run_reused_when_a_failed_drawing_came_between(root: Path) -> None:
+    first, _ = recipes.run("river", root=root)
+    _write_chart(root, "def levels(output, table):\n    raise RuntimeError('no chart today')\n")
+    failed, _ = recipes.run("river", root=root)
+    assert not failed.charts[0].succeeded
+    with pytest.raises(ValueError, match="no chart today"):
+        charts.own_step_chart("river", "doubled", root=root)
+    _write_chart(root, CHART)
+    third, _ = recipes.run("river", root=root)
+    assert third.charts == [] and third.charts_reused == ["doubled"]
+    own = charts.own_step_chart("river", "doubled", root=root)  # not refused for the failed drawing after it
+    assert own.own is not None and own.own.chart_run_id == first.charts[0].id
+
+
+def test_own_gives_the_earlier_figure_while_an_edited_chart_hasnt_been_run(root: Path) -> None:
+    first, _ = recipes.run("river", root=root)
+    _write_chart(root, CHART.replace('mode="markers"', 'mode="lines"'))
+    own = charts.own_step_chart("river", "doubled", root=root)  # no drawing by the chart's code as it is now
+    assert own.own is not None and own.own.chart_run_id == first.charts[0].id and _mode(root) == "markers"
+
+
+SEASON_STEPS = '''\
+def doubled(table, season):
+    out = table.copy()  # the season is read by the chart alone: the output doesn't depend on it
+    out["level"] = out["level"] * 2
+    return out
+'''
+
+SEASON_CHART = '''\
+import plotly.graph_objects as go
+
+
+def levels(output, season):
+    name = str(season["season"][0])
+    if name == "dry":
+        raise RuntimeError("nothing to draw in the dry")
+    return go.Figure([go.Scatter(x=list(output["level"]), y=list(output["level"]), name=name)])
+'''
+
+
+def _season(root: Path, tmp_path: Path, name: str) -> None:
+    from latris.operations import datasets
+
+    csv = tmp_path / "season.csv"
+    pd.DataFrame({"season": [name]}).to_csv(csv, index=False)
+    datasets.add_dataset(csv, name="season", root=root)
+
+
+def _seasonal(root: Path, tmp_path: Path) -> None:
+    """The step also takes a dataset its output doesn't depend on and its chart draws."""
+    _season(root, tmp_path, "wet")
+    steps = ProjectPaths(root).data_steps_dir
+    (steps / "river.py").write_text(SEASON_STEPS, encoding="utf-8")
+    _write_chart(root, SEASON_CHART)
+    recipes.create_recipe("seasons", datasets={"levels": "levels", "season": "season"}, outputs=["doubled"],
+                          root=root, steps=[
+        {"name": "doubled", "run": "steps/river.py:doubled", "inputs": {"table": "levels", "season": "season"},
+         "chart": "steps/charts.py:levels"},
+    ])
+
+
+@pytest.mark.parametrize("between", ["flood", "dry"])  # the chart fails in the dry
+def test_own_gives_the_figure_the_run_reused_after_an_input_went_back(
+    root: Path, tmp_path: Path, between: str,
+) -> None:
+    _seasonal(root, tmp_path)
+    first, _ = recipes.run("seasons", root=root)
+    _season(root, tmp_path, between)
+    second, _ = recipes.run("seasons", root=root)
+    # The step ran again of the new input and made the same output; its chart was drawn again of both.
+    assert second.runs[0].id != first.runs[0].id and second.runs[0].output == first.runs[0].output
+    assert second.charts[0].succeeded is (between != "dry")
+    _season(root, tmp_path, "wet")
+    third, _ = recipes.run("seasons", root=root)
+    # Back as it was: the first run and its figure are reused, and neither log gains a line.
+    assert third.reused == ["doubled"] and third.charts == [] and third.charts_reused == ["doubled"]
+    assert recipes.list_runs(root=root)[-1].id == second.runs[0].id
+    own = charts.own_step_chart("seasons", "doubled", root=root)
+    assert pio.from_json(own.chart.figure).data[0].name == "wet"
+    assert own.own is not None and own.own.chart_run_id == first.charts[0].id
+    assert own.run_id == first.runs[0].id and own.ran_at == first.runs[0].started_at
+
+
+def test_the_standing_run_is_the_one_a_run_would_reuse_and_none_when_the_step_would_run(
+    root: Path, tmp_path: Path,
+) -> None:
+    _seasonal(root, tmp_path)
+    recipe = recipes.get_recipe("seasons", root)
+    [step] = recipe.steps
+    paths = ProjectPaths(root)
+    assert recipes.standing_run(recipe, step, paths) is None  # never run
+    first, _ = recipes.run("seasons", root=root)
+    assert recipes.standing_run(recipe, step, paths).id == first.runs[0].id
+    _season(root, tmp_path, "flood")
+    assert recipes.standing_run(recipe, step, paths) is None  # its data changed: it would run again
+    second, _ = recipes.run("seasons", root=root)
+    assert recipes.standing_run(recipe, step, paths).id == second.runs[0].id
+    _season(root, tmp_path, "wet")
+    assert recipes.standing_run(recipe, step, paths).id == first.runs[0].id
+    before = (len(recipes.list_runs(root=root)), len(step_charts.list_drawings(paths)))
+    (paths.data_steps_dir / "river.py").unlink()
+    assert recipes.standing_run(recipe, step, paths) is None  # it can't be told: no answer, and no error
+    assert before == (len(recipes.list_runs(root=root)), len(step_charts.list_drawings(paths)))

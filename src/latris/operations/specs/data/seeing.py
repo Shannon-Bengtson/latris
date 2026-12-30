@@ -88,7 +88,7 @@ class ChartInput(BaseModel):
     input: bool = Opt(False, "--input", help="Draw the step's input beside its output, on the same bins, "
                       "categories or axes (a step that reads one table).")
     own: bool = Opt(False, "--own", help="Give the step's own chart instead, as its chart function drew it of "
-                    "the newest run: the figure stored, or why the drawing failed.")
+                    "the step as it stands: the figure stored, or why the drawing failed.")
 
 
 @operation("data.chart", cli="data chart", route=("GET", f"{RECIPES}/{{recipe}}/steps/{{step}}/chart"), step=STEP,
@@ -105,8 +105,9 @@ def chart(inp: ChartInput, ctx: OpContext) -> StepChart:
     with no colours of its own: an app shows it. Reads the run's record and the stored tables; runs no step.
 
     With --own, the step's own chart: the figure its chart function (the step's chart, a function under
-    data/steps/) drew of the step's newest successful run, when the recipe ran, as Plotly's JSON; or why
-    that drawing failed. Reads the record and the stored figure; runs no function."""
+    data/steps/) drew of the step as it stands, when the recipe ran, as Plotly's JSON; or why that drawing
+    failed. That is the figure the last run drew or reused: after the chart or the data goes back to what it
+    was, the earlier figure again. Reads the records and the stored figure; runs no function."""
     from latris.operations import charts
 
     if inp.own:

@@ -1015,6 +1015,44 @@ def _run_step(
     return run
 
 
+def standing_run(recipe: Recipe, step: Step, paths: ProjectPaths) -> StepRun | None:
+    """The run of *step* that a run of *recipe* would reuse as the project stands now: the newest successful
+    run whose fingerprint is the step's present one (its inputs as they are now, each step before it taken the
+    same way, its settings, code and environment). It need not be the step's newest run: a step whose code or
+    data went back to what it was is reused from the earlier run, and nothing is appended for it.
+
+    Reads the records and the registrations; it runs and loads no function, fetches nothing, and doesn't
+    look whether the output is still in the store. None when the step, or a step before it, would run
+    again, and when that can't be told here (a file is missing, a dataset can't be read)."""
+    try:
+        running = _Running(paths=paths, recipe=recipe, commit="", author=None,
+                           environment=step_identity.environment(), earlier=_earlier_runs(paths))
+        with running.opened:
+            for each in needed(recipe, [step.name]):
+                # A dataset's table goes by the fingerprint its registration records, where it records one:
+                # the same fingerprint a run gives it, without reading the table.
+                running.lazily = set(each.inputs.values())
+                inputs: dict[str, str] = {}
+                for argument, source in each.inputs.items():
+                    if source in running.made:
+                        made = running.made[source]
+                        output = made.fingerprint if made.lazy else made.output
+                        if output is None:
+                            return None
+                        inputs[argument] = output
+                    else:
+                        inputs[argument] = running.kind_of(source).dataset_fingerprint(running, source)
+                code = _code_and_environment(running, each)["code"]
+                fingerprint = step_identity.fingerprint(each, inputs, code, running.environment)
+                earlier = running.earlier.get((each.id, each.name, fingerprint))
+                if earlier is None:
+                    return None
+                running.made[each.name] = earlier
+        return running.made.get(step.name)
+    except Exception:  # noqa: BLE001 - whatever stops the step's identity being read: it can't be told here
+        return None
+
+
 def calling_again(
     running: _Running, functions: Mapping[str, Callable[..., Any]],
     check_functions: Mapping[str, Mapping[str, Callable[..., Any]]],

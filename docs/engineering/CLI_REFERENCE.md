@@ -1414,7 +1414,8 @@ the cell's own `cell_latitude` and `cell_longitude`, the time steps (`points`) a
 A grid with no time dimension, or whose place can't be worked out, is refused.
 
 `data chart --own` gives a step's own chart instead ([DATA.md](DATA.md) → "A step's own chart"): the
-figure its chart function (`data step set --chart`) drew of the step's newest successful run, in the answer
+figure its chart function (`data step set --chart`) drew of the step as it stands (the figure the last
+`data run` drew or reused; of the step's newest successful run when the step would run again), in the answer
 a standard chart has, so whatever draws one draws the other: `chart.figure` is the stored figure, the same
 Plotly JSON text; `chart.kind` is `own`, and `chart.columns` and `chart.series` are empty, since Latris
 boiled nothing down (`chart.note` says which function drew it and when). `own`, null for a standard chart,

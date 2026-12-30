@@ -582,8 +582,10 @@ def chart_step(recipe: str, step: str, columns: list[str], *, kind: ChartKind | 
 
 
 def own_step_chart(recipe: str, step: str, *, root: Path | None = None) -> StepChart:
-    """*step*'s own chart, as its chart function drew it of the step's newest successful run, in the answer
-    a standard chart has (``Chart.kind`` is ``own``). Reads the records and the stored figure; runs nothing.
+    """*step*'s own chart, as its chart function drew it of the step's run as the project stands (the run a
+    ``data run`` would reuse now; the step's newest successful run when the step would run again), in the
+    answer a standard chart has (``Chart.kind`` is ``own``). Reads the records and the stored figure; runs
+    nothing.
     Refused, saying why, when there is no such figure: no chart named, not drawn yet, or the drawing failed."""
     from latris.operations import recipes, step_charts, step_view  # noqa: F811
     from latris.repo.project import require_project
@@ -592,7 +594,13 @@ def own_step_chart(recipe: str, step: str, *, root: Path | None = None) -> StepC
     found = recipes.get_recipe(recipe, paths.root)
     wanted = step_view._step(found, step)
     run, _ = step_view._newest_run(recipes.list_runs(root=paths.root), found, wanted)
-    drawing, figure = step_charts.own_chart(paths, found, wanted, run)
+    # The run the recipe would reuse now, where there is one: it is the newest run unless the step's code or
+    # data went back to what an earlier run had, and it says which of the drawings the last run left standing.
+    standing = recipes.standing_run(found, wanted, paths)
+    if standing is not None and not (standing.output and standing.output_type in (None, "table")):
+        standing = None
+    run = standing or run
+    drawing, figure = step_charts.own_chart(paths, found, wanted, run, standing=standing is not None)
     assert drawing.size is not None
     note = f"drawn by the step's own chart, {drawing.chart}, on {drawing.started_at:%Y-%m-%d %H:%M} UTC"
     chart = Chart(kind="own", columns=[], how="exact", note=note,

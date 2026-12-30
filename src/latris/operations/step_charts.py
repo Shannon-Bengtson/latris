@@ -323,16 +323,31 @@ class OwnChart(SchemaModel):
     size: int
 
 
-def own_chart(paths: ProjectPaths, recipe: Any, step: Step, run: StepRun) -> tuple[ChartRun, str]:
-    """*step*'s own chart of *run*, the step's newest successful run: the newest drawing of that run's
-    output by the chart the step names now, and its figure (Plotly's JSON as text) read from the store.
-    Runs nothing. Refused, saying what to do, when the step names no chart, the chart hasn't been drawn of
-    that output, the drawing failed (with why) or the figure isn't in the store here."""
+def own_chart(paths: ProjectPaths, recipe: Any, step: Step, run: StepRun, *,
+              standing: bool = False) -> tuple[ChartRun, str]:
+    """*step*'s own chart of *run*, and its figure (Plotly's JSON as text) read from the store. Runs nothing.
+
+    With *standing*, *run* is the run the recipe would reuse now (``recipes.standing_run``), and the drawing
+    is the newest one with the identity a run would look for: that run's output and inputs and the chart's
+    code as it is now. That is the drawing the last run made or reused, which need not be the newest in the
+    log: after the chart's code, or an input the output doesn't depend on, goes back to what it was, the
+    earlier figure is reused and nothing is appended. Where no drawing has that identity (the chart was
+    edited and the recipe not run since), and without *standing* (the step itself would run again), it is
+    the newest drawing of *run*'s output by the chart the step names now.
+
+    Refused, saying what to do, when the step names no chart, the chart hasn't been drawn of that output,
+    the drawing failed (with why) or the figure isn't in the store here."""
     if step.chart is None:
         raise ValueError(f"step {step.name!r} names no chart of its own: give it one (latris data step set "
                          f"{recipe.name} {step.name} --chart steps/<file>.py:<function>)")
-    drawings = [d for d in list_drawings(paths) if d.step_id == step.id and d.output == run.output
-                and d.chart == step.chart]
+    mine = [d for d in list_drawings(paths) if d.step_id == step.id]
+    drawings: list[ChartRun] = []
+    if standing and run.output is not None:
+        with contextlib.suppress(OSError, ValueError):  # the chart's file can't be read: the newest drawing
+            _, fingerprint = identity(paths, step, run, "")
+            drawings = [d for d in mine if d.fingerprint == fingerprint]
+    if not drawings:
+        drawings = [d for d in mine if d.output == run.output and d.chart == step.chart]
     if not drawings:
         raise ValueError(f"step {step.name!r}'s own chart hasn't been drawn of its newest run: run the recipe "
                          f"(latris data run {recipe.name})")
