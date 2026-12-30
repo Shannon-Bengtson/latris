@@ -26,6 +26,7 @@ What a kind keeps for the length of one run (tables it read, grids it opened) is
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import math
@@ -68,6 +69,58 @@ def asks_for_scan(asked: Any) -> bool:
     import pyarrow.dataset as pads
 
     return asked is pads.Dataset
+
+
+def scans_asked_in_text(text: str, function: str) -> set[str]:
+    """The data parameters of *function* in a step file's *text* that are annotated as a pyarrow dataset,
+    read from the text alone: nothing is imported or run (a server makes a request with it).
+
+    An annotation is read as the dotted name it writes (from a string too, as a quoted or postponed one
+    is), its first part taken through the file's own imports at its top level (``import pyarrow.dataset as
+    pads``, ``from pyarrow.dataset import Dataset``), and asks for a scan when that is ``LAZY_ANNOTATION``,
+    as ``asks_for_scan`` reads it once the file is loaded. A file that doesn't parse, or has no such
+    function, asks for nothing. It is a reading ahead of the run, which reads the loaded function again:
+    a parameter read wrongly here only changes whether a run elsewhere is given the copy to scan, never
+    what the run records."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return set()
+    found = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == function]
+    if not found:
+        return set()
+    names: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    names[alias.asname] = alias.name
+                else:
+                    head = alias.name.split(".")[0]
+                    names[head] = head
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for alias in node.names:
+                names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    args = found[-1].args
+    return {a.arg for a in (*args.posonlyargs, *args.args) if _written_name(a.annotation, names) == LAZY_ANNOTATION}
+
+
+def _written_name(node: ast.expr | None, names: dict[str, str], depth: int = 0) -> str | None:
+    """The dotted name an annotation writes, its first part through *names*; None when it writes none."""
+    if node is None or depth > 3:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        try:
+            return _written_name(ast.parse(node.value.strip(), mode="eval").body, names, depth + 1)
+        except SyntaxError:
+            return None
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    return ".".join([names.get(node.id, node.id), *reversed(parts)])
 
 
 # Rows in each row group of a stored table. A lazy read skips whole row groups, so this is the finest a

@@ -678,7 +678,8 @@ def one_year(table: ds.Dataset, *, year):
   can't be read in part, and as a Parquet copy of its table, made when it was registered (above,
   "Datasets"). A step that asks for the dataset lazily scans that copy, and its input's fingerprint
   is the one on the registration: the runner reads no table to prepare it, and only such a step has
-  the copy fetched from the remote. The copy is kept while the run scans it, whatever the store's
+  the copy fetched from the remote; a run handed to a host's runner carries it to the step there too
+  (below, "Where it runs"). The copy is kept while the run scans it, whatever the store's
   limit. A dataset whose registration names no copy (registered before copies were made, or a table
   with no fingerprint), or whose copy is neither here nor on the remote, is read whole
   through the one loader, its table put in the store as Parquet once a run, and that is scanned.
@@ -813,7 +814,16 @@ file those import; a step's own chart function will travel the same way,
 fingerprint of its bytes, with its kind and format (a grid kept as a Zarr folder is a tree in the store:
 its manifest's fingerprint names it, and the request lists every object of it, each file the manifest
 lists, so the runner is given them all); the steps whose outputs are asked for; the commit, and who
-asked. It names no
+asked. **A table that a step of the run asks for lazily** ("A large table, lazily", above) also carries
+the copy of its table its registration names, when the project holds one: the dataset's input names the
+copy and the table's fingerprint (`table_stored_as`, `table_fingerprint`, as the registration names
+them), and the copy is among the objects the runner is given (unless it is the dataset's own object, a
+Parquet file's). So the step is handed a scan of the copy wherever it runs, and the runner reads no
+table to prepare it. Which steps ask is read from each step file's text, as the run reads it once the
+file is loaded; a step the text reading misses is still run lazily, over a table the runner reads whole
+and stores first, as a run here does for a dataset with no copy. A dataset no step asks for lazily, or one
+with no copy, is in the request as it always was, and the two fields are left out of it. What the run
+records is the same either way, and the server holds it to the same input fingerprint, the table's. It names no
 folder, machine or project, and making one runs and imports nothing. So where a run happens is the
 runner's business: the same machine now, other machines or many workers later, with the same records.
 `recipe_runner.run_request` carries a request out in an empty folder with Latris's own runner, given
