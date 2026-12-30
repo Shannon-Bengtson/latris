@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import functools
 import hashlib
 import importlib.util
 import inspect
@@ -80,6 +81,7 @@ from latris.operations import (
     data_kinds,
     data_remote,
     pending_code,
+    step_charts,
     step_checks,
     step_identity,
 )
@@ -102,6 +104,7 @@ from latris.repo.yaml_io import dump_jsonl_append, dump_model, iter_jsonl, load_
 from latris.schema import new_id
 from latris.schema.common import default_provenance, now_utc
 from latris.schema.recipes import (
+    ChartRun,
     CheckResult,
     Observation,
     Recipe,
@@ -126,6 +129,7 @@ PROBLEM_KINDS = (
     "wrong_kind",  # an input names a setting, or a setting a data input
     "missing_parameter",  # a required parameter is given nothing
     "check",  # a check the step lists can't run as written: its settings, or its function
+    "chart",  # the step's own chart can't be called as written: its file, its function or its signature
 )
 
 
@@ -155,13 +159,16 @@ class RunOutcome:
     is False), and the fingerprint of each output. ``reused`` names the steps whose stored output was
     reused: their record is the earlier run's, and nothing was appended for them. ``fetched`` names the
     stored objects that weren't on this machine and came from the remote, for a step that read one or
-    was reused."""
+    was reused. ``charts`` are the drawings of the steps' own charts this run recorded, and ``charts_reused``
+    names the steps whose stored figure was reused (``operations/step_charts.py``)."""
 
     recipe: Recipe
     runs: list[StepRun]
     outputs: dict[str, str]
     reused: list[str] = field(default_factory=list)
     fetched: list[str] = field(default_factory=list)
+    charts: list[ChartRun] = field(default_factory=list)
+    charts_reused: list[str] = field(default_factory=list)
 
     @property
     def succeeded(self) -> bool:
@@ -608,8 +615,14 @@ def _step_problems(
     try:
         contract = contracts[step.name] if contracts is not None else _read_contract(paths, step)
     except ValueError as exc:
-        return [*out, Problem(step.name, "step_file", str(exc)), *_check_problems(step, paths)]
-    return [*out, *_wiring(step, contract), *_check_problems(step, paths)]
+        return [*out, Problem(step.name, "step_file", str(exc)), *_check_problems(step, paths),
+                *_chart_problems(step, paths)]
+    return [*out, *_wiring(step, contract), *_check_problems(step, paths), *_chart_problems(step, paths)]
+
+
+def _chart_problems(step: Step, paths: ProjectPaths) -> list[Problem]:
+    """Where the step's own chart can't be called as written, read without importing anything."""
+    return [Problem(step.name, "chart", message) for message in step_charts.problems(step, paths)]
 
 
 # ── Run ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1002,6 +1015,44 @@ def _run_step(
     return run
 
 
+def standing_run(recipe: Recipe, step: Step, paths: ProjectPaths) -> StepRun | None:
+    """The run of *step* that a run of *recipe* would reuse as the project stands now: the newest successful
+    run whose fingerprint is the step's present one (its inputs as they are now, each step before it taken the
+    same way, its settings, code and environment). It need not be the step's newest run: a step whose code or
+    data went back to what it was is reused from the earlier run, and nothing is appended for it.
+
+    Reads the records and the registrations; it runs and loads no function, fetches nothing, and doesn't
+    look whether the output is still in the store. None when the step, or a step before it, would run
+    again, and when that can't be told here (a file is missing, a dataset can't be read)."""
+    try:
+        running = _Running(paths=paths, recipe=recipe, commit="", author=None,
+                           environment=step_identity.environment(), earlier=_earlier_runs(paths))
+        with running.opened:
+            for each in needed(recipe, [step.name]):
+                # A dataset's table goes by the fingerprint its registration records, where it records one:
+                # the same fingerprint a run gives it, without reading the table.
+                running.lazily = set(each.inputs.values())
+                inputs: dict[str, str] = {}
+                for argument, source in each.inputs.items():
+                    if source in running.made:
+                        made = running.made[source]
+                        output = made.fingerprint if made.lazy else made.output
+                        if output is None:
+                            return None
+                        inputs[argument] = output
+                    else:
+                        inputs[argument] = running.kind_of(source).dataset_fingerprint(running, source)
+                code = _code_and_environment(running, each)["code"]
+                fingerprint = step_identity.fingerprint(each, inputs, code, running.environment)
+                earlier = running.earlier.get((each.id, each.name, fingerprint))
+                if earlier is None:
+                    return None
+                running.made[each.name] = earlier
+        return running.made.get(step.name)
+    except Exception:  # noqa: BLE001 - whatever stops the step's identity being read: it can't be told here
+        return None
+
+
 def calling_again(
     running: _Running, functions: Mapping[str, Callable[..., Any]],
     check_functions: Mapping[str, Mapping[str, Callable[..., Any]]],
@@ -1063,6 +1114,7 @@ def run(
     with _step_code(paths) as load, running.opened:
         functions, check_functions = _load_functions(recipe, steps, load, paths)
         running.again = calling_again(running, functions, check_functions)
+        charting = step_charts.Charting(running, load, clock=_clock, have=_have)
         for step in steps:
             try:
                 _asks(running, step, functions[step.name])
@@ -1073,26 +1125,40 @@ def run(
             if earlier is not None:
                 running.made[step.name] = earlier
                 running.reused.append(step.name)
+                charting.after(step, earlier, functools.partial(_own_objects, running, step))
                 continue
             record = _run_step(running, step, functions[step.name], check_functions[step.name], identity)
             running.made[step.name] = record
             if not record.succeeded:
                 break
+            charting.after(step, record, functools.partial(_own_objects, running, step))
     data_remote.make_room(paths.root)  # what this run stored counts towards the store's limit
     runs = list(running.made.values())
-    ran = [r for r in runs if r.step not in running.reused]
-    failed = "" if runs[-1].succeeded else f", stopped at {runs[-1].step}"
-    reused = f", {len(running.reused)} reused" if running.reused else ""
-    sha = auto_commit(
-        paths.root,
-        subject=f"Data run: {recipe.name} ({len(ran)} step{'' if len(ran) == 1 else 's'} ran{reused}{failed})",
-        body="\n".join(f"{r.step}: {(r.output or data_kinds.of_record(r).not_stored) if r.succeeded else r.error}"
-                       for r in ran),
-        paths=[paths.data_runs_jsonl],
-    ) if ran else ""
+    drawn = charting.done.drawings
+    sha = _commit_run(running, runs, drawn)
     outputs = {r.step: r.output for r in runs if r.succeeded and r.step in recipe.outputs and r.output}
     return RunOutcome(recipe=recipe, runs=runs, outputs=outputs, reused=list(running.reused),
-                      fetched=list(running.fetched)), sha or None
+                      fetched=list(running.fetched), charts=drawn, charts_reused=charting.done.reused), sha or None
+
+
+def _commit_run(running: _Running, runs: list[StepRun], drawn: list[ChartRun]) -> str:
+    """Commit what a run appended: the records of the steps that ran, and of the charts drawn. Nothing when
+    every step and every chart was reused."""
+    paths, recipe = running.paths, running.recipe
+    ran = [r for r in runs if r.step not in running.reused]
+    if not (ran or drawn):
+        return ""
+    failed = "" if runs[-1].succeeded else f", stopped at {runs[-1].step}"
+    reused = f", {len(running.reused)} reused" if running.reused else ""
+    charted = f", {len(drawn)} chart{'' if len(drawn) == 1 else 's'} drawn" if drawn else ""
+    return auto_commit(
+        paths.root,
+        subject=f"Data run: {recipe.name} ({len(ran)} step{'' if len(ran) == 1 else 's'} ran{reused}{charted}{failed})",
+        body="\n".join([*(f"{r.step}: {(r.output or data_kinds.of_record(r).not_stored) if r.succeeded else r.error}"
+                           for r in ran),
+                         *(f"{d.step} (its chart): {d.figure if d.succeeded else d.error}" for d in drawn)]),
+        paths=[paths.data_runs_jsonl, *([paths.data_charts_jsonl] if drawn else [])],
+    )
 
 
 def list_runs(*, recipe: str | None = None, root: Path | None = None) -> list[StepRun]:

@@ -589,8 +589,8 @@ have loaded (so a library that starts a process as it loads doesn't count), and 
 step returned is computed as it is written to the store: that is the step's code running, so it is held to
 the same rule, and what it reads joins what the step was seen to read (the files being written, in an empty
 folder of the store's, are the writing's own). A step's own chart
-function is to be held to the same rule when it is built
-([#401](https://github.com/Shannon-Bengtson/latris/issues/401)). Allowed while it runs:
+function is held to the same rule while it draws ("A step's own chart", below), and what it may read is
+what its step may, and the step's output. Allowed while it runs:
 
 - its code and the project files it imports: what the import system loads (told by who opened the
   file, never by its name, so data kept in a file named `.py` or under `__pycache__` is a read), and
@@ -1046,6 +1046,71 @@ What it settles as built (the names of its options and of the parts of its answe
 bar's categories are ranked, the thinning and the sample) is confirmed or changed at the pull request, as
 "Decided since" has it.
 
+### A step's own chart
+
+The four charts won't fit every step, so a step can come with **its own chart** (#401): a function under
+`data/steps/`, written with Plotly by a person or an AI, so whoever reviews the step sees it the way that makes
+it reviewable. The step names it as it names its function (`chart: steps/charts.py:levels`; `latris data step
+set <recipe> <step> --chart FILE:FUNCTION`, `--clear-chart` to take it off). Its first parameter is handed the
+step's output; each other ordinary parameter that names one of the step's inputs is handed that input, a copy
+of its own; it has no settings. It returns a `plotly.graph_objects.Figure`. The recipe check reads its
+signature from the file's text and refuses one that can't be called so (problem kind `chart`).
+
+**A chart is kept in a file apart from the step's code.** A step's code is its file, its checks' files and
+every project file those import ("each file is fingerprinted by its text"), so a chart in one of them
+couldn't be changed without changing the step: the step would run again and its review would be cleared.
+The recipe check refuses a chart there (the same problem kind), saying to move it to a file the step's code
+doesn't import, so `data run` and `data step set --chart` refuse it too. The chart's file may import the
+step's: that changes nothing about the step.
+
+- **Drawn after the step, by the runner, under the step's rule** ("What a step read"): a chart that opens a
+  file to read, connects or starts a process is stopped there, and what it was seen to read is recorded.
+  Its code is loaded as a step's is.
+- **A drawing has a record of its own** (decided in
+  [#537](https://github.com/Shannon-Bengtson/latris/issues/537)): a `ChartRun` appended to `data/charts.jsonl`,
+  committed with the run and never edited (written and committed as a run's record is). Its shape:
+  the drawing's `id`; `step_id` and `step`, `recipe_id` and `recipe`, and `recipe_commit`; `run_id`, the run
+  of the step whose output it drew, with that `output`'s fingerprint and the `inputs`' fingerprints; `chart`, the function
+  as the recipe names it, and `code`, the fingerprints of its file and of every project file it imports;
+  `succeeded`, with `figure` (the figure's object in the store) and `size` (its bytes), or `error` (why it
+  failed); `observed`, what the runner saw it read and what the read rule stopped; `fingerprint` and `rules`,
+  its identity; and who made it, where and when, as a run's record says them (`author`, `environment`,
+  `started_at`, `duration_seconds`). The figure is Plotly's JSON, an object in the data store like a step's output, pushed and pulled
+  with the rest. A step's records are untouched: reusing a step still appends nothing.
+- **Its identity** is the step's output and inputs, by fingerprint, the chart function as named, and its code
+  (its file and every project file it imports, taken as a step's code is), with the version of its rules
+  (`step_charts.RULES`). Changing only the chart draws again from the stored output without running the step;
+  an unchanged step and chart reuse the stored figure and append nothing. A failed drawing is never reused, as
+  a failed step isn't: the next run draws again. `--fresh` draws every chart.
+- **A chart that fails doesn't fail the step.** One that raises, returns anything but a figure, makes a figure
+  larger than `step_charts.MOST_BYTES` (a megabyte of JSON: summarise before charting) or is stopped by the rule
+  is recorded as failed, and the step's output stands and the run goes on.
+- **Only of a table.** A step that made a grid or shapes has its drawing recorded as failed, saying so.
+- **`latris data chart <recipe> <step> --own`** gives the figure its chart drew of the step as it stands,
+  from the records and the store; it runs no function, so it has a route (the same as `data chart`'s). The
+  step as it stands is the run a `data run` would reuse now (`recipes.standing_run`: the step's present
+  fingerprint, looked up among its runs without running, loading or fetching anything), and the figure is
+  the newest drawing with the identity a run would look for: that run's output and inputs and the chart's
+  code as it is now. So it is the figure the last run drew or reused, which isn't always the newest line of
+  the log: when the chart's code, or an input the output doesn't depend on, goes back to what it was, the
+  run reuses the earlier figure and appends nothing, and `--own` gives that one (the answer's `run_id` is
+  the run it was drawn of). Where no drawing has that identity (the chart was edited and the recipe not run
+  since) it gives the newest drawing of that output by the chart the step names; where the step itself would
+  run again, or that can't be told here, the newest drawing of its newest successful run's output. The answer is the one a standard chart has, with the figure in the same place
+  (`chart.figure`, the same Plotly JSON; `chart.kind` is `own`), so one renderer draws both; `own` names the
+  drawing. A drawing that failed is refused with why it failed, as one not yet made is.
+- **A chart is a way of looking at a step, not part of what a review of it covers** (the founder,
+  2026-12-29; "Trust"). The chart function and its code are not in the step's definition, so naming, changing
+  or removing a step's chart leaves the step's `checked` and every sign-off standing, however the change is
+  made: `data step set --chart` or `--clear-chart` alone clears nothing (and an AI agent's leaves the step's
+  origin as it was), and neither does an edit to the chart's file or to the recipe by hand. A recipe's file
+  has no `chart` key for a step that names none. Who drew a figure, where and when is on its own record.
+
+Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code; and the step's
+view doesn't list its own chart beside the standard ones. The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
+`--chart`, `--clear-chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
+since").
+
 **Map previews are `latris data map <recipe> <step>`** (`operations/map_preview.py`; the route `GET
 /api/data/recipes/{recipe}/steps/{step}/map`), from the same record and the stored grid or shapes, running
 nothing. A grid's view and a shapes view draw for a person; a map preview is the **one format** an app draws
@@ -1192,6 +1257,11 @@ definition has that fingerprint. So `data step set` clears it in the file, and a
 in an editor, to a file it imports, or to the recipe by hand clears it just the same: it is read as no
 longer standing, and so is a sign-off about the step. The step's name, what it reads and its rationale are
 not its definition (a command that changes them still clears the check, as a change to anything does).
+**Its own chart is not its definition either, and a change of the chart clears nothing** (the founder,
+2026-12-29): a chart is a way of looking at a step, so naming, changing or removing one, by a command, in
+the recipe's file or in the chart's code, leaves the review standing, and a sign-off about the step or
+about a binding downstream of it too ("A step's own chart"). Who made each figure is on its record in
+`data/charts.jsonl`.
 The environment isn't either: the run the review names holds the versions it was made under, and when the
 step's latest run used others, `latris provenance` and the report say which. The ladder places a step as it
 places everything: proposed, checked, signed off.
