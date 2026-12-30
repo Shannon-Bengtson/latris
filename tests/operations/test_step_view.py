@@ -549,3 +549,72 @@ def test_the_change_agrees_with_reading_the_two_tables_row_by_row(
     assert sizes == sorted(sizes, reverse=True)
     assert len(change.largest) + len(change.other_changes) == change.cells_changed
     assert sorted(k["k"] for k in change.added_keys) == sorted(set(after) - set(before))
+
+
+# ── The step's own chart (#551) ────────────────────────────────────────────────────────────────────────
+
+OWN_CHART = '''
+import plotly.graph_objects as go
+
+
+def total(output):
+    return go.Figure([go.Bar(x=["value"], y=[float(output["value"].sum())])])
+
+
+def broken(output):
+    raise RuntimeError("no chart today")
+'''
+
+
+def _charted(root: Path, chart: str | None) -> None:
+    (ProjectPaths(root).data_steps_dir / "charts.py").write_text(OWN_CHART, encoding="utf-8")
+    step: dict[str, Any] = {"name": "s", "run": "steps/readings.py:by_value", "inputs": {"table": "readings"}}
+    if chart is not None:
+        step["chart"] = f"steps/charts.py:{chart}"
+    _recipe(root, "r", step)
+
+
+def test_a_step_with_no_chart_of_its_own_lists_none(root: Path) -> None:
+    _charted(root, None)
+    assert view_step("r", "s", root=root).own_chart is None
+
+
+def test_a_made_chart_is_listed_with_its_figure_and_size(root: Path) -> None:
+    from latris.operations import step_charts
+
+    _charted(root, "total")
+    [drawing] = step_charts.list_drawings(ProjectPaths(root))
+    own = view_step("r", "s", root=root).own_chart
+    assert own is not None
+    assert (own.chart, own.state, own.current, own.stored_here) == ("steps/charts.py:total", "made", True, True)
+    assert (own.chart_run_id, own.figure, own.size, own.error) == (drawing.id, drawing.figure, drawing.size, None)
+    assert drawing.figure is not None and own.size == len(store.path(root, drawing.figure).read_bytes())
+    remove_object(root, drawing.figure)
+    assert view_step("r", "s", root=root).own_chart.stored_here is False  # type: ignore[union-attr]
+
+
+def test_a_chart_changed_since_it_was_drawn_is_listed_as_not_current(root: Path) -> None:
+    _charted(root, "total")
+    charts_py = ProjectPaths(root).data_steps_dir / "charts.py"
+    charts_py.write_text(OWN_CHART + "\n# changed\n", encoding="utf-8")
+    own = view_step("r", "s", root=root).own_chart
+    assert own is not None and (own.state, own.current) == ("made", False)
+
+
+def test_a_failed_chart_is_listed_with_why_and_no_figure(root: Path) -> None:
+    _charted(root, "broken")
+    own = view_step("r", "s", root=root).own_chart
+    assert own is not None and (own.state, own.figure, own.size, own.stored_here) == ("failed", None, None, False)
+    assert own.error is not None and "no chart today" in own.error
+    assert own.current is True
+
+
+def test_a_chart_named_and_not_yet_run_is_listed_as_not_drawn(root: Path) -> None:
+    from latris.operations import recipe_edit
+
+    _charted(root, None)
+    recipe_edit.set_step("r", "s", chart="steps/charts.py:total", root=root)
+    own = view_step("r", "s", root=root).own_chart
+    assert own is not None
+    assert (own.chart, own.state, own.current, own.chart_run_id, own.figure) == (
+        "steps/charts.py:total", "not_drawn", False, None, None)

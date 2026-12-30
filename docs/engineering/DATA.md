@@ -1017,6 +1017,12 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 - **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
   the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
 - **The sample is the first rows**, in the table's order.
+- **The step's own chart is listed beside the standard ones** (`own_chart`; none when the step names no
+  chart), read from the drawings' records and running nothing: the function as the recipe names it, its
+  `state` (`made`, with the figure's fingerprint and size, which `data chart --own` gives; `failed`, with
+  why; `not_drawn`, when no drawing of the run's output is recorded yet), whether it is `current` (drawn
+  by the chart's code as it is now, of this run's output and inputs) and whether the figure is
+  `stored_here`, so an app asks only for a figure that is there.
 
 **Charts are `latris data chart <recipe> <step> <column>...`** (`operations/charts.py`; the route
 `GET /api/data/recipes/{recipe}/steps/{step}/chart`), from the same record and stored tables, running

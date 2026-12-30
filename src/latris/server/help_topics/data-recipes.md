@@ -163,6 +163,8 @@ This is what was seen, not everything the step read. Reads made through compiled
 
 It always shows the step's output: how many rows, each column's type and statistics, and a few rows to look at. If the step lists checks, it shows how each came out on that run.
 
+If the step has a chart of its own, the view names it and says whether it was drawn for that run, failed (and why), or hasn't been drawn yet, and whether it was drawn by the chart as it is now. `latris data chart <recipe> <step> --own` shows the figure.
+
 If the step has a `key` (the columns that identify a row, such as `id`, or `station` and `day`), it also shows what the step changed: how many rows it added and removed, how many cells it changed in each column, each column's statistics before and after, and the largest changes, each with the key of its row. A change to one cell in a million rows is at the top of that list.
 
 Without a key, the input and the output are shown side by side, and Latris doesn't call it a change: when a table is only sorted, every row has moved and nothing has changed, and without a key the two can't be told apart. The same happens when the step reads several tables, or when the key doesn't single out one row of the input; the view says which.

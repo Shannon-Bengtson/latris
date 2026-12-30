@@ -3243,6 +3243,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["data", "step", "set", "heart-rounded", "means", "--chart", "steps/band_chart.py:bands"])
     ex.run(["data", "run", "heart-rounded"])
     ex.run(["data", "chart", "heart-rounded", "means", "--own"])
+    ex.note("The step's view lists its own chart beside its output: whether it was drawn for the run shown, "
+            "failed (and why) or not drawn yet, and whether the chart's code is as it was when it drew.")
+    ex.run(["data", "view", "heart-rounded", "means", "--sample", "0"])
     ex.note("Editing only the chart draws it again from the stored output, without running the step; an "
             "unchanged step and chart reuse the stored figure. A chart that fails is recorded as failed, and "
             "the step's output still stands. A chart is a way of looking at a step, not part of it: naming, "
