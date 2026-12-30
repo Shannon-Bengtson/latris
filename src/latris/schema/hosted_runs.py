@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, field_validator, model_serializer, model_validator
 
 from latris.schema._base import SchemaModel
 from latris.schema.common import HumanActor, now_utc
@@ -66,13 +66,25 @@ class RunInput(_Base):
     bytes (the object holding them in the project's store), by which the runner is given them, their
     ``format`` (``csv``, ``tsv``, ``zarr``), which says how they are read, and their ``kind`` (a table, a
     grid). A dataset whose bytes are a folder (a Zarr grid) is a tree in the store: ``fingerprint`` names its
-    manifest, and ``objects`` every other object the runner is given of it, each file the manifest lists."""
+    manifest, and ``objects`` every other object the runner is given of it, each file the manifest lists.
+
+    A table that some step of the run asks for lazily (DATA.md → "A large table, lazily") also carries the
+    copy of its table its registration names, when it has one: ``table_stored_as`` is that Parquet object and
+    ``table_fingerprint`` the table's fingerprint, as ``Dataset`` names them, so the step is handed a scan of
+    the copy wherever it runs. The copy is among ``objects`` too, unless it is the dataset's own object (a
+    Parquet file's). Both fields or neither; while unset they are left out of the request as it is written,
+    so a request with no copy reads as it always did."""
+
+    # Left out of the request as written while unset (``_written``), as ``Dataset`` leaves them out of its file.
+    OMIT_WHEN_DEFAULT: ClassVar[tuple[str, ...]] = ("table_stored_as", "table_fingerprint")
 
     dataset_id: str
     fingerprint: Fingerprint
     format: str
     kind: DatasetKind = "table"
     objects: list[Fingerprint] = Field(default_factory=list)
+    table_stored_as: Fingerprint | None = None
+    table_fingerprint: Fingerprint | None = None
 
     @field_validator("dataset_id")
     @classmethod
@@ -85,6 +97,25 @@ class RunInput(_Base):
         if not _FORMAT.fullmatch(value):
             raise ValueError(f"format {value!r} isn't a file name's ending, as 'csv' is")
         return value
+
+    @model_validator(mode="after")
+    def _a_copy(self) -> RunInput:
+        if (self.table_stored_as is None) != (self.table_fingerprint is None):
+            raise ValueError("a table's copy is named by both 'table_stored_as' and 'table_fingerprint', or neither")
+        if self.table_stored_as is not None:
+            if self.kind != "table":
+                raise ValueError(f"only a table has a copy of its table: this input is a {self.kind}")
+            if self.table_stored_as != self.fingerprint and self.table_stored_as not in self.objects:
+                raise ValueError("the copy 'table_stored_as' names isn't among the objects the runner is given")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in self.OMIT_WHEN_DEFAULT:
+            if getattr(self, name) is None:
+                data.pop(name, None)
+        return data
 
 
 class RunRequest(_Base):

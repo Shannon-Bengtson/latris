@@ -5,8 +5,9 @@ supply a ``Runner``: something that runs a whole recipe run in a sandbox of its 
 library's side of that, and sets nothing about how the isolation is done:
 
 - ``request_for_run`` and ``start_try`` make the ``RunRequest`` (``schema/hosted_runs.py``): the recipe, the
-  code its steps use, its datasets by the fingerprint of their bytes, and the steps whose tables are asked
-  for. Nothing is run or imported to make one: step files are read as text.
+  code its steps use, its datasets by the fingerprint of their bytes (and a table that a step asks for
+  lazily, with the copy of its table that step scans), and the steps whose tables are asked for. Nothing is
+  run or imported to make one: step files are read as text.
 - ``start_run`` and ``start_try`` hand it to the runner, which answers at once with a run id, and note the
   run under ``.graph-tooling/runs/`` (on this machine only, never committed).
 - ``follow`` asks the runner where the run stands, ``cancel`` asks it to stop, and ``settle`` takes a
@@ -159,6 +160,7 @@ def _request(
         paths.root, [(data_dir / name).relative_to(root).as_posix()])]
     inputs: dict[str, RunInput] = {}
     files: dict[str, Path] = {}
+    scanned = _scanned(paths, steps)
     for step in steps:
         for source in step.inputs.values():
             if source in after.datasets and source not in inputs:
@@ -169,12 +171,44 @@ def _request(
                 objects = data_kinds.of(dataset.kind).objects(paths.root, dataset.fingerprint)
                 for fingerprint in objects:
                     files[fingerprint] = _checked_object(paths, dataset, fingerprint)
+                copy = _copy_for(paths, dataset) if source in scanned else {}
+                if copy and copy["table_stored_as"] not in objects:
+                    files[copy["table_stored_as"]] = _checked_object(paths, dataset, copy["table_stored_as"])
+                    objects = [*objects, copy["table_stored_as"]]
                 inputs[source] = RunInput(dataset_id=dataset.id, fingerprint=dataset.fingerprint,
-                                          format=dataset.format, kind=dataset.kind, objects=objects[1:])
+                                          format=dataset.format, kind=dataset.kind, objects=objects[1:], **copy)
     request = RunRequest(recipe=recipe, draft=draft, replaces=replaces, code=code, uncommitted=uncommitted,
                          inputs=inputs, outputs=list(outputs), recipe_commit=commit,
                          author=_actor.author(paths.root))
     return request, files
+
+
+def _scanned(paths: ProjectPaths, steps: Iterable[Step]) -> set[str]:
+    """The sources some of *steps* asks for lazily, as a pyarrow dataset, read from each step file's text
+    (``data_kinds.scans_asked_in_text``): nothing is imported or run. A file that can't be read asks for
+    nothing here; the run says what is wrong with it."""
+    out: set[str] = set()
+    for step in steps:
+        try:
+            text = pending_code.read_text(recipes._step_file(paths, step))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        asked = data_kinds.scans_asked_in_text(text, step.function)
+        out |= {source for argument, source in step.inputs.items() if argument in asked}
+    return out
+
+
+def _copy_for(paths: ProjectPaths, dataset: Dataset) -> dict[str, str]:
+    """What a run's input says of the copy of *dataset*'s table a lazy step scans (``RunInput``): the copy its
+    registration names and the table's fingerprint, when it is a table that has one here. Nothing when it
+    hasn't: the runner then reads the table whole to scan it, as a run here does without a copy. A copy only
+    the project's remote holds isn't fetched for it: a request is made by a route, and nothing a route
+    reaches makes the server reach a remote (#403; ``data_remote.ensure`` is a run's alone)."""
+    if dataset.kind != "table" or dataset.table_stored_as is None or dataset.table_fingerprint is None:
+        return {}
+    if not store.has(paths.root, dataset.table_stored_as):
+        return {}
+    return {"table_stored_as": dataset.table_stored_as, "table_fingerprint": dataset.table_fingerprint}
 
 
 def _checked_object(paths: ProjectPaths, dataset: Any, fingerprint: str) -> Path:
@@ -829,9 +863,12 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
             except store.CorruptObjectError:
                 raise ValueError(f"input {name!r}: the bytes given aren't its fingerprint's ({fingerprint})") from None
         # The dataset as the run knows it: its bytes in this folder's store, read as its kind reads them.
+        # A table's copy, when the request carries one, is in the store with the rest, so a step that asks
+        # for the table lazily scans it here as a run in the project would.
         registered[name] = Dataset(id=item.dataset_id, name=name, description="", kind=item.kind,
                                    format=item.format, source_type="file", location=f"input {name!r} of the run",
-                                   fingerprint=item.fingerprint, size=store.size(paths.root, item.fingerprint))
+                                   fingerprint=item.fingerprint, size=store.size(paths.root, item.fingerprint),
+                                   table_stored_as=item.table_stored_as, table_fingerprint=item.table_fingerprint)
 
     recipe = request.to_run
     steps = recipes.needed(recipe, request.outputs)
@@ -852,6 +889,9 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
                 with contextlib.suppress(Exception):
                     on_step(step.name)
             try:
+                # Which inputs the step scans first, as a run in a project does: a table it asks for lazily is
+                # then fingerprinted from its copy's registration, and not read whole to find it.
+                recipes._asks(running, step, functions[step.name])
                 identity: dict[str, Any] | None = recipes._identity(running, step)
             except Exception:  # noqa: BLE001 - an input that can't be read: the step's run says why
                 identity = None

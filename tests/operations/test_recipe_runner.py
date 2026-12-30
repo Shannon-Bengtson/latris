@@ -4,6 +4,7 @@ with no project; what comes back is checked before any of it is stored; a recipe
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -765,3 +766,170 @@ def test_a_try_whose_upstream_step_fails_says_which(root: Path, runner: FakeRunn
     assert done.state == "failed" and (done.error or "").startswith("step 'boom', which the draft reads, failed")
     assert recipe_drafts.list_drafts(root=root) == []
     assert tables_stored(root) == 0  # not even the table of the step before it
+
+
+# ── A table asked for lazily (#516) ────────────────────────────────────────────────────────────────────
+
+LAZY = (
+    "import pyarrow.dataset as pads\n\n\n"
+    "def long_ones(table: pads.Dataset, *, above=0):\n"
+    "    return table.to_table(filter=pads.field('hours') > above).to_pandas()\n"
+)
+
+
+def _lazily(root: Path) -> None:
+    """A recipe ``lazily`` whose one step asks for the roster as a pyarrow dataset."""
+    (ProjectPaths(root).data_steps_dir / "lazy.py").write_text(LAZY, encoding="utf-8")
+    git.run_git(["add", "data/steps"], cwd=root)
+    git.run_git(["commit", "-m", "lazy step"], cwd=root)
+    recipes.create_recipe("lazily", datasets={"roster": "roster"}, outputs=["long"], root=root, steps=[
+        {"name": "long", "run": "steps/lazy.py:long_ones", "inputs": {"table": "roster"}, "params": {"above": 45},
+         "key": ["id"]}])
+
+
+def _without_copies(request: RunRequest) -> RunRequest:
+    """*request* as a runner that doesn't pass a table's copy on gives it to Latris: its inputs as they
+    were before a request carried one."""
+    inputs = {name: item.model_copy(update={"table_stored_as": None, "table_fingerprint": None,
+                                           "objects": [o for o in item.objects if o != item.table_stored_as]})
+              for name, item in request.inputs.items()}
+    return request.model_copy(update={"inputs": inputs})
+
+
+def test_a_dataset_no_step_asks_for_lazily_is_handed_over_as_it_always_was(root: Path) -> None:
+    from latris.operations import datasets
+
+    _lazily(root)
+    request, files = recipe_runner.request_for_run("weekly", root=root)
+    roster = datasets.get_dataset("roster", root=root)
+    assert roster.table_stored_as is not None  # it has a copy: no step of this recipe scans it
+    # The input, as written, is the one a request built before a copy could be carried: the same fields,
+    # nothing more, and only the dataset's own bytes are handed over.
+    written = json.loads(request.model_dump_json())["inputs"]["roster"]
+    assert written == {"dataset_id": roster.id, "fingerprint": roster.fingerprint, "format": "csv",
+                       "kind": "table", "objects": []}
+    assert list(files) == [roster.fingerprint]
+
+
+def test_a_dataset_a_step_asks_for_lazily_carries_its_copy(root: Path) -> None:
+    from latris.operations import datasets
+
+    _lazily(root)
+    request, files = recipe_runner.request_for_run("lazily", root=root)
+    roster = datasets.get_dataset("roster", root=root)
+    item = request.inputs["roster"]
+    assert (item.table_stored_as, item.table_fingerprint) == (roster.table_stored_as, roster.table_fingerprint)
+    assert item.objects == [roster.table_stored_as]
+    assert set(files) == {roster.fingerprint, roster.table_stored_as}
+    assert RunRequest.model_validate_json(request.model_dump_json()) == request
+
+
+def test_a_dataset_without_a_copy_is_handed_over_as_it_always_was(root: Path) -> None:
+    from latris.operations import datasets
+
+    _lazily(root)
+    roster = datasets.get_dataset("roster", root=root)
+    library = ProjectPaths(root).data_datasets_yaml
+    from latris.repo.yaml_io import dump_model, load_model
+    from latris.schema import DatasetLibrary
+
+    held = load_model(DatasetLibrary, library)
+    for entry in held.entries:
+        entry.table_stored_as = entry.table_fingerprint = None
+    dump_model(held, library)
+    request, files = recipe_runner.request_for_run("lazily", root=root)
+    assert json.loads(request.model_dump_json())["inputs"]["roster"] == {
+        "dataset_id": roster.id, "fingerprint": roster.fingerprint, "format": "csv", "kind": "table", "objects": []}
+    assert list(files) == [roster.fingerprint]
+
+
+def test_a_copy_that_is_not_here_is_not_fetched_and_the_run_is_recorded_the_same(
+        root: Path, runner: FakeRunner, monkeypatch) -> None:
+    from latris.operations import data_remote, datasets
+    from tests.store_objects import remove_object
+
+    _lazily(root)
+    roster = datasets.get_dataset("roster", root=root)
+    remove_object(root, roster.table_stored_as)  # trimmed: only the remote would hold it
+    reached: list[object] = []
+    monkeypatch.setattr(data_remote, "ensure", lambda *a, **k: reached.append(a) or [])
+    run = recipe_runner.start_run(runner, "lazily", root=root)
+    assert reached == []  # making a request reaches no remote (#403)
+    item = run.request.inputs["roster"]
+    assert (item.table_stored_as, item.table_fingerprint, item.objects) == (None, None, [])
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished", done.error
+    [record] = done.steps
+    assert record.inputs == {"table": roster.table_fingerprint} and record.rows == 2
+
+
+@pytest.mark.parametrize("passes_copy", [True, False])
+def test_a_lazy_step_run_elsewhere_is_recorded_as_a_run_here_records_it(
+        root: Path, runner: FakeRunner, monkeypatch, passes_copy: bool) -> None:
+    from latris.operations import data_kinds
+
+    _lazily(root)
+    if not passes_copy:
+        real = runner.submit
+        monkeypatch.setattr(runner, "submit", lambda request, read: real(_without_copies(request), read))
+    run = recipe_runner.start_run(runner, "lazily", root=root)
+    # The runner reads the table whole only when it wasn't given the copy to scan.
+    read_whole: list[str] = []
+    real_table = data_kinds._dataset_table
+    monkeypatch.setattr(data_kinds, "_dataset_table",
+                        lambda paths, dataset: read_whole.append(dataset.name) or real_table(paths, dataset))
+    runner.start(run.run_id)
+    runner.finish(run.run_id)
+    assert read_whole == ([] if passes_copy else ["roster"])
+    monkeypatch.setattr(data_kinds, "_dataset_table", real_table)
+    done = recipe_runner.follow(runner, run.run_id, root)
+    done = recipe_runner.settle(runner, run.run_id, root)
+    assert done.state == "finished", done.error
+    [there] = done.steps
+    here, _ = recipes.run("lazily", root=root, fresh=True)
+    [local] = here.runs
+    assert (there.inputs, there.output, there.fingerprint, there.rows) == (
+        local.inputs, local.output, local.fingerprint, local.rows)
+
+
+def test_a_copy_is_named_whole_and_only_for_a_table() -> None:
+    from latris.schema.hosted_runs import RunInput
+
+    one, two = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+    base = {"dataset_id": "dataset_01MB3K26W3FWGFMB1DPN98ZVCX", "fingerprint": one, "format": "csv"}
+    with pytest.raises(ValueError, match="both"):
+        RunInput(**base, table_stored_as=two, objects=[two])
+    with pytest.raises(ValueError, match="among the objects"):
+        RunInput(**base, table_stored_as=two, table_fingerprint=two)
+    with pytest.raises(ValueError, match="only a table"):
+        RunInput(**{**base, "format": "zarr"}, kind="grid", table_stored_as=two, table_fingerprint=two, objects=[two])
+    # A Parquet file's copy is its own object.
+    parquet = RunInput(**base, table_stored_as=one, table_fingerprint=two)
+    assert parquet.objects == [] and RunInput.model_validate_json(parquet.model_dump_json()) == parquet
+
+
+def test_the_note_of_a_run_keeps_the_copy_it_handed_over(root: Path, runner: FakeRunner) -> None:
+    _lazily(root)
+    run = recipe_runner.start_run(runner, "lazily", root=root)
+    item = recipe_runner.get_run(run.run_id, root).request.inputs["roster"]
+    assert item == run.request.inputs["roster"] and item.table_stored_as is not None
+
+
+@pytest.mark.parametrize(("text", "scans"), [
+    ("import pyarrow.dataset as pads\ndef s(t: pads.Dataset, u): ...", {"t"}),
+    ("import pyarrow.dataset\ndef s(t: pyarrow.dataset.Dataset): ...", {"t"}),
+    ("from __future__ import annotations\nfrom pyarrow.dataset import Dataset as D\ndef s(t: 'D'): ...", {"t"}),
+    ("from pyarrow import dataset as ds\ndef s(t: ds.Dataset): ...", {"t"}),
+    ("def s(t: 'pyarrow.dataset.Dataset'): ...", {"t"}),  # written out in full, imported nowhere
+    ("import pandas as pd\ndef s(t: pd.DataFrame, u): ...", set()),
+    # Imported only for a type checker: the loaded function's annotation names nothing, so no scan.
+    ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import pyarrow.dataset as pads\n"
+     "def s(t: 'pads.Dataset'): ...", set()),
+    ("import pyarrow.dataset as pads\ndef s(*, t: pads.Dataset): ...", set()),  # a setting, not data
+    ("def s(t: (", set()),
+    ("import pyarrow.dataset as pads\ndef other(t: pads.Dataset): ...", set()),
+])
+def test_which_inputs_a_step_scans_is_read_from_its_text_as_the_loaded_function_reads(text: str, scans: set) -> None:
+    from latris.operations import data_kinds
+
+    assert data_kinds.scans_asked_in_text(text, "s") == scans
