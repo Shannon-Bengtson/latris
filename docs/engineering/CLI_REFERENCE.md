@@ -48,7 +48,7 @@ one are by command group.
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
 | *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
-| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data map`, `data map-series`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data shapes`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
+| *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data map`, `data map-dataset`, `data map-dataset-series`, `data map-series`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data shapes`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
 | *Versions and history* (track) | `contract diff`, `diff`, `log`, `status`, `version add`, `version alternative`, `version compare`, `version current`, `version get-latest`, `version milestone`, `version preferred`, `version publish`, `version reconcile`, `version reconcile-preview`, `version restore`, `version switch`, `version sync-status`, `version tree`, `version update` |
@@ -970,6 +970,8 @@ latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells
 latris data shapes <recipe> <step> [--sample N] [--listed N] [--drawn N]   # a step that made shapes: the layer, its attributes, a drawing, what changed
 latris data map <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--value COLUMN] [--features N]   # a map preview of a step's grid or shapes: values to draw, not colours
 latris data map-series <recipe> <step> --latitude LAT --longitude LON [--variable NAME] [--at NAME=VALUE…]   # a grid cell's values over time
+latris data map-dataset <dataset> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--value COLUMN] [--features N]   # the same map preview, of a registered grid or shapes dataset
+latris data map-dataset-series <dataset> --latitude LAT --longitude LON [--variable NAME] [--at NAME=VALUE…]   # a grid dataset's cell over time
 ```
 
 Building one, so nobody writes a recipe's YAML by hand:
@@ -1412,6 +1414,15 @@ step that made a table, or never ran, is refused.
 the cell's own `cell_latitude` and `cell_longitude`, the time steps (`points`) and the `values`, thinned past
 2,000 and saying so; on a grid not in latitude and longitude, the cell nearest there in its own coordinates.
 A grid with no time dimension, or whose place can't be worked out, is refused.
+
+`data map-dataset` gives the same preview of a registered grid or shapes dataset (`GET
+/api/datasets/{dataset}/map`), with the same options, and `data map-dataset-series` a grid dataset's cell
+over time (`GET /api/datasets/{dataset}/map-series`). Both read the bytes the dataset is registered with, as
+a step is handed them, and run nothing: a dataset and a step that passes it on unchanged give the same
+values and bounds. The answer names the `dataset`, its `dataset_id` and the `fingerprint` of the bytes drawn,
+with the `preview` (or the `series`) in the format above. A table dataset is refused, saying `data show`
+shows it; a dataset whose bytes aren't in this machine's store gives no preview and says so
+(`preview.unavailable`; the series is refused).
 
 `data chart --own` gives a step's own chart instead ([DATA.md](DATA.md) → "A step's own chart"): the
 figure its chart function (`data step set --chart`) drew of the step as it stands (the figure the last

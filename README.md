@@ -588,8 +588,9 @@ Tips for agents:
 - **Prose goes out of date.** When the model changes after a section was
   written, `interpret list`/`show`, the handover check and the report say so;
   run `latris interpret refresh-claims` and rewrite it.
-- **If the Latris connector is available** (chat tools such as `create_model`
-  and `get_report` from mcp.latris.app), use it rather than the CLI: its
+- **If the Latris connector is available** (chat tools such as
+  `create_evidenced_decision_system_or_risk_model` and `get_report` from
+  mcp.latris.app), use it rather than the CLI: its
   `report_url` is already a short link to share, and the model is saved from
   it with `get_save_link`. Use one or the other for a model, not both.
 - **Otherwise give them `latris link`'s link** (`export md` also writes it under

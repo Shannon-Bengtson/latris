@@ -1118,6 +1118,15 @@ any grid or shapes Latris holds with, so one map can show a step's output today 
 places or a grid later. It is made from any grid (an xarray `Dataset`, `grid_preview`) or shapes (a
 `GeoDataFrame`, `shapes_preview`), by one function each, not only from a step's output.
 
+**A registered dataset has the same preview**: `latris data map-dataset <dataset>` (`GET
+/api/datasets/{dataset}/map`) for a grid or shapes dataset, and `latris data map-dataset-series <dataset>`
+(`GET /api/datasets/{dataset}/map-series`) for a grid dataset's cell over time, with the options of `data map`
+and `data map-series`. They read the bytes the dataset is registered with, as a step is handed them, so a
+dataset and a step that passes it on unchanged give the same values and bounds; the answer names the
+dataset and the fingerprint of those bytes where a step's names its run. A table dataset is refused, saying
+which command shows it, and a dataset whose bytes aren't in this machine's store gives no preview and says so.
+An app can then draw a dataset before any step has read it, and a step's dataset input beside its output.
+
 - **Values, not colours.** A grid preview is the numbers of one slice of a variable across latitude and
   longitude, coarsened to a stated budget of values a side (missing ones marked), with their bounds, the
   variable's name and units, the time steps and the one shown. A shapes preview is simplified geometry as

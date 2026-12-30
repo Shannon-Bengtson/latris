@@ -65,6 +65,8 @@ Whether a geometry changed is worked out from the stored shapes, not from the dr
 
 `latris data map <recipe> <step>` gives a map preview of a step's shapes, in the same format as a grid's (see the Gridded Data topic): the first `--features` features (2000 unless you say) as GeoJSON, outlines simplified and labelled so, each with its attributes. `--value <column>` names a numeric column to colour the features by: its values come with their range and a suggested scale. The colours are the app's. Shapes in another coordinate system are reprojected into latitude and longitude for the preview alone, and it says so; a feature lying wholly east of 180° comes out from -180 to 180, and one across the antimeridian is cut there. Past the cap (5000 features, about a megabyte) the outlines are simplified further, and then the last features left out, and it says so.
 
+A shapes dataset has the same preview before any step has read it: `latris data map-dataset <dataset>`, with the same options. It reads the file as it was registered and runs nothing.
+
 ## What isn't here
 
 Latris doesn't edit geometry, convert between coordinate systems or draw a styled map: converting is a step you write, and the map is the app's. Satellite and other raster images aren't shapes. A draft step that makes shapes (`latris data step try`) shows its layer and attributes, not the full view.
