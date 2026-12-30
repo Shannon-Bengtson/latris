@@ -195,6 +195,14 @@ A check that compares the output with a lazy input, such as `rows-unchanged` or 
 
 Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
 
+### A step's own chart
+
+When the four charts don't show what a step did, give the step a chart of its own: a function under `data/steps/` that takes the step's output (and any of its inputs, by the input's name) and returns a Plotly figure, written by you or by an AI. Name it with `latris data step set <recipe> <step> --chart steps/charts.py:levels` (`--clear-chart` takes it off). Each `latris data run` draws it after the step, under the same rule as the step: it may read only what it is handed. The figure is kept in the data store, with a record of its own in `data/charts.jsonl`; `latris data chart <recipe> <step> --own` gives it. Keep the chart in a file of its own, not in the step's file or one the step imports: there, changing the chart would be changing the step, so Latris refuses it and says to move it (the chart's file may import the step's).
+
+It is drawn again only when the step's output or the chart's code changed, so editing only the chart redraws it without running the step. A chart that fails (it raises, returns no figure, makes a figure over a megabyte, or opens a file) is recorded as failed, saying why, and the step's output still stands. Only a step that made a table has its own chart drawn.
+
+A chart is a way of looking at a step, not part of the step: naming, changing or taking off a step's chart leaves your review of the step and any sign-off about it standing. Each figure's record says who drew it, where and when.
+
 A step that made a grid has a view of its own: `latris data grid <recipe> <step>` (see the Gridded Data topic). So does one that made shapes: `latris data shapes <recipe> <step>` (see the Shapes topic).
 
 ## Fingerprints
