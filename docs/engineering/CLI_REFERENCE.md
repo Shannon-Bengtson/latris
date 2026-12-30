@@ -965,6 +965,7 @@ latris data recipe check <recipe>    # whether it can run, running nothing; exit
 latris data run <recipe> [--output NAME] [--fresh]   # run it: the steps its outputs need, each recorded or reused
 latris data view <recipe> <step> [--sample N] [--listed N] [--html FILE]   # what the step did: its output, and what it changed
 latris data chart <recipe> <step> <column>... [--kind KIND] [--input]   # a chart of its output (and input), as a Plotly figure
+latris data chart <recipe> <step> --own   # the step's own chart, as its chart function drew it
 latris data grid <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--listed N]   # a step that made a grid: statistics, a slice, a series, what changed
 latris data shapes <recipe> <step> [--sample N] [--listed N] [--drawn N]   # a step that made shapes: the layer, its attributes, a drawing, what changed
 latris data map <recipe> <step> [--variable NAME] [--at NAME=VALUE…] [--cells N] [--value COLUMN] [--features N]   # a map preview of a step's grid or shapes: values to draw, not colours
@@ -982,7 +983,7 @@ latris data recipe new <name>        # an empty recipe: no datasets, steps or ou
 latris data recipe add-dataset <recipe> <dataset> [--as NAME]   # let it read a registered dataset
 latris data step add <recipe> <name> --template <template> --input ARG=NAME… [--set KEY=VALUE…] [--key COLUMN…] [--rationale TEXT] [--keep]
 latris data step add <recipe> <name> --run <file>:<function> --input ARG=NAME… [--set KEY=VALUE…]   # code already under data/steps/
-latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep]
+latris data step set <recipe> <step> [--input ARG=NAME…] [--set KEY=VALUE…] [--unset KEY…] [--key COLUMN…] [--rationale TEXT] [--keep] [--chart FILE:FUNCTION | --clear-chart]
 latris data step rename <recipe> <step> <new-name>   # and every input and output that names it
 latris data step remove <recipe> <step>              # refused, naming them, while other steps read it
 latris data recipe output <recipe> <step> [--remove] # keep its result in a full run, or no longer
@@ -1422,6 +1423,22 @@ values and bounds. The answer names the `dataset`, its `dataset_id` and the `fin
 with the `preview` (or the `series`) in the format above. A table dataset is refused, saying `data show`
 shows it; a dataset whose bytes aren't in this machine's store gives no preview and says so
 (`preview.unavailable`; the series is refused).
+
+`data chart --own` gives a step's own chart instead ([DATA.md](DATA.md) → "A step's own chart"): the
+figure its chart function (`data step set --chart`) drew of the step as it stands (the figure the last
+`data run` drew or reused; of the step's newest successful run when the step would run again), in the answer
+a standard chart has, so whatever draws one draws the other: `chart.figure` is the stored figure, the same
+Plotly JSON text; `chart.kind` is `own`, and `chart.columns` and `chart.series` are empty, since Latris
+boiled nothing down (`chart.note` says which function drew it and when). `own`, null for a standard chart,
+names the drawing: the function as the recipe names it (`chart`), its record in `data/charts.jsonl`
+(`chart_run_id`), `drawn_at` and the figure's `size` in bytes. A step with no chart of its own, one whose
+chart hasn't been drawn of that run, and one whose drawing failed (with why) are each refused saying what to
+do; `--own` with columns, `--kind` or `--input` is refused. `data run` draws each step's own chart after the
+step and answers with the drawings it recorded (`charts`, each a `data/charts.jsonl` record) and the steps
+whose stored figure it reused (`charts_reused`). `data step set --chart` names a step's chart and
+`--clear-chart` takes it off; a change of the chart alone leaves the step's review and its sign-offs
+standing, since a chart is a way of looking at a step and no part of what they cover. A chart in the
+step's own file, or in a file the step's code imports, is refused: it is kept in a file apart from the step's code.
 
 `data chart` charts columns of what a step made in its newest successful run ([DATA.md](DATA.md) →
 "Seeing each step"), reading the run's record and the stored tables like `data view`. The kind is

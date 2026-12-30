@@ -196,7 +196,10 @@ report reads "proposed by *agent*, for *person*".
   did), and the run it was made with (`run_id`). It holds while the
   definition has that fingerprint, so a change to any part clears it,
   whoever made the change and with what; the stored check is then shown as
-  no longer standing. A different environment clears nothing: when the step's latest
+  no longer standing. The step's own chart is no part of the definition, nor
+  of what a sign-off about the step covers: a chart is a way of looking at a
+  step, and a change of it clears nothing (DATA.md → "A step's own chart").
+  A different environment clears nothing: when the step's latest
   run used other versions than the run it was reviewed with, the block says
   which.
 - **A sign-off covers what it is about.** One about the project is the
