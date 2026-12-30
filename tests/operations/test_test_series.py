@@ -174,7 +174,7 @@ def test_the_series_is_in_the_runs_file_and_a_run_without_one_reads_as_before(cl
     run = _ran(club, "magnitude", minimum=300)
     path = ProjectPaths(club).test_runs_jsonl
     line = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
-    assert line["series"]["values"][-1] == run.measured and line["baseline_series"] is None
+    assert line["series"]["values"][-1] == run.measured and "baseline_series" not in line
     assert set(line["series"]) == {"times", "values"}
 
     # The same run as it was written before runs kept a series: the two keys are not in the line at all.
@@ -184,6 +184,23 @@ def test_the_series_is_in_the_runs_file_and_a_run_without_one_reads_as_before(cl
     assert standing.state == "passed" and standing.run.series is None and standing.run.baseline_series is None
     assert standing.run == run.model_copy(update={"series": None})
     assert standing.run.measured == run.measured
+
+
+def _last_line(root: Path) -> dict:
+    return json.loads(ProjectPaths(root).test_runs_jsonl.read_text(encoding="utf-8").splitlines()[-1])
+
+
+def test_a_run_of_a_kind_that_keeps_no_series_is_written_without_the_keys(club: Path) -> None:
+    """#560: the two fields are written when the output read is a time series "and left out otherwise"."""
+    run = _ran(club, "response-size", changes=[{"target": "Referral rate", "by": "+100%"}], minimum=1)
+    line = _last_line(club)
+    assert line["id"] == run.id and "series" not in line and "baseline_series" not in line
+
+
+def test_a_direction_test_writes_both_series(club: Path) -> None:
+    run = _ran(club, "direction", changes=[{"target": "Referral rate", "to": 0.1}], expect="increases")
+    line = _last_line(club)
+    assert line["id"] == run.id and line["series"] and line["baseline_series"]
 
 
 # ── thinning ─────────────────────────────────────────────────────────

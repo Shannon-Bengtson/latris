@@ -997,7 +997,10 @@ def run_tests(
             model_fingerprint=_model_fingerprint(test, paths), commit=commit, uncommitted_changes=dirty,
             latris_version=latris.__version__, author=author, agent=agent,
         )
-        dump_jsonl_append(run, paths.test_runs_jsonl)
+        # A series is written only when the run kept one: a run of a single value, or of a kind that keeps
+        # none, is the line it was before runs kept a series.
+        absent = {k for k in ("series", "baseline_series") if getattr(run, k) is None}
+        dump_jsonl_append(run, paths.test_runs_jsonl, exclude=absent)
         results.append((test, run))
     touched = [paths.test_runs_jsonl] + ([paths.tests_yaml] if automatic else [])
     questions = _questions_after(paths, results)
