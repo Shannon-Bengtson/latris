@@ -20,6 +20,10 @@ library's side of that, and sets nothing about how the isolation is done:
 - ``run_request`` carries a request out in an empty folder with Latris's own runner. It is what a host's
   sandbox calls: a request and the bytes of its inputs are all it is given.
 
+``start_combine`` hands over the two runs of ``data step combine`` (DATA.md → "Combining steps"): the draft
+tried in place of consecutive steps, and those steps as they are, each a request of its own and each checked
+as any run's results are. The note is one, under the draft's run id, and its state is of the two together.
+
 A run of a recipe that is accepted is recorded as ``data run`` records one: its records appended to
 ``data/runs.jsonl`` and committed. A try is recorded as ``data step try`` records one: a draft on this
 machine, and nothing else.
@@ -46,6 +50,7 @@ from latris.operations import (
     recipe_drafts,
     recipe_edit,
     recipes,
+    step_combine,
     step_identity,
 )
 from latris.operations import datasets as dataset_ops
@@ -59,6 +64,7 @@ from latris.schema import Dataset, new_id
 from latris.schema.common import now_utc
 from latris.schema.fingerprint import fingerprint_from_hex
 from latris.schema.hosted_runs import (
+    ComparedRun,
     RunInput,
     RunRequest,
     RunResults,
@@ -66,7 +72,16 @@ from latris.schema.hosted_runs import (
     SubmittedRun,
     valid_run_id,
 )
-from latris.schema.recipes import CodeIdentity, DraftStep, Environment, Recipe, Step, StepRun, valid_name
+from latris.schema.recipes import (
+    CodeIdentity,
+    Combination,
+    DraftStep,
+    Environment,
+    Recipe,
+    Step,
+    StepRun,
+    valid_name,
+)
 
 if TYPE_CHECKING:
 
@@ -305,7 +320,7 @@ def _end(paths: ProjectPaths, run: SubmittedRun, state: str, error: str | None) 
     """Settle *run* as one that made nothing: ``failed`` or ``cancelled``."""
     ended = run.model_copy(update={"state": state, "error": error, "place": None, "step": None,
                                    "settled_at": now_utc()})
-    if run.kind == "try":
+    if run.kind != "run":
         _uncopy(paths, run)
     _write(paths, ended)
     return ended
@@ -314,16 +329,25 @@ def _end(paths: ProjectPaths, run: SubmittedRun, state: str, error: str | None) 
 # ── Handing a run over ─────────────────────────────────────────────────────────────────────────────────
 
 
-def _submit(runner: Runner, paths: ProjectPaths, request: RunRequest, files: Mapping[str, Path],
-            **noted: Any) -> SubmittedRun:
-    _sweep(paths)
+def _hand_over(runner: Runner, paths: ProjectPaths, request: RunRequest, files: Mapping[str, Path],
+               taken: Sequence[str] = ()) -> str:
+    """Hand *request* to the runner; the id it gives the run, held to being one no other run has (the notes',
+    and *taken*)."""
     run_id: str = _ask("take the run", lambda: runner.submit(request, _reader(files)))
     try:
         valid_run_id(run_id)
     except ValueError as exc:
         raise RunnerError(f"the runner answered with a run id that can't be used: {exc}") from None
-    if paths.data_submitted_run(run_id).exists():
+    if paths.data_submitted_run(run_id).exists() or run_id in taken:
         raise RunnerError(f"the runner answered with run id {run_id!r}, which it gave an earlier run")
+    return run_id
+
+
+def _submit(runner: Runner, paths: ProjectPaths, request: RunRequest, files: Mapping[str, Path],
+            **noted: Any) -> SubmittedRun:
+    _sweep(paths)
+    compared: ComparedRun | None = noted.get("compared")
+    run_id = _hand_over(runner, paths, request, files, [compared.run_id] if compared is not None else [])
     run = SubmittedRun(run_id=run_id, request=request, **noted)
     _write(paths, run)
     return run
@@ -395,7 +419,93 @@ def start_try(
         raise
 
 
+def start_combine(
+    runner: Runner, recipe_query: str, steps: Sequence[str], *, run: str | None = None,
+    inputs: Mapping[str, str] | None = None, params: Mapping[str, Any] | None = None,
+    key: Sequence[str] | None = None, rationale: str | None = None, ai: bool = False,
+    sample: int | None = None, listed: int | None = None, root: Path | None = None,
+) -> SubmittedRun:
+    """Hand the two runs of a combine to *runner*, and note them as one: the step ``data step combine`` would
+    try in place of the consecutive *steps* (``step_combine.combined``, with the same refusals), as a try is
+    handed over, and the recipe as it stands, asked for the last of those steps' output. Both are whole
+    requests, and every step of each runs in the runner: nothing is reused from an earlier run, as nothing is
+    for any handed-over run. Nothing runs here. If the second can't be handed over, the first is cancelled."""
+    from latris.operations import step_view
+
+    sample = step_view.SAMPLE_ROWS if sample is None else sample
+    listed = step_view.LISTED if listed is None else listed
+    for what, value in (("sample", sample), ("listed", listed)):
+        if not 0 <= value <= step_view.MOST:
+            raise ValueError(f"{what} is {value}: give a number from 0 to {step_view.MOST}")
+    paths = require_project(root)
+    recipe = recipes.get_recipe(recipe_query, paths.root)
+    recipe_drafts._sweep(paths)
+    named, step = step_combine.combined(paths, recipe, steps, run=run, inputs=inputs, params=params, key=key,
+                                        rationale=rationale, ai=ai)
+    last = named[-1]
+    after = recipe_drafts.with_draft(recipe, step, last.id)
+    wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
+    if wrong:
+        raise recipes.RecipeError(after.name, wrong)
+    names = {s.name for s in after.steps}
+    reads = [source for source in dict.fromkeys(step.inputs.values()) if source in names and source != step.name]
+    request, files = _request(paths, recipe, [step.name, *reads], draft=step, replaces=last.id)
+    theirs, their_files = _request(paths, recipe, [last.name])
+    basis = recipe_drafts._basis(paths, recipe, step, last.id)
+    compared_as = recipe_drafts._basis(paths, recipe, last, last.id)
+    _sweep(paths)
+    their_id = _hand_over(runner, paths, theirs, their_files)
+    try:
+        return _submit(runner, paths, request, files, kind="combine", basis=basis, sample=sample, listed=listed,
+                       compared=ComparedRun(run_id=their_id, request=theirs, steps=[s.id for s in named],
+                                            names=[s.name for s in named], basis=compared_as))
+    except BaseException:
+        with contextlib.suppress(Exception):  # the run it was to be compared with has nothing to wait for
+            runner.cancel(their_id)
+        raise
+
+
 # ── Following a run ────────────────────────────────────────────────────────────────────────────────────
+
+
+def _asked(runner: Runner, run: SubmittedRun, cancelling: bool = False) -> RunState:
+    """Where *run* stands as the runner says now (or, *cancelling*, once it was asked to stop it). A combine
+    is two runs there, and stands as the two together: ``failed`` or ``cancelled`` as soon as either is,
+    ``finished`` only once both are, ``running`` once either has started (``step`` is the step at work), and
+    otherwise ``queued`` at the place of whichever is nearer the front."""
+    def ask(run_id: str) -> RunState:
+        if cancelling:
+            return _state_of(run_id, _ask("cancel the run", lambda: runner.cancel(run_id), RunState))
+        return _state_of(run_id, _ask("say where the run stands", lambda: runner.state(run_id), RunState))
+
+    mine = ask(run.run_id)
+    if run.compared is None:
+        return mine
+    theirs = ask(run.compared.run_id)
+    for name in ("failed", "cancelled"):
+        if mine.state == name:
+            return mine
+        if theirs.state == name:
+            error = theirs.error if name == "cancelled" else (
+                f"the steps it replaces ({recipes._listed(run.compared.names)}) couldn't be run to compare "
+                f"with: {theirs.error or 'the runner gave no reason'}")
+            return RunState(run_id=run.run_id, state=name, error=error)
+    if mine.state == theirs.state == "finished":
+        return mine
+    if "queued" == mine.state == theirs.state:
+        places = [s.place for s in (mine, theirs) if s.place is not None]
+        return RunState(run_id=run.run_id, state="queued", place=min(places) if places else None)
+    at_work = mine if mine.state == "running" else theirs
+    return RunState(run_id=run.run_id, state="running", step=at_work.step if at_work.state == "running" else None)
+
+
+def _stop_both(runner: Runner, run: SubmittedRun) -> None:
+    """A combine that ended without both its runs finishing has nothing to wait for: ask the runner to stop
+    whichever is still going. Asked once, and what the runner answers changes nothing."""
+    if run.compared is not None:
+        for run_id in (run.run_id, run.compared.run_id):
+            with contextlib.suppress(Exception):
+                runner.cancel(run_id)
 
 
 def follow(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRun:
@@ -406,8 +516,9 @@ def follow(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     run = get_run(run_id, paths.root)
     if run.settled:
         return run
-    state = _state_of(run_id, _ask("say where the run stands", lambda: runner.state(run_id), RunState))
+    state = _asked(runner, run)
     if state.state in ("failed", "cancelled"):
+        _stop_both(runner, run)
         return _end(paths, run, state.state, state.error or ("the runner gave no reason" if state.state == "failed"
                                                               else None))
     return run.model_copy(update={"state": state.state, "place": state.place, "step": state.step})
@@ -428,7 +539,7 @@ def cancel(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     run = get_run(run_id, paths.root)
     if run.settled:
         return run
-    state = _state_of(run_id, _ask("cancel the run", lambda: runner.cancel(run_id), RunState))
+    state = _asked(runner, run, cancelling=True)
     if state.state in ("failed", "cancelled"):
         return _end(paths, run, state.state, state.error)
     return run.model_copy(update={"state": state.state, "place": state.place, "step": state.step})
@@ -448,11 +559,13 @@ def settle(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     try:
         if results.run_id != run_id:
             raise ResultsRefused(f"they are of run {results.run_id!r}")
-        if run.kind == "try":
+        if run.kind != "run":
             _try_stands(paths, run, results)
-        records = accept(paths, run.request, results,
-                         lambda fingerprint: _ask("give an output", lambda: runner.output(run_id, fingerprint)))
-        done = _settle_try(paths, run, records) if run.kind == "try" else _settle_run(paths, run, records)
+        if run.compared is not None:
+            done = _settle_combine(runner, paths, run, results)
+        else:
+            records = accept(paths, run.request, results, _output_reader(runner, run_id))
+            done = _settle_try(paths, run, records) if run.kind == "try" else _settle_run(paths, run, records)
     except _NoDraft as exc:
         return _end(paths, run, "failed", str(exc))
     except ResultsRefused as exc:
@@ -461,6 +574,49 @@ def settle(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
                                    "isolated": results.isolated})
     _write(paths, done)
     return done
+
+
+def _output_reader(runner: Runner, run_id: str) -> ReadObject:
+    return lambda fingerprint: _ask("give an output", lambda: runner.output(run_id, fingerprint))
+
+
+def _settle_combine(runner: Runner, paths: ProjectPaths, run: SubmittedRun, results: RunResults) -> SubmittedRun:
+    """Take both runs of a combine, or neither: the draft's *results* and those of the steps it replaces are
+    each held to their own request (``accept``'s checks), and only when both hold is any output stored. The
+    draft then says what it replaces and whether its output is theirs (``step_combine.combination``), as
+    ``data step combine`` records it."""
+    compared, step = run.compared, run.request.draft
+    assert compared is not None and step is not None
+    theirs = _ask("give the run's results", lambda: runner.results(compared.run_id), RunResults)
+    if theirs.run_id != compared.run_id:
+        raise ResultsRefused(f"they are of run {theirs.run_id!r}")
+    recipe = run.request.recipe
+    named = [s for i in compared.steps for s in recipe.steps if s.id == i]
+    last = named[-1]
+    try:
+        current = recipe_drafts._basis(paths, recipes.get_recipe(recipe.id, paths.root), last,
+                                       last.id) == compared.basis
+    except (LookupError, ValueError, OSError):
+        current = False
+    if not current:
+        raise _NoDraft("a step the draft replaces, its code or the data it reads changed while it ran: combine "
+                       "them again")
+    with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
+        received = Path(scratch)
+        records, objects = _checked(paths, run.request, results, _output_reader(runner, run.run_id), received)
+        try:
+            # The same checks, of the steps as they are; an output both runs made alike is read once.
+            their_records, their_objects = _checked(paths, compared.request, theirs,
+                                                    _output_reader(runner, compared.run_id), received)
+        except ResultsRefused as exc:
+            raise ResultsRefused(f"of the steps it replaces, run to compare with: {exc}") from None
+        _store(paths, received, [*objects, *their_objects])
+    final = their_records[-1]
+    combines = step_combine.combination(
+        paths, named, step, final if final.step == last.name else None,
+        None if final.step == last.name else step_combine.failed(final),
+        records[-1] if records[-1].step == step.name else None, compared.basis)
+    return _settle_try(paths, run, records, combines)
 
 
 def _settle_run(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) -> SubmittedRun:
@@ -497,7 +653,8 @@ def _try_stands(paths: ProjectPaths, run: SubmittedRun, results: RunResults) -> 
                        "try it again")
 
 
-def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) -> SubmittedRun:
+def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun],
+                combines: Combination | None = None) -> SubmittedRun:
     from latris.operations import step_view
 
     request = run.request
@@ -507,7 +664,7 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) 
     last = records[-1]
     draft = DraftStep(id=new_id("draft"), recipe_id=request.recipe.id, recipe=request.recipe.name, step=step,
                       replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied),
-                      code=dict(run.code))
+                      code=dict(run.code), combines=combines)
     recipe_drafts._write(paths, draft)
     view: StepView | None = None
     if last.stored_as is not None and last.output_type == "table":  # a grid's try has no table view
@@ -568,23 +725,36 @@ def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: 
     when and how long, a failed step's error, each check's finding, whether the run was isolated, and the
     description of an output nobody asked for. ``tests/operations/test_recipe_runner.py::HELD`` says which
     of these each field of a record is: a new field is placed there, and held here."""
+    with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
+        records, objects = _checked(paths, request, results, read, Path(scratch))
+        _store(paths, Path(scratch), objects)
+    return records
+
+
+def _checked(paths: ProjectPaths, request: RunRequest, results: RunResults, read: ReadObject,
+             received: Path) -> tuple[list[StepRun], list[str]]:
+    """``accept``'s checks, storing nothing in the project: the records as they may be stored, and the
+    objects of the outputs asked for, read into the store under *received*, a scratch folder. The caller
+    stores them (``_store``) once everything it takes together has held."""
     recipe = request.to_run
     needed = {step.name: step for step in recipes.needed(recipe, request.outputs)}
     if not results.steps:
         raise ResultsRefused("they hold no step's record")
     _held_together(paths, request, recipe, needed, results)
-    with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
-        received = Path(scratch)
-        found = _outputs_asked_for(request, needed, results, received, read)
-        for fingerprint in dict.fromkeys(f for _, objects in found.values() for f in objects):
-            store.put_file(paths.root, store.path(received, fingerprint))  # only once every one of them holds
+    found = _outputs_asked_for(request, needed, results, received, read)
     stored: list[StepRun] = []
     for record in results.steps:
         described, _ = found.get(record.step, ({"stored_as": None}, []))
         # The record's id is given here, as a run here gives one: a runner can't name a record that exists.
         stored.append(_as_requested(request, record, results.isolated).model_copy(
             update={"id": new_id("data-run"), "author": request.author, **described}))
-    return stored
+    return stored, [fingerprint for _, objects in found.values() for fingerprint in objects]
+
+
+def _store(paths: ProjectPaths, received: Path, objects: Iterable[str]) -> None:
+    """Put the checked *objects* under *received* in the project's store: only once every one of them holds."""
+    for fingerprint in dict.fromkeys(objects):
+        store.put_file(paths.root, store.path(received, fingerprint))
 
 
 def _outputs_asked_for(

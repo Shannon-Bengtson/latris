@@ -217,11 +217,33 @@ class RunResults(_Base):
         return valid_run_id(value)
 
 
+class ComparedRun(_Base):
+    """The second run of a combine (DATA.md → "Combining steps"): the steps a combined draft replaces, run as
+    they are by the same runner, so the draft's output can be compared with theirs.
+
+    ``run_id`` is the runner's id for it and ``request`` what was handed over: the recipe as it stands, asked
+    for the last of those steps' output. ``steps`` are the steps the draft replaces, by ID and in order, with
+    their ``names``; ``basis`` is the fingerprint of what they were compared as (``Combination.basis``)."""
+
+    run_id: str
+    request: RunRequest
+    steps: list[str]
+    names: list[str]
+    basis: Fingerprint
+
+    @field_validator("run_id")
+    @classmethod
+    def _run_id(cls, value: str) -> str:
+        return valid_run_id(value)
+
+
 class SubmittedRun(_Base):
     """The server's note of a run it handed to the runner, kept until a day after it ends.
 
-    ``kind`` is ``run`` (a run of the recipe) or ``try`` (a draft step tried). ``request`` is what was handed
-    over. ``state``, ``place``, ``step`` and ``error`` are the run's state as last known. ``settled_at`` is
+    ``kind`` is ``run`` (a run of the recipe), ``try`` (a draft step tried) or ``combine`` (a draft tried in
+    place of consecutive steps, and those steps run as they are beside it: ``compared`` is that second run,
+    and the note's state is of the two together). ``request`` is what was handed over.
+    ``state``, ``place``, ``step`` and ``error`` are the run's state as last known. ``settled_at`` is
     when the run ended for the server: its results were checked and stored, or refused (``state`` is then
     ``failed`` and ``error`` says what was wrong with them), or the runner said it failed or was cancelled.
 
@@ -234,7 +256,7 @@ class SubmittedRun(_Base):
     which the project doesn't hold until the draft is kept."""
 
     run_id: str
-    kind: Literal["run", "try"]
+    kind: Literal["run", "try", "combine"]
     request: RunRequest
     submitted_at: datetime = Field(default_factory=now_utc)
     state: RunStateName = "queued"
@@ -254,11 +276,18 @@ class SubmittedRun(_Base):
     draft: DraftStep | None = None
     view: dict[str, Any] | None = None
     ran: list[str] = Field(default_factory=list)
+    compared: ComparedRun | None = None
 
     @field_validator("run_id")
     @classmethod
     def _run_id(cls, value: str) -> str:
         return valid_run_id(value)
+
+    @model_validator(mode="after")
+    def _two_runs(self) -> SubmittedRun:
+        if (self.kind == "combine") != (self.compared is not None):
+            raise ValueError("a combine, and only a combine, has the run it is compared with ('compared')")
+        return self
 
     @property
     def settled(self) -> bool:
