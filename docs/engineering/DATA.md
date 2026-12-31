@@ -1029,6 +1029,14 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 - **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
   the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
 - **The sample is the first rows**, in the table's order.
+- **The step's own chart is listed beside its output** (`own_chart`; none when the step names no chart),
+  read from the drawings' records and running nothing. It is the drawing `data chart --own` gives, chosen
+  the same way: of the run the recipe would reuse now, or else of the step's newest successful run
+  (`run_id` says which). It gives the function as the recipe names it, its `state` (`made`, with the
+  figure's fingerprint and size; `failed`, with why; `not_drawn`, when no drawing of that run's output is
+  recorded yet), whether it is `current` (drawn by the chart's code as it is now, of a run the recipe would
+  reuse) and whether the figure is `stored_here`, so an app asks only for a figure that is there. The
+  standard charts aren't listed: `data chart` suggests one from the columns named.
 
 **Charts are `latris data chart <recipe> <step> <column>...`** (`operations/charts.py`; the route
 `GET /api/data/recipes/{recipe}/steps/{step}/chart`), from the same record and stored tables, running
@@ -1118,8 +1126,8 @@ step's: that changes nothing about the step.
   origin as it was), and neither does an edit to the chart's file or to the recipe by hand. A recipe's file
   has no `chart` key for a step that names none. Who drew a figure, where and when is on its own record.
 
-Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code; and the step's
-view doesn't list its own chart beside the standard ones. The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
+Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code. The step's view
+says where its own chart stands (above, "For tables"). The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
 `--chart`, `--clear-chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
 since").
 
