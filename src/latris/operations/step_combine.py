@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, recipe_drafts, recipe_edit, recipes, step_identity, step_view
+from latris.operations import _actor, data_kinds, recipe_drafts, recipe_edit, recipes, step_identity, step_view
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.schema import new_id
@@ -254,11 +254,23 @@ def combination(
         difference = f"the steps it replaces made nothing to compare with: step {last.name!r} made no table"
     elif result is None or result.output is None or result.stored_as is None:
         difference = f"it made no table ({result.error if result is not None else 'it did not run'})"
+    elif result.output != expected and not (_a_table(theirs) and _a_table(result)):
+        # Only two tables are read cell by cell: anything else is said to differ, and by what kind it is.
+        difference = (f"it makes {_made(result)}, whose fingerprint isn't that of {_made(theirs)} "
+                      f"{last.name!r} makes: the first difference is named only between two tables")
     elif result.output != expected:
         difference = first_difference(recipes._from_store(paths.root, theirs.stored_as),
                                       recipes._from_store(paths.root, result.stored_as), step.key, last.name)
     return Combination(steps=[s.id for s in named], names=[s.name for s in named], output=expected,
                        difference=difference, basis=basis)
+
+
+def _a_table(record: StepRun) -> bool:
+    return data_kinds.of(record.output_type).name == "table"
+
+
+def _made(record: StepRun) -> str:
+    return data_kinds.of(record.output_type).said
 
 
 def combine_step(

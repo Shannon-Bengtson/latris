@@ -1256,7 +1256,8 @@ itself: every edit in order, a later edit of a cell taking the earlier one's pla
 rationale (its own, or its step's). The try runs both the draft and the named steps on the same inputs (each
 reused when an earlier run still matches its fingerprint) and compares the fingerprints of their outputs:
 the answer says whether they are **identical**, and when not, the first difference (a column, a column's
-type, the number of rows, or a cell, named by its column and its row's key). The draft is discarded, as any draft is, when what it was
+type, the number of rows, or a cell, named by its column and its row's key). Only two tables are compared that way: when
+the outputs aren't both tables (a grid, shapes), the answer says that their fingerprints differ and what each is. The draft is discarded, as any draft is, when what it was
 tried against changes, and also when the steps it replaces change (their code, what it imports, the data they
 read), since the comparison was with them as they were. `data step keep` keeps a
 combined draft only when they were identical, naming the difference otherwise; kept, the named steps are

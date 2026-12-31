@@ -291,3 +291,22 @@ def test_a_combined_step_kept_from_a_template_brings_the_template_tests_as_one_a
     assert step.id not in ids.values()
     assert tests_of(step.id) == shipped
     assert paths.tests_yaml.relative_to(root).as_posix() in git.run_git(["show", "--name-only", "--format=", sha], cwd=root).stdout
+
+
+def test_outputs_that_are_not_both_tables_are_said_to_differ_without_being_read_as_tables(root: Path) -> None:
+    """Only two tables are compared cell by cell (#552): a grid's or shapes' stored output is never read as a
+    table to name a difference, so a combine of such steps answers instead of failing."""
+    paths = ProjectPaths(root)
+    recipe = recipes.get_recipe("roster", root)
+    named, step = step_combine.combined(paths, recipe, ["fix1", "fix2", "fix3"])
+    tried = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], root=root).draft
+    assert tried.run is not None
+    other = "sha256:" + "0" * 64
+    theirs = tried.run.model_copy(update={"output": other, "stored_as": other, "output_type": "grid"})
+    mine = tried.run.model_copy(update={"output_type": "grid"})
+    for a, b, words in ((theirs, mine, "it makes a grid, whose fingerprint isn't that of a grid 'fix3' makes"),
+                        (theirs, tried.run, "it makes a table, whose fingerprint isn't that of a grid 'fix3' makes")):
+        found = step_combine.combination(paths, named, step, a, None, b, tried.basis)
+        assert found.output == other and found.difference is not None and found.difference.startswith(words)
+    same = step_combine.combination(paths, named, step, mine, None, mine, tried.basis)
+    assert same.difference is None and same.output == mine.output
