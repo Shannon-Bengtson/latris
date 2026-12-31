@@ -119,9 +119,11 @@ def build_example(ex: SpatialExample) -> None:
     ex.section("Looking at a step",
                "The heat's anomaly is a grid, kept so it can be looked at: its map preview on a day of the warm "
                "spell late in 2003, which the southern cells show (`data grid` gives its statistics, a slice and "
-               "a cell's whole series). The catchments' tables are tables, seen as any table is.")
+               "a cell's whole series). The catchments' tables are tables, seen as any table is; the view of the table "
+               "made from the grid and the catchments names the command that shows each of its inputs.")
     ex.run(["data", "map", RECIPE, "heat_anomaly", "--at", "time=2003-11-15"])
     ex.run(["data", "step", "show", RECIPE, "heat_by_catchment"])
+    ex.run(["data", "view", RECIPE, "heat_by_catchment", "--sample", "3"])
     ex.run(["data", "view", RECIPE, "heat_lagged", "--sample", "5"])
 
     ex.section("Testing it",
