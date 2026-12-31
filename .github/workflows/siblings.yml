@@ -83,9 +83,24 @@ jobs:
       # The app first (it brings its pinned latris and everything else), then
       # this wheel over it. --force-reinstall: the wheel can carry the version
       # the app already pins, and pip would keep the one from PyPI.
+      #
+      # The app is installed with the versions its own CI installs, when its
+      # checkout has that file (.github/ci-constraints.txt, written by this
+      # repo's scripts/refresh_constraints.py): this check then fails because
+      # of this latris, not because a dependency released something since the
+      # app's last green run. PIP_BUILD_CONSTRAINT gives the file to pip's
+      # build of the app as well, which `-c` doesn't reach. The file has no
+      # line for latris itself, and the wheel's own two installs name no
+      # constraints: what this latris newly needs has to be able to come in.
       - name: Install the app, then this latris over its pin
         run: |
-          python -m pip install -e "app[dev]"
+          if [ -f app/.github/ci-constraints.txt ]; then
+            PIP_BUILD_CONSTRAINT="$PWD/app/.github/ci-constraints.txt" python -m pip install -c app/.github/ci-constraints.txt -e "app[dev]"
+            echo "The app's dependencies are the versions its own CI pins (its .github/ci-constraints.txt)." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python -m pip install -e "app[dev]"
+            echo "The app's checkout has no .github/ci-constraints.txt: its dependencies are the newest versions." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           python -m pip install "$(ls wheel/latris-*.whl)[server,data]"
           python -m pip install --force-reinstall --no-deps wheel/latris-*.whl
           echo "The app pins latris $(cat app/backend-version.txt); testing it against $(python -c 'import latris; print(latris.__version__)') built from ${GITHUB_SHA}." | tee -a "$GITHUB_STEP_SUMMARY"

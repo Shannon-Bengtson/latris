@@ -593,14 +593,9 @@ def own_step_chart(recipe: str, step: str, *, root: Path | None = None) -> StepC
     paths = require_project(root)
     found = recipes.get_recipe(recipe, paths.root)
     wanted = step_view._step(found, step)
-    run, _ = step_view._newest_run(recipes.list_runs(root=paths.root), found, wanted)
-    # The run the recipe would reuse now, where there is one: it is the newest run unless the step's code or
-    # data went back to what an earlier run had, and it says which of the drawings the last run left standing.
-    standing = recipes.standing_run(found, wanted, paths)
-    if standing is not None and not (standing.output and standing.output_type in (None, "table")):
-        standing = None
-    run = standing or run
-    drawing, figure = step_charts.own_chart(paths, found, wanted, run, standing=standing is not None)
+    newest, _ = step_view._newest_run(recipes.list_runs(root=paths.root), found, wanted)
+    run, standing = step_view.run_drawn(paths, found, wanted, newest)
+    drawing, figure = step_charts.own_chart(paths, found, wanted, run, standing=standing)
     assert drawing.size is not None
     note = f"drawn by the step's own chart, {drawing.chart}, on {drawing.started_at:%Y-%m-%d %H:%M} UTC"
     chart = Chart(kind="own", columns=[], how="exact", note=note,

@@ -376,6 +376,27 @@ class ModelTestRegister(SchemaModel):
     tests: list[ModelTest] = Field(default_factory=list)
 
 
+# The most points of a time series a run keeps (``RunSeries``): a longer one is thinned before it is written.
+SERIES_POINTS = 200
+
+
+class RunSeries(SchemaModel):
+    """The output a run read its number from, over the model's run: what a figure of the run draws.
+
+    At most :data:`SERIES_POINTS` points. A longer series is thinned evenly before it is written, keeping its
+    first and last points and the points the number was read at (``operations.test_kinds.thin``), so it is a
+    picture of the run and not the whole of it."""
+
+    times: list[float]  # on the model's own clock
+    values: list[float]  # in the run's ``units``
+
+    @model_validator(mode="after")
+    def _one_value_a_time(self) -> RunSeries:
+        if not self.times or len(self.times) != len(self.values):
+            raise ValueError("a series has a value for each time, and at least one")
+        return self
+
+
 class ModelTestRun(SchemaModel):
     """One run of one test. Never edited and never removed: a failure stays on the record."""
 
@@ -385,6 +406,11 @@ class ModelTestRun(SchemaModel):
     measured: float | None = None  # what was read, in the model's own units
     baseline: float | None = None  # the same output before the changes, when the test compares the two
     units: str | None = None
+    # The time series ``measured`` was read from, and the one ``baseline`` was, when the output read runs over
+    # time: None for an output that is a single value, a kind of test that reads more than one output, and
+    # every run recorded before runs kept one.
+    series: RunSeries | None = None
+    baseline_series: RunSeries | None = None
     detail: str = ""  # the outcome in a sentence: what was read against what was required
     # A test against data whose held-out rows the model had already been fitted to outside the test: the
     # outcome stands, and is not out of sample.
@@ -411,6 +437,8 @@ __all__ = [
     "ModelTestRun",
     "Observation",
     "Retirement",
+    "RunSeries",
+    "SERIES_POINTS",
     "STEP_STATISTICS",
     "Setup",
     "StepChange",

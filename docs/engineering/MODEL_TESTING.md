@@ -93,6 +93,36 @@ decide: the measure can't be computed, fewer rows than the person's minimum,
 the model failed to run). A test's state adds **waived** and **not run**
 (never run, or not since what it reads changed).
 
+### What a run keeps of a time series
+
+A run records the one number it judged (`measured`, and `baseline` for the
+same output before the test's changes). When that number was read from an
+output that runs over time (a system dynamics variable: its final value, or
+the test's `metric`), the run also keeps the series it was read from, so a
+figure can draw the run as it was judged, the curve against its band and not
+only a point:
+
+- **`series`**: the `times` (on the model's own clock) and `values` (in the
+  run's `units`) the measured number was read from.
+- **`baseline_series`**: the same for the reading before the test's changes,
+  on a test that compares the two.
+
+| | |
+|---|---|
+| Which kinds | `magnitude`, `direction`, `extreme-condition`, `limiting-case` and `published-value`: the kinds that read one output. `direction` keeps both series; the others keep `series`, of the run with the test's changes made |
+| When | Only when the output read is a time series (`predictors.Run.series`: the predictor hands back the series a measure was taken from). An output that is a single value keeps none, and so does a run that could not be made, one whose series holds a value that isn't a finite number, or one read with the `mean` or `total` metric (below) |
+| Which kinds don't | `monotonic`, `response-size`, `ordering`, `agreement` and `choice` (more than one reading, or none over time), tests of a step, and tests against data: they record as before |
+| How much | At most `schema.model_tests.SERIES_POINTS` points. A longer series is thinned (`test_kinds.thin`): points taken evenly along it, always with the first and the last, the highest and the lowest, and, for a number read `at:T`, the two points T lies between |
+| What the kept series gives | The final value, the peak, its time, the minimum and the value at a time are the same read from the kept series as from the whole run. `measured` is always the number judged, read from the whole run; a series no longer than the limit is kept whole |
+| `mean` and `total` | A test read with either keeps no series, and records as before runs kept one: a mean or a total is of every point of the run, and no 200 of its points give it again. Whether such a run should keep a series, and on what terms, waits on [#564](https://github.com/Shannon-Bengtson/latris/issues/564); runs are never rewritten, so none is kept meanwhile |
+| In the file | In `tests/runs.jsonl` the two keys are written only when the run kept a series: a run without one is the line it was before runs kept a series. The API and `--json` give every run both fields, `null` when there is none |
+| Older runs | A run recorded before runs kept a series has neither field and reads as it always did. Runs are never rewritten, so it gains one only when the test is run again |
+
+Both fields are optional and nothing requires them: a reader that wants the
+curve falls back to the number. Guarded by
+`tests/operations/test_test_series.py` and, for the stored shape,
+`tests/schema/test_model_tests.py`.
+
 ### Rules the record holds to
 
 | Rule | Why | Guarded by (`tests/operations/test_model_tests.py` unless named) |
@@ -326,7 +356,8 @@ place of a model type's setup and observation:
   or a registered `dataset`. `dates` names the columns of rows or of a CSV
   file to read as dates. A fixture `file` that is NetCDF hands the step a
   grid, read whole and as a run hands one over (DATA.md → "Grids"), so it is
-  kept small. Every input the step's function requires must be
+  kept small; one that is GeoJSON or a GeoPackage hands it shapes, read as a
+  dataset of shapes is (DATA.md → "Shapes"). Every input the step's function requires must be
   given: the test never reads the recipe's own data.
 - **Its settings** are the step's own, as the recipe has them. A test that
   came with a template states its own (`params`), since it holds the
@@ -377,7 +408,7 @@ with known answers (`step_templates/_tests.yaml`). Adding a step from a
 template, or keeping a draft of one, writes them into the register as tests
 of that step, in the same commit, recorded as `imported`; nothing runs until
 `latris test run`. A fixture file one of them names (a grid template's small
-NetCDF files, `step_templates/_fixtures/`) is copied to the path the test
+NetCDF files, and the area-weighted mean's GeoJSON file of regions, `step_templates/_fixtures/`) is copied to the path the test
 gives, under `tests/fixtures/`, in that commit too, unless the project
 already holds a file there, which is left as it is. They pass on the template as shipped, and one fails when
 an edit to the project's copy changes what it holds.
@@ -535,8 +566,9 @@ not a person's model.
 - Running step tests where Latris is hosted: with a host's runner
   ([#397](https://github.com/Shannon-Bengtson/latris/issues/397)). A step
   test hands a step a grid from a NetCDF fixture file only
-  ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)): a
-  registered grid dataset isn't handed to one, nor are shapes.
+  ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)), and shapes
+  from a GeoJSON or GeoPackage one only: a registered grid or shapes dataset
+  isn't handed to one.
 
 ## Sources
 

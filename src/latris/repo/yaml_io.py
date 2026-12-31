@@ -333,14 +333,15 @@ def load_model_from_string(cls: type[T], text: str) -> T:
     return cls.model_validate(data)
 
 
-def dump_jsonl_append(record: BaseModel, path: Path) -> None:
+def dump_jsonl_append(record: BaseModel, path: Path, *, exclude: set[str] | None = None) -> None:
     """Append a single pydantic record to a JSONL file (one record per line).
 
-    No atomic guarantees — append-only files accept partial tails as a natural
+    ``exclude`` names fields left out of the line (a record whose optional fields are written only when they
+    hold something). No atomic guarantees — append-only files accept partial tails as a natural
     consequence of being append-only. UTF-8 and LF explicit.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(record.model_dump(mode="json"), ensure_ascii=False)
+    line = json.dumps(record.model_dump(mode="json", exclude=exclude or None), ensure_ascii=False)
     with open(path, "a", encoding="utf-8", newline="") as f:
         f.write(line + "\n")
 

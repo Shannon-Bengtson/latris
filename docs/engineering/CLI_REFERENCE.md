@@ -1254,6 +1254,13 @@ step"). It reads the run's record and the stored tables and runs no step. It giv
 - **the checks** (`checks`): what each check the step lists found on that run's output, as the run's
   record has it (`check`, `params`, `passed`, `problems`); none for a step that lists no check. A check
   that fails makes its run a failed one, so the results beside a `failed_since` are those of the run shown.
+- **the step's own chart** (`own_chart`, null when the step names none): the drawing `data chart --own`
+  gives, chosen the same way. `chart` (the function as the recipe names it), `run_id` (the step's run it is
+  of: the one the recipe would reuse now, or else the newest successful one), `state` (`made`, `failed` or
+  `not_drawn`), `current` (drawn by the chart's code as it is now, of a run the recipe would reuse), and, of
+  the drawing, `chart_run_id`, `drawn_at`, and either `figure` (its fingerprint), `size` (bytes of Plotly
+  JSON) and `stored_here` (in this project's store, so `data chart --own` can give it), or `error`. Nothing
+  is drawn.
 
 Counts, statistics and the lists of changes are worked out over every row; only the rows shown are a
 sample, and they are labelled so (`sample.sampled`, and `whole_table` and `sampled` name the parts of the
@@ -1910,6 +1917,13 @@ latris test waive <id> --rationale "..."          # a person accepts a failure: 
 latris test retire <id> --rationale "..."         # off the active list, kept on the record with its runs
 latris test remove <id>                           # only a test that has never run
 ```
+
+In `--json`, a run (`last_run`, and each of `test show`'s `runs_history`)
+gives `measured` and, when that number was read from a time series, the
+series itself: `series` (`times`, `values`), and
+`baseline_series` on a test that compares before and after. Which kinds keep
+one, and how a long series is thinned:
+[MODEL_TESTING.md](MODEL_TESTING.md) → "What a run keeps of a time series".
 
 `--observe` names an output of the model by its factor's label; `--change`
 moves an input by an amount relative to the model's own value (`+20%`,

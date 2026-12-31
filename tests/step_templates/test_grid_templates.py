@@ -20,7 +20,7 @@ from latris.step_templates.anomaly import anomaly
 from latris.step_templates.climatology import climatology
 
 FOLDER = Path(__file__).parents[2] / "src" / "latris" / "step_templates"
-GRID_TEMPLATES = ["anomaly", "climatology"]
+GRID_TEMPLATES = ["anomaly", "area_weighted_mean", "climatology"]
 
 
 def calendar_field(first: str = "2000-01-01", last: str = "2005-12-31") -> xr.Dataset:
@@ -244,7 +244,8 @@ def _shared(name: str) -> str:
 
 
 def test_the_shared_helpers_are_the_same_in_every_grid_template() -> None:
-    assert _shared("anomaly") == _shared("climatology"), "copy the shared block of climatology.py into anomaly.py"
+    for name in ("anomaly", "area_weighted_mean"):
+        assert _shared(name) == _shared("climatology"), f"copy the shared block of climatology.py into {name}.py"
 
 
 def test_the_grid_templates_are_listed_with_the_others() -> None:
