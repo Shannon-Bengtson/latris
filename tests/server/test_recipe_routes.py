@@ -563,7 +563,8 @@ def test_the_template_list_gives_every_template_with_its_inputs_and_settings(cli
     assert r.status_code == 200, r.text
     listed = {t["name"]: t for t in r.json()}
     assert listed["rank"]["settings"] == client.get("/api/data/templates/rank").json()["settings"]
-    grids = {"climatology": ["field"], "anomaly": ["field", "climatology"]}  # the grid templates take grids
+    grids = {"climatology": ["field"], "anomaly": ["field", "climatology"],  # the grid templates take grids
+             "area_weighted_mean": ["field", "regions"]}  # and shapes beside one
     for name, template in listed.items():
         assert template["inputs"] == grids.get(name, ["table"]) and template["summary"]
         for setting in template["settings"]:

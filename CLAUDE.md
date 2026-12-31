@@ -772,7 +772,12 @@ regenerate
 [`worked_example/worked_example_output.md`](./worked_example/worked_example_output.md).
 Commit both the script change and the updated transcript. A feature that
 isn't in the worked example isn't done. The transcript is living
-documentation — it always shows the tool's full current capabilities.
+documentation — it always shows the tool's full current capabilities. The spatial worked example
+(`worked_example/spatial_example.py`, its own transcript and the small data
+it ships in `worked_example/spatial_data/`; `pytest
+tests/test_spatial_example.py --slow` regenerates it) carries gridded fields
+and regions through to a bound table, built on the same harness: a change
+to what it runs regenerates it too.
 
 The transcript is reproducible: two runs on the same commit write the same
 bytes. `tests/test_worked_example_reproducible.py` checks each reader of the

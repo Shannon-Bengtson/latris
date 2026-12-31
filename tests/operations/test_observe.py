@@ -351,6 +351,22 @@ def test_a_parquet_read_through_pyarrow_is_not_seen(root: Path) -> None:
     assert not [s for s in run.observed.seen if "extra.parquet" in s.what]
 
 
+@pytest.mark.parametrize("suffix", [".shp", ".gpkg", ".geojson"])
+def test_shapes_read_through_pyogrio_are_not_seen(tmp_path: Path, suffix: str) -> None:
+    """DATA.md's table (latris#372): pyogrio reads a file through GDAL, in compiled code, which raises no
+    audit event, so the rule can't stop it, whatever the format. If this starts failing, the table can say
+    more."""
+    gpd = pytest.importorskip("geopandas")
+    pyogrio = pytest.importorskip("pyogrio")
+    shapely = pytest.importorskip("shapely")
+
+    place = tmp_path / f"extra{suffix}"
+    gpd.GeoDataFrame({"a": [1]}, geometry=[shapely.box(0, 0, 1, 1)], crs="EPSG:4326").to_file(place)
+    with _observe.listening(tmp_path / "project", step="reads_shapes") as observed:
+        assert len(pyogrio.read_dataframe(place)) == 1
+    assert observed().seen == []
+
+
 def test_a_started_process_is_stopped_before_it_reads(root: Path) -> None:
     run = _run(root, "child_reads")
     assert not run.succeeded
@@ -451,6 +467,31 @@ def test_a_file_opened_again_is_listed_once(tmp_path: Path) -> None:
         for _ in range(3):
             open(place, encoding="utf-8").close()  # noqa: SIM115 - each open is the event under test
     assert [(s.kind, s.what, s.mode) for s in observed().seen] == [("file", "extra.csv", "read")]
+
+
+def test_python_s_own_standard_library_zip_is_python_s_own(tmp_path: Path, monkeypatch) -> None:
+    """``sys.path`` names the standard library as one zip (``python313.zip``) beside Python's library folder,
+    whether or not it is there, and the import system looks in it: that open is Python's own, never a step's
+    read (latris#372, where it showed in a step's record as a file outside the project). A zip of the same
+    name anywhere else is a file like any other, noted and stopped."""
+    name = f"python{sys.version_info.major}{sys.version_info.minor}.zip"
+    home = tmp_path / "python"
+    own, same_name = home / "lib" / name, tmp_path / "project" / "data" / name
+    for archive in (own, same_name):
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        archive.write_bytes(b"PK")
+    monkeypatch.setattr(sys, "base_prefix", str(home))
+    monkeypatch.setattr(sys, "base_exec_prefix", str(home))
+    monkeypatch.setattr(sys, "path", [*sys.path, str(own), str(same_name)])
+    with _observe.listening(tmp_path / "project") as observed:
+        open(own, "rb").close()  # noqa: SIM115 - each open is the event under test
+        open(same_name, "rb").close()  # noqa: SIM115
+    assert [s.what for s in observed().seen] == [f"data/{name}"]
+    with _observe.listening(tmp_path / "project", step="peeks") as listener:
+        open(own, "rb").close()  # noqa: SIM115
+        with pytest.raises(_observe.StepStopped):
+            open(same_name, "rb").close()  # noqa: SIM115
+    assert listener.stopped is not None and name in listener.stopped
 
 
 def test_a_file_read_inside_a_child_process_is_not_seen(tmp_path: Path) -> None:

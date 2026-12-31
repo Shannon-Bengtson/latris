@@ -140,6 +140,12 @@ Latris's methods in a report or paper; the report's "Methods and
 foundations" section and `latris foundations` are generated from the same
 source of truth (`src/latris/operations/foundations.py`).
 
+### Walk-throughs
+
+[`SPATIAL_DATA.md`](SPATIAL_DATA.md) — from daily gridded fields and a set
+of regions to a table of regional anomalies and their lags, bound to factors
+of a model: the spatial worked example, in words.
+
 ### Engineering (`engineering/`)
 
 How it's built. For developers working on the codebase — and for AI

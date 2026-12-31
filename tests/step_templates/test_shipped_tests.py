@@ -114,7 +114,7 @@ def test_a_draft_kept_from_a_template_comes_with_its_tests(project: Path) -> Non
 
 # ── the grid templates' tests, and the fixture files they name (latris#507) ──────────────────────────
 
-GRID_TEMPLATES = ("anomaly", "climatology")
+GRID_TEMPLATES = ("anomaly", "area_weighted_mean", "climatology")
 
 
 def _fixture_names() -> dict[str, set[str]]:
@@ -129,10 +129,12 @@ def test_every_fixture_a_shipped_test_names_ships_and_is_named_for_its_template(
     for template, files in named.items():
         for rel in files:
             folder, _, name = rel.rpartition("/")
-            assert folder == "tests/fixtures" and name.startswith(f"{template}_") and name.endswith(".nc"), rel
+            assert folder == "tests/fixtures" and name.startswith(f"{template}_") and name.endswith(
+                (".nc", ".geojson")), rel
     shipped = resources.files("latris.step_templates").joinpath("_fixtures")
     assert sorted(f.name for f in shipped.iterdir()) == sorted(
-        rel.rpartition("/")[2] for files in named.values() for rel in files) == sorted(_fixtures.FIXTURES)
+        rel.rpartition("/")[2] for files in named.values() for rel in files) == sorted(
+        [*_fixtures.FIXTURES, *_fixtures.SHAPES])
 
 
 @pytest.mark.parametrize("name", sorted(_fixtures.FIXTURES))
@@ -147,6 +149,21 @@ def test_a_shipped_fixture_holds_what_its_function_makes(name: str) -> None:
     finally:
         shipped.close()
     assert (_fixtures.SHIPPED / name).stat().st_size < 40_000  # it is committed with every project that uses it
+
+
+@pytest.mark.parametrize("name", sorted(_fixtures.SHAPES))
+def test_a_shipped_shapes_fixture_holds_what_its_function_makes(name: str) -> None:
+    """Read as a dataset of shapes is (``_shapes.read``), it holds the regions its function makes, in their
+    coordinate system."""
+    from latris.operations import _shapes
+
+    shipped, _ = _shapes.read_file(_fixtures.SHIPPED / name, "geojson")
+    made = _fixtures.SHAPES[name]()
+    assert list(shipped.columns) == list(made.columns)
+    assert list(shipped["name"]) == list(made["name"])
+    assert all(a.equals(b) for a, b in zip(shipped.geometry, made.geometry, strict=True))
+    assert shipped.crs.equals(made.crs, ignore_axis_order=True)
+    assert (_fixtures.SHIPPED / name).stat().st_size < 4_000
 
 
 def test_a_grid_template_s_fixtures_come_with_it_in_the_commit_that_adds_the_step(project: Path) -> None:
