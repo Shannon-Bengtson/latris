@@ -65,7 +65,8 @@ Start at [README.md](./README.md) and [docs/README.md](./docs/README.md).
   installed wheel; TESTING.md → "The built wheel"), `refresh_constraints.py`
   (writes `.github/ci-constraints.txt`, the exact versions CI installs for the
   tests, and says what a refresh would move; a change to `pyproject.toml`'s
-  dependencies runs it with `--keep`; TESTING.md → "What CI installs"), `pr_review.py`
+  dependencies runs it with `--keep`; it writes the app's file of the same
+  name too; TESTING.md → "What CI installs"), `pr_review.py`
   (the second review of a pull request; see "A second review of every pull
   request"), `release_report.py` (the issue a failed release opens; see
   "Versioning"), `publish_repeat.py` (asked by Publish's first job: whether
@@ -924,7 +925,8 @@ repo green. Publish's first job, `siblings` (`.github/workflows/siblings.yml`),
 builds the wheel from the commit being released and runs against it the app's
 Python tests and GUI typecheck (API types regenerated from that latris) and the
 examples' gallery and library build, rendered by the app commit the examples
-pin. Nothing is published unless it passes (and from Actions, nothing is
+pin. The app is installed with the versions its own CI pins, when its checkout
+has that file (TESTING.md → "Before a release: the siblings"). Nothing is published unless it passes (and from Actions, nothing is
 bumped or tagged). The app marks `follows_latris` the tests that fail only
 because latris has something new the app hasn't added yet (a model type
 without a figure, a command without a chat tool, a fixture of what latris

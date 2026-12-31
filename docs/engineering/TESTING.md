@@ -153,6 +153,7 @@ what to do.
 | `tests/server/test_routes_are_tested.py` | Every server route is named by some test. Only latris's own routes count: routes a plugin adds (`latris.server_plugins`) are tested where the plugin lives. The routes latris itself adds when a host supplies a runner for recipes aren't in a server with no plugin, so this guard doesn't see them: `tests/server/test_recipe_runner_routes.py` tests each, with `tests/testing/fake_runner.py` registered by a test plugin. |
 | `tests/test_worked_example_coverage.py` | Every CLI command appears in the worked example. |
 | `tests/test_ci_constraints.py` | CI installs pinned versions: every install step of `ci.yml` that feeds the tests names `.github/ci-constraints.txt` and gives it to pip's builds (the `build` job, which tries the wheel against the newest versions, doesn't), and the file has one pin, inside `pyproject.toml`'s range, for every package the `server`, `data` and `dev` extras, the core install and the build name, on each system and Python CI runs ("What CI installs"). |
+| `tests/test_siblings_workflow.py` | The release's check of the app (`siblings.yml`) installs the app with the app's own constraints file when its checkout has one, gives the file to pip's build of the app, installs an app without the file as before, and never holds this latris's wheel to it. |
 | `tests/operations/test_formalisms.py` | Every model type is complete: its plugin, spec field, analyses, foundations entry, help topic. |
 | `tests/test_no_type_branches.py`, `tests/operations/test_no_type_branches.py` | Shared code doesn't branch on a model type's name (the first scans the whole package outside each type's own modules; the second the shared layers — operations, exporters, server, ai, diff — with a wider pattern). Both take the type ids from the registry. |
 | `tests/test_no_type_tables.py` | Shared code doesn't *name* a model type either: nothing defaults to a type (`or "cld"`, `.get(…, "cld")`, a parameter or field defaulting to one) except the one exception listed with why, and type ids written as literals in shared code — a dict keyed by type, an `applies_to=(…)` tuple, a data path in a module that isn't the type's — only go down (ratchet below). A module belongs to the types whose formalism declares it as `cli`/`routes`, that it registers, whose id or command name its path carries, or that the guard's `OWNED` names with why. |
@@ -377,7 +378,13 @@ The script needs `uv` on the machine it runs on (`pip install uv`): uv resolves 
 system at once, where pip resolves only for the one it runs on. Installing from the file is plain pip.
 `--check` exits 0 when the file is the newest the ranges allow, 1 when something would move and 2 when
 it couldn't tell. `--project` and `--file` point it at another project's `pyproject.toml` and file; the
-file's first lines hold the extras it is for, and a tool pinned beside them (`--also`).
+file's first lines hold the extras it is for, and a tool pinned beside them (`--also`). The app keeps
+such a file for its own CI, written by this script, and the check of the app before a release installs
+the app with it ("Before a release: the siblings", below). `--without NAME` leaves one package's own
+line out of a file while still pinning what that package needs: it is for a project that holds a
+package to one exact version itself and follows its releases, as the app does latris, where a line in
+the file would refuse the very install that moves the version. The file's `# without:` line keeps the
+name.
 
 - **A change that adds a dependency or changes a range** in `pyproject.toml` runs `--keep` and commits
   the file with it. `tests/test_ci_constraints.py` fails until it does, and says so.
@@ -395,6 +402,7 @@ package those extras, the core install and the build name, inside its range, on 
 of the matrix). `tests/test_refresh_constraints.py` runs the script against a made-up index, with the
 real resolver: CI's test job installs `uv` and sets `LATRIS_TEST_NEEDS_UV`, so there those tests can't
 be skipped; where the suite runs without `uv` (a machine that hasn't it, another workflow) they are.
+`tests/test_siblings_workflow.py` holds the release's check of the app to the app's file (below).
 
 ## The built wheel
 
@@ -425,6 +433,18 @@ app's Python tests and GUI typecheck (with API types regenerated from that latri
 gallery and library build. Publish runs it first and stops if it fails (CLAUDE.md → "The four repos and
 a release"). To try a change against the siblings before it merges, run it on the branch:
 `gh workflow run siblings.yml --ref <branch>`. It changes nothing in any repo.
+
+The app is installed there with the versions its own CI installs: the app's checkout has a constraints
+file of its own (`.github/ci-constraints.txt`, written by `scripts/refresh_constraints.py` here; "What
+CI installs", above), and the step that installs the app names it (`pip install -c`, and
+`PIP_BUILD_CONSTRAINT` for pip's build of the app) whenever the checkout has one. So the check stops a
+release because of this latris, not because a dependency of the app released something since the app's
+last green run. That file has no line for latris, and the wheel being tried is then installed over the
+app's pin with no constraints, so a dependency this latris newly needs, or needs newer, still comes in.
+An app checkout without the file is installed as before, with the newest versions; the run's summary
+says which it was. `tests/test_siblings_workflow.py` holds this, on the workflow's text and by running
+the step's script with a stand-in for `python`. The examples are installed from their own
+`requirements.txt`, as their build installs them.
 
 ## When `main` is red
 

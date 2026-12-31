@@ -5,7 +5,8 @@ over them; nothing is fetched. The script's resolver (uv) is the real one: what 
 weekly refresh runs. Held here: a refresh pins the newest version each range allows, for every Python and
 system at once (a version only newer Pythons can use, a package only Windows needs); ``--check`` says what
 would move and changes nothing; ``--keep`` pins what is new and moves nothing else; and a failure leaves
-the file as it was and says why.
+the file as it was and says why; and ``--without`` leaves out the line of a package the project pins
+itself, keeps what that package needs, and is remembered by the file.
 """
 
 from __future__ import annotations
@@ -201,6 +202,50 @@ def test_another_file_and_project_are_named(made_up, tmp_path: Path) -> None:  #
     assert not made_up.file.exists()
 
 
+def test_a_package_the_project_pins_itself_is_left_out_and_what_it_needs_is_kept(made_up, capsys, monkeypatch) -> None:  # noqa: ANN001
+    """A project that names ``core==1.0`` and follows core's releases: the file holds what core needs and
+    no line for core, so the change that moves the project to ``core==1.1`` installs with the same file."""
+    wheel(made_up.index, "core", "1.0", requires=("gamma>=1",))
+    wheel(made_up.index, "core", "1.1", requires=("gamma>=1",))
+    pyproject(made_up.project, dependencies='"alpha>=1,<3", "core==1.0"')
+    assert made_up("--extra", "dev", "--without", "core") == 0
+    assert "- core" not in capsys.readouterr().out
+    found = refresh.parse(made_up.file.read_text(encoding="utf-8"))
+    assert found.without == ("core",)
+    assert "# without: core\n" in made_up.file.read_text(encoding="utf-8")
+    assert not any(refresh.name_of(pin) == "core" for pin in found.pins)
+    assert "gamma==1.0" in found.pins  # what core needs, on every system now, is pinned all the same
+
+    # Left out, it would have been a line: the option is what keeps it away.
+    assert made_up("--file", str(made_up.project / "with.txt"), "--extra", "dev") == 0
+    assert "core==1.0" in pins(made_up.project / "with.txt")
+
+    # The file remembers the name: a check, a later refresh and --keep all leave the line out.
+    before = made_up.file.read_bytes()
+    assert made_up("--check") == 0
+    pyproject(made_up.project, dependencies='"alpha>=1,<3", "core==1.1"')  # the project moved to core's release
+    assert made_up("--check") == 0  # and the file has nothing to say about it
+    assert made_up("--keep") == 0
+    assert made_up.file.read_bytes() == before
+    wheel(made_up.index, "gamma", "1.1")
+    monkeypatch.setattr(refresh, "today", lambda: LATER)
+    assert made_up() == 0
+    later = refresh.parse(made_up.file.read_text(encoding="utf-8"))
+    assert later.without == ("core",) and "gamma==1.1" in later.pins
+    assert not any(refresh.name_of(pin) == "core" for pin in later.pins)
+
+
+def test_leaving_a_package_out_of_a_file_that_had_it_rewrites_the_file(made_up, capsys) -> None:  # noqa: ANN001
+    assert made_up("--extra", "dev") == 0
+    assert "beta==1.1" in pins(made_up.file)
+    capsys.readouterr()
+    assert made_up("--keep", "--without", "beta") == 0
+    assert "- beta: no longer installed (was 1.1)" in capsys.readouterr().out
+    found = refresh.parse(made_up.file.read_text(encoding="utf-8"))
+    assert found.without == ("beta",) and not any(pin.startswith("beta") for pin in found.pins)
+    assert "gamma==1.0 ; sys_platform == 'win32'" in found.pins
+
+
 def test_without_uv_it_says_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:  # noqa: ANN001
     pyproject(tmp_path)
     monkeypatch.setattr(refresh, "find_uv", lambda: None)
@@ -236,6 +281,9 @@ def test_the_file_reads_back_as_it_was_written() -> None:
     found = refresh.Constraints(DAY, ("server", "dev"), ("uv",), ("a==1", "b==2 ; sys_platform == 'win32'"))
     assert refresh.parse(refresh.render(found)) == found
     assert refresh.parse(refresh.render(found._replace(also=()))).also == ()
+    left_out = found._replace(without=("latris",))
+    assert refresh.parse(refresh.render(left_out)) == left_out
+    assert "# without:" not in refresh.render(found)  # a file that leaves nothing out reads as it always did
 
 
 def test_the_oldest_python_is_read_from_the_project(tmp_path: Path) -> None:
