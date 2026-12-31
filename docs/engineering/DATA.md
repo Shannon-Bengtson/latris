@@ -958,6 +958,8 @@ Views go by data type, not by operation.
   the view opens there.
 - **A draft step**, a new or edited one, is run on the working extent and shown before it joins the
   recipe: kept or discarded. A step an AI writes arrives as a draft.
+- **Each input is shown by its own kind's view.** A table's view of a step that read a grid or shapes
+  names the input's kind and the command that shows it, and says so of a lazy grid nobody kept.
 - **The same numbers reach the CLI and the chat**, so an AI that adds a step reads what it did.
 - A step can declare its own view where the default isn't the one that makes it reviewable.
 
