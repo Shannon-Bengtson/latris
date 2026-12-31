@@ -507,7 +507,7 @@ or leaves out one it can.
 | Exclusions | `ExclusionLog` | `provenance/exclusions.yaml` |
 | Tests against outcomes (claims, and what happened) | `PredictionLog` | `provenance/predictions.yaml` |
 | Tests of the model | `ModelTestRegister` | `tests/tests.yaml` |
-| Test runs | `ModelTestRun` (one per line, append-only) | `tests/runs.jsonl` |
+| Test runs | `ModelTestRun` (one per line, append-only; with the `RunSeries` its number was read from when the output runs over time: MODEL_TESTING.md → "What a run keeps of a time series") | `tests/runs.jsonl` |
 | Person input at checkpoints (and the pace) | `PersonInputLog` | `provenance/person-input.yaml` |
 | Challenges | `ChallengeLog` | `provenance/challenges.yaml` |
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |

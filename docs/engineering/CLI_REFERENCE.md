@@ -1918,6 +1918,13 @@ latris test retire <id> --rationale "..."         # off the active list, kept on
 latris test remove <id>                           # only a test that has never run
 ```
 
+In `--json`, a run (`last_run`, and each of `test show`'s `runs_history`)
+gives `measured` and, when that number was read from a time series, the
+series itself: `series` (`times`, `values`), and
+`baseline_series` on a test that compares before and after. Which kinds keep
+one, and how a long series is thinned:
+[MODEL_TESTING.md](MODEL_TESTING.md) → "What a run keeps of a time series".
+
 `--observe` names an output of the model by its factor's label; `--change`
 moves an input by an amount relative to the model's own value (`+20%`,
 `-5`), `--set` sets it to a value or observes a state, and `--do` makes a
