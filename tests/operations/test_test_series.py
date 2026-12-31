@@ -100,22 +100,35 @@ def test_the_metric_a_test_names_read_from_the_kept_series_is_the_number_judged(
 
 
 @pytest.mark.parametrize("metric", ["mean", "total", " Mean "])
-def test_a_test_read_with_a_mean_or_a_total_keeps_no_series_while_564_is_open(club: Path, metric: str) -> None:
-    """No 200 of the run's 385 points give its mean or total again, and whether a run may keep a series that
-    doesn't is the founder's question (#564): until it is answered such a run records as before this piece."""
+def test_a_test_read_with_a_mean_or_a_total_keeps_the_run_s_shape_and_is_judged_on_the_whole_run(
+        club: Path, metric: str) -> None:
+    """The founder's answer to #564: the kept series is the curve to draw. No 200 of the run's 385 points give
+    its mean or total again, so the number judged stays the whole run's and is not worked out from them."""
     run = _ran(club, "magnitude", observe={"target": "Members", "metric": metric}, minimum=0)
     area = (_members(MONTHS) - 100) / 0.05  # the integral of 100·exp(0.05·t) over 24 months
-    whole = metric.strip().lower() == "total"
-    assert run.measured == pytest.approx(area if whole else area / MONTHS, rel=1e-4)
-    assert run.series is None and run.baseline_series is None
+    name = metric.strip().lower()
+    assert run.measured == pytest.approx(area if name == "total" else area / MONTHS, rel=1e-4)
+    s = run.series
+    assert s is not None and run.baseline_series is None
+    assert len(s.times) <= SERIES_POINTS and (s.times[0], s.times[-1]) == (0.0, MONTHS) and _even(s.times)
+    assert all(v == pytest.approx(_members(t), rel=1e-6) for t, v in zip(s.times, s.values, strict=True))
+    again = measure(s.times, s.values, name)
+    assert again != run.measured  # not the same number …
+    assert again == pytest.approx(run.measured, rel=1e-4)  # … though close, for a curve this smooth
     line = _last_line(club)
-    assert line["id"] == run.id and "series" not in line and "baseline_series" not in line
+    assert line["id"] == run.id and line["series"] == {"times": s.times, "values": s.values}
+    assert "baseline_series" not in line
 
 
-def test_a_direction_test_read_with_a_mean_keeps_neither_series(club: Path) -> None:
+def test_a_direction_test_read_with_a_mean_keeps_both_series(club: Path) -> None:
     run = _ran(club, "direction", observe={"target": "Members", "metric": "mean"},
                changes=[{"target": "Referral rate", "to": 0.1}], expect="increases")
-    assert run.outcome == "passed" and run.series is None and run.baseline_series is None
+    assert run.outcome == "passed"
+    after, before = run.series, run.baseline_series
+    assert after is not None and before is not None
+    assert before.values[-1] == pytest.approx(_members(MONTHS), rel=1e-6)
+    assert after.values[-1] == pytest.approx(_members(MONTHS, 0.1), rel=1e-5)
+    assert run.baseline == pytest.approx((_members(MONTHS) - 100) / 0.05 / MONTHS, rel=1e-4)  # the whole run's mean
 
 
 def test_the_kinds_that_hold_one_output_to_a_known_value_keep_the_series(club: Path) -> None:
