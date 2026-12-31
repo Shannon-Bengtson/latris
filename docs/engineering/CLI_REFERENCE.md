@@ -1102,7 +1102,10 @@ the first `difference` when it isn't (a column, a column's type, the rows, or a 
 key). It exits 1 when the step failed or its output isn't identical. `data step keep` keeps a combined draft
 only when it was identical, replacing the named steps with it, and its commit names the steps it replaced.
 A combined draft is also discarded when a step it replaces changes (its code, or the data it reads). It has
-no route, as `data step try` has none; drafts are listed and discarded as any other.
+no route of the server's own, as `data step try` has none; a server whose host supplies a runner has
+`POST /api/data/recipes/{recipe}/steps/combine` (body: `steps` and these options), where that runner runs
+both the draft and the steps it replaces ([DATA.md](DATA.md) → "Where it runs"). Drafts are listed and
+discarded as any other.
 
 ```
 latris data bind <factor> <recipe>/<output> --column NAME [--units U] [--attribute NAME]   # which data measures the factor

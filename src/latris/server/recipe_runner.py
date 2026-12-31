@@ -52,16 +52,17 @@ router = APIRouter(prefix="/api/data", tags=["data"])
 
 
 class HostedRun(Response):
-    """A run handed to the host's runner. ``kind`` is ``run`` (a run of the recipe), ``try`` (a draft step
-    tried) or ``combine`` (a draft tried in place of consecutive steps: two runs in the runner, the draft's
-    and the steps' as they are, shown as one). ``state`` is ``queued`` (``place`` is its place in the queue, when the runner says), ``running``
-    (``step`` is the step at work, when it says), ``finished``, ``failed`` (``error`` says why: the run
-    couldn't be carried out, or its results were refused) or ``cancelled``.
+    """A run handed to the host's runner. ``kind`` is ``run`` (a run of the recipe), ``try`` (a draft step tried)
+    or ``combine`` (a draft tried in place of consecutive steps: two runs in the runner, the draft's and the
+    steps' as they are, shown as one). ``state`` is ``queued`` (``place`` is its place in the queue, when the
+    runner says), ``running`` (``step`` is the step at work, when it says), ``finished``, ``failed`` (``error``
+    says why: the run couldn't be carried out, or its results were refused) or ``cancelled``.
 
     Once a run of a recipe has finished, ``result`` is what `data run` answers; once a try has, ``tried`` is
-    what `data step try` answers; once a combine has, ``tried`` is what `data step combine` answers, its
-    draft saying whether its output is ``identical`` to the steps' it replaces. ``isolated`` is whether the runner ran it with nothing but the recipe's
-    declared data present and no network: the whole run, not each step apart from the others."""
+    what `data step try` answers; once a combine has, ``tried`` is what `data step combine` answers, its draft
+    saying whether its output is ``identical`` to the steps' it replaces. ``isolated`` is whether the runner ran
+    it with nothing but the recipe's declared data present and no network: the whole run, not each step apart
+    from the others."""
 
     run_id: str
     recipe: str
