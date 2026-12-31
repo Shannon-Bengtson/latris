@@ -1067,6 +1067,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 
 - (worked_example/worked_example_output.md): generated transcript of every CLI command, end to end — the fastest way to learn the tool's actual behaviour.
 - (worked_example/worked_example.py): the generator; any new user-facing feature must extend it.
+- (worked_example/spatial_example_output.md): the spatial worked example's transcript, from two gridded fields and a set of regions to a table bound to a model's factors; (docs/SPATIAL_DATA.md) walks through it.
 
 ## Building a model with the CLI (start here)
 
@@ -11294,6 +11295,41 @@ a Plotly figure of 6,813 bytes: --json gives it, for an app to draw (its record:
 chart-run_01KE78EWNV6E7P1EF1KSFK9J7M)
 ```
 
+_The step's view lists its own chart beside its output: whether it was drawn for the run shown, failed (and why) or not drawn yet, and whether the chart's code is as it was when it drew._
+
+### `latris data view heart-rounded means --sample 0`
+
+```
+means of heart-rounded — run data-run_01KE78EWNQE2R17NB2GDR8WDHW, 
+2026-01-05T14:20:00.054000+00:00
+Input and output are side by side, rows not matched: the key (age_band) doesn't 
+identify a row of the input: more than one row has age_band=50 (170 rows); 
+age_band=70 (155 rows); age_band=60 (173 rows); age_band=30 (174 rows); 
+age_band=20 (171 rows).
+  own chart steps/band_chart.py:bands: drawn 2026-01-05 14:20 UTC, 6,813 bytes —
+latris data chart heart-rounded means --own
+Input table (from step banded) — 1000 rows, 5 columns (every row) 
+sha256:e05c1d7547c5…
+┏━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━━┓
+┃ Column       ┃ Type    ┃ Missing ┃ Distinct ┃ Min   ┃ Max   ┃ Mean  ┃ Spread ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━━┩
+│ Age          │ float64 │ 0       │ 479      │ 20.2  │ 79.9  │ 49.65 │ 17.34  │
+│ exercise_hou │ float64 │ 0       │ 559      │ -0.11 │ 10.42 │ 5.028 │ 2.047  │
+│ rs           │         │         │          │       │       │       │        │
+│ Heart health │ float64 │ 0       │ 406      │ 7.9   │ 61.4  │ 35.22 │ 12.48  │
+│ Grip         │ float64 │ 0       │ 269      │ 28.6  │ 62.6  │ 45.15 │ 6.584  │
+│ strength     │         │         │          │       │       │       │        │
+│ age_band     │ int64   │ 0       │ 6        │ 20    │ 70    │ 44.65 │ 17.03  │
+└──────────────┴─────────┴─────────┴──────────┴───────┴───────┴───────┴────────┘
+Output — 6 rows, 2 columns (every row) sha256:ac494cbb4ba3…
+┏━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━┓
+┃ Column    ┃ Type    ┃ Missing ┃ Distinct ┃ Min  ┃ Max  ┃ Mean ┃ Spread ┃
+┡━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━┩
+│ age_band  │ int64   │ 0       │ 6        │ 20   │ 70   │ 45   │ 18.71  │
+│ band_mean │ float64 │ 0       │ 6        │ 17.6 │ 52.6 │ 35   │ 13.16  │
+└───────────┴─────────┴─────────┴──────────┴──────┴──────┴──────┴────────┘
+```
+
 _Editing only the chart draws it again from the stored output, without running the step; an unchanged step and chart reuse the stored figure. A chart that fails is recorded as failed, and the step's output still stands. A chart is a way of looking at a step, not part of it: naming, changing or taking one off (--clear-chart) leaves a review of the step and its sign-offs standing._
 
 ### `latris data run heart-rounded`
@@ -11350,105 +11386,118 @@ _Nobody has to write a recipe's file by hand: it can be built by command, a chan
 ### `latris data template list`
 
 ```
-┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Template        ┃ Version ┃ What it does                                     ┃
-┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ add_rows        │ 2       │ Add ``rows`` at the end of the table, in the     │
-│                 │         │ order given.                                     │
-│ aggregate       │ 2       │ Work out ``statistic`` of ``column`` within each │
-│                 │         │ group of rows sharing the values of ``by``.      │
-│ anomaly         │ 1       │ Each variable of the field minus its climatology │
-│                 │         │ on the same calendar day, matched by month and   │
-│                 │         │ day, at every cell.                              │
-│ bin_values      │ 2       │ Add a column saying which bin each value of      │
-│                 │         │ ``column`` falls in.                             │
-│ cast_column     │ 2       │ Change the type of ``column`` to ``to``, value   │
-│                 │         │ by value, in place of the old column.            │
-│ change_case     │ 2       │ Write each text value of ``column`` in lower or  │
-│                 │         │ upper case.                                      │
-│ climatology     │ 1       │ The mean of each variable on each calendar day,  │
-│                 │         │ by month and day, over the baseline years from   │
-│                 │         │ ``first_year`` to ``last_year``, at every cell.  │
-│ clip            │ 2       │ Raise every value of ``column`` below ``lower``  │
-│                 │         │ to ``lower``, and lower every value above        │
-│                 │         │ ``upper`` to ``upper``.                          │
-│ cumulative_sum  │ 2       │ Add a column holding the running total of        │
-│                 │         │ ``column`` within each group, in the order of    │
-│                 │         │ ``order``.                                       │
-│ date_parts      │ 2       │ Add a column for each part of the dates in       │
-│                 │         │ ``column``: ``<column>_<part>``.                 │
-│ deduplicate     │ 2       │ Remove rows that repeat another row.             │
-│ difference      │ 2       │ Add a column holding, for each row, ``column``'s │
-│                 │         │ value minus its value ``periods`` steps earlier. │
-│ fill_missing    │ 2       │ Fill each missing value of ``column`` with the   │
-│                 │         │ nearest value present before it (or after it) in │
-│                 │         │ its group.                                       │
-│ fill_value      │ 2       │ Put ``value`` in every cell of ``column`` that   │
-│                 │         │ is missing, and leave the other cells alone.     │
-│ filter_rows     │ 2       │ Keep the rows whose ``column`` passes ``test``   │
-│                 │         │ against ``value``; drop the rest.                │
-│ label_encode    │ 2       │ Replace each value of ``column`` with a whole    │
-│                 │         │ number standing for it: 0 for the first value, 1 │
-│                 │         │ for the next, and so on.                         │
-│ lag             │ 2       │ Add a column holding, for each row, ``column``'s │
-│                 │         │ value ``periods`` steps earlier in its group.    │
-│ log             │ 2       │ Add a column holding the logarithm of each value │
-│                 │         │ of ``column``.                                   │
-│ melt            │ 2       │ Turn each of ``columns`` into rows: for every    │
-│                 │         │ row of the table, one row per column, holding    │
-│                 │         │ the ``keep`` columns, the column's name (in      │
-│                 │         │ ``name_column``) and its value (in               │
-│                 │         │ ``value_column``).                               │
-│ normalise       │ 2       │ Scale ``column`` so its lowest value is 0 and    │
-│                 │         │ its highest is 1: (x - min) / (max - min).       │
-│ one_hot         │ 2       │ Replace ``column`` with one column per value it  │
-│                 │         │ holds, 1 in the rows holding that value and 0    │
-│                 │         │ elsewhere: ``<prefix>_<value>``, the prefix      │
-│                 │         │ being the column's name when not given.          │
-│ percent_change  │ 2       │ Add a column holding each row's change from      │
-│                 │         │ ``periods`` steps earlier, as a fraction of the  │
-│                 │         │ earlier value.                                   │
-│ pivot           │ 2       │ Turn rows into columns: one row per value of     │
-│                 │         │ ``index``, and one column per value of           │
-│                 │         │ ``columns`` holding ``values`` from the row that │
-│                 │         │ had it.                                          │
-│ rank            │ 2       │ Replace each value of ``column`` with its rank,  │
-│                 │         │ 1 for the lowest (the highest when               │
-│                 │         │ ``descending``).                                 │
-│ ratio           │ 2       │ Add a column holding ``numerator`` divided by    │
-│                 │         │ ``denominator``, row by row.                     │
-│ remove_columns  │ 2       │ Remove the named columns, keeping the others in  │
-│                 │         │ their order.                                     │
-│ remove_missing  │ 2       │ Remove the rows that have missing values,        │
-│                 │         │ keeping the others in their order.               │
-│ remove_outliers │ 2       │ Remove the rows whose ``column`` is an outlier,  │
-│                 │         │ keeping the others in their order.               │
-│ remove_rows     │ 2       │ Remove the rows whose ``key`` columns hold one   │
-│                 │         │ of ``keys``, keeping the rest in their order.    │
-│ rename_columns  │ 2       │ Rename columns, each old name to its new one,    │
-│                 │         │ keeping the columns' order and values.           │
-│ reorder_columns │ 2       │ Return the table with its columns in the order   │
-│                 │         │ ``columns`` gives.                               │
-│ replace_values  │ 2       │ In ``column``, replace each value that equals a  │
-│                 │         │ key of ``replacements`` with that key's value.   │
-│ rolling         │ 2       │ Add a column holding a statistic of ``column``   │
-│                 │         │ over each row and the ``window - 1`` steps       │
-│                 │         │ before it.                                       │
-│ round_values    │ 2       │ Round each value of ``column`` to ``decimals``   │
-│                 │         │ places (a negative number rounds to tens,        │
-│                 │         │ hundreds and so on).                             │
-│ set_cells       │ 2       │ Change cells by hand.                            │
-│ sort_rows       │ 2       │ Put the rows in order of ``by`` (one column, or  │
-│                 │         │ several, the first deciding first).              │
-│ split_string    │ 2       │ Split each text value of ``column`` at           │
-│                 │         │ ``delimiter`` and put the parts in new columns   │
-│                 │         │ ``<column>_0``, ``<column>_1`` and so on, added  │
-│                 │         │ at the end of the table.                         │
-│ standardise     │ 2       │ Replace each value of ``column`` with its        │
-│                 │         │ z-score: (x - mean) / standard deviation.        │
-│ trim            │ 2       │ Remove spaces, tabs and line breaks from the     │
-│                 │         │ start and end of each text value in ``columns``. │
-└─────────────────┴─────────┴──────────────────────────────────────────────────┘
+┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Template           ┃ Version ┃ What it does                                  ┃
+┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ add_rows           │ 2       │ Add ``rows`` at the end of the table, in the  │
+│                    │         │ order given.                                  │
+│ aggregate          │ 2       │ Work out ``statistic`` of ``column`` within   │
+│                    │         │ each group of rows sharing the values of      │
+│                    │         │ ``by``.                                       │
+│ anomaly            │ 1       │ Each variable of the field minus its          │
+│                    │         │ climatology on the same calendar day, matched │
+│                    │         │ by month and day, at every cell.              │
+│ area_weighted_mean │ 1       │ The mean of each variable of a grid over each │
+│                    │         │ region, at every time, as a table: one row    │
+│                    │         │ for each region and time, in the regions'     │
+│                    │         │ order and then the grid's.                    │
+│ bin_values         │ 2       │ Add a column saying which bin each value of   │
+│                    │         │ ``column`` falls in.                          │
+│ cast_column        │ 2       │ Change the type of ``column`` to ``to``,      │
+│                    │         │ value by value, in place of the old column.   │
+│ change_case        │ 2       │ Write each text value of ``column`` in lower  │
+│                    │         │ or upper case.                                │
+│ climatology        │ 1       │ The mean of each variable on each calendar    │
+│                    │         │ day, by month and day, over the baseline      │
+│                    │         │ years from ``first_year`` to ``last_year``,   │
+│                    │         │ at every cell.                                │
+│ clip               │ 2       │ Raise every value of ``column`` below         │
+│                    │         │ ``lower`` to ``lower``, and lower every value │
+│                    │         │ above ``upper`` to ``upper``.                 │
+│ cumulative_sum     │ 2       │ Add a column holding the running total of     │
+│                    │         │ ``column`` within each group, in the order of │
+│                    │         │ ``order``.                                    │
+│ date_parts         │ 2       │ Add a column for each part of the dates in    │
+│                    │         │ ``column``: ``<column>_<part>``.              │
+│ deduplicate        │ 2       │ Remove rows that repeat another row.          │
+│ difference         │ 2       │ Add a column holding, for each row,           │
+│                    │         │ ``column``'s value minus its value            │
+│                    │         │ ``periods`` steps earlier.                    │
+│ fill_missing       │ 2       │ Fill each missing value of ``column`` with    │
+│                    │         │ the nearest value present before it (or after │
+│                    │         │ it) in its group.                             │
+│ fill_value         │ 2       │ Put ``value`` in every cell of ``column``     │
+│                    │         │ that is missing, and leave the other cells    │
+│                    │         │ alone.                                        │
+│ filter_rows        │ 2       │ Keep the rows whose ``column`` passes         │
+│                    │         │ ``test`` against ``value``; drop the rest.    │
+│ label_encode       │ 2       │ Replace each value of ``column`` with a whole │
+│                    │         │ number standing for it: 0 for the first       │
+│                    │         │ value, 1 for the next, and so on.             │
+│ lag                │ 2       │ Add a column holding, for each row,           │
+│                    │         │ ``column``'s value ``periods`` steps earlier  │
+│                    │         │ in its group.                                 │
+│ log                │ 2       │ Add a column holding the logarithm of each    │
+│                    │         │ value of ``column``.                          │
+│ melt               │ 2       │ Turn each of ``columns`` into rows: for every │
+│                    │         │ row of the table, one row per column, holding │
+│                    │         │ the ``keep`` columns, the column's name (in   │
+│                    │         │ ``name_column``) and its value (in            │
+│                    │         │ ``value_column``).                            │
+│ normalise          │ 2       │ Scale ``column`` so its lowest value is 0 and │
+│                    │         │ its highest is 1: (x - min) / (max - min).    │
+│ one_hot            │ 2       │ Replace ``column`` with one column per value  │
+│                    │         │ it holds, 1 in the rows holding that value    │
+│                    │         │ and 0 elsewhere: ``<prefix>_<value>``, the    │
+│                    │         │ prefix being the column's name when not       │
+│                    │         │ given.                                        │
+│ percent_change     │ 2       │ Add a column holding each row's change from   │
+│                    │         │ ``periods`` steps earlier, as a fraction of   │
+│                    │         │ the earlier value.                            │
+│ pivot              │ 2       │ Turn rows into columns: one row per value of  │
+│                    │         │ ``index``, and one column per value of        │
+│                    │         │ ``columns`` holding ``values`` from the row   │
+│                    │         │ that had it.                                  │
+│ rank               │ 2       │ Replace each value of ``column`` with its     │
+│                    │         │ rank, 1 for the lowest (the highest when      │
+│                    │         │ ``descending``).                              │
+│ ratio              │ 2       │ Add a column holding ``numerator`` divided by │
+│                    │         │ ``denominator``, row by row.                  │
+│ remove_columns     │ 2       │ Remove the named columns, keeping the others  │
+│                    │         │ in their order.                               │
+│ remove_missing     │ 2       │ Remove the rows that have missing values,     │
+│                    │         │ keeping the others in their order.            │
+│ remove_outliers    │ 2       │ Remove the rows whose ``column`` is an        │
+│                    │         │ outlier, keeping the others in their order.   │
+│ remove_rows        │ 2       │ Remove the rows whose ``key`` columns hold    │
+│                    │         │ one of ``keys``, keeping the rest in their    │
+│                    │         │ order.                                        │
+│ rename_columns     │ 2       │ Rename columns, each old name to its new one, │
+│                    │         │ keeping the columns' order and values.        │
+│ reorder_columns    │ 2       │ Return the table with its columns in the      │
+│                    │         │ order ``columns`` gives.                      │
+│ replace_values     │ 2       │ In ``column``, replace each value that equals │
+│                    │         │ a key of ``replacements`` with that key's     │
+│                    │         │ value.                                        │
+│ rolling            │ 2       │ Add a column holding a statistic of           │
+│                    │         │ ``column`` over each row and the ``window -   │
+│                    │         │ 1`` steps before it.                          │
+│ round_values       │ 2       │ Round each value of ``column`` to             │
+│                    │         │ ``decimals`` places (a negative number rounds │
+│                    │         │ to tens, hundreds and so on).                 │
+│ set_cells          │ 2       │ Change cells by hand.                         │
+│ sort_rows          │ 2       │ Put the rows in order of ``by`` (one column,  │
+│                    │         │ or several, the first deciding first).        │
+│ split_string       │ 2       │ Split each text value of ``column`` at        │
+│                    │         │ ``delimiter`` and put the parts in new        │
+│                    │         │ columns ``<column>_0``, ``<column>_1`` and so │
+│                    │         │ on, added at the end of the table.            │
+│ standardise        │ 2       │ Replace each value of ``column`` with its     │
+│                    │         │ z-score: (x - mean) / standard deviation.     │
+│ trim               │ 2       │ Remove spaces, tabs and line breaks from the  │
+│                    │         │ start and end of each text value in           │
+│                    │         │ ``columns``.                                  │
+└────────────────────┴─────────┴───────────────────────────────────────────────┘
 ```
 
 ### `latris data template show set_cells`

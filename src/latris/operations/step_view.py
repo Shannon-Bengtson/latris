@@ -142,6 +142,32 @@ class TableChange(_Shown):
     removed_keys: list[dict[str, Cell]]
 
 
+class StepOwnChart(_Shown):
+    """The step's own chart (``Step.chart``): the drawing ``latris data chart <recipe> <step> --own`` gives,
+    chosen as that command chooses it (of the run the recipe would reuse now, or else of the step's newest
+    successful run; ``run_drawn``). Read from the drawings' records (``data/charts.jsonl``);
+    nothing is drawn and no figure is read. ``run_id`` is the run of the step whose output it is of.
+
+    ``chart`` is the function as the recipe names it. ``state`` is ``made`` (a figure is stored: ``figure``
+    is its fingerprint and ``size`` its bytes of Plotly JSON), ``failed`` (``error`` says why; the step's
+    output still stands) or ``not_drawn`` (no drawing of that run's output yet: run the recipe).
+    ``current`` is True when the drawing was made by the chart's code as it is now, of that run's output and
+    inputs, and the recipe would reuse that run; False when the chart was changed since and the recipe not
+    run again, or the step would run again. ``stored_here`` says whether the figure is in this project's
+    store (it may have to be fetched first: ``latris data pull``)."""
+
+    chart: str
+    run_id: str
+    state: Literal["made", "failed", "not_drawn"]
+    current: bool = False
+    chart_run_id: str | None = None
+    drawn_at: datetime | None = None
+    figure: str | None = None
+    size: int | None = None
+    stored_here: bool = False
+    error: str | None = None
+
+
 class StepView(_Shown):
     """What a step did in its newest successful run (``run_id``).
 
@@ -150,7 +176,9 @@ class StepView(_Shown):
     words. ``failed_since`` holds the error of a newer run of the step that failed, when there is one: the
     view is then of the run before it. ``checks`` holds what each check the step listed found on this run's
     output, as the run's record has it (none for a step that lists no check). ``whole_table`` names the
-    parts computed over every row and ``sampled`` the parts that are a sample."""
+    parts computed over every row and ``sampled`` the parts that are a sample. ``own_chart`` is where the
+    step's own chart stands (what ``latris data chart --own`` gives): None when the step names none, and in a
+    draft's view, whose run draws none that is kept."""
 
     recipe: str
     step: str
@@ -166,6 +194,7 @@ class StepView(_Shown):
     output: StepTable
     inputs: list[InputView] = Field(default_factory=list)
     change: TableChange | None = None
+    own_chart: StepOwnChart | None = None
     whole_table: list[str]
     sampled: list[str]
 
@@ -652,17 +681,55 @@ def view_step(recipe: str, step: str, *, sample: int = SAMPLE_ROWS, listed: int 
             tables[argument] = (None, f"the recipe no longer says where {argument!r} comes from")
         else:
             tables[argument] = _input_table(paths, found, runs, source, fingerprint)
-    return view_of_run(found, wanted, run, output, tables, failed_since=failed_since, sample=sample, listed=listed)
+    return view_of_run(found, wanted, run, output, tables, failed_since=failed_since, sample=sample, listed=listed,
+                       own_chart=own_chart_of(paths, found, wanted, run))
+
+
+def run_drawn(paths: ProjectPaths, recipe: Recipe, step: Step, newest: StepRun) -> tuple[StepRun, bool]:
+    """The run of *step* whose drawing its own chart is given from, and whether it is the run the recipe
+    would reuse now (``recipes.standing_run``): that run where there is one, otherwise *newest*, the step's
+    newest successful run (the step would run again). The standing run need not be the newest: a step whose
+    code or data went back to what it was is reused from an earlier run, and it says which of the drawings
+    the last run left standing. ``data chart --own`` and the step's view both choose by it, so they name one
+    drawing. It is here, not in ``step_charts``, which ``recipes`` imports."""
+    from latris.operations import recipes
+
+    standing = recipes.standing_run(recipe, step, paths)
+    if standing is not None and not (standing.output and standing.output_type in (None, "table")):
+        standing = None
+    return standing or newest, standing is not None
+
+
+def own_chart_of(paths: ProjectPaths, recipe: Recipe, step: Step, newest: StepRun) -> StepOwnChart | None:
+    """Where *step*'s own chart stands, *newest* being its newest successful run: the drawing ``data chart
+    --own`` gives, chosen the same way (``run_drawn``). None when the step names no chart."""
+    from latris.operations import step_charts
+    from latris.repo import store
+
+    if step.chart is None:
+        return None
+    run, standing = run_drawn(paths, recipe, step, newest)
+    drawing, current = step_charts.drawing_of(paths, step, run, by_identity=standing)
+    if drawing is None:
+        return StepOwnChart(chart=step.chart, run_id=run.id, state="not_drawn")
+    made = drawing.succeeded and drawing.figure is not None
+    return StepOwnChart(
+        chart=step.chart, run_id=run.id, state="made" if made else "failed", current=current, chart_run_id=drawing.id,
+        drawn_at=drawing.started_at, figure=drawing.figure if made else None, size=drawing.size if made else None,
+        stored_here=made and store.has(paths.root, drawing.figure or ""),
+        error=None if made else drawing.error,
+    )
 
 
 def view_of_run(
     recipe: Recipe, step: Step, run: StepRun, output: pd.DataFrame,
     inputs: Mapping[str, tuple[pd.DataFrame | None, str | None]], *, failed_since: str | None = None,
-    sample: int = SAMPLE_ROWS, listed: int = LISTED,
+    sample: int = SAMPLE_ROWS, listed: int = LISTED, own_chart: StepOwnChart | None = None,
 ) -> StepView:
     """The view of *run* of *step*, its *output* in hand and each input's table as it was handed (by argument:
     the table, or None and why it can't be shown). ``view_step`` reads them from the record and the store;
-    a draft step (``operations/recipe_drafts.py``) has them from the run it has just made."""
+    a draft step (``operations/recipe_drafts.py``) has them from the run it has just made. *own_chart* is
+    where the step's own chart stands (``own_chart_of``)."""
     tables: dict[str, pd.DataFrame] = {}
     shown: list[InputView] = []
     for argument, fingerprint in run.inputs.items():
@@ -682,7 +749,7 @@ def view_of_run(
         recipe=recipe.name, step=step.name, step_id=step.id, run_id=run.id, ran_at=run.started_at,
         recipe_commit=run.recipe_commit, key=key, comparison=comparison, explanation=explanation,
         failed_since=failed_since, checks=list(run.checks),
-        output=_table_view(output, run.output or "", sample), inputs=shown, change=change,
+        output=_table_view(output, run.output or "", sample), inputs=shown, change=change, own_chart=own_chart,
         whole_table=[*_WHOLE, *(_WHOLE_CHANGE if change is not None else [])], sampled=list(_SAMPLED),
     )
 

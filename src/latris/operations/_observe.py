@@ -211,6 +211,19 @@ def is_listening() -> bool:
     return _listener is not None
 
 
+def _standard_library_zips() -> set[str]:
+    """The standard library as one zip (``python313.zip``) where Python itself puts it: beside its library
+    folder in its base installation (``lib/`` on Linux and macOS, the installation's own folder on Windows).
+    ``sys.path`` names it whether or not it is there, and the import system looks in it: opening it, or failing
+    to, is Python's own (latris#372). A zip of that name anywhere else is a file like any other."""
+    name = f"python{sys.version_info.major}{sys.version_info.minor}.zip"
+    homes = {sys.base_prefix, sys.base_exec_prefix}
+    folders = {os.path.normcase(os.path.abspath(os.path.join(home, sub)))
+               for home in homes if home for sub in ("", "lib", sys.platlibdir)}
+    return {p for p in sys.path if p and os.path.basename(p).lower() == name
+            and os.path.normcase(os.path.dirname(os.path.abspath(p))) in folders}
+
+
 def _pythons_own_folders() -> tuple[str, ...]:
     """Where Python and its installed packages live, and the system's shared data libraries read for
     themselves: reads there are the interpreter's own, or a library's."""
@@ -233,6 +246,7 @@ def _pythons_own_folders() -> tuple[str, ...]:
         found = ssl.get_default_verify_paths()
         places.update(p for p in (found.cafile, found.capath, found.openssl_cafile, found.openssl_capath) if p)
     places.update(p for p in sys.path if p and os.path.basename(p.rstrip("/\\")) in ("site-packages", "dist-packages"))
+    places.update(_standard_library_zips())
     out: set[str] = set()
     for place in places:
         if place:

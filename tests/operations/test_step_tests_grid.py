@@ -179,11 +179,11 @@ def test_a_step_given_a_grid_is_still_stopped_at_a_file_it_was_not_handed(projec
 
 
 def test_a_netcdf_fixture_is_checked_when_the_test_is_written(project: Path) -> None:
-    with pytest.raises(ValueError, match="a NetCDF file says its own times"):
+    with pytest.raises(ValueError, match="a NetCDF, GeoJSON or GeoPackage file says its own types"):
         _add(project, given={"file": FIELD, "dates": ["time"]}, statistic="max", equals=1)
     with pytest.raises(ValueError, match="there is no file 'tests/fixtures/none.nc'"):
         _add(project, given={"file": "tests/fixtures/none.nc"}, statistic="max", equals=1)
-    with pytest.raises(ValueError, match=r"CSV or Parquet file \(a table\) or a NetCDF file \(a grid\)"):
+    with pytest.raises(ValueError, match=r"CSV or Parquet file \(a table\), a NetCDF file \(a grid\) or a GeoJSON"):
         _add(project, given={"file": "data/steps/grid.py"}, statistic="max", equals=1)
 
 

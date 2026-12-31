@@ -32,6 +32,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 
 - [worked_example/worked_example_output.md](worked_example/worked_example_output.md): generated transcript of every CLI command, end to end — the fastest way to learn the tool's actual behaviour.
 - [worked_example/worked_example.py](worked_example/worked_example.py): the generator; any new user-facing feature must extend it.
+- [worked_example/spatial_example_output.md](worked_example/spatial_example_output.md): the spatial worked example's transcript, from two gridded fields and a set of regions to a table bound to a model's factors; [docs/SPATIAL_DATA.md](docs/SPATIAL_DATA.md) walks through it.
 
 ## Building a model with the CLI (start here)
 

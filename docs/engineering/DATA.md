@@ -209,8 +209,10 @@ holds and in what order (a missing value kept as the text the file writes it wit
 numbers, text or decimals), and differs from one pandas to the next, so no batch's own values
 settle it. Such a dataset is registered from the whole table, as every table once was, and its copy
 is that table, stored with its fingerprint: nothing has to be settled, and only then is the whole
-table held. Whether it stays so is
-[#553](https://github.com/Shannon-Bengtson/latris/issues/553).
+table held. It stays so, by decision
+([#553](https://github.com/Shannon-Bengtson/latris/issues/553)): such files are rare, the only cost
+is memory while one is registered, and reading that column alone, or giving it a rule of its own in
+the loader, would add a second way of reading or change what datasets already registered read as.
 
 A table with no fingerprint at all (a column
 of true and false with gaps) has no copy, and a step that asks
@@ -558,11 +560,20 @@ Python's audit hook sees some reads and not others. Measured:
 | a `multiprocessing` pool started by forking or through a fork server (Linux's defaults), or on Windows | yes |
 | `pandas.read_parquet` (pyarrow); NetCDF through `h5netcdf` and `h5py`; a file read inside a child process | no |
 | a `multiprocessing` pool started with `spawn` on Linux or macOS (macOS's default) | no |
+| a Zarr store a step opens itself (`xarray.open_zarr`): its `zarr.json` and chunks are read with Python's own `open` | yes |
+| shapes through `pyogrio` (GDAL), whatever the format: a shapefile, a zipped one, a GeoPackage, GeoJSON | no |
+| dask's distributed scheduler started inside a step (`LocalCluster`, with threads or processes): its first reads of the machine, its connections and its worker processes | yes: it is stopped before it starts |
+| a `distributed.Client` connecting to a scheduler already running elsewhere | yes: the connection is stopped |
+| a file read by a task on a distributed worker that is a thread of the step's own process (when observing only) | yes |
 
 Zarr's files are read with Python's own `open`, so those reads are seen: a step handed a grid stored as
 Zarr may read that grid's own files (the files of its tree), and any other file of the store is stopped.
-(Not measured yet: dask's distributed workers, shapefiles through `pyogrio`.) So a record
-states one of two things, and which:
+The rows for Zarr, `pyogrio` and dask's distributed scheduler were measured with zarr 3.5, pyogrio 0.13
+(GDAL 3.12) and distributed 2026.11 on Linux ([#372](https://github.com/Shannon-Bengtson/latris/issues/372));
+`tests/operations/test_observe.py` holds the `pyogrio` row. A step that wants dask's distributed scheduler
+can't start one: the runner computes a lazy grid with dask's own threads. Python's own standard library as
+one zip (`python313.zip`), which `sys.path` names whether or not it is there, is Python's own: the import
+system's look into it is neither stopped nor noted. So a record states one of two things, and which:
 
 - **Observed.** On a person's own machine the record lists the undeclared reads the runner saw, and
   says it cannot see them all. Evidence, not a guarantee, and not a security boundary. A file is
@@ -678,7 +689,8 @@ def one_year(table: ds.Dataset, *, year):
   can't be read in part, and as a Parquet copy of its table, made when it was registered (above,
   "Datasets"). A step that asks for the dataset lazily scans that copy, and its input's fingerprint
   is the one on the registration: the runner reads no table to prepare it, and only such a step has
-  the copy fetched from the remote. The copy is kept while the run scans it, whatever the store's
+  the copy fetched from the remote; a run handed to a host's runner carries it to the step there too
+  (below, "Where it runs"). The copy is kept while the run scans it, whatever the store's
   limit. A dataset whose registration names no copy (registered before copies were made, or a table
   with no fingerprint), or whose copy is neither here nor on the remote, is read whole
   through the one loader, its table put in the store as Parquet once a run, and that is scanned.
@@ -813,7 +825,18 @@ file those import; a step's own chart function will travel the same way,
 fingerprint of its bytes, with its kind and format (a grid kept as a Zarr folder is a tree in the store:
 its manifest's fingerprint names it, and the request lists every object of it, each file the manifest
 lists, so the runner is given them all); the steps whose outputs are asked for; the commit, and who
-asked. It names no
+asked. **A table that a step of the run asks for lazily** ("A large table, lazily", above) also carries
+the copy of its table its registration names, when the project holds one: the dataset's input names the
+copy and the table's fingerprint (`table_stored_as`, `table_fingerprint`, as the registration names
+them), and the copy is among the objects the runner is given (unless it is the dataset's own object, a
+Parquet file's). So the step is handed a scan of the copy wherever it runs, and the runner reads no
+table to prepare it. Which steps ask is read from each step file's text, as the run reads it once the
+file is loaded; a step the text reading misses is still run lazily, over a table the runner reads whole
+and stores first, as a run here does for a dataset with no copy. A dataset no step asks for lazily, or one
+with no copy here, is in the request as it always was, and the two fields are left out of it. A copy only
+the project's remote holds isn't fetched to make the request, as the dataset's own bytes aren't: a
+request is made by a route, and nothing a route reaches makes the server reach a remote (#403). What the run
+records is the same either way, and the server holds it to the same input fingerprint, the table's. It names no
 folder, machine or project, and making one runs and imports nothing. So where a run happens is the
 runner's business: the same machine now, other machines or many workers later, with the same records.
 `recipe_runner.run_request` carries a request out in an empty folder with Latris's own runner, given
@@ -1017,6 +1040,14 @@ as built and are confirmed or changed at the pull request, as "Decided since" ha
 - **The input must be the table the run read**: a step's stored output with the recorded fingerprint, or
   the dataset when its fingerprint still matches. Otherwise the view shows the output alone and says why.
 - **The sample is the first rows**, in the table's order.
+- **The step's own chart is listed beside its output** (`own_chart`; none when the step names no chart),
+  read from the drawings' records and running nothing. It is the drawing `data chart --own` gives, chosen
+  the same way: of the run the recipe would reuse now, or else of the step's newest successful run
+  (`run_id` says which). It gives the function as the recipe names it, its `state` (`made`, with the
+  figure's fingerprint and size; `failed`, with why; `not_drawn`, when no drawing of that run's output is
+  recorded yet), whether it is `current` (drawn by the chart's code as it is now, of a run the recipe would
+  reuse) and whether the figure is `stored_here`, so an app asks only for a figure that is there. The
+  standard charts aren't listed: `data chart` suggests one from the columns named.
 
 **Charts are `latris data chart <recipe> <step> <column>...`** (`operations/charts.py`; the route
 `GET /api/data/recipes/{recipe}/steps/{step}/chart`), from the same record and stored tables, running
@@ -1106,8 +1137,8 @@ step's: that changes nothing about the step.
   origin as it was), and neither does an edit to the chart's file or to the recipe by hand. A recipe's file
   has no `chart` key for a step that names none. Who drew a figure, where and when is on its own record.
 
-Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code; and the step's
-view doesn't list its own chart beside the standard ones. The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
+Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code. The step's view
+says where its own chart stands (above, "For tables"). The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
 `--chart`, `--clear-chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
 since").
 
@@ -1344,22 +1375,34 @@ the earlier text must read as another version, not as edited by the project.
 
 The set stays small and grows when someone needs one. It starts with today's data operations (below)
 and the four the first spatial example needs: a daily climatology, an anomaly, an area-weighted mean
-over regions, a lag by place and time. The first two are built (`climatology`, `anomaly`): they take and
+over regions, a lag by place and time. All four are built. The first two (`climatology`, `anomaly`) take and
 return grids, match days by month and day, never by day of the year, say what they do with 29 February
 (a setting of each), and refuse a calendar other than the standard one, since Latris doesn't convert one
 ("Grids"). Each brings its tests into a project as the other templates do: a test hands the step a small
 NetCDF file that ships with the template and is copied into the project beside its tests
 (`tests/fixtures/`), and reads a variable of the grid the step makes
 ([#507](https://github.com/Shannon-Bengtson/latris/issues/507)). The anomaly's limiting case is the one
-above. The lag is `lag`; the area-weighted mean
-needs shapes ([#372](https://github.com/Shannon-Bengtson/latris/issues/372)).
+above. The lag is `lag`. The area-weighted mean over regions (`area_weighted_mean`;
+[#372](https://github.com/Shannon-Bengtson/latris/issues/372)) takes a grid and shapes (`field`, `regions`)
+and returns a table, a row for each region and time: each cell weighs by the area of its part inside the
+region on the sphere, worked out in longitude and the sine of latitude, where a cell is a rectangle and
+equal areas are equal; a missing value is left out with the rest weighted up, or makes the region's mean
+missing (`missing`); a region not wholly over the grid is refused or averaged over the part that is
+(`outside`). It averages a grid in latitude and longitude only. Its tests hand it a NetCDF file and a
+GeoJSON file of regions, which a step test can be given as it is given a NetCDF one. It imports
+`shapely` inside its function, the one library a template may (the geometries shapes are made of), so
+listing the templates still needs none. The spatial worked example uses all four, end to end
+([`SPATIAL_DATA.md`](../SPATIAL_DATA.md)).
 
 **A template never reprojects, and never assumes two inputs share a coordinate system.** One that combines
 shapes with a grid, or two sets of shapes, compares their coordinate systems first and refuses when they
 differ, with a `ValueError` that names both and says to bring one into the other's in a step of its own. Latris reprojects nothing on the way to a step either ("Datasets" → "Shapes"), so what
 a template is handed is what the file or the earlier step gave. The convention at the top of the package says
-so; the first template it binds is the area-weighted mean over regions
-([#372](https://github.com/Shannon-Bengtson/latris/issues/372)).
+so; the area-weighted mean over regions is the first template it binds: a grid is in the system its CF grid
+mapping says, a grid that names none is refused, and so is a variable to average that names none
+while another does (its datum isn't guessed, nor taken from another variable's, as a registration lists it in
+`not_found`; the step before says it, as the file was made), and regions in any other system than the
+grid's are refused.
 
 Today's operations that don't depend on row order are templates in `src/latris/step_templates/` too
 (renaming, casting, filtering, sorting, filling with one value, rescaling, encoding, reshaping and the
