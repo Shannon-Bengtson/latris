@@ -217,6 +217,27 @@ def test_the_steps_it_replaces_failing_leaves_a_draft_that_says_so_and_cannot_be
     assert client.post(f"/api/data/drafts/{draft['id']}/keep").status_code == 422
 
 
+def test_the_last_step_it_replaces_failing_says_it_failed_as_the_command_does(
+    client: TestClient, root: Path, runner: FakeRunner,
+) -> None:
+    """The run to compare with stopping at the last replaced step itself: the draft says that step failed,
+    and why, as `data step combine` says it, never that it made no table."""
+    recipe_edit.set_step("roster", "fix3", params={"edits": [{"key": 2, "column": "nothing", "value": 1}]}, root=root)
+    done = _combined(client, runner, {**AT_ONCE, "settings": ["third=52"]})
+    assert done["state"] == "finished"
+    draft = done["tried"]["draft"]
+    assert draft["identical"] is False
+    assert draft["difference"].startswith("the steps it replaces made nothing to compare with: step 'fix3' failed (")
+    assert "made no table" not in draft["difference"]
+    # The command, on the same project, says the same.
+    from latris.operations import step_combine
+
+    said = step_combine.combine_step("roster", FIXES, run="steps/mine.py:all_at_once", params={"third": 52},
+                                     root=root).draft.combines
+    assert said is not None and said.difference == draft["difference"]
+    assert client.post(f"/api/data/drafts/{draft['id']}/keep").status_code == 422
+
+
 def test_results_of_either_run_that_do_not_hold_are_refused_whole(
     client: TestClient, root: Path, runner: FakeRunner,
 ) -> None:

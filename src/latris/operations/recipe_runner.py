@@ -612,9 +612,11 @@ def _settle_combine(runner: Runner, paths: ProjectPaths, run: SubmittedRun, resu
             raise ResultsRefused(f"of the steps it replaces, run to compare with: {exc}") from None
         _store(paths, received, [*objects, *their_objects])
     final = their_records[-1]
+    # As ``data step combine`` has it: the steps' run gives something to compare with only when it reached the
+    # last of them and that step succeeded; otherwise why not is the step it stopped at, failed.
+    made = final.step == last.name and final.succeeded
     combines = step_combine.combination(
-        paths, named, step, final if final.step == last.name else None,
-        None if final.step == last.name else step_combine.failed(final),
+        paths, named, step, final if made else None, None if made else step_combine.failed(final),
         records[-1] if records[-1].step == step.name else None, compared.basis)
     return _settle_try(paths, run, records, combines)
 
