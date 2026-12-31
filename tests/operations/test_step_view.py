@@ -691,13 +691,15 @@ def _kinds_base(base: Path) -> Path:
 
     recipes.create_recipe(
         "k", datasets={"tas": "tas", "regions": "regions"}, root=root,
-        outputs=["from_lazy", "from_kept", "kept", "from_grid", "from_shapes"], steps=[
+        outputs=["from_lazy", "from_kept", "from_grid", "from_shapes", "from_made_shapes"], steps=[
             step("passed", "same", {"field": "tas"}),  # not an output, not kept: a lazy grid, never computed
             step("from_lazy", "mean_by_time", {"field": "passed"}),
-            step("kept", "computed", {"field": "tas"}),
+            step("kept", "computed", {"field": "tas"}),  # computed, but neither an output nor kept: still stored
             step("from_kept", "mean_by_time", {"field": "kept"}),
             step("from_grid", "mean_by_time", {"field": "tas"}),
             step("from_shapes", "per_region", {"regions": "regions"}),
+            step("shaped", "same", {"field": "regions"}),  # shapes, neither an output nor kept: still stored
+            step("from_made_shapes", "per_region", {"regions": "shaped"}),
         ])
     outcome, _ = recipes.run("k", root=root)
     assert outcome.succeeded, [r.error for r in outcome.runs]
@@ -729,9 +731,18 @@ def test_a_table_read_from_an_unkept_lazy_grid_says_it_was_never_computed(kinds:
     assert view.explanation.startswith("What the step read can't be shown: step 'passed' handed on")
 
 
-def test_a_table_read_from_a_steps_grid_names_the_view_that_shows_it(kinds: Path) -> None:
-    why = _unavailable(kinds, "from_kept")
-    assert why == "step 'kept' made a grid, which a table's view doesn't show: latris data grid k kept"
+@pytest.mark.parametrize(("step", "made", "said", "view"), [("from_kept", "kept", "a grid", "data grid"),
+                                                            ("from_made_shapes", "shaped", "shapes", "data shapes")])
+def test_a_table_read_from_a_steps_grid_or_shapes_names_the_view_that_shows_it(
+        kinds: Path, step: str, made: str, said: str, view: str) -> None:
+    from latris.operations import recipes as recipe_ops
+
+    # Neither an output nor kept, and computed: a grid or shapes made this way is stored all the same, so the
+    # command named shows it.
+    record = [r for r in recipe_ops.list_runs(root=kinds) if r.step == made][-1]
+    assert record.stored_as and not record.lazy and made not in recipe_ops.get_recipe("k", kinds).outputs
+    why = _unavailable(kinds, step)
+    assert why == f"step {made!r} made {said}, which a table's view doesn't show: latris {view} k {made}"
 
 
 @pytest.mark.parametrize(("step", "dataset", "said"), [("from_grid", "tas", "a grid"), ("from_shapes", "regions", "shapes")])

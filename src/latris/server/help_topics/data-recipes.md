@@ -175,6 +175,8 @@ The counts, the statistics and the lists of changes are worked out from every ro
 
 If more than one row of the output has the same key, the view is refused and names those keys: correct the step's key, or take it out to see the tables side by side. If the dataset has changed since the step ran, the view shows the output alone and says so; run the recipe again.
 
+A step that makes a table from a grid or from shapes shows its output the same way, but not its inputs: those aren't tables. For each one the view says what kind of data it is and the command that shows it (`latris data grid` or `latris data shapes` for a step's, `latris data show` for a dataset). A grid an earlier step handed on without computing it (a lazy grid that is neither an output nor marked keep) was never stored, and the view says so: mark that step keep (`latris data step set <recipe> <step> --keep`) and run the recipe to look at it.
+
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
 
 ## A large table, lazily
