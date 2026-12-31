@@ -73,6 +73,8 @@ latris data step drafts                 # the drafts waiting
 
 Where Latris is hosted for you and runs your steps in a sandbox, you can try a step with code you edit in the app: the code is tried as you wrote it, and it becomes part of the project only when you keep the draft. Discarding the draft leaves the project as it was.
 
+To change a step in the app, select it on the recipe's diagram and open its **Code** tab. **Change the code** turns the code into a field you can edit, and **Save as a draft** tries your edit: nothing is written to the project yet. The data in the centre then shows what the draft read and what it gave, with the step's current output beside it, each marked with what it changed in the input, and a line saying whether the two outputs are the same. **Keep** and **Discard** are at the top of the step's panel. Keep makes the step the draft's: the project has the new code, committed, and the step's **Record** tab says where its review now stands (a changed step is no longer a checked one). Discard throws the draft and your edit away. A draft that fails says why, with its checks, and can't be kept: change the code and save again. If the recipe, the code or the data changes while a draft waits, the draft is discarded and the app says so; **Try it again** tries the same edit on what is there now. When the file is one that other steps run too, the app names them: keeping the change changes what they run. On your own machine the app runs no step code, so the Code tab is read-only there and gives the command to use instead.
+
 You can also describe a step and have the AI write it, as a draft:
 
 ```bash
