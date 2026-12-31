@@ -28,13 +28,13 @@ All five are available now. The report lists the steps with no test, so a reader
 
 Pick a model type from **Test** in the Model area's pipeline row. The stage has three parts.
 
-- **The table** lists that model type's tests under the five steps. Every step is shown: one with no test says so, and one the model type can't have says why. Each row gives the test's mark (who or what wrote it, and whether a person has checked it), its statement and kind, the criterion, what the last run measured, and where it stands: Passed, Failed, Failed · waived, Inconclusive or Not run. A row also says when a test was proposed by an AI and not checked, when the model or the test has changed since its last run, and when the criterion was edited after a run.
+- **The table** lists that model type's tests under the five steps. Every step is shown: one with no test says so, and one the model type can't have says why. The last step, **Tests against outcomes**, lists the project's claims about outcomes that have not happened yet (see "Tests against outcomes" below). Each row gives the test's mark (who or what wrote it, and whether a person has checked it), its statement and kind, the criterion, what the last run measured, and where it stands: Passed, Failed, Failed · waived, Inconclusive or Not run. A row also says when a test was proposed by an AI and not checked, when the model or the test has changed since its last run, and when the criterion was edited after a run.
 - **The model** sits beside the table. Select a test and the factors it changes and the ones it observes are marked on it; the bar over the model names them. Select the test again to let go of it.
 - **The inspector** shows the selected test: what it starts from, the criterion, what was measured, and Latris's sentence about the last run. Under that it says whether the test was confirmed before its first run or only after, and lists every run. **Run again** runs that test; **Run all**, above the table, runs every active test. **Waive…** is offered while the test stands failed: it asks why the failure is acceptable and records your reason as a decision about the test. The test then reads "Failed · waived", and the decision is listed with what is recorded about it. **Retire…** asks why the test no longer applies and takes it off the list; it stays on the record with its runs. Below is everything recorded about the test (its reason, the question Latris raises when it fails, and **Mark as checked**, which confirms it), and "On what this test reads": the factors it touches that nobody has checked, or that have an open question. A pass on an input nobody has checked has not tested much.
 
 The line above the table counts the tests in each state. It never says a model passed or is valid.
 
-Writing and changing a test are done from the command line for now (the sections below). A test of a recipe's step is listed, and is run from the command line only. Claims about outcomes that have not happened yet are kept as predictions (see "Tests against outcomes") and are not listed in the table yet.
+Writing and changing a test are done from the command line for now (the sections below). A test of a recipe's step is listed, and is run from the command line only. A claim about an outcome that has not happened yet is written and resolved in the table's last step (see "Tests against outcomes").
 
 ## Verification
 
@@ -213,6 +213,14 @@ A statement and a horizon are enough. A claim said in numbers can be scored when
 When the outcome is known, record it: `latris prediction resolve <id> --observed 610`. Against an interval the observed value decides (inside: confirmed; outside: refuted). Other claims are resolved by hand with `--confirmed` or `--refuted`, or `--superseded --notes "..."` when the claim no longer applies. `latris prediction list` shows every claim, what happened, and which are past their due date with no outcome recorded.
 
 Resolved probability claims give a Brier score: 0 is certain and right every time, and 0.25 is what saying 50% every time would score. Latris reports the score and does not say whether it is good enough.
+
+In the app, the claims are the last step of the Test stage's table, **Tests against outcomes**, in every model type's table: they belong to the project. Each row gives the statement, when its outcome is expected, what it claims, what happened, and where it stands: No outcome yet, Confirmed, Refuted or Superseded. A claim past its due date with no outcome says so. The line under the rows is the register in short, with the Brier score once a probability claim is resolved.
+
+- **Add claim…**, beside the step's name, writes one down: what will be true and when the outcome will be known, in words only, as an interval, or as a probability. A claim about a named model output (`--observe`) is written from the command line.
+- Select a claim to see it in the inspector. **Record outcome…** asks for what the claim needs: the observed value for an interval, whether it came true for a probability, whether it held for any other. **Record again…** replaces an outcome already recorded; the history keeps the earlier one.
+- **Supersede…** asks why the claim no longer applies. A superseded claim stays on the record with the reason and is not scored.
+
+The report's section list counts the same claims under **Tests against outcomes**.
 
 ## What the report shows
 

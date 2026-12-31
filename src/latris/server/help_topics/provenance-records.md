@@ -15,7 +15,7 @@ Provenance records explain the reasoning around the model, not just the model st
 - **Decisions:** unforced choices such as scope or modelling judgement calls. Why you chose each model type is one of them (`latris project choose <type> --rationale "..."`), shown in the report's Modelling Approach.
 - **Questions:** unresolved issues for later review.
 - **Exclusions:** deliberate out-of-scope items.
-- **Predictions:** a claim about the world to check when the outcome arrives. These are tests against outcomes (see *Testing a Model*).
+- **Predictions:** a claim about the world to check when the outcome arrives. These are tests against outcomes: in the app they are written and resolved in the Test stage's last step (see *Testing a Model*).
 - **Sessions:** workshops, interviews, or elicitation activities.
 - **Sign-offs:** a named person signing off the model, or one part of it.
 - **Challenges:** arguments against a model element or claim.
