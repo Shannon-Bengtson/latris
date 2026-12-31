@@ -1266,7 +1266,7 @@ Counts, statistics and the lists of changes are worked out over every row; only 
 sample, and they are labelled so (`sample.sampled`, and `whole_table` and `sampled` name the parts of the
 JSON that are each). `--sample` and `--listed` change what is shown, never a count. `comparison` is
 `change`, `side_by_side` or `output_only` (the step reads no table, or the table it read can't be shown:
-a dataset that has changed since the run isn't passed off as what the step read). A key that names a
+a dataset that has changed since the run isn't passed off as what the step read; an input that is another kind of data, a grid or shapes, says its kind and the command that shows it, `data grid` or `data shapes` for a step's and `data show` for a dataset, and a lazy grid an earlier step handed on and nobody kept says it was never computed and that `--keep` keeps it). A key that names a
 column the output doesn't have, or more than one row of the output, is refused (exit 2), naming the
 duplicated keys and how many rows have each. A step with no successful run is refused, saying to run the
 recipe; when a newer run of the step failed, the view is of the run before it and `failed_since` holds

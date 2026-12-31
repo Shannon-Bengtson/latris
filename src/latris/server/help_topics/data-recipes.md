@@ -75,6 +75,8 @@ Where Latris is hosted for you and runs your steps in a sandbox, you can try a s
 
 To change a step in the app, select it on the recipe's diagram and open its **Code** tab. **Change the code** turns the code into a field you can edit, and **Save as a draft** tries your edit: nothing is written to the project yet. The data in the centre then shows what the draft read and what it gave, with the step's current output beside it, each marked with what it changed in the input, and a line saying whether the two outputs are the same. **Keep** and **Discard** are at the top of the step's panel. Keep makes the step the draft's: the project has the new code, committed, and the step's **Record** tab says where its review now stands (a changed step is no longer a checked one). Discard throws the draft and your edit away. A draft that fails says why, with its checks, and can't be kept: change the code and save again. If the recipe, the code or the data changes while a draft waits, the draft is discarded and the app says so; **Try it again** tries the same edit on what is there now. When the file is one that other steps run too, the app names them: keeping the change changes what they run. On your own machine the app runs no step code, so the Code tab is read-only there and gives the command to use instead.
 
+To add a step in the app, use **Add step** above the recipe's diagram. It opens the step library: Latris's templates, each with a line saying what it does and the tables it reads; type in the box to narrow the list. Choose one and fill in its form: a name for the step, what each table is read from (one of the recipe's datasets or steps), the template's settings, each with a line of help and its default already filled in, and, if you like, the key (the columns that name each row). **Try it as a draft** runs the new step without changing the recipe, and the centre shows what it read and what it gave. **Keep** adds the step to the recipe, with the template's code and its tests, committed; **Discard** leaves the recipe as it was. If the try fails or is refused (a column the table doesn't have, say), the app says why, and **Change its settings** opens the form again as you filled it in. A new step you tried and haven't kept yet is listed beside **Add step**, so you can come back to it. On your own machine the app runs no step code, so it gives the command to use instead (`latris data step add`).
+
 You can also describe a step and have the AI write it, as a draft:
 
 ```bash
@@ -177,6 +179,8 @@ The counts, the statistics and the lists of changes are worked out from every ro
 
 If more than one row of the output has the same key, the view is refused and names those keys: correct the step's key, or take it out to see the tables side by side. If the dataset has changed since the step ran, the view shows the output alone and says so; run the recipe again.
 
+A step that makes a table from a grid or from shapes shows its output the same way, but not its inputs: those aren't tables. For each one the view says what kind of data it is and the command that shows it (`latris data grid` or `latris data shapes` for a step's, `latris data show` for a dataset). A grid an earlier step handed on without computing it (a lazy grid that is neither an output nor marked keep) was never stored, and the view says so: mark that step keep (`latris data step set <recipe> <step> --keep`) and run the recipe to look at it.
+
 `--html FILE` writes the same view as a page you can open in a browser or send to someone. `--json`, and the app, get the same numbers.
 
 ## A large table, lazily
@@ -200,6 +204,8 @@ A check that compares the output with a lazy input, such as `rows-unchanged` or 
 `latris data chart <recipe> <step> <column>...` charts what a step made. The kind follows from the columns you name: one number gives a histogram, one category a bar, a time and one or more numbers a line, and two numbers a scatter; `--kind` asks for another where it fits. `--input` draws the step's input beside its output, in grey, on the same bins, categories or axes, so you can see what the step did.
 
 Histogram and bar counts are over every row. A line with more than 2,000 points is thinned, keeping the lowest and highest point of each stretch so peaks and dips survive, and a scatter of more than 5,000 rows is a sample that is the same each time; the chart says which. The command line prints the numbers; `--json` gives the chart as a Plotly figure, which an app draws so you can zoom, hover and download a picture. Charts need `pip install "latris[data]"`.
+
+In the app, select a step on the recipe's diagram, switch the centre to **Data** and choose **Chart** beside **Table**. Tick the columns to chart: Latris suggests the kind for them, and **Kind** asks for another that fits. **Input**, **Output** and **What changed** choose what is drawn; What changed draws the step's input, in grey, and its output over each other on the same bins, categories or axes. A step with a chart of its own lists it first. The app remembers what you picked for each step until you close the page.
 
 ### A step's own chart
 
