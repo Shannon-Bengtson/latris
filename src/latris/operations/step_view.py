@@ -328,13 +328,28 @@ def _stored(paths: ProjectPaths, stored_as: str) -> pd.DataFrame:
 
 
 def _input_table(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], source: str,
-                 fingerprint: str) -> tuple[pd.DataFrame | None, str | None]:
+                 fingerprint: str, *, ran_at: datetime | None = None) -> tuple[pd.DataFrame | None, str | None]:
     """The table a run read from *source*, as it was then (its fingerprint is *fingerprint*); or why it
-    can't be shown."""
+    can't be shown. An input that is another kind of data (a grid, shapes) isn't a table's to show: the
+    reason names its kind and the command that shows it. *ran_at*, when the run's time is known, says
+    whether a dataset of another kind was registered again since the run."""
+    from latris.operations import data_kinds
     from latris.operations._table_identity import TableTypeError, table_fingerprint
     from latris.operations.recipes import _dataset_table
 
     if source in recipe.datasets:
+        from latris.operations import datasets as dataset_ops
+
+        try:
+            registered = dataset_ops.get_dataset(recipe.datasets[source], root=paths.root)
+        except (LookupError, OSError, ValueError) as exc:
+            return None, f"dataset {source!r} can't be read ({exc})"
+        kind = data_kinds.of(registered.kind)
+        if kind is not data_kinds.of("table"):
+            again = ran_at is not None and registered.retrieved_at > ran_at
+            return None, (f"dataset {source!r} is {kind.said}"
+                          + (" (registered again since this run)" if again else "")
+                          + f", which a table's view doesn't show: latris data show {registered.name}")
         try:
             table = _dataset_table(paths, recipe.datasets[source])
             now = table_fingerprint(table)
@@ -344,16 +359,23 @@ def _input_table(paths: ProjectPaths, recipe: Recipe, runs: list[StepRun], sourc
             return None, (f"dataset {source!r} has changed since this run, so the table the step read isn't "
                           "there to compare; run the recipe again")
         return table, None
-    made = [r for r in runs if r.recipe_id == recipe.id and r.succeeded and r.output == fingerprint and r.stored_as
-            and r.step == source]
+    made = [r for r in runs if r.recipe_id == recipe.id and r.succeeded and r.step == source
+            and fingerprint in (r.output, r.fingerprint if r.lazy else None)]
     if not made:
         return None, f"no record of step {source!r} producing the table this run read"
-    if made[-1].output_type not in (None, "table"):
-        from latris.operations import data_kinds
-
-        return None, f"step {source!r} made {data_kinds.of_record(made[-1]).said}, which a table's view doesn't show"
+    record = next((r for r in reversed(made) if r.stored_as or r.lazy), made[-1])
+    kind = data_kinds.of_record(record)
+    if record.lazy:
+        return None, (f"step {source!r} handed on {kind.not_stored or kind.said}, so nothing of it is "
+                      f"stored: mark it keep (latris data step set {recipe.name} {source} --keep) and run the "
+                      f"recipe, then latris {kind.view} {recipe.name} {source} shows it")
+    if kind is not data_kinds.of("table"):
+        return None, (f"step {source!r} made {kind.said}, which a table's view doesn't show: "
+                      f"latris {kind.view} {recipe.name} {source}")
+    if not record.stored_as:
+        return None, f"no record of step {source!r} producing the table this run read"
     try:
-        return _stored(paths, made[-1].stored_as or ""), None
+        return _stored(paths, record.stored_as), None
     except (LookupError, ValueError) as exc:
         return None, f"the output of step {source!r} that this run read can't be shown: {exc}"
 
@@ -680,7 +702,7 @@ def view_step(recipe: str, step: str, *, sample: int = SAMPLE_ROWS, listed: int 
         if source is None or (source not in found.datasets and source not in {s.name for s in found.steps}):
             tables[argument] = (None, f"the recipe no longer says where {argument!r} comes from")
         else:
-            tables[argument] = _input_table(paths, found, runs, source, fingerprint)
+            tables[argument] = _input_table(paths, found, runs, source, fingerprint, ran_at=run.started_at)
     return view_of_run(found, wanted, run, output, tables, failed_since=failed_since, sample=sample, listed=listed,
                        own_chart=own_chart_of(paths, found, wanted, run))
 
