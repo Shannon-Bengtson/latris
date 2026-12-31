@@ -365,7 +365,7 @@ done catchments-climate: heat_lagged, rain_by_catchment stored · commit
 
 ## Looking at a step
 
-The heat's anomaly is a grid, kept so it can be looked at: its map preview on a day of the warm spell late in 2003, which the southern cells show (`data grid` gives its statistics, a slice and a cell's whole series). The catchments' tables are tables, seen as any table is.
+The heat's anomaly is a grid, kept so it can be looked at: its map preview on a day of the warm spell late in 2003, which the southern cells show (`data grid` gives its statistics, a slice and a cell's whole series). The catchments' tables are tables, seen as any table is; the view of the table made from the grid and the catchments names the command that shows each of its inputs.
 
 ### `latris data map catchments-climate heat_anomaly --at time=2003-11-15`
 
@@ -392,6 +392,42 @@ version 1, unmodified
   written: human-direct, unchecked
   the code: 348 lines in data/steps/area_weighted_mean.py (--json gives its 
 text)
+```
+
+### `latris data view catchments-climate heat_by_catchment --sample 3`
+
+```
+heat_by_catchment of catchments-climate — run 
+data-run_01KE6ME0T6WTXAMTFYBQXDP1MN, 2026-01-05T08:30:00.005000+00:00
+What the step read can't be shown: step 'heat_anomaly' made a grid, which a 
+table's view doesn't show: latris data grid catchments-climate heat_anomaly; 
+dataset 'catchments' is shapes, which a table's view doesn't show: latris data 
+show catchments.
+Input field: step 'heat_anomaly' made a grid, which a table's view doesn't show:
+latris data grid catchments-climate heat_anomaly
+Input regions: dataset 'catchments' is shapes, which a table's view doesn't 
+show: latris data show catchments
+Output — 2922 rows, 3 columns (every row) sha256:cfe3c22221e4…
+┏━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━┓
+┃         ┃         ┃         ┃ Distinc ┃         ┃         ┃         ┃        ┃
+┃ Column  ┃ Type    ┃ Missing ┃ t       ┃ Min     ┃ Max     ┃ Mean    ┃ Spread ┃
+┡━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━┩
+│ catchme │ string  │ 0       │ 2       │ lower   │ upper   │ —       │ —      │
+│ nt      │         │         │         │         │         │         │        │
+│ time    │ datetim │ 0       │ 1461    │ 2000-01 │ 2003-12 │ —       │ —      │
+│         │ e       │         │         │ -01T00: │ -31T00: │         │        │
+│         │         │         │         │ 00:00   │ 00:00   │         │        │
+│ tas     │ float64 │ 0       │ 2921    │ -2.699  │ 3.583   │ -7.994e │ 1.053  │
+│         │         │         │         │         │         │ -17     │        │
+└─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴────────┘
+  rows (a sample): the first 3 of 2922 rows, in the table's order
+┏━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┓
+┃ catchment ┃ time                ┃ tas       ┃
+┡━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━┩
+│ upper     │ 2000-01-01T00:00:00 │ -1.37619  │
+│ upper     │ 2000-01-02T00:00:00 │ -0.89692  │
+│ upper     │ 2000-01-03T00:00:00 │ -0.372042 │
+└───────────┴─────────────────────┴───────────┘
 ```
 
 ### `latris data view catchments-climate heat_lagged --sample 5`
