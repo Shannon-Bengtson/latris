@@ -134,6 +134,46 @@ def test_a_try_asks_for_no_chart_and_runs_where_a_step_names_one(root: Path, run
     assert done.draft.run is not None and done.draft.run.succeeded
 
 
+def _unasked_line(results: RunResults) -> RunResults:
+    """*results* with a drawing nobody asked for: of its last record's step, well-formed."""
+    from latris.schema import new_id
+
+    record = results.steps[-1]
+    line = ChartRun(id=new_id("chart-run"), step_id=record.step_id, step=record.step, recipe_id=record.recipe_id,
+                    recipe=record.recipe, recipe_commit="", run_id=record.id, chart="steps/charts.py:against",
+                    inputs=record.inputs, output=record.output, succeeded=False, error="no", fingerprint=record.output,
+                    code=record.code, environment=record.environment, rules=step_charts.RULES, author=record.author,
+                    duration_seconds=0.0)
+    return results.model_copy(update={"charts": [line]})
+
+
+def test_a_try_that_comes_back_with_a_chart_has_it_refused_and_leaves_its_draft(root: Path, runner: FakeRunner) -> None:
+    runner.change = _unasked_line
+    run = recipe_runner.start_try(runner, "weekly", "capped", replace="capped", run="steps/mine.py:capped",
+                                  inputs={"table": "long"}, params={"most": 50}, key=["id"], root=root)
+    done = _finished(runner, root, run.run_id)
+    assert done.state == "finished" and done.draft is not None and done.charts == []
+    assert [(r.step, r.error) for r in done.charts_refused] == [
+        ("capped", "the run wasn't asked for a chart of step 'capped'")]
+    assert not ProjectPaths(root).data_charts_jsonl.exists()
+
+
+def test_a_combine_asks_for_no_chart_and_refuses_one_that_comes_back(root: Path, runner: FakeRunner) -> None:
+    runner.change = _unasked_line
+    run = recipe_runner.start_combine(runner, "weekly", ["long", "capped"], run="steps/mine.py:capped",
+                                      inputs={"table": "roster"}, params={"most": 58}, key=["id"], root=root)
+    assert run.kind == "combine" and run.request.charts == [] and run.compared.request.charts == []
+    assert "steps/charts.py" not in {*run.request.code, *run.compared.request.code}
+    for run_id in (run.run_id, run.compared.run_id):
+        runner.start(run_id)
+        runner.finish(run_id)
+    done = recipe_runner.settle(runner, run.run_id, root)
+    assert done.state == "finished" and done.draft is not None and done.draft.combines is not None, done.error
+    assert done.charts == [] and len(done.charts_refused) == 1
+    assert "wasn't asked for a chart" in done.charts_refused[0].error
+    assert not ProjectPaths(root).data_charts_jsonl.exists()
+
+
 # ── Carrying it out ────────────────────────────────────────────────────────────────────────────────────
 
 
