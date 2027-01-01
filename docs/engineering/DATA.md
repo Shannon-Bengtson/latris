@@ -786,22 +786,41 @@ that is the host's.
 | `output` | the run id and the fingerprint of an object of one of those outputs (a grid's manifest, or a file it lists) | that object's bytes |
 | `cancel` | the run id | the run's state afterwards |
 
-**Only when one is supplied** does the server have routes that run a recipe, or try a draft step and
-keep it. The first two hand the run to the runner and answer with its id at once; no step runs in the
-server:
+**Only when one is supplied** does the server have routes that run a recipe, try a draft step, combine
+steps into one, and keep a draft. The three that run something hand it to the runner and answer with the
+run's id at once; no step runs in the server:
 
 - `POST /api/data/recipes/{recipe}/run` (body: `output`), as `data run`;
 - `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`, and `code`,
   below);
+- `POST /api/data/recipes/{recipe}/steps/combine` (body: `steps`, the consecutive steps to replace, and the
+  options of `data step combine`), as `data step combine` ("A combine is two runs", below);
 - `GET /api/data/runs/{run_id}`: the run's state and, once it has finished, what the command would have
-  answered (`result` for a run, `tried` for a try);
+  answered (`result` for a run, `tried` for a try or a combine);
 - `POST /api/data/runs/{run_id}/cancel`;
 - `POST /api/data/drafts/{draft}/keep`: what `data step keep` answers, and refused as it refuses.
   Keeping runs nothing: it adds the tried step and commits. It is here because only such a server can
   try a draft, so only it has one to keep.
 
-With none, none of the five exists, and `data run`, `data step try` and `data step keep` stay commands
-with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+With none, none of these exists, and `data run`, `data step try`, `data step combine` and `data step keep`
+stay commands with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+
+**A combine is two runs** (`recipe_runner.start_combine`). `data step combine` runs the draft and, to
+compare with, the steps it replaces as they are ("Combining steps", below). Where the host runs steps,
+both go to the runner, each as a whole request of its own: the draft in place of the last of the steps,
+as a try is handed over, and the recipe as it stands, asked for that last step's output. Every step of
+each runs there; nothing is reused from an earlier run, as nothing is for any handed-over run, and no step
+runs in the server. The route refuses what the command refuses, before anything is handed over (steps that
+aren't consecutive, no `run` for steps that aren't all `set_cells` on one key); its body has no `code`:
+the combined step's function is one the project holds, or the `set_cells` Latris writes. The two are one
+run to whoever asked, under the id of the draft's: `queued` until either starts, `running` until both have
+finished, and `failed` or `cancelled` as soon as either is, the other then being asked to stop; cancelling
+stops both. The results of each are held to their own request, as below, and **both are taken or
+neither**: nothing of either is stored unless both hold, and nothing at all when a step the draft replaces,
+its code or its data changed while they ran. What is left is the draft `data step combine` leaves, saying
+whether its output is identical to the steps' and, when not, the first difference; when the steps
+themselves failed, it says there was nothing to compare with. The keep route keeps it only when the
+outputs were identical, as the command does, and it is discarded when a step it replaces changes.
 
 **A try can carry the step's code** (`operations/pending_code.py`). A client of such a server has no
 way to put a file under `data/steps/`, and none is given one: the try's body takes `code`, the path of
@@ -1239,14 +1258,18 @@ itself: every edit in order, a later edit of a cell taking the earlier one's pla
 rationale (its own, or its step's). The try runs both the draft and the named steps on the same inputs (each
 reused when an earlier run still matches its fingerprint) and compares the fingerprints of their outputs:
 the answer says whether they are **identical**, and when not, the first difference (a column, a column's
-type, the number of rows, or a cell, named by its column and its row's key). The draft is discarded, as any draft is, when what it was
+type, the number of rows, or a cell, named by its column and its row's key). Only two tables are compared that way: when
+the outputs aren't both tables (a grid, shapes), the answer says that their fingerprints differ and what each is. The draft is discarded, as any draft is, when what it was
 tried against changes, and also when the steps it replaces change (their code, what it imports, the data they
 read), since the comparison was with them as they were. `data step keep` keeps a
 combined draft only when they were identical, naming the difference otherwise; kept, the named steps are
 replaced by the one, the evidence about them goes with them, and the commit says which steps it replaced (what
 was argued about them stays: PROVENANCE.md → "Removal"). A combined step whose code is a template (the `set_cells` Latris
 writes) comes with that template's tests, as a step added from it does ("Templates", below). Like trying, combining runs a project's
-code, so it has no route.
+code, so it has no route of the server's own. A server whose host supplies a runner has one, on the terms of
+trying and keeping there: `POST /api/data/recipes/{recipe}/steps/combine` hands both runs, the draft's and
+the named steps', to that runner, and answers and refuses as the command does ("Where it runs" → "A combine
+is two runs").
 
 `data step propose <recipe> <name> --combine <step> --combine <step>…` has the AI write the one step: it is
 shown each step's function, settings and code, the draft takes the last step's name, and nothing runs until
