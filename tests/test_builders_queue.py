@@ -269,7 +269,7 @@ def test_clear_steps_back_says_so_and_frees_its_empty_claim(monkeypatch):
     sent.clear()
     ahead[25], mine["number"] = 0, 20
     assert issue_gate.clear(REPO, 20, now=NOW) == 0
-    (mark,) = sent
+    (mark,) = [(a, body) for a, body in sent if "POST" in a]  # besides it, the issue's marks are read (#568)
     assert mark[0][3] == f"repos/{REPO}/issues/20/comments" and mark[1].startswith(nb.WORKING)
 
 

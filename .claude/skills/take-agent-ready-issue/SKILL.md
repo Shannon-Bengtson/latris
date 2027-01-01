@@ -111,7 +111,10 @@ change outside the issue, a setting, a workflow), don't do it and say so in the 
    free, say so and stop.
 4. Claim it before reading in depth, since other builders choose at the same moment:
    `git push origin HEAD:refs/heads/agent/issue-<n>` from the latest `main`. If the branch already
-   exists, someone else has it: choose the next. The one exception is a task `candidates` offers
+   exists, someone else has it: choose the next. Only `[new branch]` in the push's output means you
+   made it: "Everything up-to-date" is no error, but it means the branch was already there (a builder
+   that started with you pushed the same commit first), so choose the next (#568; `clear` tells you
+   too, when that builder has marked it). The one exception is a task `candidates` offers
    with "`agent/issue-<n>` is an empty claim a builder stepped back from": its step-back couldn't
    delete the branch, which still sits, with no commit of its own, at an older `main`. Check that
    it still holds no commit of its own (`git fetch origin agent/issue-<n>` and
