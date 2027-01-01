@@ -427,3 +427,32 @@ def test_the_note_of_a_run_round_trips_with_its_charts_and_refusals(root: Path, 
     done = _run(runner, root, lambda results: _chart_of(results, "capped", size=1))
     assert done.charts and done.charts_refused
     assert recipe_runner.get_run(done.run_id, root) == done
+
+
+# ── The route's answer ─────────────────────────────────────────────────────────────────────────────────
+
+
+def test_the_runs_route_answers_with_the_charts_it_took(root: Path, tmp_path: Path, monkeypatch) -> None:
+    """`GET /api/data/runs/{run_id}` answers as `data run` does: ``result.charts`` are the drawings stored,
+    and a refused one isn't among them."""
+    from fastapi.testclient import TestClient
+
+    from latris.server import app as app_module
+    from tests.server import test_recipe_runner_routes as routes
+
+    fake = FakeRunner(tmp_path / "sandbox")
+    fake.change = lambda results: _chart_of(results, "capped", size=1)
+    monkeypatch.setattr("importlib.metadata.entry_points", lambda *, group: [])
+    monkeypatch.setenv("LATRIS_SERVER_PLUGINS", f"{routes.__name__}:register")
+    monkeypatch.setattr(routes, "_runner", fake)
+    client = TestClient(app_module.create_app(project_root=root), raise_server_exceptions=False)
+    run_id = client.post("/api/data/recipes/weekly/run").json()["run_id"]
+    fake.start(run_id)
+    fake.finish(run_id)
+    done = client.get(f"/api/data/runs/{run_id}").json()
+    assert done["state"] == "finished" and done["error"] is None and done["result"]["succeeded"] is True
+    [drawing] = done["result"]["charts"]
+    [stored] = step_charts.list_drawings(ProjectPaths(root))
+    assert (drawing["step"], drawing["id"], drawing["figure"]) == ("long", stored.id, stored.figure)
+    assert done["result"]["charts_reused"] == []
+    assert [r.step for r in recipe_runner.get_run(run_id, root).charts_refused] == ["capped"]

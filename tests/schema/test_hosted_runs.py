@@ -9,7 +9,15 @@ from pydantic import ValidationError
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import new_id
 from latris.schema.common import HumanActor
-from latris.schema.hosted_runs import ComparedRun, RunInput, RunRequest, RunResults, RunState, SubmittedRun
+from latris.schema.hosted_runs import (
+    ComparedRun,
+    RefusedChart,
+    RunInput,
+    RunRequest,
+    RunResults,
+    RunState,
+    SubmittedRun,
+)
 from latris.schema.recipes import Recipe, Step
 
 FP = "sha256:" + "a" * 64
@@ -97,3 +105,30 @@ def test_a_run_id_is_never_a_path() -> None:
             RunResults(run_id=wrong, isolated=True, steps=[])
     with pytest.raises(ValidationError):
         RunState(run_id="run-1", state="paused")
+
+
+def test_a_request_names_the_charts_it_asks_for_and_holds_their_code(tmp_path) -> None:
+    """(#550) ``charts`` names steps that have a chart of their own, whose code the request holds; while
+    empty it isn't written, so a request that asks for none reads as it always did."""
+    plain = _recipe()
+    assert "charts" not in _request(recipe=plain).model_dump(mode="json")
+    charted = plain.model_copy(update={"steps": [
+        plain.steps[0].model_copy(update={"chart": "steps/look.py:drawn"})]})
+    code = {"steps/mine.py": "def keep(table):\n    return table\n", "steps/look.py": "def drawn(output):\n    ...\n"}
+    request = _request(recipe=charted, code=code, charts=["long"])
+    assert request.model_dump(mode="json")["charts"] == ["long"]
+    assert RunRequest.model_validate_json(request.model_dump_json()) == request
+    note = SubmittedRun(run_id="run-1", kind="run", request=request,
+                        charts_refused=[RefusedChart(step="long", error="its figure didn't come back")])
+    dump_model(note, tmp_path / "run-1.yaml")
+    assert load_model(SubmittedRun, tmp_path / "run-1.yaml") == note
+    # A recipe whose step names a chart can still be run with none asked for (a try), its code left out.
+    assert _request(recipe=charted).charts == []
+    for wrong in (
+        {"recipe": plain, "charts": ["long"]},  # the step names no chart
+        {"recipe": charted, "code": code, "charts": ["other"]},  # no such step
+        {"recipe": charted, "code": code, "charts": ["long", "long"]},
+        {"recipe": charted, "charts": ["long"]},  # the chart's code isn't in the request
+    ):
+        with pytest.raises(ValidationError):
+            _request(**wrong)
