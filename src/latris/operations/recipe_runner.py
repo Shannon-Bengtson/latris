@@ -580,7 +580,7 @@ def settle(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
             _try_stands(paths, run, results)
         if run.compared is not None:
             done = _settle_combine(runner, paths, run, results)
-            refused = _unasked(run.request, results)  # a combine asks for no chart
+            refused = done.charts_refused
         else:
             taken = _accept(paths, run.request, results, _output_reader(runner, run_id))
             refused = taken.refused
@@ -604,7 +604,8 @@ def _settle_combine(runner: Runner, paths: ProjectPaths, run: SubmittedRun, resu
     """Take both runs of a combine, or neither: the draft's *results* and those of the steps it replaces are
     each held to their own request (``accept``'s checks), and only when both hold is any output stored. The
     draft then says what it replaces and whether its output is theirs (``step_combine.combination``), as
-    ``data step combine`` records it."""
+    ``data step combine`` records it. A combine asks for no chart, of either run: a drawing that came back
+    with either is refused and noted."""
     compared, step = run.compared, run.request.draft
     assert compared is not None and step is not None
     theirs = _ask("give the run's results", lambda: runner.results(compared.run_id), RunResults)
@@ -638,7 +639,8 @@ def _settle_combine(runner: Runner, paths: ProjectPaths, run: SubmittedRun, resu
     combines = step_combine.combination(
         paths, named, step, final if made else None, None if made else step_combine.failed(final),
         records[-1] if records[-1].step == step.name else None, compared.basis)
-    return _settle_try(paths, run, records, combines)
+    refused = [*_unasked(run.request, results), *_unasked(compared.request, theirs)]
+    return _settle_try(paths, run, records, combines).model_copy(update={"charts_refused": refused})
 
 
 def _settle_run(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun],
@@ -1198,7 +1200,7 @@ def _receive_figure(received: Path, line: ChartRun, read: ReadObject) -> None:
         raise _ChartRefused(f"the figure isn't the {line.size:,} bytes its drawing says")
     try:
         figure = json.loads(data.decode("utf-8"))
-    except ValueError:
+    except (ValueError, RecursionError):  # not JSON, or nested past what the decoder reads
         figure = None
     if not isinstance(figure, dict):
         raise _ChartRefused("the figure isn't a JSON object, which Plotly's JSON for a figure is")

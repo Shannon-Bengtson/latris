@@ -169,8 +169,9 @@ def test_a_combine_asks_for_no_chart_and_refuses_one_that_comes_back(root: Path,
         runner.finish(run_id)
     done = recipe_runner.settle(runner, run.run_id, root)
     assert done.state == "finished" and done.draft is not None and done.draft.combines is not None, done.error
-    assert done.charts == [] and len(done.charts_refused) == 1
-    assert "wasn't asked for a chart" in done.charts_refused[0].error
+    # One came back with each of its two runs (the draft's, and the steps' as they are): both are noted.
+    assert done.charts == [] and len(done.charts_refused) == 2
+    assert all("wasn't asked for a chart of step 'capped'" in r.error for r in done.charts_refused)
     assert not ProjectPaths(root).data_charts_jsonl.exists()
 
 
@@ -341,6 +342,24 @@ def test_a_figure_that_is_not_json_is_refused(root: Path, runner: FakeRunner) ->
 
     done = _run(runner, root, table_for_figure)
     _taken_and_refused(root, done, "isn't a JSON object", taken=["long"])
+
+
+def test_a_figure_nested_past_what_the_decoder_reads_is_refused_alone(root: Path, runner: FakeRunner) -> None:
+    """The fingerprint, the size and the cap all hold, and reading it as JSON raises ``RecursionError``, not a
+    ``ValueError``: the drawing is refused like any other figure that isn't one, and the run is settled."""
+    depth = 100_000
+    nested = ('{"a":' * depth + "1" + "}" * depth).encode()
+    assert len(nested) < step_charts.MOST_BYTES
+    with pytest.raises(RecursionError):
+        json.loads(nested)
+
+    def deep(results: RunResults) -> RunResults:
+        figure = store.put_bytes(runner.folder / results.run_id, nested)
+        return _chart_of(results, "capped", figure=figure, size=len(nested))
+
+    done = _run(runner, root, deep)
+    _taken_and_refused(root, done, "isn't a JSON object", taken=["long"])
+    assert done.settled and not store.has(root, runner.change(runner.made[done.run_id]).charts[1].figure)
 
 
 def test_a_runner_that_cannot_give_a_figure_loses_the_chart_and_not_the_run(root: Path, runner: FakeRunner) -> None:
