@@ -344,14 +344,24 @@ def test_a_figure_that_is_not_json_is_refused(root: Path, runner: FakeRunner) ->
     _taken_and_refused(root, done, "isn't a JSON object", taken=["long"])
 
 
-def test_a_figure_nested_past_what_the_decoder_reads_is_refused_alone(root: Path, runner: FakeRunner) -> None:
+def test_a_figure_nested_past_what_the_decoder_reads_is_refused_alone(root: Path, runner: FakeRunner,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     """The fingerprint, the size and the cap all hold, and reading it as JSON raises ``RecursionError``, not a
-    ``ValueError``: the drawing is refused like any other figure that isn't one, and the run is settled."""
+    ``ValueError``: the drawing is refused like any other figure that isn't one, and the run is settled.
+
+    How deep the decoder reads depends on the interpreter (3.14's reads this figure whole), so the decoder is
+    made to raise for this figure alone, on every Python, as it does on some for one nested deep enough."""
     depth = 100_000
     nested = ('{"a":' * depth + "1" + "}" * depth).encode()
     assert len(nested) < step_charts.MOST_BYTES
-    with pytest.raises(RecursionError):
-        json.loads(nested)
+    loads = json.loads
+
+    def too_deep(text, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if text == nested.decode("utf-8"):
+            raise RecursionError("maximum recursion depth exceeded while decoding a JSON object")
+        return loads(text, *args, **kwargs)
+
+    monkeypatch.setattr(json, "loads", too_deep)
 
     def deep(results: RunResults) -> RunResults:
         figure = store.put_bytes(runner.folder / results.run_id, nested)
