@@ -78,7 +78,7 @@ Latris that stops a check gets an issue, and the notes link to it.
 4. Add a recomputation to `tests/operations/test_replications.py`, add the id to
    `test_every_replication_is_recomputed_here`, and add the replication to the table below.
    Regenerate the link-sourcing table (`python scripts/gen_link_sourcing.py`).
-5. Add it to the lists in `CLAUDE.md`, `docs/FOUNDATIONS.md` and the `replications` help topic.
+5. Add it to the lists in `docs/FOUNDATIONS.md` and the `replications` help topic.
 
 ## Sources and how each was checked
 
@@ -97,6 +97,7 @@ the original itself hasn't been read.
 | `chancellor-hiv` | Markov cohort | Reproduction: Briggs, Claxton & Sculpher (2006), Exercise 2.5 (the cohort, the totals and the ICER), as printed in the rdecision vignette (Sims 2021, CRAN). Chancellor et al. (1997) not read |
 | `dclg-toaster-mcda` | MCDA | DCLG (2009), *Multi-criteria analysis: a manual*, chapter 6: copy read (the UK government's publishing site), Tables 6.2 to 6.4 and the text of section 6.2; all seven totals, the dominated toaster, and what the text says of its two sensitivity graphs |
 | `dagitty-examples` | DAG | DAGitty's example library (Textor et al. 2016): the published diagrams of Shrier & Platt 2008, Schipf et al. 2010 and Polzer et al. 2012 |
+| `darth-sick-sicker` | Markov cohort, four strategies | Alarid-Escudero et al. (2023), *Med Decis Making* 43(1): the open arXiv copy (2001.07824) read, and the authors' R code (DARTH-git/cohort-modeling-tutorial-intro v0.3.2, MIT); the journal version not read. Table 3's cohort trace and Table 5's efficient frontier (A dominated; B against standard of care, AB against B). Tables 4 and 5's totals and ICERs aren't checked: they count with Simpson's rule, which Latris lacks ([#573](https://github.com/Shannon-Bengtson/latris/issues/573)); the test suite reproduces them by hand, and the authors' corrected ones |
 | `dung-grounded`, `dung-nixon-diamond` | Argument map | Not yet read: built from Dung (1995) as commonly cited; values exact |
 | `flexsurv-bc` | Markov cohort, survival extrapolation | Jackson (2016), flexsurv's worked example in *JSS* 70(8): copy read (open access, the package vignette); every number printed for its Weibull. The bc data as flexsurv distributes them (the German Breast Cancer Study Group trial), fetched from flexsurv's repository, not shipped: flexsurv is GPL |
 | `fme-bacterial-growth` | System dynamics, uncertainty | Soetaert & Petzoldt (2010), the FME package's vignette 'FMEdyna': copy read (open access); the first five printed rows of its sensitivity-range table (mean, range, quartiles). The model is Soetaert & Herman's (2009), which wasn't read |
@@ -159,6 +160,7 @@ nothing to count here. Don't edit the table: run `python scripts/gen_link_sourci
 | `briggs-thr` | 8 | 8 | 0 | 0 |
 | `chancellor-hiv` | 6 | 6 | 0 | 0 |
 | `dagitty-examples` | 102 | 102 | 0 | 0 |
+| `darth-sick-sicker` | 6 | 6 | 0 | 0 |
 | `dclg-toaster-mcda` | 0 | 0 | 0 | 0 |
 | `dung-grounded` | 3 | 3 | 0 | 0 |
 | `dung-nixon-diamond` | 7 | 7 | 0 | 0 |
@@ -191,7 +193,7 @@ nothing to count here. Don't edit the table: run `python scripts/gen_link_sourci
 | `tank-process-fcm` | 13 | 13 | 0 | 0 |
 | `texaco-pennzoil` | 13 | 13 | 0 | 0 |
 | `van-evera-tests` | 4 | 4 | 0 | 0 |
-| **All** | 492 | 466 | 0 | 0 |
+| **All** | 498 | 472 | 0 | 0 |
 
 <!-- link-sourcing:end -->
 
@@ -263,6 +265,12 @@ notes and `where`, and the check uses the value the source's own inputs give.
   and 42.7, not the 14.4, 45.7 and 42.3 printed beside them. The one-decimal weights in the text's
   sensitivity analysis give 14.3, 45.7 and 42.3.
 - **Harsono et al. (2025)** refers to its worked example as Table 3; it is Table 4.
+- **Alarid-Escudero et al. (2023)**, as the authors' repository records: Table 2 prints treatment B's cost
+  as $12,000, where the text, the code and the results use $13,000; and the within-cycle correction gives
+  Simpson's weights by position in the vector (1/3, 2/3, 4/3, …) rather than by time (1/3, 4/3, 2/3, …),
+  so Tables 4 and 5 are slightly off (about 0.32 QALYs a strategy, the ICERs by about 0.4%) though the
+  conclusions hold. Recomputed by hand, the misindexed weights give Tables 4 and 5 exactly, and the
+  corrected ones the authors' corrected figures.
 - **Lauritzen & Spiegelhalter (1988)** and **Bass (1969)** round by hand in places. The notes give
   the tolerance this needs.
 
@@ -367,6 +375,11 @@ notes and `where`, and the check uses the value the source's own inputs give.
   - The other limits are issues: MCDA value functions that aren't straight
     ([#140](https://github.com/Shannon-Bengtson/latris/issues/140)), its other switching weights and dominators ([#141](https://github.com/Shannon-Bengtson/latris/issues/141)), and an event tree
     heading taken from a fault tree ([#142](https://github.com/Shannon-Bengtson/latris/issues/142)).
+- [#573](https://github.com/Shannon-Bengtson/latris/issues/573): a Markov model counts each cycle at its
+  start, at its end or by the trapezoid (half-cycle correction), and has no Simpson's-rule correction, the
+  DARTH tutorials' default. So `darth-sick-sicker` checks its published trace and frontier, and its totals
+  only as exact values of Latris's own counting, which land within about $400 and 0.01 QALYs of the
+  authors' corrected figures.
 
 ## Spot-checks by a person
 

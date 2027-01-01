@@ -1,0 +1,340 @@
+id: darth-sick-sicker
+title: "DARTH's Sick-Sicker model: four strategies in one cost-effectiveness table"
+model_type: markov
+question: "Which of four treatment strategies for a two-stage disease is worth its cost?"
+summary: >-
+  The time-independent Sick-Sicker model of Alarid-Escudero et al.'s introductory tutorial on cohort
+  state-transition models (the DARTH group's): four states, 75 annual cycles, and four strategies compared in one
+  incremental cost-effectiveness analysis. Latris must reproduce the published cohort trace, the paper's
+  efficient frontier (A dominated; B, then AB), and the exact totals and ICERs of its own counting.
+source:
+  citation: "Alarid-Escudero, F., Krijkamp, E., Enns, E. A., Yang, A., Hunink, M. G. M., Pechlivanoglou, P. & Jalal, H. (2023). An Introductory Tutorial on Cohort State-Transition Models in R Using a Cost-Effectiveness Analysis Example. Medical Decision Making, 43(1), 3-20, doi:10.1177/0272989X221103163 (arXiv:2001.07824); with the authors' R code, DARTH-git/cohort-modeling-tutorial-intro v0.3.2 (MIT)."
+  url: https://arxiv.org/abs/2001.07824
+checks:
+- id: soc-cycle-1-healthy
+  claim: "Standard of care, after cycle 1: share Healthy (0.859)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.1.1"}
+  expected: 0.859
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-1-sick
+  claim: "Standard of care, after cycle 1: share Sick (0.139)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.1.2"}
+  expected: 0.139
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-1-sicker
+  claim: "Standard of care, after cycle 1: share Sicker (0.000)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.1.3"}
+  expected: 0.0
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-1-dead
+  claim: "Standard of care, after cycle 1: share Dead (0.002)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.1.0"}
+  expected: 0.002
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-2-healthy
+  claim: "Standard of care, after cycle 2: share Healthy (0.792)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.2.1"}
+  expected: 0.792
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-2-sick
+  claim: "Standard of care, after cycle 2: share Sick (0.189)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.2.2"}
+  expected: 0.189
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-2-sicker
+  claim: "Standard of care, after cycle 2: share Sicker (0.014)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.2.3"}
+  expected: 0.014
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-2-dead
+  claim: "Standard of care, after cycle 2: share Dead (0.005)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.2.0"}
+  expected: 0.005
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-3-healthy
+  claim: "Standard of care, after cycle 3: share Healthy (0.755)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.3.1"}
+  expected: 0.755
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-3-sick
+  claim: "Standard of care, after cycle 3: share Sick (0.206)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.3.2"}
+  expected: 0.206
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-3-sicker
+  claim: "Standard of care, after cycle 3: share Sicker (0.032)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.3.3"}
+  expected: 0.032
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-3-dead
+  claim: "Standard of care, after cycle 3: share Dead (0.008)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.3.0"}
+  expected: 0.008
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-4-healthy
+  claim: "Standard of care, after cycle 4: share Healthy (0.729)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.4.1"}
+  expected: 0.729
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-4-sick
+  claim: "Standard of care, after cycle 4: share Sick (0.208)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.4.2"}
+  expected: 0.208
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-4-sicker
+  claim: "Standard of care, after cycle 4: share Sicker (0.052)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.4.3"}
+  expected: 0.052
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-4-dead
+  claim: "Standard of care, after cycle 4: share Dead (0.011)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.4.0"}
+  expected: 0.011
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-5-healthy
+  claim: "Standard of care, after cycle 5: share Healthy (0.707)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.5.1"}
+  expected: 0.707
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-5-sick
+  claim: "Standard of care, after cycle 5: share Sick (0.206)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.5.2"}
+  expected: 0.206
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-5-sicker
+  claim: "Standard of care, after cycle 5: share Sicker (0.072)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.5.3"}
+  expected: 0.072
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: soc-cycle-5-dead
+  claim: "Standard of care, after cycle 5: share Dead (0.015)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].trace.rows.5.0"}
+  expected: 0.015
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: a-cycle-5-healthy
+  claim: "Strategy A, after cycle 5: share Healthy (0.707)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy A].trace.rows.5.1"}
+  expected: 0.707
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: a-cycle-5-sick
+  claim: "Strategy A, after cycle 5: share Sick (0.206)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy A].trace.rows.5.2"}
+  expected: 0.206
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: a-cycle-5-sicker
+  claim: "Strategy A, after cycle 5: share Sicker (0.072)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy A].trace.rows.5.3"}
+  expected: 0.072
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: a-cycle-5-dead
+  claim: "Strategy A, after cycle 5: share Dead (0.015)"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy A].trace.rows.5.0"}
+  expected: 0.015
+  abs_tol: 0.0006
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 3: the cohort under standard of care and strategy A (the same trace), cycles 0-5, to three decimals (arXiv copy, p. 12)."
+  checked: ai
+- id: b-on-frontier
+  claim: "Strategy B is on the efficient frontier"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy B].status"}
+  expected: "frontier"
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 5 and the text of section 6 (arXiv copy, pp. 17-18): SoC, B and AB form the efficient frontier, AB's increment is against B, and A is dominated. Latris's totals differ from Table 5's by its within-cycle correction (see notes); the classification doesn't."
+  checked: ai
+- id: b-versus-soc
+  claim: "Strategy B's increment is against standard of care"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy B].versus"}
+  expected: "Standard of care"
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 5 and the text of section 6 (arXiv copy, pp. 17-18): SoC, B and AB form the efficient frontier, AB's increment is against B, and A is dominated. Latris's totals differ from Table 5's by its within-cycle correction (see notes); the classification doesn't."
+  checked: ai
+- id: ab-on-frontier
+  claim: "Strategy AB is on the efficient frontier"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy AB].status"}
+  expected: "frontier"
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 5 and the text of section 6 (arXiv copy, pp. 17-18): SoC, B and AB form the efficient frontier, AB's increment is against B, and A is dominated. Latris's totals differ from Table 5's by its within-cycle correction (see notes); the classification doesn't."
+  checked: ai
+- id: ab-versus-b
+  claim: "Strategy AB's increment is against strategy B"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy AB].versus"}
+  expected: "Strategy B"
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 5 and the text of section 6 (arXiv copy, pp. 17-18): SoC, B and AB form the efficient frontier, AB's increment is against B, and A is dominated. Latris's totals differ from Table 5's by its within-cycle correction (see notes); the classification doesn't."
+  checked: ai
+- id: a-dominated
+  claim: "Strategy A is dominated"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy A].status"}
+  expected: "dominated"
+  basis: published
+  where: "Alarid-Escudero et al. (2023), Table 5 and the text of section 6 (arXiv copy, pp. 17-18): SoC, B and AB form the efficient frontier, AB's increment is against B, and A is dominated. Latris's totals differ from Table 5's by its within-cycle correction (see notes); the classification doesn't."
+  checked: ai
+- id: soc-cost
+  claim: "Standard of care: discounted cost ($), to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].cost"}
+  expected: 152268.26587029427
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: soc-qaly
+  claim: "Standard of care: discounted QALYs, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Standard of care].outcome"}
+  expected: 21.03330012480685
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: a-cost
+  claim: "Strategy A: discounted cost ($), to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy A].cost"}
+  expected: 285700.86277064506
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: a-qaly
+  claim: "Strategy A: discounted QALYs, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy A].outcome"}
+  expected: 21.82407747141083
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: b-cost
+  claim: "Strategy B: discounted cost ($), to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy B].cost"}
+  expected: 260012.51288670063
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: b-qaly
+  claim: "Strategy B: discounted QALYs, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy B].outcome"}
+  expected: 22.506583219821973
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: ab-cost
+  claim: "Strategy AB: discounted cost ($), to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy AB].cost"}
+  expected: 379992.81626917986
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: ab-qaly
+  claim: "Strategy AB: discounted QALYs, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "results[strategy=Strategy AB].outcome"}
+  expected: 23.46234558788322
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: b-icer
+  claim: "Strategy B: ICER against Standard of care, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy B].icer"}
+  expected: 73132.0731100226
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+- id: ab-icer
+  claim: "Strategy AB: ICER against Strategy B, to full precision"
+  measure: {kind: result_value, analysis: 0, path: "incremental[strategy=Strategy AB].icer"}
+  expected: 125533.61315727243
+  rel_tol: 1.0e-9
+  basis: exact
+  where: "Exact cohort calculation from the paper's inputs with Latris's half-cycle correction: 75 annual cycles, each cycle counting the mean of the cohort at its start and end, discounted at 3% at its midpoint, costs and QALYs alike; the test suite repeats it. Not the paper's figures, which use Simpson's rule (see notes)."
+  checked: ai
+notes:
+- "Inputs are the paper's Table 2 and the R code printed with it: annual rates turned into probabilities as
+  1 − exp(−r), transitions between living states conditional on surviving the year, hazard ratios of death 3
+  (Sick) and 10 (Sicker), treatment B's hazard ratio 0.6 on progression, costs and QALYs discounted at 3%.
+  Everyone Sick or Sicker is treated, so a treatment's cost is added to both states."
+- "Table 2 prints treatment B's cost as $12,000; the text, the code and every published result use $13,000
+  (an erratum the authors' repository records, v0.3.2). The model uses $13,000."
+- "Tables 4 and 5 aren't checked. The paper counts each cycle with Simpson's 1/3 rule, weights by time point
+  0-75 with discounting at each point; Latris has the trapezoid (half-cycle correction), counting at a cycle's
+  start or at its end, and no Simpson's rule (#573). Its totals under the half-cycle correction are $700 to
+  $1,100 and about 0.32 QALYs above Table 4's, within $400 and 0.01 QALYs of the authors' corrected figures
+  (below), and its ICERs ($73,132 and $125,534 per QALY) within 0.3% of theirs; those are checked as exact values,
+  and the frontier against the paper."
+- "The published Tables 4 and 5 were computed with weights the authors later found misindexed: 1/3, 2/3, 4/3,
+  ... by position in the vector rather than 1/3, 4/3, 2/3, ... by time (fixed in their code's v0.3.0, which
+  changes the numbers but not the conclusions: standard of care $152,282 and 21.03 QALYs, A $285,889 and
+  21.83, B $260,222 and 22.50, AB $380,378 and 23.46; ICERs $73,279 and $125,302, in their NEWS.md). An independent recomputation with the misindexed weights gives
+  Table 4 to the dollar and the third decimal, and with the corrected weights the authors' corrected figures,
+  which is how the inputs here were confirmed; the test suite repeats both."
+- An AI read the arXiv copy and the authors' code; no person has compared the values with the journal version.

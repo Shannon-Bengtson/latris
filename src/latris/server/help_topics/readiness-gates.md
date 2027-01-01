@@ -16,6 +16,10 @@ From the command line: `latris check structure` (each type's problems; `--type` 
 - **Yellow** means the stage can be entered, but something is left: evidence, values, tests or review items are thin.
 - **Green** means nothing is left for that gate.
 
+## Where the app shows them
+
+Inside Model, the lights are drawn between the pipeline's stages, each with its gate's summary. Communicate and Use are areas of their own, outside that row, so they say it in words: under the row where the model type is chosen, one line gives the summary of the gate into Communicate whenever it isn't green, with a link to the stage in Model that puts it right. When that gate is red only because an earlier one is, the line gives the earlier gate's summary and stage. Green shows nothing. Communicate's **Ready to share?** lists the same gate item by item.
+
 ## Typical blockers
 
 - Frame -> Build: no modelling question defined.

@@ -43,7 +43,7 @@ the manifest's own numbers.
    in `operations/library.py`.
 7. Docs: a row in REPLICATIONS.md's table (source, what was read, what was checked); its row in the
    link-sourcing table (`python scripts/gen_link_sourcing.py`; quote each link's source where you
-   can, REPLICATIONS.md → "How well the links are sourced"); the lists in `CLAUDE.md`,
+   can, REPLICATIONS.md → "How well the links are sourced"); the lists in
    `docs/FOUNDATIONS.md` and the `replications` help topic.
 
 ## Checks
