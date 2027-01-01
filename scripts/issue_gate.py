@@ -551,12 +551,12 @@ def retaken_by(comments: list[dict], owner: str) -> int | None:
 
 
 def claimed_first(comments: list[dict], owner: str, now: dt.datetime) -> int | None:
-    """Who claimed a task whose claim branch holds no commit of its own, when nobody stepped back from it
-    (#568): the id of the first ``working`` mark from the owner's account since the newest hand-over,
-    send-back or step-back, of those made within ``nightly_batch.LOCK`` (an older one is a run that
-    stopped, whose claim another may take over), or None when there is none. Builders that start together
-    push the default branch's one commit: the first creates the branch, and the others' pushes say
-    "Everything up-to-date", no error, so only the first mark tells them apart."""
+    """Who claimed a task not yet handed over, when nobody stepped back from it (#568): the id of the first
+    ``working`` mark from the owner's account since the newest hand-over, send-back or step-back, of those
+    made within ``nightly_batch.LOCK`` (an older one is a run that stopped, whose claim another may take
+    over), or None when there is none. Builders that start together push the default branch's one commit:
+    the first creates the branch, and the others' pushes say "Everything up-to-date", no error, so only the
+    first mark tells them apart, and it still does once the first has pushed work."""
     first = None
     for comment in comments:
         if (comment.get("user") or {}).get("login") != owner:
@@ -766,8 +766,8 @@ def clear(repo: str, number: int, now: dt.datetime | None = None) -> int:
     doesn't stop the step-back (#538): when no branch holds work, the comment carries
     ``nightly_batch.STEPPED_BACK`` and says which branch is still there, and ``candidates`` reads that
     empty claim as taking nothing. A task taken back after such a step-back is had by the first builder
-    to mark it after it (``retaken_by``), and one whose claim branch holds no commit of its own by the
-    first to mark it (``claimed_first``, #568): a later one is told so, and 1."""
+    to mark it after it (``retaken_by``), and any other claim not yet handed over by the first to mark it
+    within ``nightly_batch.LOCK`` (``claimed_first``, #568): a later one is told so, and 1."""
     owner, name = _owner(repo), repo.split("/")[1]
     now = now or dt.datetime.now(dt.UTC)
     issue = _issue(repo, number)
@@ -784,13 +784,12 @@ def clear(repo: str, number: int, now: dt.datetime | None = None) -> int:
         own = _own_marks(f"{repo}#{number}", mark)
         piece = next((p for p in found if p["issue"] == f"{name}#{number}"), {})
         path = f"repos/{repo}/issues/{number}/comments?per_page=100"
-        empty = bool(piece) and not piece.get("handover") and not piece.get("unread") \
-            and not any(piece.get("ahead", {}).values())  # the claim is all there is: no commit of its own
+        claim = bool(piece) and not piece.get("handover")  # not handed over: a claim, with work on it or not
         if piece.get("stepped"):
             first = retaken_by(nightly_batch._pages(path), owner)
             said = "was stepped back from, and another builder marked it first after that"
         else:
-            first = claimed_first(nightly_batch._pages(path), owner, now) if empty else None
+            first = claimed_first(nightly_batch._pages(path), owner, now) if claim else None
             said = "was claimed by another builder at the same moment, and its mark came first"
         if first is not None and mark is not None and first not in own:
             print(f"{name}#{number} {said} (comment {first}): it has the task. Choose the next.")

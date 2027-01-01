@@ -684,10 +684,10 @@ def test_a_task_taken_back_after_a_step_back_is_had_by_the_first_builder_to_mark
 
 # --- builders that claim one task together (#568) -------------------------------------------------------
 
-def test_builders_that_claim_one_task_together_are_told_who_came_first(monkeypatch, tmp_path):
+def test_builders_that_claim_one_task_together_are_told_who_came_first(monkeypatch, tmp_path, capsys):
     """A claim pushed at the default branch's commit onto a branch already there is "Everything
-    up-to-date", not an error: while the branch holds no commit of its own, the first ``working`` mark is
-    the claim, and every builder after it is told which comment has it."""
+    up-to-date", not an error: until the piece is handed over, the first ``working`` mark is the claim,
+    and every builder after it is told which comment has it."""
     repo = f"{OWNER}/latris"
     nb = issue_gate.nightly_batch
     now = issue_gate._when("2026-12-31T13:40:00Z")
@@ -712,18 +712,23 @@ def test_builders_that_claim_one_task_together_are_told_who_came_first(monkeypat
 
     monkeypatch.setattr(issue_gate, "_claims_path", lambda: first)
     assert issue_gate.clear(repo, 25, now) == 0
+    capsys.readouterr()
     for late in (second, third):  # the other two, whose pushes said "Everything up-to-date"
         monkeypatch.setattr(issue_gate, "_claims_path", lambda late=late: late)
         assert issue_gate.clear(repo, 25, now) == 1
+        said = capsys.readouterr().out
+        assert "claimed by another builder" in said and "(comment 100)" in said and "Choose the next" in said
     assert [c["body"].startswith(nb.WORKING) for c in comments] == [True] * 3  # no step-back was posted
     # the first one's second `clear`, before its first push of work, still finds the task its own
     monkeypatch.setattr(issue_gate, "_claims_path", lambda: first)
     assert issue_gate.clear(repo, 25, now) == 0
     assert issue_gate.claimed_first(comments, OWNER, now) == 100
 
-    # once the branch has a commit of its own, the marks no longer decide who has it
+    # a builder that comes late, after the first has pushed work, is still told the first has it
     ahead[25] = 1
     monkeypatch.setattr(issue_gate, "_claims_path", lambda: second)
+    assert issue_gate.clear(repo, 25, now) == 1
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: first)
     assert issue_gate.clear(repo, 25, now) == 0
 
 
@@ -743,3 +748,7 @@ def test_the_first_mark_is_the_claim_only_while_it_is_fresh_and_since_the_newest
     assert issue_gate.claimed_first([fresh, back, later], OWNER, now) == 3
     step = mark(5, "2026-12-31T19:59:10Z", nb.STEPPED_BACK + "\nStepped back.")
     assert issue_gate.claimed_first([fresh, step, later], OWNER, now) == 3
+    handover = mark(6, "2026-12-31T19:59:10Z", nb.HANDOVER + "\nlatris agent/issue-25 " + "a" * 40 + "\n-->")
+    assert nb.handover_heads(handover["body"]) == {"latris": ("agent/issue-25", "a" * 40)}
+    assert issue_gate.claimed_first([fresh, handover, later], OWNER, now) == 3
+    assert issue_gate.claimed_first([fresh, handover], OWNER, now) is None
