@@ -535,9 +535,23 @@ def test_sick_sicker_by_cohort_calculation() -> None:
         assert _check(rep, f"{tag}-qaly").expected == pytest.approx(tot[s][1], rel=1e-12), s
     # The frontier, by hand: A costs more than B for fewer QALYs; B against SoC, AB against B.
     (cs, qs), (ca, qa), (cb, qb), (cab, qab) = tot.values()
-    assert ca > cb and qa < qb and _check(rep, "a-dominated").expected == "dominated"
+    assert cs < cb < cab and qs < qb < qab  # SoC, B, AB: each costs more and gains more than the one before
     assert (cb - cs) / (qb - qs) < (cab - cb) / (qab - qb)  # no extended dominance of B
-    assert _check(rep, "b-versus-soc").expected == "Standard of care" and _check(rep, "ab-versus-b").expected == "Strategy B"
+    assert ca > cb and qa < qb  # A costs more than B for fewer QALYs
+    frontier = {"Standard of care": ("frontier", None), "Strategy B": ("frontier", "Standard of care"),
+                "Strategy AB": ("frontier", "Strategy B"), "Strategy A": ("dominated", "Strategy B")}
+    assert _check(rep, "b-on-frontier").expected == frontier["Strategy B"][0]
+    assert _check(rep, "ab-on-frontier").expected == frontier["Strategy AB"][0]
+    assert _check(rep, "a-dominated").expected == frontier["Strategy A"][0]
+    assert _check(rep, "b-versus-soc").expected == frontier["Strategy B"][1]
+    assert _check(rep, "ab-versus-b").expected == frontier["Strategy AB"][1]
+    frontier_checks = {c.id for c in REPS[rep].checks if c.measure.kind == "result_value"
+                       and c.measure.path.startswith("incremental") and not c.measure.path.endswith(".icer")}
+    assert frontier_checks == {"b-on-frontier", "ab-on-frontier", "a-dominated", "b-versus-soc", "ab-versus-b"}
+    # Every check of the manifest is one of those recomputed above.
+    recomputed = frontier_checks | {"b-icer", "ab-icer"} | {f"{t}-{m}" for t in ("soc", "a", "b", "ab") for m in ("cost", "qaly")}
+    trace_checks = {c.id for c in REPS[rep].checks if re.fullmatch(r"(soc|a)-cycle-(\d)-(\w+)", c.id)}
+    assert len(trace_checks) == 24 and {c.id for c in REPS[rep].checks} == recomputed | trace_checks
     assert _check(rep, "b-icer").expected == pytest.approx((cb - cs) / (qb - qs), rel=1e-12)
     assert _check(rep, "ab-icer").expected == pytest.approx((cab - cb) / (qab - qb), rel=1e-12)
 
