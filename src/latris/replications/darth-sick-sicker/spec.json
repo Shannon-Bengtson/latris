@@ -1,0 +1,306 @@
+{
+ "model_type": "markov",
+ "context": {
+  "background": "The Sick-Sicker model of Alarid-Escudero et al.'s (2022) introductory tutorial on cohort state-transition models: a cohort of 25-year-olds, all Healthy at the start, at risk of a hypothetical disease with two stages (Sick, Sicker), over 75 annual cycles to age 100, costs and QALYs discounted at 3%. Four strategies: standard of care; treatment A, which raises the utility of the Sick; treatment B, which slows progression from Sick to Sicker; and both (AB). The sick can't be told apart, so everyone Sick or Sicker is treated."
+ },
+ "factors": [
+  {
+   "label": "Healthy"
+  },
+  {
+   "label": "Sick"
+  },
+  {
+   "label": "Sicker"
+  },
+  {
+   "label": "Dead"
+  },
+  {
+   "label": "Standard of care"
+  },
+  {
+   "label": "Strategy A"
+  },
+  {
+   "label": "Strategy B"
+  },
+  {
+   "label": "Strategy AB"
+  }
+ ],
+ "links": [
+  {
+   "from": "Healthy",
+   "to": "Sick",
+   "sources": [
+    "darth2022"
+   ]
+  },
+  {
+   "from": "Healthy",
+   "to": "Dead",
+   "sources": [
+    "darth2022"
+   ]
+  },
+  {
+   "from": "Sick",
+   "to": "Healthy",
+   "sources": [
+    "darth2022"
+   ]
+  },
+  {
+   "from": "Sick",
+   "to": "Sicker",
+   "sources": [
+    "darth2022"
+   ]
+  },
+  {
+   "from": "Sick",
+   "to": "Dead",
+   "sources": [
+    "darth2022"
+   ]
+  },
+  {
+   "from": "Sicker",
+   "to": "Dead",
+   "sources": [
+    "darth2022"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "key": "darth2022",
+   "title": "An Introductory Tutorial on Cohort State-Transition Models in R Using a Cost-Effectiveness Analysis Example",
+   "authors": [
+    "Alarid-Escudero, F.",
+    "Krijkamp, E.",
+    "Enns, E. A.",
+    "Yang, A.",
+    "Hunink, M. G. M.",
+    "Pechlivanoglou, P.",
+    "Jalal, H."
+   ],
+   "year": 2023,
+   "container": "Medical Decision Making, 43(1), 3-20 (online 2022); doi:10.1177/0272989X221103163",
+   "url": "https://arxiv.org/abs/2001.07824"
+  },
+  {
+   "key": "darth-code",
+   "title": "cohort-modeling-tutorial-intro: R code for the introductory cohort state-transition model tutorial",
+   "authors": [
+    "DARTH workgroup"
+   ],
+   "year": 2026,
+   "container": "GitHub repository (MIT licence), v0.3.2",
+   "url": "https://github.com/DARTH-git/cohort-modeling-tutorial-intro"
+  }
+ ],
+ "markov": {
+  "elements": [
+   {
+    "node": "Healthy",
+    "type": "state"
+   },
+   {
+    "node": "Sick",
+    "type": "state"
+   },
+   {
+    "node": "Sicker",
+    "type": "state"
+   },
+   {
+    "node": "Dead",
+    "type": "state"
+   },
+   {
+    "node": "Standard of care",
+    "type": "strategy"
+   },
+   {
+    "node": "Strategy A",
+    "type": "strategy"
+   },
+   {
+    "node": "Strategy B",
+    "type": "strategy"
+   },
+   {
+    "node": "Strategy AB",
+    "type": "strategy"
+   }
+  ],
+  "settings": {
+   "cycle_length": 1.0,
+   "num_cycles": 75,
+   "time_units": "years",
+   "discount_rate": 0.03,
+   "outcome_discount_rate": 0.03,
+   "half_cycle_correction": true,
+   "wtp": 100000.0,
+   "cost_units": "$",
+   "outcome_units": "QALYs"
+  },
+  "transitions": [
+   {
+    "link": "Healthy -> Sick",
+    "probability": 0.1390137179262096,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "(1 − p_HD) × p_HS1: onset rate 0.15 a year, conditional on surviving the year (background mortality rate 0.002); each rate r turned into a probability 1 − exp(−r)."
+   },
+   {
+    "link": "Healthy -> Dead",
+    "probability": 0.001998001332666921,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "p_HD = 1 − exp(−0.002): background mortality."
+   },
+   {
+    "link": "Sick -> Healthy",
+    "probability": 0.39111559255009315,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "(1 − p_S1D) × p_S1H: recovery rate 0.5 a year, conditional on surviving (mortality rate 0.002 × hazard ratio 3)."
+   },
+   {
+    "link": "Sick -> Sicker",
+    "probability": 0.09907921512490427,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "(1 − p_S1D) × p_S1S2: progression rate 0.105 a year, conditional on surviving."
+   },
+   {
+    "link": "Sick -> Sicker",
+    "probability": 0.060691283975733326,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatment B: the progression rate times its hazard ratio 0.6 (0.063 a year), conditional on surviving.",
+    "strategy": "Strategy B"
+   },
+   {
+    "link": "Sick -> Sicker",
+    "probability": 0.060691283975733326,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatment B (given in strategy AB): the progression rate times its hazard ratio 0.6, conditional on surviving.",
+    "strategy": "Strategy AB"
+   },
+   {
+    "link": "Sick -> Dead",
+    "probability": 0.005982035946064723,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "p_S1D = 1 − exp(−0.002 × 3): hazard ratio of death 3 in Sick."
+   },
+   {
+    "link": "Sicker -> Dead",
+    "probability": 0.019801326693244747,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "p_S2D = 1 − exp(−0.002 × 10): hazard ratio of death 10 in Sicker."
+   }
+  ],
+  "rewards": [
+   {
+    "state": "Healthy",
+    "cost": 2000,
+    "utility": 1.0,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Annual cost $2,000 and utility 1.00 when Healthy (Table 2)."
+   },
+   {
+    "state": "Sick",
+    "cost": 4000,
+    "utility": 0.75,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Annual cost $4,000 and utility 0.75 when Sick (Table 2)."
+   },
+   {
+    "state": "Sicker",
+    "cost": 15000,
+    "utility": 0.5,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Annual cost $15,000 and utility 0.50 when Sicker (Table 2)."
+   },
+   {
+    "state": "Dead",
+    "cost": 0,
+    "utility": 0.0,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Dead: no cost, utility 0."
+   },
+   {
+    "state": "Sick",
+    "strategy": "Strategy A",
+    "cost": 16000,
+    "utility": 0.95,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatment A: an annual $12,000 on top of Sick's $4,000, and utility 0.95 when Sick."
+   },
+   {
+    "state": "Sicker",
+    "strategy": "Strategy A",
+    "cost": 27000,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatment A: an annual $12,000 on top of Sicker's $15,000 (everyone sick is treated); Sicker's utility unchanged."
+   },
+   {
+    "state": "Sick",
+    "strategy": "Strategy B",
+    "cost": 17000,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatment B: an annual $13,000 on top of Sick's $4,000 (the text and code's $13,000; Table 2 prints $12,000, an erratum)."
+   },
+   {
+    "state": "Sicker",
+    "strategy": "Strategy B",
+    "cost": 28000,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatment B: an annual $13,000 on top of Sicker's $15,000."
+   },
+   {
+    "state": "Sick",
+    "strategy": "Strategy AB",
+    "cost": 29000,
+    "utility": 0.95,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatments A and B: an annual $25,000 on top of Sick's $4,000, and treatment A's utility 0.95 when Sick."
+   },
+   {
+    "state": "Sicker",
+    "strategy": "Strategy AB",
+    "cost": 40000,
+    "source": "darth2022",
+    "verified": true,
+    "notes": "Treatments A and B: an annual $25,000 on top of Sicker's $15,000."
+   }
+  ],
+  "start": [
+   {
+    "state": "Healthy",
+    "proportion": 1.0
+   }
+  ]
+ },
+ "analyses": [
+  {
+   "kind": "markov_analyse"
+  }
+ ]
+}
