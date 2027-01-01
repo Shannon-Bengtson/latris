@@ -441,6 +441,107 @@ def test_chancellor_by_cohort_calculation() -> None:
         assert abs(mine - c.expected) <= c.abs_tol, check_id  # Briggs's totals, by hand from the same inputs
 
 
+def _sick_sicker_by_hand() -> tuple[Any, Any, dict[str, tuple[Any, list[float], list[float]]]]:
+    """The Sick-Sicker cohort from the paper's published rates (its Table 2 and code), not from the spec: each
+    rate r a probability 1 − exp(−r), moves between living states conditional on surviving the year. Returns
+    the two transition matrices (states Healthy, Sick, Sicker, Dead), and each strategy's trace, costs and
+    utilities."""
+    import numpy as np
+
+    p = lambda r: 1 - math.exp(-r)  # noqa: E731
+    p_hd, p_hs1, p_s1h, p_s1s2 = p(0.002), p(0.15), p(0.5), p(0.105)
+    p_s1d, p_s2d, p_s1s2_b = p(0.002 * 3), p(0.002 * 10), p(0.105 * 0.6)
+
+    def matrix(progression: float) -> Any:
+        return np.array([[(1 - p_hd) * (1 - p_hs1), (1 - p_hd) * p_hs1, 0, p_hd],
+                         [(1 - p_s1d) * p_s1h, (1 - p_s1d) * (1 - p_s1h - progression), (1 - p_s1d) * progression, p_s1d],
+                         [0, 0, 1 - p_s2d, p_s2d],
+                         [0, 0, 0, 1]])
+
+    def trace(m: Any) -> Any:
+        rows = [np.array([1.0, 0, 0, 0])]
+        for _ in range(75):
+            rows.append(rows[-1] @ m)
+        return np.array(rows)
+
+    soc, b = matrix(p_s1s2), matrix(p_s1s2_b)
+    t0, tb = trace(soc), trace(b)
+    a_cost, b_cost = 12000, 13000  # treatment B at $13,000 (text and code; Table 2's $12,000 is an erratum)
+    return soc, b, {
+        "Standard of care": (t0, [2000, 4000, 15000, 0], [1, 0.75, 0.5, 0]),
+        "Strategy A": (t0, [2000, 4000 + a_cost, 15000 + a_cost, 0], [1, 0.95, 0.5, 0]),
+        "Strategy B": (tb, [2000, 4000 + b_cost, 15000 + b_cost, 0], [1, 0.75, 0.5, 0]),
+        "Strategy AB": (tb, [2000, 4000 + a_cost + b_cost, 15000 + a_cost + b_cost, 0], [1, 0.95, 0.5, 0]),
+    }
+
+
+def _icers(strategies: dict[str, Any], weights: Any) -> tuple[int, int]:
+    """B against standard of care and AB against B, rounded to the dollar, with each time point's weight."""
+    tot = {s: (float(t @ c @ weights), float(t @ u @ weights)) for s, (t, c, u) in strategies.items()}
+    (cs, qs), (cb, qb), (cab, qab) = tot["Standard of care"], tot["Strategy B"], tot["Strategy AB"]
+    return round((cb - cs) / (qb - qs)), round((cab - cb) / (qab - qb))
+
+
+def test_sick_sicker_by_cohort_calculation() -> None:
+    import numpy as np
+
+    rep = "darth-sick-sicker"
+    soc_m, b_m, strategies = _sick_sicker_by_hand()
+    order = ["Healthy", "Sick", "Sicker", "Dead"]
+    # The spec holds the same probabilities.
+    spec = _spec(rep)["markov"]
+    for t in spec["transitions"]:
+        a, z = (s.strip() for s in t["link"].split("->"))
+        m = b_m if t.get("strategy") in ("Strategy B", "Strategy AB") else soc_m
+        assert t["probability"] == pytest.approx(m[order.index(a), order.index(z)], rel=1e-12), t["link"]
+    # Table 3: the published trace, to three decimals.
+    t0 = strategies["Standard of care"][0]
+    for c in REPS[rep].checks:
+        if (m := re.fullmatch(r"(soc|a)-cycle-(\d)-(\w+)", c.id)):
+            assert round(t0[int(m[2]), order.index(m[3].capitalize())], 3) == pytest.approx(c.expected, abs=1e-12), c.id
+    # The paper's Table 4, with the weights its code used then (by position: 1/3, 2/3, 4/3, ..., 1/3), to its
+    # rounding: this confirms the inputs, though Latris can't count that way.
+    t = np.arange(76)
+    d = 1.03 ** -t
+    w = np.where(t % 2 == 1, 2 / 3, 4 / 3)
+    w[0] = w[-1] = 1 / 3
+    table_4 = {"Standard of care": (151580, 20.711), "Strategy A": (284805, 21.499),
+               "Strategy B": (259100, 22.184), "Strategy AB": (378875, 23.137)}
+    for s, (trace, cost, util) in strategies.items():
+        assert round(float(trace @ cost @ (d * w))) == table_4[s][0], s
+        assert round(float(trace @ util @ (d * w)), 3) == table_4[s][1], s
+    assert _icers(strategies, d * w) == (72988, 125764)  # Table 5
+    # The authors' corrected weights (their code from v0.3.0: Simpson's 1/3 rule by time over cycles 0-72, the 3/8
+    # rule over 72-75) give the before/after table in their NEWS.md, to its rounding.
+    w = np.zeros(76)
+    w[:73] = np.where(np.arange(73) % 2 == 1, 4 / 3, 2 / 3)
+    w[0] = w[72] = 1 / 3
+    w[72:] += [3 / 8, 9 / 8, 9 / 8, 3 / 8]
+    assert w.sum() == pytest.approx(75)
+    fixed = {"Standard of care": (152282, 21.03), "Strategy A": (285889, 21.83),
+             "Strategy B": (260222, 22.50), "Strategy AB": (380378, 23.46)}
+    for s, (trace, cost, util) in strategies.items():
+        assert round(float(trace @ cost @ (d * w))) == fixed[s][0], s
+        assert round(float(trace @ util @ (d * w)), 2) == fixed[s][1], s
+    assert _icers(strategies, d * w) == (73279, 125302)
+    # Latris's counting: half-cycle correction, the mean of each cycle's start and end, discounted at its middle.
+    mid = 1.03 ** -(np.arange(1, 76) - 0.5)
+    tot = {}
+    for s, (trace, cost, util) in strategies.items():
+        occ = (trace[:-1] + trace[1:]) / 2
+        tot[s] = (float(occ @ cost @ mid), float(occ @ util @ mid))
+    for s, tag in (("Standard of care", "soc"), ("Strategy A", "a"), ("Strategy B", "b"), ("Strategy AB", "ab")):
+        assert _check(rep, f"{tag}-cost").expected == pytest.approx(tot[s][0], rel=1e-12), s
+        assert _check(rep, f"{tag}-qaly").expected == pytest.approx(tot[s][1], rel=1e-12), s
+    # The frontier, by hand: A costs more than B for fewer QALYs; B against SoC, AB against B.
+    (cs, qs), (ca, qa), (cb, qb), (cab, qab) = tot.values()
+    assert ca > cb and qa < qb and _check(rep, "a-dominated").expected == "dominated"
+    assert (cb - cs) / (qb - qs) < (cab - cb) / (qab - qb)  # no extended dominance of B
+    assert _check(rep, "b-versus-soc").expected == "Standard of care" and _check(rep, "ab-versus-b").expected == "Strategy B"
+    assert _check(rep, "b-icer").expected == pytest.approx((cb - cs) / (qb - qs), rel=1e-12)
+    assert _check(rep, "ab-icer").expected == pytest.approx((cab - cb) / (qab - qb), rel=1e-12)
+
+
 def test_texaco_pennzoil_by_rollback() -> None:
     court = 0.2 * 10.3 + 0.5 * 5 + 0.3 * 0
     assert _check("texaco-pennzoil", "ev-court").expected == pytest.approx(court)
@@ -1386,7 +1487,7 @@ def test_nasa_lunar_base_by_products() -> None:
 def test_every_replication_is_recomputed_here() -> None:
     """A new replication needs its own recomputation above (and its id here)."""
     assert set(REPS) == {
-        "alarm-learning", "angelis-colorectal-mcda", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "dclg-toaster-mcda", "dung-grounded", "dung-nixon-diamond",
+        "alarm-learning", "angelis-colorectal-mcda", "asia", "bass-diffusion", "bernal-its", "briggs-thr", "chancellor-hiv", "dagitty-examples", "darth-sick-sicker", "dclg-toaster-mcda", "dung-grounded", "dung-nixon-diamond",
         "flexsurv-bc", "fme-bacterial-growth", "ltm-bass", "tank-process-fcm",
         "harsono-lopa-drainage", "hernan-nhefs", "heuer-ach", "hse-tank-overfill-lopa", "ishigami", "kn-cancer", "kn-earthquake", "kosko-kissinger", "lotka-volterra", "lynx-hare-calibration", "manning-channel",
         "nasa-lunar-base-smoldering", "ngnp-hx-leak", "nureg-pressure-tank", "nureg-three-motor", "texaco-pennzoil", "van-evera-tests",
