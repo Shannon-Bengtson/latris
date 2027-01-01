@@ -78,7 +78,7 @@ Latris that stops a check gets an issue, and the notes link to it.
 4. Add a recomputation to `tests/operations/test_replications.py`, add the id to
    `test_every_replication_is_recomputed_here`, and add the replication to the table below.
    Regenerate the link-sourcing table (`python scripts/gen_link_sourcing.py`).
-5. Add it to the lists in `CLAUDE.md`, `docs/FOUNDATIONS.md` and the `replications` help topic.
+5. Add it to the lists in `docs/FOUNDATIONS.md` and the `replications` help topic.
 
 ## Sources and how each was checked
 
