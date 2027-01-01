@@ -1,5 +1,6 @@
 """`POST /api/data/drafts` with `combine` (#382): a proposal that replaces consecutive steps, with or without a
-description; and no route runs `data step combine`."""
+description; and no route of the server's own runs `data step combine` (the one a host's runner adds is
+`test_step_combine_runner_routes.py`'s)."""
 
 from __future__ import annotations
 

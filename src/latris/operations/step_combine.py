@@ -15,6 +15,10 @@ its fingerprint still matches), and records which steps the draft replaces, the 
 output and, when the draft's differs, the first place it differs (``Combination``). ``keep_step`` keeps a combined
 draft only when the two fingerprints are identical, and removes the steps it replaces. Nothing of the try is
 recorded in the project, as with any draft.
+
+A server runs none of this itself. Where its host supplies a runner, ``operations/recipe_runner.start_combine``
+hands the same two runs to it, the draft's and the steps' as they are, and records the same ``Combination``
+from what comes back (``combined`` and ``combination`` here are what the two share).
 """
 
 from __future__ import annotations
@@ -24,11 +28,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from latris.operations import _actor, recipe_drafts, recipe_edit, recipes, step_identity, step_view
+from latris.operations import _actor, data_kinds, recipe_drafts, recipe_edit, recipes, step_identity, step_view
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.schema import new_id
-from latris.schema.recipes import Combination, Recipe, Step
+from latris.schema.recipes import Combination, Recipe, Step, StepRun
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -184,9 +188,9 @@ def _type(column_type: Any, series: pd.Series) -> str:
 # ── Trying ─────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _output_of(paths: ProjectPaths, recipe: Recipe, name: str) -> tuple[str | None, pd.DataFrame | None, str | None]:
-    """The fingerprint and table of step *name*'s output as the recipe stands, its upstream steps reused when
-    an earlier run still matches and run otherwise, recorded nowhere; or why there is none."""
+def _output_of(paths: ProjectPaths, recipe: Recipe, name: str) -> tuple[StepRun | None, str | None]:
+    """The record of step *name*'s run as the recipe stands, its upstream steps reused when an earlier run
+    still matches and run otherwise, recorded nowhere; or why there is none."""
     running = recipes._Running(paths=paths, recipe=recipe, commit=recipes._head(paths.root),
                                author=_actor.author(paths.root), environment=step_identity.environment(),
                                record=False, earlier=recipes._earlier_runs(paths))
@@ -202,11 +206,71 @@ def _output_of(paths: ProjectPaths, recipe: Recipe, name: str) -> tuple[str | No
             record = earlier or recipes._run_step(running, s, functions[s.name], check_functions[s.name], identity)
             running.made[s.name] = record
             if not record.succeeded:
-                return None, None, f"step {s.name!r} failed ({record.error})"
-    record = running.made[name]
-    if record.output is None or record.stored_as is None:
-        return None, None, f"step {name!r} made no table"
-    return record.output, recipes._from_store(paths.root, record.stored_as), None
+                return None, failed(record)
+    return running.made[name], None
+
+
+def failed(record: StepRun) -> str:
+    """Why a run of the steps a draft replaces that stopped at *record* gives nothing to compare with."""
+    return f"step {record.step!r} failed ({record.error})"
+
+
+def combined(
+    paths: ProjectPaths, recipe: Recipe, steps: Sequence[str], *, run: str | None = None,
+    inputs: Mapping[str, str] | None = None, params: Mapping[str, Any] | None = None,
+    key: Sequence[str] | None = None, rationale: str | None = None, ai: bool = False,
+) -> tuple[list[Step], Step]:
+    """The steps *steps* names, held to being consecutive, and the one step to try in their place: the last
+    one's name, key, checks and ``keep``, reading what the first read, its code *run* or the ``set_cells``
+    Latris writes for them. Nothing is run or written."""
+    named = consecutive(recipe, steps)
+    first, last = named[0], named[-1]
+    if run is not None:
+        code, settings = recipe_edit._run_of(paths, run), dict(params or {})
+    else:
+        code, settings = combined_set_cells(paths, named)
+        settings.update(params or {})
+    why = rationale if rationale is not None else f"Does what steps {', '.join(s.name for s in named)} did, in one."
+    step = Step(id=new_id("step"), name=last.name, run=code, inputs={**first.inputs, **(inputs or {})},
+                params=settings, key=list(key) if key is not None else list(last.key), checks=list(last.checks),
+                keep=last.keep, **{**recipe_edit._origin(ai), "rationale": why})
+    return named, step
+
+
+def combination(
+    paths: ProjectPaths, named: Sequence[Step], step: Step, theirs: StepRun | None, why_none: str | None,
+    result: StepRun | None, basis: str,
+) -> Combination:
+    """What a draft of *step*, tried in place of *named*, is recorded as replacing. *theirs* is the record of
+    the last of them run as it is on the same inputs (None, with *why_none*, when that run stopped before
+    it), *result* the draft's own run, and *basis* what the steps were compared as. Both outputs are read from
+    the store, and only when their fingerprints differ, to name the first difference."""
+    last = named[-1]
+    expected = None if theirs is None else theirs.output
+    difference: str | None = None
+    if theirs is None:
+        difference = f"the steps it replaces made nothing to compare with: {why_none}"
+    elif expected is None or theirs.stored_as is None:
+        difference = f"the steps it replaces made nothing to compare with: step {last.name!r} made no table"
+    elif result is None or result.output is None or result.stored_as is None:
+        difference = f"it made no table ({result.error if result is not None else 'it did not run'})"
+    elif result.output != expected and not (_a_table(theirs) and _a_table(result)):
+        # Only two tables are read cell by cell: anything else is said to differ, and by what kind it is.
+        difference = (f"it makes {_made(result)}, whose fingerprint isn't that of {_made(theirs)} "
+                      f"{last.name!r} makes: the first difference is named only between two tables")
+    elif result.output != expected:
+        difference = first_difference(recipes._from_store(paths.root, theirs.stored_as),
+                                      recipes._from_store(paths.root, result.stored_as), step.key, last.name)
+    return Combination(steps=[s.id for s in named], names=[s.name for s in named], output=expected,
+                       difference=difference, basis=basis)
+
+
+def _a_table(record: StepRun) -> bool:
+    return data_kinds.of(record.output_type).name == "table"
+
+
+def _made(record: StepRun) -> str:
+    return data_kinds.of(record.output_type).said
 
 
 def combine_step(
@@ -224,33 +288,15 @@ def combine_step(
     paths = require_project(root)
     recipe = recipes.get_recipe(recipe_query, paths.root)
     recipe_drafts._sweep(paths)
-    named = consecutive(recipe, steps)
-    first, last = named[0], named[-1]
-    if run is not None:
-        code, settings = recipe_edit._run_of(paths, run), dict(params or {})
-    else:
-        code, settings = combined_set_cells(paths, named)
-        settings.update(params or {})
-    why = rationale if rationale is not None else f"Does what steps {', '.join(s.name for s in named)} did, in one."
-    step = Step(id=new_id("step"), name=last.name, run=code, inputs={**first.inputs, **(inputs or {})},
-                params=settings, key=list(key) if key is not None else list(last.key), checks=list(last.checks),
-                keep=last.keep, **{**recipe_edit._origin(ai), "rationale": why})
+    named, step = combined(paths, recipe, steps, run=run, inputs=inputs, params=params, key=key,
+                           rationale=rationale, ai=ai)
+    last = named[-1]
     recipes._require_table_libraries()
     # What the steps replaced are compared as: the draft is discarded when it changes, as for its own basis.
     compared_as = recipe_drafts._basis(paths, recipe, last, last.id)
-    expected, table, why_none = _output_of(paths, recipe, last.name)
+    theirs, why_none = _output_of(paths, recipe, last.name)
     tried = recipe_drafts._try(paths, recipe, step, last.id, [], sample=sample, listed=listed)
-    result = tried.draft.run
-    difference: str | None = None
-    if expected is None:
-        difference = f"the steps it replaces made nothing to compare with: {why_none}"
-    elif result is None or result.output is None or result.stored_as is None:
-        difference = f"it made no table ({result.error if result is not None else 'it did not run'})"
-    elif result.output != expected:
-        assert table is not None
-        difference = first_difference(table, recipes._from_store(paths.root, result.stored_as), step.key, last.name)
-    combination = Combination(steps=[s.id for s in named], names=[s.name for s in named], output=expected,
-                              difference=difference, basis=compared_as)
-    draft = tried.draft.model_copy(update={"combines": combination})
+    draft = tried.draft.model_copy(update={
+        "combines": combination(paths, named, step, theirs, why_none, tried.draft.run, compared_as)})
     recipe_drafts._write(paths, draft)
     return recipe_drafts.Tried(draft=draft, view=tried.view, reused=tried.reused, ran=tried.ran)

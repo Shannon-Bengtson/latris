@@ -291,3 +291,60 @@ def test_a_combined_step_kept_from_a_template_brings_the_template_tests_as_one_a
     assert step.id not in ids.values()
     assert tests_of(step.id) == shipped
     assert paths.tests_yaml.relative_to(root).as_posix() in git.run_git(["show", "--name-only", "--format=", sha], cwd=root).stdout
+
+
+def test_outputs_that_are_not_both_tables_are_said_to_differ_without_being_read_as_tables(root: Path) -> None:
+    """Only two tables are compared cell by cell (#552): a grid's or shapes' stored output is never read as a
+    table to name a difference, so a combine of such steps answers instead of failing."""
+    paths = ProjectPaths(root)
+    recipe = recipes.get_recipe("roster", root)
+    named, step = step_combine.combined(paths, recipe, ["fix1", "fix2", "fix3"])
+    tried = step_combine.combine_step("roster", ["fix1", "fix2", "fix3"], root=root).draft
+    assert tried.run is not None
+    other = "sha256:" + "0" * 64
+    theirs = tried.run.model_copy(update={"output": other, "stored_as": other, "output_type": "grid"})
+    mine = tried.run.model_copy(update={"output_type": "grid"})
+    for a, b, words in ((theirs, mine, "it makes a grid, whose fingerprint isn't that of a grid 'fix3' makes"),
+                        (theirs, tried.run, "it makes a table, whose fingerprint isn't that of a grid 'fix3' makes")):
+        found = step_combine.combination(paths, named, step, a, None, b, tried.basis)
+        assert found.output == other and found.difference is not None and found.difference.startswith(words)
+    same = step_combine.combination(paths, named, step, mine, None, mine, tried.basis)
+    assert same.difference is None and same.output == mine.output
+
+
+def test_grid_steps_combine_end_to_end_and_only_an_identical_grid_is_kept(tmp_path: Path, git_identity) -> None:
+    """Steps that make a grid, combined by the command (#552): an identical grid is kept; one that differs is
+    said to differ, by what each output is, and is never read as a table (which, before, failed the command
+    whatever the outputs were)."""
+    pytest.importorskip("xarray")
+    pytest.importorskip("zarr")
+    pytest.importorskip("h5netcdf")
+    from latris.operations import datasets
+    from latris.operations.init import init_project
+    from tests.operations.test_grids import STEPS, field
+
+    root = tmp_path / "proj"
+    init_project(root, statement="How warm is it?")
+    field().to_netcdf(tmp_path / "tas.nc", engine="h5netcdf")
+    datasets.add_dataset(tmp_path / "tas.nc", name="tas", root=root)
+    steps = ProjectPaths(root).data_steps_dir
+    steps.mkdir(parents=True)
+    (steps / "grid.py").write_text(STEPS, encoding="utf-8")
+    git.run_git(["add", "data/steps"], cwd=root)
+    git.run_git(["commit", "-m", "steps"], cwd=root)
+    recipes.create_recipe("warming", datasets={"tas": "tas"}, outputs=["hotter"], root=root, steps=[
+        {"name": "warm", "run": "steps/grid.py:warmer", "inputs": {"field": "tas"}, "params": {"by": 2.0}},
+        {"name": "hotter", "run": "steps/grid.py:warmer", "inputs": {"field": "warm"}, "params": {"by": 1.0}},
+    ])
+    wrong = step_combine.combine_step("warming", ["warm", "hotter"], run="steps/grid.py:warmer",
+                                      params={"by": 4.0}, root=root).draft
+    assert wrong.combines is not None and wrong.combines.difference is not None
+    assert wrong.combines.difference.startswith("it makes a grid, whose fingerprint isn't that of a grid 'hotter' makes")
+    with pytest.raises(ValueError):
+        recipe_drafts.keep_step(wrong.id, root=root)
+    right = step_combine.combine_step("warming", ["warm", "hotter"], run="steps/grid.py:warmer",
+                                      params={"by": 3.0}, root=root).draft
+    assert right.combines is not None and right.combines.difference is None
+    assert right.run is not None and right.run.output == right.combines.output
+    recipe_drafts.keep_step(right.id, root=root)
+    assert [s.name for s in recipes.get_recipe("warming", root).steps] == ["hotter"]

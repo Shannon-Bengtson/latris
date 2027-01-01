@@ -14,12 +14,14 @@ themselves:
 
 - ``POST /api/data/recipes/{recipe}/run``: run a recipe, as ``latris data run`` does;
 - ``POST /api/data/recipes/{recipe}/steps/{name}/try``: try a draft step, as ``latris data step try`` does;
+- ``POST /api/data/recipes/{recipe}/steps/combine``: try one step in place of consecutive steps, as ``latris
+  data step combine`` does: the runner runs both the draft and the steps as they are;
 - ``GET /api/data/runs/{run_id}``: where the run stands and, once it has finished, what it made;
 - ``POST /api/data/runs/{run_id}/cancel``: stop it;
 - ``POST /api/data/drafts/{draft}/keep``: keep a tried draft step, as ``latris data step keep`` does. Keeping
   runs nothing: it is here because only a server with a runner can try a draft, so only it has one to keep.
 
-The first two answer at once with the run's id. The third takes a finished run's results the first time it
+The first three answer at once with the run's id. The fourth takes a finished run's results the first time it
 is asked after the run ends: they are checked before anything is stored
 (``operations/recipe_runner.accept``), under the project's write lock.
 """
@@ -50,18 +52,21 @@ router = APIRouter(prefix="/api/data", tags=["data"])
 
 
 class HostedRun(Response):
-    """A run handed to the host's runner. ``kind`` is ``run`` (a run of the recipe) or ``try`` (a draft step
-    tried). ``state`` is ``queued`` (``place`` is its place in the queue, when the runner says), ``running``
-    (``step`` is the step at work, when it says), ``finished``, ``failed`` (``error`` says why: the run
-    couldn't be carried out, or its results were refused) or ``cancelled``.
+    """A run handed to the host's runner. ``kind`` is ``run`` (a run of the recipe), ``try`` (a draft step tried)
+    or ``combine`` (a draft tried in place of consecutive steps: two runs in the runner, the draft's and the
+    steps' as they are, shown as one). ``state`` is ``queued`` (``place`` is its place in the queue, when the
+    runner says), ``running`` (``step`` is the step at work, when it says), ``finished``, ``failed`` (``error``
+    says why: the run couldn't be carried out, or its results were refused) or ``cancelled``.
 
     Once a run of a recipe has finished, ``result`` is what `data run` answers; once a try has, ``tried`` is
-    what `data step try` answers. ``isolated`` is whether the runner ran it with nothing but the recipe's
-    declared data present and no network: the whole run, not each step apart from the others."""
+    what `data step try` answers; once a combine has, ``tried`` is what `data step combine` answers, its draft
+    saying whether its output is ``identical`` to the steps' it replaces. ``isolated`` is whether the runner ran
+    it with nothing but the recipe's declared data present and no network: the whole run, not each step apart
+    from the others."""
 
     run_id: str
     recipe: str
-    kind: Literal["run", "try"]
+    kind: Literal["run", "try", "combine"]
     state: RunStateName
     place: int | None
     step: str | None
@@ -98,6 +103,22 @@ class TryBody(BaseModel):
     key: list[str] | None = None
     rationale: str | None = None
     code: StepCode | None = None
+    sample: int = Field(SAMPLE_ROWS, ge=0, le=MOST)
+    listed: int = Field(LISTED, ge=0, le=MOST)
+
+
+class CombineBody(BaseModel):
+    """What `data step combine` takes, under the same names: ``steps`` are the consecutive steps to replace
+    with one, in order (names or IDs), and the rest its options."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    steps: list[str]
+    run: str | None = None
+    inputs: list[str] = Field(default_factory=list, description="ARG=NAME, one for each data argument.")
+    settings: list[str] = Field(default_factory=list, description="KEY=VALUE, each read as YAML reads a value.")
+    key: list[str] | None = None
+    rationale: str | None = None
     sample: int = Field(SAMPLE_ROWS, ge=0, le=MOST)
     listed: int = Field(LISTED, ge=0, le=MOST)
 
@@ -157,6 +178,23 @@ def try_step(recipe: str, name: str, root: Root, request: Request, body: TryBody
     return _started(runner, run, root)
 
 
+@router.post("/recipes/{recipe}/steps/combine")
+def combine_steps(recipe: str, root: Root, request: Request, body: CombineBody) -> HostedRun:
+    """Try one step in place of consecutive steps of a recipe where the host runs them, as `data step
+    combine` does on a person's own machine: the answer is the run's id at once. The runner runs the draft
+    and, beside it, the steps as they are, on the same inputs; once both have finished, ``tried`` is the
+    draft, saying whether its output is ``identical`` to theirs and, when not, the first ``difference``.
+    Refused as the command refuses (steps that aren't consecutive; no ``run`` for steps that aren't all
+    `set_cells` on one key). The recipe isn't changed and nothing is recorded or committed: the draft is
+    kept (`POST /api/data/drafts/{draft}/keep`) only when the outputs were identical."""
+    runner = _runner(request)
+    run = recipe_runner.start_combine(
+        runner, recipe, body.steps, run=body.run, inputs=recipe_edit.parse_pairs(body.inputs, "input"),
+        params=recipe_edit.parse_settings(body.settings), key=body.key, rationale=body.rationale,
+        sample=body.sample, listed=body.listed, root=root)
+    return _started(runner, run, root)
+
+
 async def _settled(runner: Runner, run: SubmittedRun, root: Root) -> SubmittedRun:
     """*run*, its results taken when the runner has finished it and they haven't been: one writer at a time."""
     if run.state == "finished" and not run.settled:
@@ -188,7 +226,8 @@ async def cancel_run(run_id: str, root: Root, request: Request) -> HostedRun:
 def keep_draft(draft: str, root: Root) -> JSONResponse:
     """Add a draft step to its recipe as it was tried, and commit it, as `data step keep` does: the same
     answer, and the same refusals (the recipe, the code or the data it was tried against has changed since,
-    so the draft is discarded; it failed; nobody has tried it). Code sent with the try is written to the
+    so the draft is discarded; it failed; nobody has tried it; a combined draft's output wasn't identical
+    to the steps' it replaces). Code sent with the try is written to the
     step's file and committed with it. Keeping runs no step."""
     kept = OPERATIONS["data.step.keep"].call({"draft": draft}, OpContext(root=root, surface="server"))
     result, sha, _ = unpack(kept)

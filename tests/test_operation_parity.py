@@ -644,7 +644,8 @@ NO_ROUTE = {
                      "the one way a server tries a step)",
     "data.step.keep": "it goes with trying one: a server has the route that keeps a draft only when its host "
                       "supplies a runner (server/recipe_runner.py), and that route calls this operation",
-    "data.step.combine": "runs the project's own step code, as data.step.try does",
+    "data.step.combine": "runs the project's own step code, as data.step.try does (and, as for it, a host's "
+                         "runner is the one way a server combines steps: server/recipe_runner.py)",
     "data.run": "runs the project's own step code, which is the command line's; a server has a route that runs "
                 "a recipe only when its host supplies a runner, and that route hands the run to it "
                 "(docs/engineering/DATA.md → \"Where it runs\")",

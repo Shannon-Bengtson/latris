@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from latris.repo.yaml_io import dump_model, load_model
 from latris.schema import new_id
 from latris.schema.common import HumanActor
-from latris.schema.hosted_runs import RunInput, RunRequest, RunResults, RunState, SubmittedRun
+from latris.schema.hosted_runs import ComparedRun, RunInput, RunRequest, RunResults, RunState, SubmittedRun
 from latris.schema.recipes import Recipe, Step
 
 FP = "sha256:" + "a" * 64
@@ -35,6 +35,23 @@ def test_a_request_round_trips_as_json_and_as_a_stored_note(tmp_path) -> None:
     note = SubmittedRun(run_id="run-1", kind="run", request=request)
     dump_model(note, tmp_path / "run-1.yaml")
     assert load_model(SubmittedRun, tmp_path / "run-1.yaml") == note and not note.settled
+
+
+def test_a_combine_is_noted_with_the_run_it_is_compared_with_and_nothing_else_is(tmp_path) -> None:
+    recipe = _recipe()
+    one = Step(id=new_id("step"), name="long", run="steps/mine.py:keep", inputs={"table": "roster"})
+    request = _request(recipe=recipe, draft=one, replaces=recipe.steps[0].id)
+    compared = ComparedRun(run_id="run-1", request=_request(recipe=recipe), steps=[recipe.steps[0].id],
+                           names=["long"], basis=FP)
+    note = SubmittedRun(run_id="run-2", kind="combine", request=request, compared=compared)
+    dump_model(note, tmp_path / "run-2.yaml")
+    assert load_model(SubmittedRun, tmp_path / "run-2.yaml") == note
+    with pytest.raises(ValidationError, match="only a combine"):
+        SubmittedRun(run_id="run-2", kind="combine", request=request)
+    with pytest.raises(ValidationError, match="only a combine"):
+        SubmittedRun(run_id="run-2", kind="try", request=request, compared=compared)
+    with pytest.raises(ValidationError):
+        ComparedRun(run_id="../x", request=request, steps=[], names=[], basis=FP)
 
 
 def test_a_request_with_a_draft_runs_the_recipe_with_the_draft_in_it() -> None:
