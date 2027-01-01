@@ -6,8 +6,9 @@ and can then be asked for the run's ``RunState`` and, once it has finished, its 
 
 **A request is self-contained.** It holds the recipe, the text of every code file its steps use, each
 dataset they read named by the fingerprint of its bytes, and the steps whose tables are asked for; for a
-draft step (DATA.md → "A draft step"), the draft. Nothing in it names a folder, a machine or a project, so
-where the run happens is the runner's business: the same machine, another one, or many workers.
+draft step (DATA.md → "A draft step"), the draft. A run of a recipe also names the steps whose own chart it
+asks for, and holds each chart function's code beside its step's. Nothing in it names a folder, a machine or
+a project, so where the run happens is the runner's business: the same machine, another one, or many workers.
 
 ``SubmittedRun`` is the server's own note of a run it handed over: a file under ``.graph-tooling/runs/``, on
 that machine only and never committed. It is what the results are checked against when they come back.
@@ -26,7 +27,7 @@ from latris.schema.common import HumanActor, now_utc
 from latris.schema.datasets import DatasetKind
 from latris.schema.fingerprint import Fingerprint
 from latris.schema.ids import validate_id
-from latris.schema.recipes import DraftStep, Recipe, Step, StepRun
+from latris.schema.recipes import ChartRun, DraftStep, Recipe, Step, StepRun, split_run
 
 # What a runner may call a run: safe as a file name on every platform, and never a path.
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
@@ -127,7 +128,15 @@ class RunRequest(_Base):
     use (their own, their checks', and every project file those import), by its path from ``data/``, as
     text; ``uncommitted`` names those that differed from ``recipe_commit`` when the request was made.
     ``inputs`` gives each dataset the run reads, by the name the recipe gives it. ``outputs`` are the steps
-    whose tables are asked for: nothing else of the run is kept. ``author`` is the person who asked."""
+    whose tables are asked for: nothing else of the run is kept. ``author`` is the person who asked.
+
+    ``charts`` are the steps whose own chart (``Step.chart``) the run is asked to draw, each after its step
+    (none: no chart is drawn, as for a try). Each names a chart, and ``code`` then holds that chart's file
+    too (and every project file it imports). While empty it is left out of the request as it is written, so
+    a request that asks for no chart reads as it always did."""
+
+    # Left out of the request as written while empty (``_written``).
+    OMIT_WHEN_EMPTY: ClassVar[tuple[str, ...]] = ("charts",)
 
     recipe: Recipe
     draft: Step | None = None
@@ -136,6 +145,7 @@ class RunRequest(_Base):
     uncommitted: list[str] = Field(default_factory=list)
     inputs: dict[str, RunInput] = Field(default_factory=dict)
     outputs: list[str]
+    charts: list[str] = Field(default_factory=list)
     recipe_commit: str = ""
     author: HumanActor
     requested_at: datetime = Field(default_factory=now_utc)
@@ -166,7 +176,26 @@ class RunRequest(_Base):
         stray = [path for path in self.uncommitted if path not in self.code]
         if stray:
             raise ValueError(f"'uncommitted' names code files the request doesn't hold: {stray}")
+        by_name = {s.name: s for s in self.to_run.steps}
+        if len(set(self.charts)) != len(self.charts):
+            raise ValueError("'charts' names a step twice")
+        for name in self.charts:
+            step = by_name.get(name)
+            if step is None or step.chart is None:
+                raise ValueError(f"'charts' names {name!r}, which is no step of recipe {self.recipe.name!r} with "
+                                 "a chart of its own")
+            if split_run(step.chart)[0] not in self.code:
+                raise ValueError(f"'charts' names {name!r}, and the request doesn't hold its chart's code "
+                                 f"({split_run(step.chart)[0]})")
         return self
+
+    @model_serializer(mode="wrap")
+    def _written(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in self.OMIT_WHEN_EMPTY:
+            if not getattr(self, name):
+                data.pop(name, None)
+        return data
 
     @property
     def to_run(self) -> Recipe:
@@ -204,12 +233,18 @@ class RunResults(_Base):
     that holds it (its record's ``stored_as``), by which its bytes are then asked for.
 
     ``isolated`` is the runner saying how the whole run happened: True only when nothing but the recipe's
-    declared data was present and there was no network. Every record of the run says the same."""
+    declared data was present and there was no network. Every record of the run says the same.
+
+    ``charts`` are the drawings of the steps' own charts the request asked for (``RunRequest.charts``), each
+    as a run here records one (``ChartRun``): its ``run_id`` is the id of its step's record in ``steps``, and
+    a drawing that succeeded names its ``figure``, whose bytes are then asked for as an output's are. A
+    runner that draws no chart gives none."""
 
     run_id: str
     isolated: bool
     steps: list[StepRun]
     outputs: dict[str, Fingerprint] = Field(default_factory=dict)
+    charts: list[ChartRun] = Field(default_factory=list)
 
     @field_validator("run_id")
     @classmethod
@@ -237,6 +272,14 @@ class ComparedRun(_Base):
         return valid_run_id(value)
 
 
+class RefusedChart(_Base):
+    """A drawing of a step's own chart that a runner returned and the server didn't take: the ``step`` its
+    line named, and ``error``, why it was refused. Nothing of it is stored; the step's record stands."""
+
+    step: str
+    error: str
+
+
 class SubmittedRun(_Base):
     """The server's note of a run it handed to the runner, kept until a day after it ends.
 
@@ -248,7 +291,10 @@ class SubmittedRun(_Base):
     ``failed`` and ``error`` says what was wrong with them), or the runner said it failed or was cancelled.
 
     Once a run of the recipe is settled, ``steps`` are its records as stored (appended to ``data/runs.jsonl``
-    and committed as ``commit_sha``) and ``outputs`` the fingerprint of each output's table. Once a try is,
+    and committed as ``commit_sha``) and ``outputs`` the fingerprint of each output's table; ``charts`` are
+    the drawings of the steps' own charts it took, as stored (appended to ``data/charts.jsonl`` in the same
+    commit), and ``charts_refused`` the drawings the runner returned that didn't pass their checks, each with
+    why (they are stored nowhere else, and a try's or a combine's are all refused: it asks for none). Once a try is,
     ``draft`` is the draft it made, ``view`` its view (``operations/step_view.StepView``, as JSON) and ``ran``
     the steps run for it. ``basis``, ``copied``, ``sample`` and ``listed`` are a try's own: what it was tried
     against, the template files copied in for it, and how much of each table its view shows. ``code`` is a
@@ -267,6 +313,8 @@ class SubmittedRun(_Base):
     isolated: bool = False
     steps: list[StepRun] = Field(default_factory=list)
     outputs: dict[str, Fingerprint] = Field(default_factory=dict)
+    charts: list[ChartRun] = Field(default_factory=list)
+    charts_refused: list[RefusedChart] = Field(default_factory=list)
     commit_sha: str | None = None
     basis: Fingerprint | None = None
     copied: list[str] = Field(default_factory=list)
