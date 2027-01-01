@@ -12,6 +12,8 @@ A project can have **several stories**: a council briefing, a community explaine
 
 ## How it works
 
+A story is about one model type. In the app, the row under the header's areas lists the project's selected model types while you are in Communicate: choose one there to see and write its stories. When the model isn't ready to share, a line under that row says what is missing and links to the stage in Model that puts it right; when nothing is left it shows nothing.
+
 1. **Start a story** with who it's for, what it should achieve, a voice (conversational, formal, executive or technical) and a depth.
 2. **Plan the outline.** The AI proposes a one-sentence answer to the question (the *short answer*) and the beats that tell it. Each beat has a purpose and draws on things the model has recorded: its interpretation, findings, feedback loops and analysis results. You can add a steer ("lead with the cost to tourism"). A steer changes the framing, not the facts.
 3. **Correct the outline.** Reorder, retitle, change what a beat draws on, choose its picture, add or remove beats, rewrite the short answer. A beat you change is kept when you re-plan.

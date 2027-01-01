@@ -61,7 +61,7 @@ A causal loop diagram has no numbers to change: its page has the loops, tracing,
 
 ## Making one
 
-1. In Communicate, choose **Explorer** and **New explorer**. It is made for the model you have open.
+1. In Communicate, choose the model type in the row under the header's areas, then **Explorer** and **New explorer**. It is made for that model type. When the model isn't ready to share, a line under that row says what is missing and links to the stage in Model that puts it right; when nothing is left it shows nothing.
 2. Try it in the preview: it is exactly the page your readers get.
 3. Give it a heading and a line or two on what to look for.
 4. **Share it by link**, or **download the page**. The link opens the explorer for anyone who has it, with no account needed, and always shows the current model. The download is one file that works offline: send it to colleagues or put it on your own website.

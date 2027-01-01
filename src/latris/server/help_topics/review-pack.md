@@ -10,7 +10,7 @@ A Review Pack is a self-contained HTML file for domain experts, clients, auditor
 
 ## Exporting
 
-In the Communicate area, choose the Review view and export a Review Pack. The pack is scoped to one model type, the one Communicate opened for: its diagram, findings, and interpretation cover only that formalism's view. The pack contains model summary material, diagram content, and review controls.
+In the Communicate area, choose the Review view and export a Review Pack. The pack is scoped to one model type, the one chosen in the row under the header's areas (the project's selected model types, with the one in view marked): its diagram, findings, and interpretation cover only that formalism's view. The pack contains model summary material, diagram content, and review controls. When the model isn't ready to share, a line under that row says what is missing and links to the stage in Model that puts it right; when nothing is left it shows nothing.
 
 ## Sending a link instead of a file
 
