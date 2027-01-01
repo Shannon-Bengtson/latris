@@ -680,3 +680,75 @@ def test_a_task_taken_back_after_a_step_back_is_had_by_the_first_builder_to_mark
     monkeypatch.setattr(issue_gate, "_claims_path", lambda: there)
     assert issue_gate.clear(repo, 25) == 0
     assert issue_gate.retaken_by([], OWNER) is None
+
+
+# --- builders that claim one task together (#568) -------------------------------------------------------
+
+def test_builders_that_claim_one_task_together_are_told_who_came_first(monkeypatch, tmp_path, capsys):
+    """A claim pushed at the default branch's commit onto a branch already there is "Everything
+    up-to-date", not an error: until the piece is handed over, the first ``working`` mark is the claim,
+    and every builder after it is told which comment has it."""
+    repo = f"{OWNER}/latris"
+    nb = issue_gate.nightly_batch
+    now = issue_gate._when("2026-12-31T13:40:00Z")
+    mine = {"number": 25, "state": "open", "body": TASK, "labels": []}
+    comments: list[dict] = []
+    posted = iter(range(100, 200))
+    ahead = {25: 0}
+
+    def gh(*argv, **kwargs):
+        if "POST" in argv:
+            made = {"id": next(posted), "user": {"login": OWNER}, "body": kwargs.get("stdin") or "",
+                    "created_at": "2026-12-31T13:39:30Z"}
+            comments.append(made)
+            return json.dumps(made)
+        raise AssertionError(argv)
+    monkeypatch.setattr(nb, "_gh", gh)
+    monkeypatch.setattr(nb, "_pages", lambda _path: list(comments))
+    monkeypatch.setattr(issue_gate, "_issue", lambda _repo, _n: mine)
+    monkeypatch.setattr(nb, "pieces", lambda _owner: [_piece(25, "open", TASK, list(comments))])
+    _fake_changes(monkeypatch, ahead)
+    first, second, third = tmp_path / "1.json", tmp_path / "2.json", tmp_path / "3.json"
+
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: first)
+    assert issue_gate.clear(repo, 25, now) == 0
+    capsys.readouterr()
+    for late in (second, third):  # the other two, whose pushes said "Everything up-to-date"
+        monkeypatch.setattr(issue_gate, "_claims_path", lambda late=late: late)
+        assert issue_gate.clear(repo, 25, now) == 1
+        said = capsys.readouterr().out
+        assert "claimed by another builder" in said and "(comment 100)" in said and "Choose the next" in said
+    assert [c["body"].startswith(nb.WORKING) for c in comments] == [True] * 3  # no step-back was posted
+    # the first one's second `clear`, before its first push of work, still finds the task its own
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: first)
+    assert issue_gate.clear(repo, 25, now) == 0
+    assert issue_gate.claimed_first(comments, OWNER, now) == 100
+
+    # a builder that comes late, after the first has pushed work, is still told the first has it
+    ahead[25] = 1
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: second)
+    assert issue_gate.clear(repo, 25, now) == 1
+    monkeypatch.setattr(issue_gate, "_claims_path", lambda: first)
+    assert issue_gate.clear(repo, 25, now) == 0
+
+
+def test_the_first_mark_is_the_claim_only_while_it_is_fresh_and_since_the_newest_hand_over():
+    nb = issue_gate.nightly_batch
+    now = issue_gate._when("2026-12-31T20:00:00Z")
+
+    def mark(n: int, at: str, body: str = nb.WORKING + "\nAt it.", who: str = OWNER) -> dict:
+        return {"id": n, "user": {"login": who}, "body": body, "created_at": at}
+    stale = mark(1, "2026-12-31T10:00:00Z")  # a run that stopped, more than nb.LOCK ago: another may take over
+    fresh = mark(2, "2026-12-31T19:59:00Z")
+    later = mark(3, "2026-12-31T19:59:20Z")
+    assert issue_gate.claimed_first([], OWNER, now) is None
+    assert issue_gate.claimed_first([stale, fresh, later], OWNER, now) == 2
+    assert issue_gate.claimed_first([mark(9, "2026-12-31T19:58:00Z", who="someone"), fresh, later], OWNER, now) == 2
+    back = mark(4, "2026-12-31T19:59:10Z", nb.SENT_BACK + "\nSent back.")
+    assert issue_gate.claimed_first([fresh, back, later], OWNER, now) == 3
+    step = mark(5, "2026-12-31T19:59:10Z", nb.STEPPED_BACK + "\nStepped back.")
+    assert issue_gate.claimed_first([fresh, step, later], OWNER, now) == 3
+    handover = mark(6, "2026-12-31T19:59:10Z", nb.HANDOVER + "\nlatris agent/issue-25 " + "a" * 40 + "\n-->")
+    assert nb.handover_heads(handover["body"]) == {"latris": ("agent/issue-25", "a" * 40)}
+    assert issue_gate.claimed_first([fresh, handover, later], OWNER, now) == 3
+    assert issue_gate.claimed_first([fresh, handover], OWNER, now) is None

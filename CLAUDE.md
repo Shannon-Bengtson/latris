@@ -632,7 +632,12 @@ branch, the step-back says so and frees the task all the same: an empty
 claim stepped back from takes nothing and holds no file, and of the
 builders that take the task back, the first to mark it after the step-back
 has it (`clear` tells the others; the `take-agent-ready-issue` skill says
-how). For a sent-back piece, `pieces` names the open
+how). The same holds for builders that claim one task together: the others'
+pushes of the same commit say "Everything up-to-date", no error, so until
+the piece is handed over the first to mark it has it, counting only marks
+from the last four hours (`nightly_batch.LOCK`), so an older claim that
+stopped doesn't block a builder taking it over (#568).
+For a sent-back piece, `pieces` names the open
 pieces that hold the same files and which goes first (the one the other's
 `## Waits on` names, otherwise the queue's order); only that one is reworked
 now. A piece that is merged while its issue stays open (its hand-over said
