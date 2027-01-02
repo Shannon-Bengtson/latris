@@ -21,16 +21,15 @@ from latris.operations import (
     imports,
     nodes,
     origins,
-    provenance,
 )
 from latris.operations.checks import integrity
 from latris.operations.init import init_project
+from latris.operations.sessions.start import start_session
 from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, dump_raw, load_raw
 from latris.schema import HumanActor
 from latris.schema.build_spec import BuildSpec
 from latris.schema.origins import ALL_ORIGINS, ANY_KIND, NOT_HERE, ORIGIN_KINDS, OriginRecord, kinds_for
-from latris.operations.sessions.start import start_session
 from latris.schema.review import ReviewSession, ReviewSessionLog
 from latris.schema.targets import NOT_TARGETS, kind_of_id
 

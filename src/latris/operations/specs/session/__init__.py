@@ -20,7 +20,8 @@ ACTIVITY_HELP = "The activity: its ID (or the start of it), its title, or its nu
 # What the parity fixture writes, by the names the examples use.
 EXAMPLE_SESSION = "session_01000000000000000000000001"  # an open, named session with two participants
 EXAMPLE_PARTICIPANT = "Ana"  # one of them
-EXAMPLE_ACTIVITY = "activity_01000000000000000000000001"  # open, a probability with reasons optional
+EXAMPLE_ACTIVITY = "activity_01000000000000000000000001"  # open, a probability with reasons optional; one answer
+EXAMPLE_PRIVATE_SESSION = "session_01000000000000000000000002"  # another, with an activity still to reveal:
 EXAMPLE_PRIVATE_ACTIVITY = "activity_01000000000000000000000002"  # private-then-reveal, answered, not revealed
 
 # Every module of this package declares its operations on import, in the modules' alphabetical order.

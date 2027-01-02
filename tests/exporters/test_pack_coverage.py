@@ -50,7 +50,6 @@ SHOWS = {
     "challenges": "Challenges",
     "contested": "Contested links",
     "references": "References",
-    "elicitations": "Elicitation Sessions",
     "datasets": "Datasets",
     "analyses": "Analysis Runs",
     "findings": "Findings",

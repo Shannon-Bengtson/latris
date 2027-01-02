@@ -577,11 +577,11 @@ def _diff_sessions(old: SessionLog | None, new: SessionLog | None, path: str) ->
         had = {a.id: a for a in (was.activities if was else [])}
         for a in s.activities:
             if a.id not in had:
-                events.append(SemanticEvent("session_activity_added", f"Added activity to session {_truncate(s.title, 40)}: "
-                                            f"{_truncate(a.title, 60)}", path))
+                said = f"Added activity to session {_truncate(s.title, 40)}: {_truncate(a.title, 60)}"
+                events.append(SemanticEvent("session_activity_added", said, path))
             elif a.revealed_at is not None and had[a.id].revealed_at is None:
-                events.append(SemanticEvent("session_activity_revealed", f"Revealed the answers of: {_truncate(a.title, 60)}",
-                                            path))
+                said = f"Revealed the answers of: {_truncate(a.title, 60)}"
+                events.append(SemanticEvent("session_activity_revealed", said, path))
         if was is not None and was.phase != s.phase:
             events.append(SemanticEvent("session_phase_changed", f"Session {_truncate(s.title, 60)}: {s.phase}", path))
     events += [SemanticEvent("session_removed", f"Removed session {_id_short(s.id)}", path) for s in before.values()]

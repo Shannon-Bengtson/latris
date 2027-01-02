@@ -79,11 +79,15 @@ Provenance: human-authored | ai-proposed
 Recorded-by-agent: <name>        # only when an AI agent ran the command
 Bookkeeping: derived             # only on a derived commit (a view re-projected)
 Undo-Of: <sha> | Redo-Of: <sha>  # only on an undo or a redo
+Session: <session id>            # only on a commit a session command made
 ```
 
 The trailers are written in `operations/commit.py` (and `operations/history.py`
 for undo and redo); see AI_LAYER.md → "Agents driving the CLI" and
-ARCHITECTURE.md → "Undo / redo".
+ARCHITECTURE.md → "Undo / redo". `Session:` names the session a change was
+made in (`operations/sessions/`): `latris session show <session> --log` is
+the history filtered to it, so a session keeps no log of its own
+(SESSIONS.md → "Using git, not beside it").
 
 Examples:
 - `Added node "Price" (type: variable)`

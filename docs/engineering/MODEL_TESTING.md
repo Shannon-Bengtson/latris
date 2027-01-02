@@ -150,7 +150,7 @@ Formalise and run in Analyse.
 ### Provenance on a test
 
 A criterion is a claim, so a test is a target (`schema/targets.py`, with the
-attributes `statement`, `criterion` and `failure`) and any of the seven kinds
+attributes `statement`, `criterion` and `failure`) and any kind
 of provenance entry can be about it (PROVENANCE.md). There are no new kinds of
 entry: a waiver is a decision; confirming is checking, the second rung of the
 one ladder (`latris test confirm` is the same as `latris mature review`); a

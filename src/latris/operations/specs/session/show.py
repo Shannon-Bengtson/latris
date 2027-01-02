@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from latris.operations.spec import Arg, OpContext, Opt, operation
-from latris.operations.specs.session import BASE, EXAMPLE_SESSION, SESSION_HELP, STEP
+from latris.operations.specs.session import BASE, EXAMPLE_PRIVATE_SESSION, EXAMPLE_SESSION, SESSION_HELP, STEP
 from latris.schema.session_views import SessionShown
 
 
@@ -16,7 +16,8 @@ class SessionShowInput(BaseModel):
 
 
 @operation("session.show", cli="session show", route=("GET", BASE + "/{session}"), step=STEP, output=SessionShown,
-           examples=[{"session": EXAMPLE_SESSION}, {"session": EXAMPLE_SESSION, "log": True}])
+           examples=[{"session": EXAMPLE_SESSION}, {"session": EXAMPLE_SESSION, "log": True},
+                     {"session": EXAMPLE_PRIVATE_SESSION}])
 def show(inp: SessionShowInput, ctx: OpContext) -> SessionShown:
     """Show a session: who took part, its activities, and what was said in each.
 

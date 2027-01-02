@@ -213,7 +213,7 @@ class ActivityResult(_Base):
     at: datetime
 
 
-class Activity(_Base):
+class SessionActivity(_Base):
     """One activity of a session, with its own settings.
 
     ``entry`` is how answers are entered: ``private`` (nobody sees another's answer), ``private-then-
@@ -238,7 +238,7 @@ class Activity(_Base):
     result: ActivityResult | None = None
 
     @model_validator(mode="after")
-    def _well_formed(self) -> Activity:
+    def _well_formed(self) -> SessionActivity:
         if not self.title.strip():
             raise ValueError("an activity needs a title")
         if not self.asks:
@@ -342,7 +342,7 @@ class Session(_Base):
     consent: Consent | None = None
     notes: str | None = None
     notes_file: str | None = None
-    activities: list[Activity] = Field(default_factory=list)
+    activities: list[SessionActivity] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _well_formed(self) -> Session:
@@ -377,7 +377,7 @@ class Session(_Base):
     def participant(self, participant_id: str) -> Participant | None:
         return next((p for p in self.participants if p.id == participant_id), None)
 
-    def activity(self, activity_id: str) -> Activity | None:
+    def activity(self, activity_id: str) -> SessionActivity | None:
         return next((a for a in self.activities if a.id == activity_id), None)
 
 

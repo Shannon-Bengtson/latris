@@ -49,8 +49,8 @@ small and the git history load-bearing.
   derived from `git log`.
 - `Signoff.signed_at` — the timestamp IS the attestation event, which
   may be back-dated to match a workshop or review date.
-- `Session.held_at` — workshop date, possibly past-dated relative to
-  the record's creation.
+- `Session.dates` — the date or dates a session was held, possibly
+  past-dated relative to the record's creation.
 - `InterpretSection.updated_at` — staleness signal; the moment prose
   was last regenerated, distinct from the section's first creation.
 
@@ -502,7 +502,8 @@ or leaves out one it can.
 | Assumptions | `AssumptionLog` | `provenance/assumptions.yaml` |
 | Decisions | `DecisionLog` | `provenance/decisions.yaml` |
 | Signoffs | `SignoffLog` | `provenance/signoffs.yaml` |
-| Sessions | `SessionLog` | `provenance/sessions.yaml` |
+| Sessions with people, each with its activities (SESSIONS.md) | `SessionLog` | `provenance/sessions.yaml` |
+| What was said in them | `ContributionLog` | `provenance/contributions.yaml` |
 | Questions | `QuestionLog` | `provenance/questions.yaml` |
 | Exclusions | `ExclusionLog` | `provenance/exclusions.yaml` |
 | Tests against outcomes (claims, and what happened) | `PredictionLog` | `provenance/predictions.yaml` |
@@ -513,8 +514,6 @@ or leaves out one it can.
 | AI interactions | `AIInteraction` (one per line) | `ai/interactions.jsonl` |
 | AI project context | *(Markdown, free-form)* | `ai/project-context.md` |
 | Layout (excluded from semantic diff) | `CanvasLayout` | `layout/canvas.layout.yaml` |
-| Elicitation index | `ElicitationLog` | `provenance/elicitations.yaml` |
-| Per-session elicitation | `ElicitationSession` | `provenance/elicitations/<YYYY-MM-DD>-<slug>.yaml` |
 | View roles | `RoleSet` | `views/roles/{view_kind}-roles.yaml` |
 | Model settings | `SDSettings` / `BNSettings` (a run's), `SDStoredSettings` (SD's stored clock, under the run's CLI options), `FCMSettings` (stored; a run's options over them) | `views/parameters/sd-settings.yaml`, `views/parameters/fcm-settings.yaml`; BN per run only (Markov's: below) |
 | Parameter uncertainty | `ParameterUncertaintySet` (`parameter_cell_id` `sd:constant` / `sd:initial_value`) | `substrate/attributes/parameter-uncertainty.yaml` |
@@ -782,13 +781,15 @@ This is a load-bearing concept-doc commitment. `Evidence` keys by
 
 ## Expert as actor
 
-`ExpertActor` is a sibling of `HumanActor` and `AIActor`, distinguished
-by `kind="expert"`, carrying `name`, `email`, `credentials`,
-`affiliation`, and an optional `calibration_score` populated by
-protocols that calibrate (e.g. Cooke's classical method). It is the
-right type when someone participates not as the modeller but as a
-domain authority being elicited from. Full design in the ELICITATION
-design spec (held in the private design docs).
+Someone who takes part in a session (a workshop, an interview, an expert
+elicitation) is a `Participant` of that session (`schema/sessions.py`): a
+name with an affiliation and credentials, or in a labelled session a label
+with a role in plain words. What they say is a `Contribution`, whose
+`author` is the person who recorded it. Design: [SESSIONS.md](SESSIONS.md).
+
+`ExpertActor` (`kind="expert"`, in `schema/common.py`) is a sibling of
+`HumanActor` and `AIActor` that nothing stores any more: the session record
+replaced the elicitation session it was written for.
 
 ## Origin and the check
 
@@ -880,8 +881,7 @@ at it:
 |---|---|---|---|
 | An AI call (`AIInteraction`) | `interaction` | `ai/interactions.jsonl` | `ai-proposed` |
 | An analysis run (`AnalysisRun`) | `analysis-run` | `analysis/runs.jsonl` | `data-derived` (a fitted value), `computed` (a result) |
-| An elicitation session (`ElicitationSession`) | `elicitation` | `provenance/elicitations/...` | `human-elicited` |
-| A working session (`Session`) | `session` | `provenance/sessions.yaml` | `human-elicited` |
+| A session with people (`Session`) | `session` | `provenance/sessions.yaml` | `human-elicited` |
 | A person's answer at a checkpoint (`PersonInput`) | `person-input` | `provenance/person-input.yaml` | `human-direct` |
 | A review session (`ReviewSession`) | `review-session` | `provenance/review-sessions.yaml` | `human-direct` |
 
@@ -982,7 +982,7 @@ PARAMETERS design spec (held in the private design docs).
 
 ## On-disk format is ours, by design
 
-The substrate, attribute, parameter, elicitation, dataset, and
+The substrate, attribute, parameter, session, dataset, and
 analysis-run schemas are all designed for the future `latris`
 Python library to read efficiently — not for pgmpy-pickle
 compatibility, NetworkX JSON interchange, or XMILE round-trip. Users
@@ -1156,7 +1156,7 @@ implementers:
 
 **Cross-project import concern for `source_id`.** When the `source_id`
 pattern lands (M11), it points to provenance records
-(`ElicitationSession`, `AnalysisRun`, `AIInteraction`) within the same
+(`Session`, `AnalysisRun`, `AIInteraction`) within the same
 project. Future composable sub-model import would bring elements from
 another project whose `source_id` pointers won't resolve locally.
 Simplest design: import copies the referenced provenance records

@@ -5,9 +5,9 @@ workshop, an interview, an expert elicitation. All three need the same
 record: **who said what, about which part of the model, and why.**
 
 One record holds them. It replaced two thinner ones: the elicitation session
-(`latris elicit …`), which stored whatever was typed with no tie to the value
-it was about, and the working-session note (`latris session record`), which
-held a date, names and notes. Neither is read any more, and old files are not
+(the `elicit` commands), which stored whatever was typed with no tie to the value
+it was about, and the working-session note (one command that recorded a
+session), which held a date, names and notes. Neither is read any more, and old files are not
 converted ("Old records", below).
 
 The code: `schema/sessions.py` (the session, the activity, the forms an

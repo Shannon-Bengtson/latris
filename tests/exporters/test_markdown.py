@@ -15,6 +15,7 @@ from latris.operations import provenance as prov_ops
 from latris.operations import references as ref_ops
 from latris.operations import view_attributes as view_attr_ops
 from latris.operations.init import init_project
+from latris.operations.sessions.start import start_session  # noqa: E402
 from latris.repo.layout import ProjectPaths
 
 
@@ -43,7 +44,8 @@ def rich_project(tmp_path: Path, git_identity):
     prov_ops.add_assumption("Market is liquid", rationale="Industry norm.", root=root)
     prov_ops.log_decision("Excluded macro shocks", "Out of scope", root=root)
     prov_ops.record_signoff(role="Senior reviewer", scope="Substrate v0.1", root=root)
-    prov_ops.record_session(date(2026, 4, 10), ["Alice", "Bob"], notes="Kickoff.", root=root)
+    start_session("Kickoff", participants=[{"name": "Alice"}, {"name": "Bob"}], dates=[date(2026, 4, 10)],
+                  notes="Kickoff.", root=root)
     prov_ops.add_question("Seasonality?", root=root)
     prov_ops.add_exclusion("Cross-border effects", "Scope of study.", root=root)
     prov_ops.add_prediction("Demand drops 8%", horizon="6 months", root=root)
@@ -76,12 +78,36 @@ def test_markdown_has_all_sections(rich_project: Path) -> None:
         "### Open",
         "### Resolved",
         "## References",
-        "## Elicitation Sessions",
         "## Datasets",
         "## Analysis Runs",
         "## Milestones",
     ):
         assert section in out, f"missing section: {section}"
+
+
+def test_a_session_is_one_line_and_names_people_only_as_it_allows(rich_project: Path) -> None:
+    """Who took part is shown as the session's own setting says: hidden unless told, names or labels when
+    asked for (REPORT-SURFACE.md; the full section on a session is its own work)."""
+    from latris.operations.sessions.activity import add_activity
+    from latris.operations.sessions.answer import record_answer
+
+    start_session("Named aloud", participants=[{"name": "Cara"}, {"name": "Dev"}], dates=[date(2026, 4, 11)],
+                  report_participants="names", facilitator="Fay", root=rich_project)
+    start_session("Interviews", people="labelled", participants=[{"label": "Participant 1", "role": "a farmer"}],
+                  dates=[date(2026, 4, 12), date(2026, 4, 13)], report_participants="labels", root=rich_project)
+    add_activity("Named aloud", "Aloud", asks=[{"structure": True}], root=rich_project)
+    record_answer("Named aloud", "Aloud", "More links", by="Cara", root=rich_project)
+    record_answer("Named aloud", "Aloud", "Fewer links", by="Cara", root=rich_project)  # supersedes the first
+
+    out = md.render(ProjectPaths(rich_project))
+    lines = out.split("## Sessions")[1].split("\n## ")[0].strip().splitlines()
+    assert lines == [
+        "- **2026-04-10** — Kickoff (custom; facilitated by Test Runner; 2 participants; 0 activities; 0 answers; open)",
+        "- **2026-04-11** — Named aloud (custom; facilitated by Fay; Cara, Dev; 1 activity; 1 answer; open)",
+        "- **2026-04-12, 2026-04-13** — Interviews (custom; facilitated by Test Runner; Participant 1; 0 activities; "
+        "0 answers; open)",
+    ]
+    assert "Alice" not in out.split("## Sessions")[1].split("\n## ")[0]  # hidden unless the session says otherwise
 
 
 def test_markdown_surfaces_domain_content(rich_project: Path) -> None:

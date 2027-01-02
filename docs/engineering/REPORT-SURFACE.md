@@ -149,13 +149,13 @@ The app doesn't copy lists or payloads from here:
   `GET /api/data/trace/{factor}` answer the same model for one factor, so a
   surface that draws the trace its own way (a diagram, a page of the hosted
   report) draws what the report says, and adds nothing of its own to it.
-- **`operations.elicitation.load_sessions(paths)`**: the recorded
-  elicitation sessions a report lists. An index entry's `file_path` is
-  relative to the project root, not the elicitations folder; `session_file`
-  is the one place that resolves it, and `latris elicit` goes through it
-  too. A surface that joins the path itself finds no sessions and says
-  "None" without an error
-  (`tests/operations/test_elicitation.py::test_a_report_lists_the_recorded_sessions`).
+- **`operations.session_file.load(paths)`**: the sessions a report
+  lists, one line each: its dates and title, who ran it, how many
+  activities it had and how many answers stand. Who took part is shown as
+  the session's own setting allows (`report.participants`): names, labels,
+  or only how many ([SESSIONS.md](SESSIONS.md)). The section on what was
+  said in a session is not built
+  ([#592](https://github.com/Shannon-Bengtson/latris/issues/592)).
 
 ## The reader's form
 

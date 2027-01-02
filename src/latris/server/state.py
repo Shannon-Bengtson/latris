@@ -192,7 +192,8 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         ),
         provenance=ProvenanceState(
             assumptions=assumptions, decisions=decisions, signoffs=signoffs,
-            sessions=sessions, session_answers=session_answers, questions=questions, exclusions=exclusions, predictions=predictions,
+            sessions=sessions, session_answers=session_answers, questions=questions, exclusions=exclusions,
+            predictions=predictions,
             review_sessions=review_sessions,
         ),
         findings=findings,

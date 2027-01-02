@@ -137,7 +137,7 @@ from latris.schema.sd import (
     SDTableSet,
     TablePoint,
 )
-from latris.schema.sessions import Activity, Session, SessionLog
+from latris.schema.sessions import Session, SessionActivity, SessionLog
 from latris.schema.shapes import ShapesColumn, ShapesInfo, ShapesLayer
 from latris.schema.substrate import (
     Edge,
@@ -172,7 +172,7 @@ __all__ = [
     "fingerprint_of",
     "validate_fingerprint",
     "AIActor",
-    "Activity",
+    "SessionActivity",
     "AIInteraction",
     "TelemetryEvent",
     "Actor",

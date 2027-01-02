@@ -43,6 +43,7 @@ EXPECTED_PROVENANCE_KEYS = {
     "decisions",
     "signoffs",
     "sessions",
+    "session_answers",
     "questions",
     "exclusions",
     "predictions",

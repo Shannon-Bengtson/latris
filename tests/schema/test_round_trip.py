@@ -27,6 +27,8 @@ from latris.schema import (
     ColumnSpec,
     ConfidenceEntry,
     ConfidenceSet,
+    Contribution,
+    ContributionLog,
     ConversationTurn,
     CPTEntry,
     CPTRow,
@@ -70,8 +72,6 @@ from latris.schema import (
     ReferenceLibrary,
     RoleEntry,
     RoleSet,
-    Contribution,
-    ContributionLog,
     Session,
     SessionLog,
     Signoff,
@@ -83,21 +83,21 @@ from latris.schema import (
     View,
     new_id,
 )
-from latris.schema.sessions import (
-    Activity,
-    ActivityResult,
-    Ask,
-    Consent,
-    Participant,
-    Scale,
-    Shown,
-)
 from latris.schema.review import (
     ReviewerInfo,
     ReviewFeedbackItem,
     ReviewManifest,
     ReviewSession,
     ReviewSessionLog,
+)
+from latris.schema.sessions import (
+    ActivityResult,
+    Ask,
+    Consent,
+    Participant,
+    Scale,
+    SessionActivity,
+    Shown,
 )
 from latris.schema.settings import BNSettings, FCMSettings, MarkovSettings, SDSettings
 
@@ -369,11 +369,11 @@ def _fixtures() -> dict[str, BaseModel]:
                                     withdraw_until=date(2026, 5, 1)),
                     notes="Kickoff.",
                     activities=[
-                        Activity(
+                        SessionActivity(
                             id="activity_01EXAMPLE", title="Private brainstorm", entry="private-then-reveal",
                             revealed_at=FIXED_DT, asks=[Ask(structure=True), Ask(question="What is missing?")],
                         ),
-                        Activity(
+                        SessionActivity(
                             id="activity_02EXAMPLE", title="How strong?", entry="open", attributed=False, round=2,
                             asks=[Ask(target_id="edge_Y", attribute="confidence"), Ask(attribute="boundary")],
                             form="rating", scale=Scale(low=1, high=5, low_label="weak", high_label="strong"),
@@ -381,7 +381,7 @@ def _fixtures() -> dict[str, BaseModel]:
                             result=ActivityResult(rule="none", contribution_ids=["contribution_01EXAMPLE"],
                                                   value={"form": "rating", "value": 4}, at=FIXED_DT),
                         ),
-                        Activity(id="activity_03EXAMPLE", title="Vote", entry="private", form="choice",
+                        SessionActivity(id="activity_03EXAMPLE", title="Vote", entry="private", form="choice",
                                  options=["Rota", "Pay"], reasons="group", asks=[Ask(question="Which first?")]),
                     ],
                 ),

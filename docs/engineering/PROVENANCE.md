@@ -24,9 +24,10 @@ rule from eroding.
    has checked it (`checked`), and the reason for it (`rationale`).
    **One ladder** says how far any of them has been accepted: proposed,
    checked, signed off.
-3. **There are seven kinds of provenance entry, and they share one shape**:
-   evidence, assumption, decision, exclusion, question, challenge,
-   sign-off. Any of them can be about any target.
+3. **The kinds of provenance entry share one shape**: evidence,
+   assumption, decision, exclusion, question, challenge, sign-off, and a
+   contribution to a session. Any of them can be about any target (evidence
+   and a contribution about one attribute of it).
 4. **Entries are about parts of the model, never about each other.**
 5. **An entry is closed, not deleted**, by a person, with a reason.
 6. **Latris never asks for one.** The fields exist and are shown when
@@ -54,7 +55,7 @@ The guards below exist so the next feature can't drift the same way.
 |---|---|---|
 | **Target** | Anything in the project an entry can be about | a registered `TargetKind` |
 | **Provenance fields** | The four fields on every thing and every entry | `Provenanced` |
-| **Provenance entry** | A note about a target | `Entry` and its seven kinds (`ENTRY_KINDS`) |
+| **Provenance entry** | A note about a target | `Entry` and its kinds (`ENTRY_KINDS`) |
 | **A thing's provenance** | Its provenance fields and the entries about it | `latris provenance <thing>` |
 
 "Record" is not used as a term: it meant entries, runs and files.
@@ -291,8 +292,8 @@ not out of date.
 ### One shape for what a thing came from
 
 `source_id` points at the record of what produced a thing: an AI call
-(`ai-proposed`), an analysis run (`data-derived`), an elicitation or workshop
-session (`human-elicited`), a person's checkpoint answer or a review session
+(`ai-proposed`), an analysis run (`data-derived`), a session with people
+(`human-elicited`), a person's checkpoint answer or a review session
 (`human-direct`), an import. `schema/origins.py` registers each kind of
 record and the origins that may point at it; `operations/origins.py` has one
 reader per kind and `resolve_origin_record`, which returns any of them in one
@@ -361,7 +362,7 @@ file's name and its format).
 
 ## Entries
 
-Seven kinds, one base (`schema/provenance.py`):
+The kinds share one base (`schema/provenance.py`):
 
 ```python
 class Entry(Provenanced):
@@ -383,15 +384,17 @@ class Entry(Provenanced):
 | **Question** | Not settled; open until answered or abandoned | what raised it, when Latris did | answered, or abandoned |
 | **Challenge** | Someone disputes this | the exchange of turns | by what happened to the thing challenged, or unresolved |
 | **Sign-off** | A named person accepts this | role, date, fingerprint of what it covered, the tests' state | withdrawn |
+| **Contribution** | Someone said this in a session's activity ([SESSIONS.md](SESSIONS.md)) | the session, the activity, the participant, the round, the answer as a value | withdrawn, excluded, or superseded |
 
 - **A decision and an exclusion need a `rationale`**: without one neither
   says anything. Nothing else is required.
-- **All seven live in `provenance/`**, one file per kind, written only by
+- **Every kind lives in `provenance/`**, one file per kind, written only by
   `operations/provenance.py`.
 - **One set of verbs** for every kind: `add`, `list`, `show`, `edit`,
   `close`, `remove` (`ENTRY_VERBS`), less those a kind doesn't have, each
   with its reason (`VERBS_NOT_FOR`: a citation is never closed, a sign-off
-  never edited). `close` keeps the entry with its outcome and reason;
+  never edited, and a contribution is recorded in its session's activity
+  and never edited or removed). `close` keeps the entry with its outcome and reason;
   `remove` is for a mistake. The verbs are registered once for the CLI
   (`cli/_entry_verbs.py`) and served under each kind's own path
   (`/api/provenance/assumptions`, `/decisions`, `/exclusions`, `/questions`,
@@ -419,7 +422,9 @@ in its own words (`closed.rationale`).
 - **A waiver of a failed test** is a decision about the test's `failure`.
 - **The prediction register** is tests against outcomes (MODEL_TESTING.md),
   not an entry kind.
-- **A workshop or elicitation session** is not an entry: it is a record a
+- **A session with people** (a workshop, an interview, an elicitation) is
+  not an entry, though what is said in one is (a contribution): the session
+  is a record a
   `source_id` points at.
 
 ## What a person sees

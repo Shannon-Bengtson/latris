@@ -27,7 +27,7 @@ one are by command group.
 | Build: Structure | `attr set`, `edge add`, `edge list`, `edge remove`, `edge retype`, `mapping add`, `mapping leave-out`, `mapping list`, `node add`, `node list`, `node remove`, `node remove-many`, `node rename`, `node retype`, `node show`, `view attributes`, `view auto-project`, `view project`, `view set` |
 | **Formalise** | `ach show`, `argument show`, `bowtie show`, `dt show`, `eq show`, `et show`, `ft show`, `markov show`, `mcda show` |
 | Formalise: Definitions | `ach element`, `ach item`, `argument element`, `argument link`, `bn remove-states`, `bn set-state-space`, `bn state-spaces`, `bowtie barrier`, `bowtie element`, `dt element`, `dt settings`, `dt share-chance`, `eq remove`, `eq role`, `et element`, `et order`, `et remove-sequence`, `et sequence`, `fcm set-settings`, `fcm settings`, `ft event`, `ft gate`, `markov element`, `markov set-settings`, `markov settings`, `mcda element`, `sd roles`, `sd set-role`, `sd set-settings`, `sd settings`, `sd unset-role`, `toc level`, `toc levels`, `view role` |
-| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `bowtie target`, `dt branch`, `dt payoff`, `elicit finalise`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov remove-hazard`, `markov remove-reward`, `markov remove-transition`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc remove-test`, `toc test`, `toc tests` |
+| Formalise: Values | `ach rate`, `argument claim`, `bn cpts`, `bn learn`, `bn noisy-or`, `bn set-cpt`, `bn set-noisy-or`, `bn set-weighted`, `bowtie frequency`, `bowtie target`, `dt branch`, `dt payoff`, `eq formula`, `eq input`, `eq parameter`, `et frequency`, `et probability`, `fcm set-weight`, `fcm weights`, `ft probability`, `markov hazard`, `markov remove-hazard`, `markov remove-reward`, `markov remove-transition`, `markov reward`, `markov start`, `markov transition`, `mcda criterion`, `mcda score`, `sd constants`, `sd equations`, `sd set-constant`, `sd set-equation`, `sd set-initial-value`, `sd set-table`, `sd stocks`, `sd tables`, `toc prior`, `toc remove-test`, `toc test`, `toc tests` |
 | Formalise: Ranges | `range clear`, `range correlate`, `range list`, `range set`, `range uncorrelate` |
 | Formalise: Scenarios | `bn remove-scenario`, `bn scenarios`, `bn set-scenario`, `eq remove-scenario`, `eq scenario`, `eq scenarios`, `scenario list`, `scenario rename`, `sd remove-scenario`, `sd scenarios`, `sd set-scenario` |
 | **Analyse** | `results list`, `results show` |
@@ -47,7 +47,7 @@ one are by command group.
 | Use: Contract | `contract available`, `contract init`, `contract input`, `contract output`, `contract remove`, `contract show`, `contract types` |
 | Use: Prediction | `predict` |
 | *AI assistance* (track) | `ai apply`, `ai call attack`, `ai call challenge`, `ai call draft`, `ai call explain`, `ai call find-connections`, `ai call find-counter-pathway`, `ai call peer-review`, `ai call project-view`, `ai call research-gaps`, `ai call run`, `ai call scope-check`, `ai call steelman`, `ai call suggest-citations`, `ai chain abort`, `ai chain advance`, `ai chain reject-step`, `ai chain show`, `ai chain start`, `ai chains list`, `ai config set`, `ai config show`, `ai interactions list`, `ai interactions show`, `ai key list`, `ai key set`, `ai key unset`, `ai prompts list`, `ai prompts show`, `ai reject`, `ai task apply`, `ai task emit`, `checkpoint pace`, `checkpoint record`, `checkpoint show`, `checkpoint skip`, `completeness check`, `completeness dismiss`, `completeness list`, `completeness mark-added`, `completeness override`, `interpret generate-all`, `interpret generate-prose`, `mapping approve` |
-| *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `elicit aggregate`, `elicit list`, `elicit round`, `elicit show`, `elicit start`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session record` |
+| *References* (track) | `assumption add`, `assumption close`, `assumption edit`, `assumption list`, `assumption remove`, `assumption show`, `contribution close`, `contribution list`, `contribution show`, `decision add`, `decision close`, `decision edit`, `decision list`, `decision remove`, `decision show`, `evidence add`, `evidence check`, `evidence edit`, `evidence list`, `evidence remove`, `evidence show`, `exclusion add`, `exclusion close`, `exclusion edit`, `exclusion list`, `exclusion remove`, `exclusion show`, `provenance`, `question add`, `question close`, `question edit`, `question list`, `question remove`, `question show`, `ref add`, `ref edit`, `ref fetch`, `ref import`, `ref import-doi`, `ref list`, `ref remove`, `ref search`, `ref show`, `ref snapshot`, `session activity`, `session answer`, `session close`, `session list`, `session reveal`, `session show`, `session start` |
 | *Data* (track) | `data add`, `data bind`, `data binding list`, `data binding remove`, `data chart`, `data grid`, `data list`, `data map`, `data map-dataset`, `data map-dataset-series`, `data map-series`, `data pull`, `data push`, `data recipe add-dataset`, `data recipe check`, `data recipe list`, `data recipe new`, `data recipe output`, `data recipe show`, `data remote set`, `data remote show`, `data remove`, `data run`, `data shapes`, `data show`, `data step add`, `data step combine`, `data step discard`, `data step drafts`, `data step keep`, `data step propose`, `data step remove`, `data step rename`, `data step set`, `data step show`, `data step try`, `data store status`, `data store verify`, `data template list`, `data template show`, `data trace`, `data view` |
 | *Review and challenge* (track) | `challenge add`, `challenge close`, `challenge edit`, `challenge list`, `challenge remove`, `challenge show`, `challenge turn`, `mature approve`, `mature propose`, `mature review`, `signoff add`, `signoff close`, `signoff list`, `signoff remove`, `signoff show` |
 | *Checks* (track) | `check coherence`, `check fix`, `check integrity`, `check structure`, `check summary`, `contract check`, `finding check-stale`, `gate` |
@@ -412,7 +412,7 @@ empty is left out. `--json` gives the same block as data (as
 
 ### Entries
 
-Seven kinds of entry, with the same verbs and the same options:
+The kinds of entry a person adds, with the same verbs and the same options:
 
 ```bash
 latris assumption add "..." [--rationale "..."] [--target <target>] [--attribute <attribute>]
@@ -453,8 +453,12 @@ latris <kind> remove <id>
   is wrong is removed), and a sign-off is never edited (withdraw it and
   sign again).
 
+- A **contribution** is what was said in a session's activity ("Sessions",
+  below). It has `list`, `show` and `close` (`--outcome
+  withdrawn|excluded|superseded`), and no `add`, `edit` or `remove`: one is
+  recorded with `latris session answer` and stays on record.
+
 ```bash
-latris session record --date YYYY-MM-DD --attendee "..." [--notes "..." | --notes-file ...]
 latris prediction add "..." --horizon ...   # a test against outcomes: see "Testing the model"
 ```
 
@@ -540,24 +544,86 @@ Each command up to `reconcile-preview` is one operation with a route (`operation
 `add` and `reconcile` stay hand-written: each pushes to or fetches from the remote (the app's routes do it
 with the signed-in account's credentials).
 
-## Elicitation
+## Sessions
+
+A session with people: a workshop, an interview or an expert elicitation.
+It records who took part, what was asked and what each person said and why.
+Design: [SESSIONS.md](SESSIONS.md).
 
 ```bash
-latris elicit start --protocol delphi|shelf|idea|cooke|ahp|direct|workshop|other --facilitator NAME
-                   [--expert NAME ...] [--target "target_id/attribute" ...] [--date YYYY-MM-DD]
-latris elicit round <session-id> --expert NAME --input TEXT [--rationale TEXT] [--round N]
-latris elicit aggregate <session-id> --result JSON|TEXT [--confidence TEXT]   # text is kept as {"value": text}
-latris elicit finalise <session-id>   # its targets' values are marked elicited, from this session, and checked
-latris elicit list
-latris elicit show <session-id>
+latris session start <title> [--people named|labelled] [--participant "..." ...] [--date YYYY-MM-DD ...]
+                     [--facilitator NAME] [--report-participants names|labels|hidden]
+                     [--report-answers names|labels|unattributed]
+                     [--consent "..."] [--consent-named] [--withdraw-until YYYY-MM-DD]
+                     [--notes "..." | --notes-file PATH]
+latris session activity <session> <title> [--ask "<target> / <attribute>" ...] [--structure] [--question "..." ...]
+                     [--entry open|private|private-then-reveal] [--no-attributed] [--round N]
+                     [--form text|number|probability|quantiles|interval|rating|choice|signed-link|link-weight]
+                     [--scale "low,high"] [--option "..." ...] [--reasons required|optional|group] [--rule none]
+latris session answer <session> <activity> <answer> [--participant NAME] [--statement "..."] [--rationale "..."]
+                     [--target ... --attribute ... | --structure | --question "..."]
+latris session reveal <session> <activity>
+latris session close <session>
+latris session list
+latris session show <session> [--log]
+
+latris contribution list [--target ...] [--attribute ...] [--open]
+latris contribution show <id>
+latris contribution close <id> --outcome withdrawn|excluded|superseded --rationale "..."
 ```
 
-The routes are `/api/elicitations` (`GET` lists, `POST` starts one) and
-`/api/elicitations/{session_id}` (`GET`), with `/round`, `/aggregate` and
-`/finalise` under it.
+- **A session** is named by its ID, the start of it, or its title; **an
+  activity** by its ID, its title, or its number in the session (`1` is the
+  first); **a participant** by name or label.
+- **`--participant`** on `session start` is `'name; affiliation;
+  credentials'`, or in a labelled session `'label; role in plain words'`;
+  only the first part is needed. With `--people labelled` no name is written
+  anywhere in the project's files.
+- **A report shows the least unless told**: `--report-participants` defaults
+  to `hidden` and `--report-answers` to `unattributed`. A labelled session
+  can't choose `names`, nor can one whose consent doesn't say
+  `--consent-named`.
+- **An activity asks** about an attribute of a thing in the model (`--ask`;
+  `'/ <attribute>'` is the model's own), the model's structure
+  (`--structure`), or a question in words (`--question`). `--scale` is a
+  rating's two ends, with what each means when given:
+  `--scale "1=never,5=always"`. `--rule` is how answers combine; only `none`
+  exists.
+- **An answer** is written in the activity's form: words; `12.5`; a
+  probability `0.3`; quantiles `0.05=10,0.5=20,0.95=40`; a point with its
+  interval as `low,value,high`; a rating; one of the options; a signed link
+  `'Workload -> Burnout +'`; a link weight `'Workload -> Burnout 0.6'`. It is
+  refused when it is in another form, about something the activity doesn't
+  ask, from someone who isn't a participant, or without the reasons the
+  activity requires. `--target`, `--structure` or `--question` says which
+  ask it answers, when the activity has more than one.
+- **Answering again** supersedes the participant's earlier answer to the
+  same ask, which stays on record.
+- **`session reveal`** opens a `private-then-reveal` activity's answers.
+  Until then `session show`, `contribution list` and `show`, and `latris
+  provenance` say at most that answers exist and from how many
+  participants.
+- **`session show --log`** lists the commits the session's commands made:
+  each carries a `Session: <id>` trailer, and the log is the project's
+  history filtered to it.
+- **An AI agent** records what a person said as relayed (`ai-proposed`,
+  with the agent named, unchecked) and is refused as a participant. `session
+  reveal`, `session close` and `contribution close` are a person's acts
+  (`--confirmed-by-person` for an agent told to).
 
-The generic elicitation workflow is built. Protocol-specific helpers for
-SHELF, Delphi, IDEA, Cooke, AHP, and related methods remain future work.
+The routes are under `/api/provenance/sessions`: `GET` lists and `POST`
+starts one; `GET /api/provenance/sessions/{session}` shows one (`?log=true`
+for its log); `POST …/{session}/activities` adds an activity; `POST
+…/{session}/activities/{activity}/answers` records an answer and `POST
+…/{session}/activities/{activity}/reveal` reveals them; `POST
+…/{session}/close` closes it. Contributions are under
+`/api/provenance/contributions`, as every entry kind's are. A route's body
+takes the same names as the options; an answer may be sent as the value
+itself (`{"form": "probability", "value": 0.3}`).
+
+Combining answers into a result, named methods (Delphi, SHELF, IDEA,
+Cooke) and writing a result into the model aren't built: SESSIONS.md →
+"Not built" links each one's issue.
 
 ## Export
 

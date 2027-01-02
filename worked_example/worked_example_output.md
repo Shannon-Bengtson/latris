@@ -309,7 +309,7 @@ _Apps built on latris (the hosted report, chat connectors) read the surface mani
 ```
 {
   "manifest_version": 1,
-  "latris_version": "0.40.0",
+  "latris_version": "0.42.0",
   "workflow": {
     "stages": [
       {
@@ -1060,6 +1060,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - (docs/engineering/SCHEMA_NOTES.md): pydantic models ↔ YAML mapping, provenance axes, the on-disk project format.
 - (docs/engineering/GIT_INTEGRATION.md): auto-commit model, identity enforcement, semantic diffs, collaboration model.
 - (docs/engineering/AI_LAYER.md): LLM wiring (litellm + instructor + keyring), the closed prompt library, call flow, mock mode (LATRIS_AI_MOCK), delegated invocation for external agents (`ai task emit`/`ai task apply` — no API key).
+- (docs/engineering/SESSIONS.md): sessions with people (workshops, interviews, expert elicitation): the session, its activities, what each participant said, and what git holds.
 - (docs/engineering/CLI_REFERENCE.md): the full `latris` command catalogue.
 - (docs/engineering/TESTING.md): test layers, hermetic test contract, coverage policy.
 
@@ -1084,6 +1085,7 @@ Working in a chat app (Claude, ChatGPT) rather than a shell? Use the Latris conn
 - A value a factor or link holds has its own check: `latris mature review <factor> --attribute sd:constant` (or `bn:cpt`, `argument_map:claim`, `polarity`…) marks that value checked and nothing else, `mature propose … --attribute` clears it, and `latris provenance <factor> --attribute sd:constant` shows the value's own origin, check and rung. The routes take the same `attribute` field.
 - Approvals are the person's. `mature approve`, `mature review`, `signoff add`, `mapping approve`, closing an entry (`challenge close`, `question close`, ...), and a check or prose `--by human`, ask an agent for `--confirmed-by-person`. Pass it only when the person has looked at the thing themselves and asked you to record their decision — e.g. they read the model in the chat and said "approve the Workload → Burnout link", or "I checked smith2021 — it supports that". The commit then says you recorded it on their instruction. Don't pass it to approve your own work or to clear `gate communicate`; tell the person what's waiting for their review instead.
 - What is recorded about a thing: `latris provenance "<factor>"` (or `"From -> To"`, a source's key, a dataset's or saved scenario's name, a result's or finding's ID, `--model`) prints one block: how it came to be, whether a person has checked it, why, and the evidence, assumptions, decisions, exclusions, questions, challenges and sign-offs about it. `latris provenance` alone is the register of every entry (`--kind question --open` narrows it). Every kind of entry has the same verbs and options: `latris <kind> add "..." [--target <thing>] [--attribute <attribute>] [--rationale "..."]`, then `list`, `show <id>`, `edit <id>`, `close <id> --rationale "..."` and `remove <id>` (kinds: `assumption`, `decision`, `exclusion`, `question`, `challenge`, `signoff`, `evidence`; `evidence add <thing> <attribute> <bibkey>` names its claim and source, or `--dataset <name> --column <column>` a dataset in the project as the evidence; a citation has no `close`, a sign-off no `edit`). A reason is always `--rationale`. Closing an entry is the person's call; you can `remove` an entry an AI proposed and nobody has checked, to correct a mistake.
+- Sessions with people (a workshop, an interview, an expert elicitation): `latris session start "<title>" --participant "Name; affiliation" …` (`--people labelled` stores labels, never names), `latris session activity <session> "<title>" --ask "<target> / <attribute>" --form probability --reasons required` (or `--structure`, `--question "…"`; `--entry private-then-reveal` hides answers until `session reveal`), then `latris session answer <session> <activity> <answer> --participant "<name>" --rationale "…"` for each thing a person said. An answer is held to its activity's form, asks, participants and reasons. If you relay an answer it is recorded as relayed by you and unchecked; you are never a participant, and `session reveal`, `session close` and `contribution close` are the person's acts. `session show <session> --log` is the session's history. Latris records the answers; it doesn't combine them or set a value from them.
 - Test the model before anyone relies on it: `latris test add direction --change "Contact rate=+20%" --observe Infected --metric peak --expect increases --rationale "..."` records what the model must do and why (`magnitude` holds an output within `--min`/`--max`; `monotonic --across "Factor=low..high" --expect increases`; `response-size --change ... --max 2` bounds the factor an output changes by; `extreme-condition` and `limiting-case` take `--set ... --equals V [--tolerance 1%]`; `ordering --observe A --above B`; `choice --observe model --chooses "<option>"` holds an MCDA, decision tree or Markov model to the option it must choose; on a causal loop diagram `direction --change "Factor=+"` (or `=-`) reads the sign the links carry and is inconclusive when routes disagree; `--from-scenario "<name>"` starts any of these from a saved scenario; `published-value --observe A --equals V --tolerance 1% --source <bibkey>` holds an output to a value a source reports and cites it on the test (`--source` works on any kind); `agreement --observe A --change ... --with-type <other type> --with-observe B --with-set ...` holds two model types of one project to move the same way (or, with `--tolerance`, to take the same value; or, when each side reads a choice such as `--cell decision_tree:best`, to choose the same option); `held-out-fit --observe A --dataset D --time COL --hold-out-after T --fit <constant>` (system dynamics) fits on the rows up to T inside the test and holds the model to the later rows by RMSE (or `--measure mae|bias|r2`) against a naive forecast, with your threshold as `--max`/`--min` (`--split holdout|k-fold|leave-one-out|grouped` holds rows out other ways, `--min-rows N` sets how many it needs, `--measure coverage --min 0.8` tests the model's 90% interval; a Bayesian network is scored on a dataset of cases by `log-loss`, `brier` or `accuracy`; a Markov strategy's "share in" a state is held to a Kaplan–Meier curve with `--time`, `--column <event>`, `--where "arm=drug"`); `implied-independence --observe A --independent-of B --given C --dataset D --max 0.1` (causal DAG) holds two factors the DAG implies independent given others to a partial correlation no larger than your threshold in a dataset, and is refused when the DAG doesn't imply it (`latris test implied` lists the ones it implies; `test implied --add --dataset D --max 0.1 --rationale "..."` writes a test for each; `--dependence rank` sees a dependence that isn't a straight line); `refutation --observe <outcome> --treatment <factor> --refuter placebo|negative-control|random-common-cause|subset --dataset D` (causal DAG) estimates an effect again where it should vanish or should not move; `--set "Factor=value"` and `--do "Factor=state"` set an input; `latris test kinds` lists the kinds, which model types can have them and, with `--json`, the options a test of each takes; an option a kind doesn't take is refused). A step of a recipe is tested the same way, against a case with a known answer: `latris test add limiting-case --step <recipe>/<step> --input 'ARG=[{rows}]'|ARG=<file in the project>|ARG=dataset:<name> [--dates ARG=column] --column <output column> [--where "column=value"] [--statistic min|max|mean|median|sum|std|max-abs|count|missing|distinct] --equals V [--tolerance X] --rationale "..."` (the kinds `direction`, `monotonic`, `magnitude`, `extreme-condition` and `limiting-case`; `--set "setting=value"`, `--change "input.column=+20%"` and `--across "setting=low..high"` move what the step is given); it reads as not run once the step's code or settings change, a step added from a template comes with the template's own tests, and step tests run from the command line only. `latris test run` runs them and records each outcome with the model it ran on; a test reads as not run once the model changes (`test run --stale`). A run of a magnitude, direction, extreme-condition, limiting-case or published-value test whose number was read from a time series (a system dynamics output) also records that series, in `--json` as `series` (`times`, `values`; `baseline_series` for a direction test's reading before its changes), thinned to at most 200 points that keep the first, last, highest and lowest (`measured` is read from the whole run; for a test read with `--metric mean` or `total` the kept points are the run's shape only, and their own mean or total is not `measured`); other runs have only `measured`. `test run` also adds the checks Latris makes itself (units, probabilities summing to one, an SD model's step size, each recorded result coming out the same when run again, each sampled result holding with another seed and twice the samples), listed as set by Latris. A failure raises a question about the test; fix the model, or the person accepts it with `test waive <id> --rationale "..."`. Tests you write are AI-proposed until a person confirms them (`test confirm`), and confirming and waiving are the person's. A person without an agent asks the configured AI model for tests with `latris ai call run ProposeTests [-i model_type=<type>] [-i focus=TEXT]`: it reads the model and the kinds of test, never a result, and `latris ai apply <id> [--item N]` writes the tests AI-proposed and unconfirmed, running nothing and listing any Latris refused under `skipped` with why. `test list`, `test show <id>`, `test edit <id>` (a changed criterion is a different test: not run, and unconfirmed), `test retire <id> --rationale`. A build spec's `tests:` block carries them; a build runs them. The `testing` checkpoint asks the person about failures and the tests you wrote. The report's Model testing section shows every test, every failure, what was not tested and the range of each input the tests exercised. `latris predict` returns a `testing` block (counts, failed tests on a returned output, inputs outside the tested range). A claim about the world to check later is a test against outcomes: `latris prediction add "..." --horizon "by 2027-Q1" [--observe <output> --low X --high X | --value X | --probability 0.7] [--due YYYY-MM-DD]`; when the outcome is known, `latris prediction resolve <id> --observed X` (an interval decides confirmed or refuted) or `--confirmed`/`--refuted`/`--superseded --notes`; `latris prediction list` shows what is overdue and the Brier score of the resolved probability claims.
 - Start from the library: `latris replicate list` lists textbook models rebuilt in Latris (every model type), each with its source and the results it must reproduce; `latris init <folder> --from <id>` makes one a project of your own, analyses run, with the results its source reports as its first tests (`latris test list`; if one says the result it reads is out of date after you change the model, run that analysis again, then `latris test run`). Good for showing someone what a model type does before building theirs. In such a project, `latris replicate changed` says what the library model says differently now (after an upgrade); `--ask` raises a question about each difference and changes nothing else.
 - Build a whole model in one step: `latris build --spec model.yaml` (YAML or JSON; `-` reads stdin) adds factors, links with polarity and reasons, sources, citations, assumptions (with target and rationale), questions, proposed findings, challenges, interpretation prose and the outcome as one commit, after checking the whole spec — `latris build --help` lists every key. Mark the outcome with `outcome:` (or `latris view role cld "<factor>" outcome`) so it isn't suggested as an intervention point.
@@ -1733,12 +1735,6 @@ to a factor
 
 ```
 logged prediction prediction_01KE6PQ8JBRNMFPKZC5Z9EGPC2 · commit a8e15049b8
-```
-
-### `latris session record --date 2026-04-15 --attendee Alice --attendee Bob --notes Kickoff workshop: identified core causal pathways.`
-
-```
-recorded session session_01KE6PQ8JC1NH3C8VFEQ0QJY8G · commit 9f5395745e
 ```
 
 
@@ -4308,7 +4304,7 @@ _The load is read from a run over time, so the test's run keeps the series each 
 ### `latris --json test run test_01KE6YQKP4FDAGSE4780SJD05F`
 
 ```
-{"result": {"ran": [{"origin": "human-direct", "source_id": null, "checked": null, "rationale": "The policy lowers emissions; it doesn't change what emissions do.", "id": "test_01KE6YQKP4FDAGSE4780SJD05F", "model_type": "sd", "kind": "direction", "statement": "With the scenario Clean transport, Emission Rate +20%: PM2.5 Load (final) increases", "setup": {"scenario": "scenario_01KE6YQKP10CXZH9B38GWKKH4S", "changes": [{"target_id": "node_01KE6XJZT4YMETED3VN0207M68", "cell": null, "to": null, "by": "+20%", "mode": null}], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": "final", "state": null}, "other": null, "data": null, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": "increases", "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.005000Z", "retired": null, "step": "test.behaviour", "state": "passed", "state_words": "passed", "stale": false, "runs": 2, "setup_words": "the scenario Clean transport, Emission Rate +20%", "criterion_words": "PM2.5 Load (final) increases", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6YQKP8R0CDTQN07F3D12G3", "test_id": "test_01KE6YQKP4FDAGSE4780SJD05F", "outcome": "passed", "measured": 67.11513356223952, "baseline": 48.35145141622053, "units": "tonne", "series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 39.71064365866776, 49.54571749332658, 55.12465259800874, 58.70829301749539, 61.11569889614285, 62.78176792533157, 63.95865866835642, 64.8020843590752, 65.41280129016627, 65.85832843847562, 66.18511968268983, 66.42577636475701, 66.67422842879152, 66.78749121037826, 66.87151518982523, 66.93391219602515, 66.98028403226259, 67.01476584452948, 67.04041707631323, 67.05950514603408, 67.07371261563499, 67.08428922789409, 67.09216389776552, 67.09802743606224, 67.10239378238272, 67.10564540158002, 67.10806697907118, 67.109870452994, 67.11121362273211, 67.1122139889831, 67.11295905105204, 67.1135139703342, 67.11392727481298, 67.11423510598267, 67.11446438098216, 67.11463514722448, 67.11481318413252, 67.11489493997281, 67.11495583283445, 67.11500118669947, 67.1150349669186, 67.11506012692806, 67.11507886648292, 67.11509282398947, 67.1151032197552, 67.11511096268251, 67.11511672973523, 67.11512102512613, 67.11512422440049, 67.11512660727017, 67.11512838206893, 67.11512970396693, 67.11513068853735, 67.11513142186091, 67.11513196805183, 67.11513237486344, 67.11513267786312, 67.11513290354205, 67.11513307163128, 67.11513319682679, 67.11513329007437, 67.11513338729283, 67.11513343193648, 67.11513346518778, 67.11513348995388, 67.11513350840005, 67.11513352213905, 67.11513353237208, 67.11513353999379, 67.11513354567059, 67.11513354989873, 67.11513355304793, 67.11513355539348, 67.11513355714051, 67.11513355844173, 67.11513355941089, 67.11513356013273, 67.11513356067036, 67.1151335610708, 67.11513356136906, 67.11513356159121, 67.11513356175666, 67.1151335618799, 67.11513356197167, 67.11513356204004, 67.11513356211132, 67.11513356214407, 67.11513356216844, 67.1151335621866, 67.11513356220013, 67.1151335622102, 67.11513356221771, 67.11513356222329, 67.11513356222746, 67.11513356223057, 67.11513356223287, 67.11513356223459, 67.11513356223587, 67.11513356223682, 67.11513356223753, 67.11513356223806, 67.11513356223844, 67.11513356223874, 67.11513356223895, 67.11513356223912, 67.11513356223924, 67.11513356223932, 67.1151335622394, 67.11513356223945, 67.11513356223948, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952]}, "baseline_series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 34.195748623891845, 40.99576699203881, 44.45319247801532, 46.26439673854506, 47.228067838281305, 47.745039502652965, 48.02360007228338, 48.174053940273275, 48.25542004478402, 48.299453679340765, 48.32329269546995, 48.33620132811898, 48.34537300097144, 48.34815927490758, 48.34966833884366, 48.35048566810236, 48.35092834766548, 48.35116811142265, 48.35129797234541, 48.351368307737616, 48.351406402880116, 48.351427036025214, 48.35143821138048, 48.35144426419389, 48.35144754252832, 48.351449318145086, 48.35145027985751, 48.35145080074175, 48.35145108286392, 48.35145123566738, 48.35145131842905, 48.351451363254554, 48.35145138753302, 48.351451400682755, 48.35145140780494, 48.35145141166247, 48.35145141440366, 48.351451415236475, 48.35145141568755, 48.35145141593186, 48.35145141606419, 48.35145141613586, 48.35145141617467, 48.351451416195694, 48.351451416207084, 48.35145141621325, 48.3514514162166, 48.3514514162184, 48.35145141621938, 48.351451416219916, 48.3514514162202, 48.35145141622036, 48.35145141622044, 48.351451416220485, 48.35145141622051, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053]}, "detail": "It rose from 48.3515 tonne to 67.1151 tonne.", "contaminated": false, "definition": "034f92f7c61a539e", "model_fingerprint": "aef2cbe94623b8af", "commit": "3528ee672f1bf5a0686ac4141de6f0096c8c1ca5", "uncommitted_changes": false, "latris_version": "0.40.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.009000Z"}, "waiver": null}], "summary": "3 tests: 1 passed, 2 not run.", "tests": [{"origin": "human-direct", "source_id": null, "checked": null, "rationale": "If the structure is right, a fit to the early years should carry to the later ones.", "id": "test_01KE6XJZTJWTMW35C4WGSNGVYB", "model_type": "sd", "kind": "held-out-fit", "statement": "With pm25-monitoring (PM2.5 Load), rows after year 1.5 held out; Emission Rate fitted on the rows before: PM2.5 Load: RMSE better than a naive forecast's", "setup": {"scenario": null, "changes": [], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": null, "state": null}, "other": null, "data": {"dataset_id": "dataset_01KE6XJZTF018CW8XPEAQW9PSM", "dataset_fingerprint": "sha256:3d4293cba72b9f7bcb5ed563d7938062ae1b9bd6753a8126fa8e7e04f9642ecc", "time": "year", "column": "PM2.5 Load", "binding_id": null, "where": {}, "also": {}, "split": {"design": "temporal", "after": 1.5, "fraction": null, "k": null, "seed": null, "group": null, "fit": ["node_01KE6XJZT4YMETED3VN0207M68"], "scale": "log"}, "held_out": "d385f26f07cea64f", "measure": "rmse"}, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": null, "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.019000Z", "retired": null, "step": "test.data", "state": "not-run", "state_words": "not run since the model or the test changed", "stale": true, "runs": 1, "setup_words": "pm25-monitoring (PM2.5 Load), rows after year 1.5 held out; Emission Rate fitted on the rows before", "criterion_words": "PM2.5 Load: RMSE better than a naive forecast's", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6XJZTM3EX30VN7NWSDNFSJ", "test_id": "test_01KE6XJZTJWTMW35C4WGSNGVYB", "outcome": "passed", "measured": 1.7316141711985065, "baseline": 2.1456156847549974, "units": "tonne", "series": null, "baseline_series": null, "detail": "RMSE 1.73161 tonne on 3 held-out rows after year 1.5, against 2.14562 tonne for the last value before the split; no threshold was set, so the test asks only that the model beat the naive forecast. Also: mean absolute error 1.62274, bias (mean error) 0.0113845, out-of-sample R² 0.992302. Of the squared error, 0% is bias, 47% unequal variation and 53% unequal covariation (Theil). Fitted on the 4 training rows: Emission Rate 146.017.", "contaminated": false, "definition": "5741dc117a190212", "model_fingerprint": "9cccc57911a0a9b4", "commit": "9c1a44b3da91108755814a441706bd37b60845f4", "uncommitted_changes": false, "latris_version": "0.40.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.021000Z"}, "waiver": null}, {"origin": "human-direct", "source_id": null, "checked": null, "rationale": "No single measurement should carry the fit.", "id": "test_01KE6XJZTPHZG0TTMTNDY9VVG3", "model_type": "sd", "kind": "held-out-fit", "statement": "With pm25-monitoring (PM2.5 Load), each row held out in turn; Emission Rate fitted on the training rows: PM2.5 Load: RMSE better than a naive forecast's", "setup": {"scenario": null, "changes": [], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": null, "state": null}, "other": null, "data": {"dataset_id": "dataset_01KE6XJZTF018CW8XPEAQW9PSM", "dataset_fingerprint": "sha256:3d4293cba72b9f7bcb5ed563d7938062ae1b9bd6753a8126fa8e7e04f9642ecc", "time": "year", "column": "PM2.5 Load", "binding_id": null, "where": {}, "also": {}, "split": {"design": "leave-one-out", "after": null, "fraction": null, "k": null, "seed": null, "group": null, "fit": ["node_01KE6XJZT4YMETED3VN0207M68"], "scale": "log"}, "held_out": "6aea5e80541d9c8b", "measure": "rmse"}, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": null, "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.023000Z", "retired": null, "step": "test.data", "state": "not-run", "state_words": "not run since the model or the test changed", "stale": true, "runs": 1, "setup_words": "pm25-monitoring (PM2.5 Load), each row held out in turn; Emission Rate fitted on the training rows", "criterion_words": "PM2.5 Load: RMSE better than a naive forecast's", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6XJZTRVVFBQQT94SK0Z3TX", "test_id": "test_01KE6XJZTPHZG0TTMTNDY9VVG3", "outcome": "passed", "measured": 2.2490757127862087, "baseline": 20.899022039852056, "units": "tonne", "series": null, "baseline_series": null, "detail": "RMSE 2.24908 tonne on 7 held-out rows, held out in 7 turns, against 20.899 tonne for the mean of the training rows; no threshold was set, so the test asks only that the model beat the naive forecast. Also: mean absolute error 2.04195, bias (mean error) 0.27922, out-of-sample R² 0.988419. 95% interval 1.52902 to 2.86291, from the held-out rows resampled; it does not decide the test. Of the squared error, 2% is bias, 0% unequal variation and 98% unequal covariation (Theil). The row the model misses by most when it is left out is at year 0.5 (by 3.22421). Fitted on the 6 training rows (in the last turn): Emission Rate 147.076.", "contaminated": false, "definition": "434fe444afea8573", "model_fingerprint": "9cccc57911a0a9b4", "commit": "2a10bb18b9717fa028e37222ff071cfce1935717", "uncommitted_changes": false, "latris_version": "0.40.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.025000Z"}, "waiver": null}, {"origin": "human-direct", "source_id": null, "checked": null, "rationale": "The policy lowers emissions; it doesn't change what emissions do.", "id": "test_01KE6YQKP4FDAGSE4780SJD05F", "model_type": "sd", "kind": "direction", "statement": "With the scenario Clean transport, Emission Rate +20%: PM2.5 Load (final) increases", "setup": {"scenario": "scenario_01KE6YQKP10CXZH9B38GWKKH4S", "changes": [{"target_id": "node_01KE6XJZT4YMETED3VN0207M68", "cell": null, "to": null, "by": "+20%", "mode": null}], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": "final", "state": null}, "other": null, "data": null, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": "increases", "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.005000Z", "retired": null, "step": "test.behaviour", "state": "passed", "state_words": "passed", "stale": false, "runs": 2, "setup_words": "the scenario Clean transport, Emission Rate +20%", "criterion_words": "PM2.5 Load (final) increases", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6YQKP8R0CDTQN07F3D12G3", "test_id": "test_01KE6YQKP4FDAGSE4780SJD05F", "outcome": "passed", "measured": 67.11513356223952, "baseline": 48.35145141622053, "units": "tonne", "series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 39.71064365866776, 49.54571749332658, 55.12465259800874, 58.70829301749539, 61.11569889614285, 62.78176792533157, 63.95865866835642, 64.8020843590752, 65.41280129016627, 65.85832843847562, 66.18511968268983, 66.42577636475701, 66.67422842879152, 66.78749121037826, 66.87151518982523, 66.93391219602515, 66.98028403226259, 67.01476584452948, 67.04041707631323, 67.05950514603408, 67.07371261563499, 67.08428922789409, 67.09216389776552, 67.09802743606224, 67.10239378238272, 67.10564540158002, 67.10806697907118, 67.109870452994, 67.11121362273211, 67.1122139889831, 67.11295905105204, 67.1135139703342, 67.11392727481298, 67.11423510598267, 67.11446438098216, 67.11463514722448, 67.11481318413252, 67.11489493997281, 67.11495583283445, 67.11500118669947, 67.1150349669186, 67.11506012692806, 67.11507886648292, 67.11509282398947, 67.1151032197552, 67.11511096268251, 67.11511672973523, 67.11512102512613, 67.11512422440049, 67.11512660727017, 67.11512838206893, 67.11512970396693, 67.11513068853735, 67.11513142186091, 67.11513196805183, 67.11513237486344, 67.11513267786312, 67.11513290354205, 67.11513307163128, 67.11513319682679, 67.11513329007437, 67.11513338729283, 67.11513343193648, 67.11513346518778, 67.11513348995388, 67.11513350840005, 67.11513352213905, 67.11513353237208, 67.11513353999379, 67.11513354567059, 67.11513354989873, 67.11513355304793, 67.11513355539348, 67.11513355714051, 67.11513355844173, 67.11513355941089, 67.11513356013273, 67.11513356067036, 67.1151335610708, 67.11513356136906, 67.11513356159121, 67.11513356175666, 67.1151335618799, 67.11513356197167, 67.11513356204004, 67.11513356211132, 67.11513356214407, 67.11513356216844, 67.1151335621866, 67.11513356220013, 67.1151335622102, 67.11513356221771, 67.11513356222329, 67.11513356222746, 67.11513356223057, 67.11513356223287, 67.11513356223459, 67.11513356223587, 67.11513356223682, 67.11513356223753, 67.11513356223806, 67.11513356223844, 67.11513356223874, 67.11513356223895, 67.11513356223912, 67.11513356223924, 67.11513356223932, 67.1151335622394, 67.11513356223945, 67.11513356223948, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952]}, "baseline_series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 34.195748623891845, 40.99576699203881, 44.45319247801532, 46.26439673854506, 47.228067838281305, 47.745039502652965, 48.02360007228338, 48.174053940273275, 48.25542004478402, 48.299453679340765, 48.32329269546995, 48.33620132811898, 48.34537300097144, 48.34815927490758, 48.34966833884366, 48.35048566810236, 48.35092834766548, 48.35116811142265, 48.35129797234541, 48.351368307737616, 48.351406402880116, 48.351427036025214, 48.35143821138048, 48.35144426419389, 48.35144754252832, 48.351449318145086, 48.35145027985751, 48.35145080074175, 48.35145108286392, 48.35145123566738, 48.35145131842905, 48.351451363254554, 48.35145138753302, 48.351451400682755, 48.35145140780494, 48.35145141166247, 48.35145141440366, 48.351451415236475, 48.35145141568755, 48.35145141593186, 48.35145141606419, 48.35145141613586, 48.35145141617467, 48.351451416195694, 48.351451416207084, 48.35145141621325, 48.3514514162166, 48.3514514162184, 48.35145141621938, 48.351451416219916, 48.3514514162202, 48.35145141622036, 48.35145141622044, 48.351451416220485, 48.35145141622051, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053]}, "detail": "It rose from 48.3515 tonne to 67.1151 tonne.", "contaminated": false, "definition": "034f92f7c61a539e", "model_fingerprint": "aef2cbe94623b8af", "commit": "3528ee672f1bf5a0686ac4141de6f0096c8c1ca5", "uncommitted_changes": false, "latris_version": "0.40.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.009000Z"}, "waiver": null}]}, "commit_sha": "c7c96ae78af0e06bfcf5de85d39a3d6a5b4ccdbb"}
+{"result": {"ran": [{"origin": "human-direct", "source_id": null, "checked": null, "rationale": "The policy lowers emissions; it doesn't change what emissions do.", "id": "test_01KE6YQKP4FDAGSE4780SJD05F", "model_type": "sd", "kind": "direction", "statement": "With the scenario Clean transport, Emission Rate +20%: PM2.5 Load (final) increases", "setup": {"scenario": "scenario_01KE6YQKP10CXZH9B38GWKKH4S", "changes": [{"target_id": "node_01KE6XJZT4YMETED3VN0207M68", "cell": null, "to": null, "by": "+20%", "mode": null}], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": "final", "state": null}, "other": null, "data": null, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": "increases", "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.005000Z", "retired": null, "step": "test.behaviour", "state": "passed", "state_words": "passed", "stale": false, "runs": 2, "setup_words": "the scenario Clean transport, Emission Rate +20%", "criterion_words": "PM2.5 Load (final) increases", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6YQKP8R0CDTQN07F3D12G3", "test_id": "test_01KE6YQKP4FDAGSE4780SJD05F", "outcome": "passed", "measured": 67.11513356223952, "baseline": 48.35145141622053, "units": "tonne", "series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 39.71064365866776, 49.54571749332658, 55.12465259800874, 58.70829301749539, 61.11569889614285, 62.78176792533157, 63.95865866835642, 64.8020843590752, 65.41280129016627, 65.85832843847562, 66.18511968268983, 66.42577636475701, 66.67422842879152, 66.78749121037826, 66.87151518982523, 66.93391219602515, 66.98028403226259, 67.01476584452948, 67.04041707631323, 67.05950514603408, 67.07371261563499, 67.08428922789409, 67.09216389776552, 67.09802743606224, 67.10239378238272, 67.10564540158002, 67.10806697907118, 67.109870452994, 67.11121362273211, 67.1122139889831, 67.11295905105204, 67.1135139703342, 67.11392727481298, 67.11423510598267, 67.11446438098216, 67.11463514722448, 67.11481318413252, 67.11489493997281, 67.11495583283445, 67.11500118669947, 67.1150349669186, 67.11506012692806, 67.11507886648292, 67.11509282398947, 67.1151032197552, 67.11511096268251, 67.11511672973523, 67.11512102512613, 67.11512422440049, 67.11512660727017, 67.11512838206893, 67.11512970396693, 67.11513068853735, 67.11513142186091, 67.11513196805183, 67.11513237486344, 67.11513267786312, 67.11513290354205, 67.11513307163128, 67.11513319682679, 67.11513329007437, 67.11513338729283, 67.11513343193648, 67.11513346518778, 67.11513348995388, 67.11513350840005, 67.11513352213905, 67.11513353237208, 67.11513353999379, 67.11513354567059, 67.11513354989873, 67.11513355304793, 67.11513355539348, 67.11513355714051, 67.11513355844173, 67.11513355941089, 67.11513356013273, 67.11513356067036, 67.1151335610708, 67.11513356136906, 67.11513356159121, 67.11513356175666, 67.1151335618799, 67.11513356197167, 67.11513356204004, 67.11513356211132, 67.11513356214407, 67.11513356216844, 67.1151335621866, 67.11513356220013, 67.1151335622102, 67.11513356221771, 67.11513356222329, 67.11513356222746, 67.11513356223057, 67.11513356223287, 67.11513356223459, 67.11513356223587, 67.11513356223682, 67.11513356223753, 67.11513356223806, 67.11513356223844, 67.11513356223874, 67.11513356223895, 67.11513356223912, 67.11513356223924, 67.11513356223932, 67.1151335622394, 67.11513356223945, 67.11513356223948, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952]}, "baseline_series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 34.195748623891845, 40.99576699203881, 44.45319247801532, 46.26439673854506, 47.228067838281305, 47.745039502652965, 48.02360007228338, 48.174053940273275, 48.25542004478402, 48.299453679340765, 48.32329269546995, 48.33620132811898, 48.34537300097144, 48.34815927490758, 48.34966833884366, 48.35048566810236, 48.35092834766548, 48.35116811142265, 48.35129797234541, 48.351368307737616, 48.351406402880116, 48.351427036025214, 48.35143821138048, 48.35144426419389, 48.35144754252832, 48.351449318145086, 48.35145027985751, 48.35145080074175, 48.35145108286392, 48.35145123566738, 48.35145131842905, 48.351451363254554, 48.35145138753302, 48.351451400682755, 48.35145140780494, 48.35145141166247, 48.35145141440366, 48.351451415236475, 48.35145141568755, 48.35145141593186, 48.35145141606419, 48.35145141613586, 48.35145141617467, 48.351451416195694, 48.351451416207084, 48.35145141621325, 48.3514514162166, 48.3514514162184, 48.35145141621938, 48.351451416219916, 48.3514514162202, 48.35145141622036, 48.35145141622044, 48.351451416220485, 48.35145141622051, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053]}, "detail": "It rose from 48.3515 tonne to 67.1151 tonne.", "contaminated": false, "definition": "034f92f7c61a539e", "model_fingerprint": "aef2cbe94623b8af", "commit": "3528ee672f1bf5a0686ac4141de6f0096c8c1ca5", "uncommitted_changes": false, "latris_version": "0.42.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.009000Z"}, "waiver": null}], "summary": "3 tests: 1 passed, 2 not run.", "tests": [{"origin": "human-direct", "source_id": null, "checked": null, "rationale": "If the structure is right, a fit to the early years should carry to the later ones.", "id": "test_01KE6XJZTJWTMW35C4WGSNGVYB", "model_type": "sd", "kind": "held-out-fit", "statement": "With pm25-monitoring (PM2.5 Load), rows after year 1.5 held out; Emission Rate fitted on the rows before: PM2.5 Load: RMSE better than a naive forecast's", "setup": {"scenario": null, "changes": [], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": null, "state": null}, "other": null, "data": {"dataset_id": "dataset_01KE6XJZTF018CW8XPEAQW9PSM", "dataset_fingerprint": "sha256:3d4293cba72b9f7bcb5ed563d7938062ae1b9bd6753a8126fa8e7e04f9642ecc", "time": "year", "column": "PM2.5 Load", "binding_id": null, "where": {}, "also": {}, "split": {"design": "temporal", "after": 1.5, "fraction": null, "k": null, "seed": null, "group": null, "fit": ["node_01KE6XJZT4YMETED3VN0207M68"], "scale": "log"}, "held_out": "d385f26f07cea64f", "measure": "rmse"}, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": null, "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.019000Z", "retired": null, "step": "test.data", "state": "not-run", "state_words": "not run since the model or the test changed", "stale": true, "runs": 1, "setup_words": "pm25-monitoring (PM2.5 Load), rows after year 1.5 held out; Emission Rate fitted on the rows before", "criterion_words": "PM2.5 Load: RMSE better than a naive forecast's", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6XJZTM3EX30VN7NWSDNFSJ", "test_id": "test_01KE6XJZTJWTMW35C4WGSNGVYB", "outcome": "passed", "measured": 1.7316141711985065, "baseline": 2.1456156847549974, "units": "tonne", "series": null, "baseline_series": null, "detail": "RMSE 1.73161 tonne on 3 held-out rows after year 1.5, against 2.14562 tonne for the last value before the split; no threshold was set, so the test asks only that the model beat the naive forecast. Also: mean absolute error 1.62274, bias (mean error) 0.0113845, out-of-sample R² 0.992302. Of the squared error, 0% is bias, 47% unequal variation and 53% unequal covariation (Theil). Fitted on the 4 training rows: Emission Rate 146.017.", "contaminated": false, "definition": "5741dc117a190212", "model_fingerprint": "9cccc57911a0a9b4", "commit": "9c1a44b3da91108755814a441706bd37b60845f4", "uncommitted_changes": false, "latris_version": "0.42.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.021000Z"}, "waiver": null}, {"origin": "human-direct", "source_id": null, "checked": null, "rationale": "No single measurement should carry the fit.", "id": "test_01KE6XJZTPHZG0TTMTNDY9VVG3", "model_type": "sd", "kind": "held-out-fit", "statement": "With pm25-monitoring (PM2.5 Load), each row held out in turn; Emission Rate fitted on the training rows: PM2.5 Load: RMSE better than a naive forecast's", "setup": {"scenario": null, "changes": [], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": null, "state": null}, "other": null, "data": {"dataset_id": "dataset_01KE6XJZTF018CW8XPEAQW9PSM", "dataset_fingerprint": "sha256:3d4293cba72b9f7bcb5ed563d7938062ae1b9bd6753a8126fa8e7e04f9642ecc", "time": "year", "column": "PM2.5 Load", "binding_id": null, "where": {}, "also": {}, "split": {"design": "leave-one-out", "after": null, "fraction": null, "k": null, "seed": null, "group": null, "fit": ["node_01KE6XJZT4YMETED3VN0207M68"], "scale": "log"}, "held_out": "6aea5e80541d9c8b", "measure": "rmse"}, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": null, "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.023000Z", "retired": null, "step": "test.data", "state": "not-run", "state_words": "not run since the model or the test changed", "stale": true, "runs": 1, "setup_words": "pm25-monitoring (PM2.5 Load), each row held out in turn; Emission Rate fitted on the training rows", "criterion_words": "PM2.5 Load: RMSE better than a naive forecast's", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6XJZTRVVFBQQT94SK0Z3TX", "test_id": "test_01KE6XJZTPHZG0TTMTNDY9VVG3", "outcome": "passed", "measured": 2.2490757127862087, "baseline": 20.899022039852056, "units": "tonne", "series": null, "baseline_series": null, "detail": "RMSE 2.24908 tonne on 7 held-out rows, held out in 7 turns, against 20.899 tonne for the mean of the training rows; no threshold was set, so the test asks only that the model beat the naive forecast. Also: mean absolute error 2.04195, bias (mean error) 0.27922, out-of-sample R² 0.988419. 95% interval 1.52902 to 2.86291, from the held-out rows resampled; it does not decide the test. Of the squared error, 2% is bias, 0% unequal variation and 98% unequal covariation (Theil). The row the model misses by most when it is left out is at year 0.5 (by 3.22421). Fitted on the 6 training rows (in the last turn): Emission Rate 147.076.", "contaminated": false, "definition": "434fe444afea8573", "model_fingerprint": "9cccc57911a0a9b4", "commit": "2a10bb18b9717fa028e37222ff071cfce1935717", "uncommitted_changes": false, "latris_version": "0.42.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:10:00.025000Z"}, "waiver": null}, {"origin": "human-direct", "source_id": null, "checked": null, "rationale": "The policy lowers emissions; it doesn't change what emissions do.", "id": "test_01KE6YQKP4FDAGSE4780SJD05F", "model_type": "sd", "kind": "direction", "statement": "With the scenario Clean transport, Emission Rate +20%: PM2.5 Load (final) increases", "setup": {"scenario": "scenario_01KE6YQKP10CXZH9B38GWKKH4S", "changes": [{"target_id": "node_01KE6XJZT4YMETED3VN0207M68", "cell": null, "to": null, "by": "+20%", "mode": null}], "sweep": null}, "observe": {"target_id": "node_01KE6XJZT14K9VCP6KJFZ4AJYR", "cell": null, "metric": "final", "state": null}, "other": null, "data": null, "independence": null, "refutation": null, "library": null, "subject": null, "criterion": {"expect": "increases", "min": null, "max": null, "equals": null, "tolerance": null, "tolerance_relative": false, "rank": null, "than": null, "choice": null, "same_choice": false, "min_rows": null}, "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.005000Z", "retired": null, "step": "test.behaviour", "state": "passed", "state_words": "passed", "stale": false, "runs": 2, "setup_words": "the scenario Clean transport, Emission Rate +20%", "criterion_words": "PM2.5 Load (final) increases", "confirmed": "before", "edited_after_run": false, "last_run": {"id": "test-run_01KE6YQKP8R0CDTQN07F3D12G3", "test_id": "test_01KE6YQKP4FDAGSE4780SJD05F", "outcome": "passed", "measured": 67.11513356223952, "baseline": 48.35145141622053, "units": "tonne", "series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 39.71064365866776, 49.54571749332658, 55.12465259800874, 58.70829301749539, 61.11569889614285, 62.78176792533157, 63.95865866835642, 64.8020843590752, 65.41280129016627, 65.85832843847562, 66.18511968268983, 66.42577636475701, 66.67422842879152, 66.78749121037826, 66.87151518982523, 66.93391219602515, 66.98028403226259, 67.01476584452948, 67.04041707631323, 67.05950514603408, 67.07371261563499, 67.08428922789409, 67.09216389776552, 67.09802743606224, 67.10239378238272, 67.10564540158002, 67.10806697907118, 67.109870452994, 67.11121362273211, 67.1122139889831, 67.11295905105204, 67.1135139703342, 67.11392727481298, 67.11423510598267, 67.11446438098216, 67.11463514722448, 67.11481318413252, 67.11489493997281, 67.11495583283445, 67.11500118669947, 67.1150349669186, 67.11506012692806, 67.11507886648292, 67.11509282398947, 67.1151032197552, 67.11511096268251, 67.11511672973523, 67.11512102512613, 67.11512422440049, 67.11512660727017, 67.11512838206893, 67.11512970396693, 67.11513068853735, 67.11513142186091, 67.11513196805183, 67.11513237486344, 67.11513267786312, 67.11513290354205, 67.11513307163128, 67.11513319682679, 67.11513329007437, 67.11513338729283, 67.11513343193648, 67.11513346518778, 67.11513348995388, 67.11513350840005, 67.11513352213905, 67.11513353237208, 67.11513353999379, 67.11513354567059, 67.11513354989873, 67.11513355304793, 67.11513355539348, 67.11513355714051, 67.11513355844173, 67.11513355941089, 67.11513356013273, 67.11513356067036, 67.1151335610708, 67.11513356136906, 67.11513356159121, 67.11513356175666, 67.1151335618799, 67.11513356197167, 67.11513356204004, 67.11513356211132, 67.11513356214407, 67.11513356216844, 67.1151335621866, 67.11513356220013, 67.1151335622102, 67.11513356221771, 67.11513356222329, 67.11513356222746, 67.11513356223057, 67.11513356223287, 67.11513356223459, 67.11513356223587, 67.11513356223682, 67.11513356223753, 67.11513356223806, 67.11513356223844, 67.11513356223874, 67.11513356223895, 67.11513356223912, 67.11513356223924, 67.11513356223932, 67.1151335622394, 67.11513356223945, 67.11513356223948, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952, 67.11513356223952]}, "baseline_series": {"times": [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.75, 7.25, 7.75, 8.25, 8.75, 9.25, 9.75, 10.25, 10.75, 11.25, 11.75, 12.25, 12.75, 13.25, 13.75, 14.25, 14.75, 15.25, 15.75, 16.25, 16.75, 17.25, 17.75, 18.25, 19.0, 19.5, 20.0, 20.5, 21.0, 21.5, 22.0, 22.5, 23.0, 23.5, 24.0, 24.5, 25.0, 25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0, 30.5, 31.0, 31.75, 32.25, 32.75, 33.25, 33.75, 34.25, 34.75, 35.25, 35.75, 36.25, 36.75, 37.25, 37.75, 38.25, 38.75, 39.25, 39.75, 40.25, 40.75, 41.25, 41.75, 42.25, 42.75, 43.25, 44.0, 44.5, 45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0, 48.5, 49.0, 49.5, 50.0, 50.5, 51.0, 51.5, 52.0, 52.5, 53.0, 53.5, 54.0, 54.5, 55.0, 55.5, 56.0, 56.75, 57.25, 57.75, 58.25, 58.75, 59.25, 59.75, 60.25, 60.75, 61.25, 61.75, 62.25, 62.75, 63.25, 63.75, 64.25, 64.75, 65.25, 65.75, 66.25, 66.75, 67.25, 67.75, 68.25, 69.0, 69.5, 70.0, 70.5, 71.0, 71.5, 72.0, 72.5, 73.0, 73.5, 74.0, 74.5, 75.0, 75.5, 76.0, 76.5, 77.0, 77.5, 78.0, 78.5, 79.0, 79.5, 80.0, 80.5, 81.0, 81.75, 82.25, 82.75, 83.25, 83.75, 84.25, 84.75, 85.25, 85.75, 86.25, 86.75, 87.25, 87.75, 88.25, 88.75, 89.25, 89.75, 90.25, 90.75, 91.25, 91.75, 92.25, 92.75, 93.25, 94.0, 94.5, 95.0, 95.5, 96.0, 96.5, 97.0, 97.5, 98.0, 98.5, 99.0, 99.5, 100.0], "values": [20.0, 34.195748623891845, 40.99576699203881, 44.45319247801532, 46.26439673854506, 47.228067838281305, 47.745039502652965, 48.02360007228338, 48.174053940273275, 48.25542004478402, 48.299453679340765, 48.32329269546995, 48.33620132811898, 48.34537300097144, 48.34815927490758, 48.34966833884366, 48.35048566810236, 48.35092834766548, 48.35116811142265, 48.35129797234541, 48.351368307737616, 48.351406402880116, 48.351427036025214, 48.35143821138048, 48.35144426419389, 48.35144754252832, 48.351449318145086, 48.35145027985751, 48.35145080074175, 48.35145108286392, 48.35145123566738, 48.35145131842905, 48.351451363254554, 48.35145138753302, 48.351451400682755, 48.35145140780494, 48.35145141166247, 48.35145141440366, 48.351451415236475, 48.35145141568755, 48.35145141593186, 48.35145141606419, 48.35145141613586, 48.35145141617467, 48.351451416195694, 48.351451416207084, 48.35145141621325, 48.3514514162166, 48.3514514162184, 48.35145141621938, 48.351451416219916, 48.3514514162202, 48.35145141622036, 48.35145141622044, 48.351451416220485, 48.35145141622051, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053, 48.35145141622053]}, "detail": "It rose from 48.3515 tonne to 67.1151 tonne.", "contaminated": false, "definition": "034f92f7c61a539e", "model_fingerprint": "aef2cbe94623b8af", "commit": "3528ee672f1bf5a0686ac4141de6f0096c8c1ca5", "uncommitted_changes": false, "latris_version": "0.42.0", "author": {"kind": "human", "name": "Demo Runner", "email": "demo@example.invalid"}, "agent": null, "at": "2026-01-05T11:30:00.009000Z"}, "waiver": null}]}, "commit_sha": "c7c96ae78af0e06bfcf5de85d39a3d6a5b4ccdbb"}
 ```
 
 
@@ -7998,7 +7994,7 @@ drafted · commit c2dd4a15ba
 with transport_policy_held_at = 1
 Tests: No tests recorded.
 air-quality-model at commit c2dd4a15ba, contract a7e166212d3f, written with 
-latris 0.40.0. Nothing was recorded.
+latris 0.42.0. Nothing was recorded.
 ```
 
 
@@ -9226,7 +9222,7 @@ with control_fault = 0.005, pump_a_mechanical_failure = 0.02 (model),
 pump_b_mechanical_failure = 0.02 (model), supply_1_fails = 0.01 (model), 
 supply_2_fails = 0.01 (model), supply_3_fails = 0.01 (model)
 Tests: No tests recorded.
-cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.40.0.
+cooling at commit b99b65ec23, contract 327cd9038143, written with latris 0.42.0.
 Nothing was recorded.
 ```
 
@@ -9985,7 +9981,7 @@ corrosion_inhibitor_pfd = 0.5 (model), emergency_shutdown_pfd = 0.05 (model),
 gas_detection_pfd = 0.1 (model), inspection_programme_pfd = 0.1 (model), 
 pressure_relief_valve_pfd = 0.01 (model), gas_detection_status = not_in_place
 Tests: No tests recorded.
-gas at commit 3fc1350306, contract fba89346513b, written with latris 0.40.0. 
+gas at commit 3fc1350306, contract fba89346513b, written with latris 0.42.0. 
 Nothing was recorded.
 ```
 
@@ -10409,7 +10405,7 @@ with loss_of_containment_frequency = 0.02 1/year (model), p_gas_detected_yes =
 0.9 (model), p_ignition_yes_gas_detected_no = 0.6, p_ignition_yes = 0.1 (model),
 p_isolation_succeeds_yes = 0.95 (model)
 Tests: No tests recorded.
-gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.40.0. 
+gas at commit 2b47446182, contract 6ee06dd004ef, written with latris 0.42.0. 
 Nothing was recorded.
 ```
 
@@ -13817,7 +13813,7 @@ drafted · commit de17c059b7
 with bed_capacity_weight = 10, build_cost_weight = 10, travel_time_weight = 80
 Tests: 1 test: 1 passed.
 hospital-site at commit de17c059b7, contract fcda40c74ab0, written with latris 
-0.40.0. Nothing was recorded.
+0.42.0. Nothing was recorded.
 ```
 
 ### `latris interpret initialise`
@@ -15340,7 +15336,7 @@ with do_nothing_payoff = 0 $k (model), launched_high_demand_payoff = 500 $k
 licensed_high_demand_payoff = 150 $k (model), licensed_low_demand_payoff = 50 $k
 (model), p_demand_high = 0.7
 Tests: No tests recorded.
-launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.40.0. 
+launch at commit 178c99cce6, contract b170997f7be8, written with latris 0.42.0. 
 Nothing was recorded.
 ```
 
@@ -15835,7 +15831,7 @@ sick_cost = 3,000 £ (model), sick_utility = 0.6 (model), discount_rate = 0.015
 strategy on the frontier
 Tests: No tests recorded.
 new-drug at commit 468a2fe03b, contract 1a8f93215f37, written with latris 
-0.40.0. Nothing was recorded.
+0.42.0. Nothing was recorded.
 ```
 
 _Each probability, cost and utility is an estimate. Ranges in the conventional families — beta for probabilities and utilities, gamma for costs, each by the mean and standard error its study reports — go through a probabilistic sensitivity analysis: the cohort reruns for every sample._
@@ -17783,7 +17779,7 @@ _Run it. A depth in other units is converted; one outside the valid range is use
 with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 2.5 m
 Tests: 9 tests: 9 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.40.0. Nothing was recorded.
+latris 0.42.0. Nothing was recorded.
 ```
 
 ### `latris predict --set flow_depth=350 cm`
@@ -17800,7 +17796,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 3.5 m
 is an extrapolation
 Tests: 9 tests: 9 not run.
 channel-capacity at commit a2608feb0e, contract 941a2125f8cf, written with 
-latris 0.40.0. Nothing was recorded.
+latris 0.42.0. Nothing was recorded.
 ```
 
 _Mark the version a pipeline should use, then keep working. The contract is edited like anything else: here the roughness is exposed under a caller-friendly name, and the bed slope is withdrawn._
@@ -17850,7 +17846,7 @@ Outputs
 │ velocity  │ Velocity  │ m/s     │
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
-commit d97ec7948d · written with latris 0.40.0
+commit d97ec7948d · written with latris 0.42.0
 ```
 
 _Would moving a pipeline from the signed-off version to this one break it? Yes: an input it may be sending has gone. The command exits 1, so a pipeline can refuse the upgrade._
@@ -17878,13 +17874,13 @@ _The pinned version still runs exactly as it was, and can be required to be sign
 with bed_slope = 0.002, channel_width = 8 m (model), flow_depth = 1.2 m (model)
 Tests: 9 tests: 9 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.40.0. Nothing was recorded.
+signed-off, written with latris 0.42.0. Nothing was recorded.
 ```
 
 ### `latris --json predict --ref Signed off --set flow_depth=2`
 
 ```
-{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "9 tests: 9 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 9}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.40.0", "written_with": "0.40.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
+{"result": {"outputs": {"discharge": {"value": 17.51235003899427, "units": "m**3/s", "label": "Discharge"}}, "inputs": {"bed_slope": {"value": 0.001, "units": "dimensionless", "source": "model"}, "channel_width": {"value": 8.0, "units": "m", "source": "model"}, "flow_depth": {"value": 2.0, "units": "m", "source": "given"}}, "warnings": [], "testing": {"summary": "9 tests: 9 not run.", "counts": {"passed": 0, "failed": 0, "waived": 0, "inconclusive": 0, "not-run": 9}, "failed": [], "warnings": []}, "provenance": {"project": "channel-capacity", "model_type": "equation_model", "ref": "Signed off", "commit": "67ffce1e9a486fa7cbd31046014bcfe30ef96eb6", "uncommitted_changes": false, "contract_hash": "941a2125f8cf", "latris_version": "0.42.0", "written_with": "0.42.0", "review": {"version": "channel-capacity", "maturity": "proposed", "milestone": {"name": "Signed off", "maturity": "signed-off"}}}}}
 ```
 
 _`--ref` is the loose form. A pipeline names exactly what it runs: the version and the milestone on it. `contract show` prints the rest of what to write down: the commit, and the latris that version was written with, which is the one to install._
@@ -17909,7 +17905,7 @@ Outputs
 └───────────┴───────────┴─────────┘
 version 'channel-capacity'
 milestone 'Signed off' (signed-off)
-commit 67ffce1e9a · written with latris 0.40.0
+commit 67ffce1e9a · written with latris 0.42.0
 ```
 
 ### `latris predict --version main --milestone Signed off --require signed-off`
@@ -17925,7 +17921,7 @@ with bed_slope = 0.001 (model), channel_width = 8 m (model), flow_depth = 1.2 m
 (model)
 Tests: 9 tests: 9 not run.
 channel-capacity at commit 67ffce1e9a (Signed off), contract 941a2125f8cf, 
-signed-off, written with latris 0.40.0. Nothing was recorded.
+signed-off, written with latris 0.42.0. Nothing was recorded.
 ```
 
 
@@ -18115,64 +18111,210 @@ version_01KE7DKP45WVYADG24X66WR9SB · commit 7a311a73c2
 ```
 
 
-## Expert Elicitation
+## Sessions
 
-Run a structured expert elicitation session.
+Record a session with people: who took part, what was asked, and what each said.
 
-### `latris elicit start --protocol delphi --facilitator Alice --expert Dr. Smith --expert Dr. Jones --target node_01KE6ME0T2EJEE6A3F6JE6G9BJ/confidence --date 2026-04-20`
+_A workshop, an interview and an expert elicitation are each a session. It has participants and the consent they gave, and a sequence of activities, each with its own settings._
 
-```
-Started session elicitation_01KE7E60… (delphi) · commit a497432b1e
-```
-
-### `latris elicit round elicitation_01KE7E6001Y94E7RKXCMX926SM --expert Dr. Smith --input high confidence based on WHO data --rationale 15 years of field monitoring --round 1`
+### `latris session start Kickoff workshop --participant Dr. Smith; City Health; epidemiologist --participant Dr. Jones --participant Sam Lee; Transit Agency --date 2026-04-20 --facilitator Alice --consent Notes are kept; nothing is recorded. --consent-named --report-participants names`
 
 ```
-Added round 1 from Dr. Smith · commit 306829ceec
+started session Kickoff workshop session_01KE7E6004J0AZPSW20560GYSA (named, 3 
+participants) · commit cc93757a80
 ```
 
-### `latris elicit round elicitation_01KE7E6001Y94E7RKXCMX926SM --expert Dr. Jones --input medium — uncertain about rural transferability --round 1`
+_A private brainstorm about the model's structure, then an open round that asks a probability and wants each answer's reasons._
+
+### `latris session activity Kickoff workshop What is missing? --structure --entry private-then-reveal`
 
 ```
-Added round 1 from Dr. Jones · commit 53be18fb3d
+added activity 1. What is missing? activity_01KE7E60050KTTKZE5P5WTVXAR 
+(private-then-reveal, text) · commit f3e82d1843
 ```
 
-### `latris elicit aggregate elicitation_01KE7E6001Y94E7RKXCMX926SM --result {"confidence": "high"} --confidence Agreement: both experts support medium-to-high.`
+### `latris session activity Kickoff workshop Is air quality a cause here? --ask Air Quality Index / existence --form probability --reasons required`
 
 ```
-Aggregated session elicitation_01KE7E60… · commit 0c16789e6a
+added activity 2. Is air quality a cause here? 
+activity_01KE7E6006D7YST7GHXK1FBG0J (open, probability) · commit 4b93dee810
 ```
 
-### `latris elicit finalise elicitation_01KE7E6001Y94E7RKXCMX926SM`
+### `latris session answer Kickoff workshop What is missing? Indoor sources: cooking and heating. --participant Dr. Smith`
 
 ```
-Finalised session elicitation_01KE7E60… · commit 1774f49848
+recorded answer contribution_01KE7E6007SRATC50ZXX8M9SNF · commit bf394da508
 ```
 
-### `latris elicit list`
+### `latris session answer Kickoff workshop What is missing? School run traffic. --participant Dr. Jones`
 
 ```
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ ID                         ┃ File                                            ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ elicitation_01KE7E6001Y94… │ provenance/elicitations/2026-04-20-delphi-conf… │
-└────────────────────────────┴─────────────────────────────────────────────────┘
+recorded answer contribution_01KE7E6008G9DZFZW67BBB0GNF · commit 7a82cbfbb8
 ```
 
-### `latris elicit show elicitation_01KE7E6001Y94E7RKXCMX926SM`
+### `latris session answer Kickoff workshop What is missing? Freight at night. --participant Sam Lee`
 
 ```
-id: elicitation_01KE7E6001Y94E7RKXCMX926SM
-phase: finalised
-held_at: 2026-04-20
-facilitator: Alice
-protocol: delphi
-experts: Dr. Smith, Dr. Jones
-targets:
-  • node_01KE6ME0T2EJEE6A3F6JE6G9BJ/confidence
-responses: 2
-aggregated: {'confidence': 'high'}
-confidence: Agreement: both experts support medium-to-high.
+recorded answer contribution_01KE7E6009A5EPBYPDD7A4207K · commit 667f580788
+```
+
+_Until the facilitator reveals them, a screen shows that answers exist and from how many participants, not what they say._
+
+### `latris session show Kickoff workshop`
+
+```
+Kickoff workshop  session_01KE7E6004J0AZPSW20560GYSA
+open · 2026-04-20 · protocol: custom · facilitator: Alice
+people: named · a report may show participants as names, answers as unattributed
+consent: Notes are kept; nothing is recorded. · participants may be named in 
+outputs
+  • Dr. Smith (City Health, epidemiologist)
+  • Dr. Jones
+  • Sam Lee (Transit Agency)
+
+1. What is missing?  activity_01KE7E60050KTTKZE5P5WTVXAR
+   round 1 · entered private-then-reveal · answers are each a participant's · 
+form: text · reasons: optional · rule: none
+   asks: the model's structure
+   3 answers from 3 participants, not revealed yet
+
+2. Is air quality a cause here?  activity_01KE7E6006D7YST7GHXK1FBG0J
+   round 1 · entered open · answers are each a participant's · form: probability
+· reasons: required · rule: none
+   asks: node_01KE6ME0T2EJEE6A3F6JE6G9BJ (existence)
+```
+
+### `latris session reveal Kickoff workshop What is missing?`
+
+```
+revealed · `latris session show` now shows what was said · commit 2ea791f2b9
+```
+
+_An answer is held to its activity: a probability here, with reasons, from a participant._
+
+### `latris session answer Kickoff workshop 2 0.9 --participant Dr. Smith --statement Almost certainly. --rationale 15 years of field monitoring.`
+
+```
+recorded answer contribution_01KE7E600BZ8YFDF6RSAR5HBT4 · commit d074fd2edc
+```
+
+### `latris session answer Kickoff workshop 2 likely --participant Dr. Jones --rationale Rural sites may differ.`
+
+```
+error: activity 'Is air quality a cause here?' asks for an answer as 
+probability: 'likely' is not a number (an answer as probability is a probability
+from 0 to 1: 0.3)
+```
+
+### `latris session answer Kickoff workshop 2 0.6 --participant Dr. Jones`
+
+```
+error: answers in 'Is air quality a cause here?' come with their reasons: give 
+the rationale
+```
+
+### `latris session answer Kickoff workshop 2 0.6 --participant Dr. Jones --rationale Rural sites may differ.`
+
+```
+recorded answer contribution_01KE7E600CKQDZJXXJ9X1KDNWM · commit 7cec77ecbd
+```
+
+_Answering again supersedes the earlier answer, which stays on record._
+
+### `latris session answer Kickoff workshop 2 0.7 --participant Dr. Jones --rationale The rural monitors agree more than I thought.`
+
+```
+recorded answer contribution_01KE7E600DYRSRXSCAGAXT8VT8 · commit 8a46d57771
+```
+
+_What was said is a contribution: an entry about the part of the model it concerns, closed (withdrawn, excluded or superseded) and never edited or removed._
+
+### `latris contribution list --target Air Quality Index`
+
+```
+Contributions (3)
+  01KE7E600B  Air Quality Index (existence): 0.9 (“Almost certainly.”)
+  01KE7E600C  Air Quality Index (existence): 0.6 
+  01KE7E600D  Air Quality Index (existence): 0.7
+```
+
+### `latris contribution close contribution_01KE7E6009A5EPBYPDD7A4207K --outcome excluded --rationale Outside the city boundary.`
+
+```
+closed contribution_01KE7E6009A5EPBYPDD7A4207K → excluded · commit ae1009c698
+```
+
+### `latris contribution show contribution_01KE7E6009A5EPBYPDD7A4207K`
+
+```
+contribution_01KE7E6009A5EPBYPDD7A4207K    a contribution to a session about the model
+  Says          On the structure: Freight at night.
+  By            Demo Runner, 2026-01-05
+  State         excluded by Demo Runner on 2026-01-05: Outside the city boundary.
+```
+
+### `latris session close Kickoff workshop`
+
+```
+closed session Kickoff workshop · commit 0e330b67be
+```
+
+### `latris session list`
+
+```
+Kickoff workshop  closed · 2026-04-20 · custom · named · 3 participants · 2 
+activities · 4 answers  session_01KE7E6004J0AZPSW20560GYSA
+```
+
+_The session's log is the project's history, filtered to the session._
+
+### `latris session show Kickoff workshop --log`
+
+```
+Kickoff workshop  session_01KE7E6004J0AZPSW20560GYSA
+closed · 2026-04-20 · protocol: custom · facilitator: Alice
+people: named · a report may show participants as names, answers as unattributed
+consent: Notes are kept; nothing is recorded. · participants may be named in 
+outputs
+  • Dr. Smith (City Health, epidemiologist)
+  • Dr. Jones
+  • Sam Lee (Transit Agency)
+
+1. What is missing?  activity_01KE7E60050KTTKZE5P5WTVXAR
+   round 1 · entered private-then-reveal, revealed 2026-01-05 · answers are each
+a participant's · form: text · reasons: optional · rule: none
+   asks: the model's structure
+   - Dr. Smith: Indoor sources: cooking and heating.
+   - Dr. Jones: School run traffic.
+   - Sam Lee: Freight at night. (excluded)
+
+2. Is air quality a cause here?  activity_01KE7E6006D7YST7GHXK1FBG0J
+   round 1 · entered open · answers are each a participant's · form: probability
+· reasons: required · rule: none
+   asks: node_01KE6ME0T2EJEE6A3F6JE6G9BJ (existence)
+   - Dr. Smith: 0.9 “Almost certainly.” because 15 years of field monitoring.
+   - Dr. Jones: 0.6 because Rural sites may differ. (superseded)
+   - Dr. Jones: 0.7 because The rural monitors agree more than I thought.
+
+Log
+  cc93757a80  2026-01-05  Demo Runner  Started session: Kickoff workshop
+  f3e82d1843  2026-01-05  Demo Runner  Added activity to session: What is 
+missing?
+  4b93dee810  2026-01-05  Demo Runner  Added activity to session: Is air quality
+a cause here?
+  bf394da508  2026-01-05  Demo Runner  Recorded an answer in: What is missing?
+  7a82cbfbb8  2026-01-05  Demo Runner  Recorded an answer in: What is missing?
+  667f580788  2026-01-05  Demo Runner  Recorded an answer in: What is missing?
+  2ea791f2b9  2026-01-05  Demo Runner  Revealed the answers of: What is missing?
+  d074fd2edc  2026-01-05  Demo Runner  Recorded an answer in: Is air quality a 
+cause here?
+  7cec77ecbd  2026-01-05  Demo Runner  Recorded an answer in: Is air quality a 
+cause here?
+  8a46d57771  2026-01-05  Demo Runner  Recorded an answer in: Is air quality a 
+cause here?
+  ae1009c698  2026-01-05  Demo Runner  Closed contribution 
+contribution_01KE7E6…: excluded
+  0e330b67be  2026-01-05  Demo Runner  Closed session: Kickoff workshop
 ```
 
 
@@ -20369,6 +20511,8 @@ _Where sources disagree, or someone has challenged the link and it isn't resolve
 **Air Quality Index**
 
 - Questions: Is the index weighted by population?
+- Contributions: (existence) 0.9 (“Almost certainly.”)
+- Contributions: (existence) 0.7
 
 **Emission Rate**
 
@@ -20723,14 +20867,12 @@ Technical appendix
     The evidence attached to factors and links, by source.
   datasets  Datasets · audit
     The registered datasets, the data bound to factors and the steps that prepare it.
-  elicitations  Elicitation Sessions · audit
-    The expert elicitation sessions, with their protocol and responses.
   decisions  Decisions · client, audit
     The modelling decisions recorded, each with its rationale.
   signoffs  Sign-offs · audit
     Who signed off which part of the model, and when.
   sessions  Sessions · audit, workshop
-    The workshops and modelling sessions held.
+    The sessions held with people (workshops, interviews, elicitations), a line each.
   milestones  Milestones · audit
     The named versions of the model.
   modelling_approach  Modelling Approach · client, audit, review, publication
@@ -21293,21 +21435,21 @@ View semantic commit history, status, and diffs.
 ### `latris log --limit 10`
 
 ```
-1774f49848 2026-01-05 Demo Runner · Finalise elicitation session 
-elicitation_01KE7E60
-0c16789e6a 2026-01-05 Demo Runner · Aggregate elicitation session 
-elicitation_01KE7E60
-53be18fb3d 2026-01-05 Demo Runner · Add round 1 response from Dr. Jones
-306829ceec 2026-01-05 Demo Runner · Add round 1 response from Dr. Smith
-a497432b1e 2026-01-05 Demo Runner · Start elicitation session (delphi)
-7a311a73c2 2026-01-05 Demo Runner · Restore interpretation: answer_to_question 
-(version version_01KE7DKP45WVYADG24X66WR9SB)
-9ccfbeb3f1 2026-01-05 Demo Runner · Edit interpretation: answer_to_question
-43dbdbd47b 2026-01-05 Demo Runner · Write (AI agent) interpretation: 
-answer_to_question
-4a2f5ac534 2026-01-05 Demo Runner · Generate interpretation: structural_summary
-afbfc40f19 2026-01-05 Demo Runner · AI interaction interaction_01KE7DKP…: 
-approved
+0e330b67be 2026-01-05 Demo Runner · Closed session: Kickoff workshop
+ae1009c698 2026-01-05 Demo Runner · Closed contribution contribution_01KE7E6…: 
+excluded
+8a46d57771 2026-01-05 Demo Runner · Recorded an answer in: Is air quality a 
+cause here?
+7cec77ecbd 2026-01-05 Demo Runner · Recorded an answer in: Is air quality a 
+cause here?
+d074fd2edc 2026-01-05 Demo Runner · Recorded an answer in: Is air quality a 
+cause here?
+2ea791f2b9 2026-01-05 Demo Runner · Revealed the answers of: What is missing?
+667f580788 2026-01-05 Demo Runner · Recorded an answer in: What is missing?
+7a82cbfbb8 2026-01-05 Demo Runner · Recorded an answer in: What is missing?
+bf394da508 2026-01-05 Demo Runner · Recorded an answer in: What is missing?
+4b93dee810 2026-01-05 Demo Runner · Added activity to session: Is air quality a 
+cause here?
 ```
 
 ### `latris status`
@@ -21322,7 +21464,10 @@ _`diff` summarises what a commit or a range of commits changed, file by file in 
 
 ```
 HEAD~3..HEAD:
-  • M provenance/elicitations/2026-04-20-delphi-confidence.yaml
+  • Answer contribution_01…: excluded
+  • Answer contribution_01… about Air Quality Index: superseded
+  • Recorded an answer in a session about Air Quality Index
+  • Session Kickoff workshop: closed
 ```
 
 

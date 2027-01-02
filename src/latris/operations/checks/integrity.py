@@ -18,7 +18,8 @@ Severities:
 
 ``source_id`` follows the origin → record table in
 ``docs/engineering/SCHEMA_NOTES.md``: ``ai-proposed`` → an AI interaction,
-``data-derived`` → an analysis run, ``human-elicited`` → a session, ``human-direct`` → none. ``mixed`` may point at any of the three;
+``data-derived`` → an analysis run, ``human-elicited`` → a session,
+``human-direct`` → none. ``mixed`` may point at any of the three;
 ``imported`` may carry the source project's pointer, which needn't resolve
 here.
 """

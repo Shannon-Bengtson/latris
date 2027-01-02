@@ -3,7 +3,8 @@
 One package, one small module per command (``start``, ``activity``, ``reveal``, ``answer``, ``close``,
 ``listing``, ``show``): a later command is a new module here and a new module in
 ``operations/specs/session/``, and edits neither package's other files. This module holds what they
-share: writing ``provenance/sessions.yaml`` (reading it is ``operations/session_file.py``), finding a session, an activity and a
+share: writing ``provenance/sessions.yaml`` (reading it is ``operations/session_file.py``), finding a
+session, an activity and a
 participant, the commit every session command makes (it carries the ``Session: <id>`` trailer, so
 the session's log is the project's history filtered to it), and what a screen is shown of a session.
 
@@ -13,18 +14,18 @@ alone; ``answer`` calls in there. Design: docs/engineering/SESSIONS.md.
 
 from __future__ import annotations
 
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from latris.operations.commit import auto_commit
 from latris.operations.errors import NotFoundError
-from latris.repo.layout import ProjectPaths
 from latris.operations.session_file import hidden_activities, load, old_shape
+from latris.repo.layout import ProjectPaths
 from latris.repo.yaml_io import dump_model, load_model_or_default
 from latris.schema.provenance import Contribution
 from latris.schema.session_views import ActivityAnswers
-from latris.schema.sessions import Activity, Participant, Session, SessionLog
+from latris.schema.sessions import Participant, Session, SessionActivity, SessionLog
 
 TRAILER = "Session"
 """The trailer on every commit a session command makes: ``Session: <the session's ID>``."""
@@ -87,7 +88,7 @@ def find_session(log: SessionLog, ref: str) -> Session:
     return found
 
 
-def find_activity(session: Session, ref: str) -> Activity:
+def find_activity(session: Session, ref: str) -> SessionActivity:
     """The activity of ``session`` that ``ref`` names: its ID, a start of it, its title, or its place
     in the session ("1" is the first)."""
     ref = (ref or "").strip()
@@ -98,7 +99,8 @@ def find_activity(session: Session, ref: str) -> Activity:
         return session.activities[int(ref) - 1]
     found = _by_id(ref, session.activities, "activities") if ref else None
     if found is None:
-        raise NotFoundError(f"session {session.title!r} has no activity called {ref!r}, numbered so, or with such an ID")
+        raise NotFoundError(
+            f"session {session.title!r} has no activity called {ref!r}, numbered so, or with such an ID")
     return found
 
 

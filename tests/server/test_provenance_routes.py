@@ -37,13 +37,40 @@ def test_record_session(client: TestClient) -> None:
     resp = client.post(
         "/api/provenance/sessions",
         json={
-            "held_at": "2026-04-15",
-            "attendees": ["Alice", "Bob"],
-            "notes": "Kickoff workshop",
+            "title": "Kickoff workshop",
+            "dates": ["2026-04-15"],
+            "participants": [{"name": "Alice", "affiliation": "City Health"}, "Bob; Transit Agency"],
+            "notes": "Identified core pathways.",
         },
     )
     assert resp.status_code == 200
-    assert len(resp.json()["result"]["attendees"]) == 2
+    session = resp.json()["result"]
+    assert [(p["name"], p["affiliation"]) for p in session["participants"]] == [
+        ("Alice", "City Health"), ("Bob", "Transit Agency")]
+
+    base = f"/api/provenance/sessions/{session['id']}"
+    added = client.post(f"{base}/activities", json={"title": "Brainstorm", "structure": True,
+                                                    "entry": "private-then-reveal"})
+    assert added.status_code == 200
+    activity = added.json()["result"]["activities"][0]["id"]
+    said = client.post(f"{base}/activities/{activity}/answers", json={"answer": {"form": "text", "text": "Sleep."},
+                                                                      "participant": "Alice"})
+    assert said.status_code == 200 and said.json()["result"]["answer"] == {"form": "text", "text": "Sleep."}
+    refused = client.post(f"{base}/activities/{activity}/answers", json={"answer": {"form": "number", "value": 3},
+                                                                         "participant": "Bob"})
+    assert refused.status_code == 422 and "asks for an answer as text" in refused.text
+
+    # Until it is revealed, the session and the state say that an answer exists, not what it says.
+    (hidden,) = client.get(base).json()["answers"]
+    assert (hidden["hidden"], hidden["answered"], hidden["participants"], hidden["contributions"]) == (True, 1, 1, [])
+    (in_state,) = client.get("/api/state").json()["provenance"]["session_answers"]
+    assert in_state == hidden and "Sleep." not in client.get("/api/state").text
+    assert client.get("/api/provenance/contributions").json() == []
+    assert client.post(f"{base}/activities/{activity}/reveal").status_code == 200
+    assert [c["answer"]["text"] for c in client.get(base).json()["answers"][0]["contributions"]] == ["Sleep."]
+    assert [c["id"] for c in client.get("/api/provenance/contributions").json()] == [said.json()["result"]["id"]]
+    assert client.post(f"{base}/close").json()["result"]["phase"] == "closed"
+    assert [s["title"] for s in client.get("/api/provenance/sessions").json()] == ["Kickoff workshop"]
 
 
 def test_add_exclusion(client: TestClient) -> None:

@@ -16,7 +16,7 @@ Provenance records explain the reasoning around the model, not just the model st
 - **Questions:** unresolved issues for later review.
 - **Exclusions:** deliberate out-of-scope items.
 - **Predictions:** a claim about the world to check when the outcome arrives. These are tests against outcomes: in the app they are written and resolved in the Test stage's last step (see *Testing a Model*).
-- **Sessions:** workshops, interviews, or elicitation activities.
+- **Sessions:** workshops, interviews and expert elicitations: who took part, what was asked and what each person said (see "Sessions with People").
 - **Sign-offs:** a named person signing off the model, or one part of it.
 - **Challenges:** arguments against a model element or claim.
 

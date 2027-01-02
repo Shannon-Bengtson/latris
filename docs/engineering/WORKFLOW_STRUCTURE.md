@@ -327,9 +327,9 @@ Each placement follows from the rules.
 | Communicate | `export`, `link` |
 | Use | `contract`, `predict` |
 
-`elicit` (expert elicitation, partly built) needs no place of its own: a
-session that sets values or ranges is Formalise, and its record of who said
-what is References.
+`session` (a session with people: a workshop, an interview, an expert
+elicitation) needs no place of its own: its record of who said what is
+References, as `contribution` is.
 
 ## Does planned work fit?
 

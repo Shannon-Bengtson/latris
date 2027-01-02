@@ -27,7 +27,8 @@ All access to these concerns goes through exactly one file:
   batch grouping via `ContextVar`
 - `schema/ids.py` — every ID (ULID-based, prefix-resolvable)
 - `operations/provenance.py` — every provenance entry (evidence,
-  assumption, decision, exclusion, question, challenge, sign-off):
+  assumption, decision, exclusion, question, challenge, sign-off, a
+  contribution to a session):
   `new_entry` constructs one, `append` / `save_entries` write its file in
   `provenance/`. Nothing else does either
   (`tests/operations/test_one_writer.py`)
@@ -317,6 +318,23 @@ in a caller. The shared words are `target`, `attribute`, `rationale` and
 `statement`, as options and as API fields; `--reason`, `--why` and the
 like fail `tests/cli/test_entry_verbs.py` and
 `tests/server/test_one_vocabulary.py`.
+
+## Sessions with people
+
+A workshop, an interview or an elicitation is a session (`schema/sessions.py`,
+`provenance/sessions.yaml`): participants, consent, and activities that each
+carry their own settings. What is said in one is a `Contribution`, an entry
+kind, so `operations/provenance.py` constructs and writes it and the entry
+guards hold it; it has `list`, `show` and `close` only. The commands are a
+package each way, one module per command: `operations/sessions/` and
+`operations/specs/session/` (which imports every module beside it), and
+`cli/session_cmd/` registers every operation of the group. A new session
+command adds a module to each and edits none. Read the session file through
+`operations/session_file.py` (it reads an old-shape file as empty), commit
+through `sessions.commit` (the `Session: <id>` trailer is the session's log),
+and never show the answers of an activity that `hidden` says isn't revealed:
+`provenance.shown` is the filter a screen's reader uses. Design:
+`docs/engineering/SESSIONS.md`.
 
 ## Numbers worded for a reader
 

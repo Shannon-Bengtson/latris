@@ -14,7 +14,7 @@ from latris.operations.targets import resolve
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.schema.provenance import Contribution
-from latris.schema.sessions import Activity, Answer, Ask
+from latris.schema.sessions import Answer, Ask, SessionActivity
 
 _ANSWER: TypeAdapter[Any] = TypeAdapter(Answer)
 _LINK = re.compile(r"^(?P<from>.+?)\s*->\s*(?P<to>.+?)\s+(?P<value>\S+)$")
@@ -69,7 +69,7 @@ def _from_text(text: str, form: str) -> dict[str, Any]:
     return {**ends, "weight": _number(found["value"], wanted)}
 
 
-def _answer(given: Any, activity: Activity, paths: ProjectPaths) -> Any:
+def _answer(given: Any, activity: SessionActivity, paths: ProjectPaths) -> Any:
     """The answer as a structured value, held to the form the activity asks for and to what that form
     allows here: a rating on the activity's scale, a choice among its options, a link between factors
     the model has."""
@@ -96,16 +96,18 @@ def _answer(given: Any, activity: Activity, paths: ProjectPaths) -> Any:
         answer = _ANSWER.validate_python({**value, "form": form})
     except ValidationError as exc:
         why = "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())
-        raise ValueError(f"activity {activity.title!r} asks for an answer as {form} ({FORM_HELP[form]}): {why}") from None
-    if form == "rating" and activity.scale is not None and not activity.scale.low <= answer.value <= activity.scale.high:
-        raise ValueError(f"a rating here is from {activity.scale.low:g} to {activity.scale.high:g}, not {answer.value:g}")
+        asks = f"activity {activity.title!r} asks for an answer as {form} ({FORM_HELP[form]})"
+        raise ValueError(f"{asks}: {why}") from None
+    scale = activity.scale
+    if form == "rating" and scale is not None and not scale.low <= answer.value <= scale.high:
+        raise ValueError(f"a rating here is from {scale.low:g} to {scale.high:g}, not {answer.value:g}")
     if form == "choice" and answer.choice not in activity.options:
         raise ValueError(f"{answer.choice!r} is not one of the options: {', '.join(activity.options)}")
     return answer
 
 
-def _asked(activity: Activity, paths: ProjectPaths, *, target: str | None, attribute: str | None, structure: bool,
-           question: str | None) -> Ask:
+def _asked(activity: SessionActivity, paths: ProjectPaths, *, target: str | None, attribute: str | None,
+           structure: bool, question: str | None) -> Ask:
     """Which of the activity's asks the answer is about. One that the activity doesn't ask is refused;
     when it asks one thing only, that is the one meant."""
     named = target is not None or attribute is not None or structure or question is not None
@@ -162,7 +164,8 @@ def record_answer(
         participant_id: str | None = record.find_participant(found, by).id
     else:
         if by is not None:
-            raise ValueError(f"answers in {act.title!r} are the group's, not tied to a participant: leave out who said it")
+            raise ValueError(
+                f"answers in {act.title!r} are the group's, not tied to a participant: leave out who said it")
         participant_id = None
     about = _asked(act, paths, target=target, attribute=attribute, structure=structure, question=question)
     value = _answer(answer, act, paths)

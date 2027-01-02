@@ -202,12 +202,17 @@ agents: read these before changing code.
     no tests.
 15. [`PROVENANCE.md`](engineering/PROVENANCE.md) — one rule for provenance.
     Anything that asserts something can be the target of an entry (evidence,
-    assumption, decision, exclusion, question, challenge, sign-off);
+    assumption, decision, exclusion, question, challenge, sign-off, a
+    contribution to a session);
     everything authored carries the same four fields; and the guards that
     keep new features to the rule.
 16. [`NAMING.md`](engineering/NAMING.md) — how commands, options, routes,
     answers and stored keys are named, and which new names an agent chooses
     and which the founder does.
+17. [`SESSIONS.md`](engineering/SESSIONS.md) — sessions with people
+    (workshops, interviews, expert elicitation): what a session, an activity
+    and a contribution are, the settings and their values, and what git
+    holds.
 
 ### The worked example (`../worked_example/`)
 

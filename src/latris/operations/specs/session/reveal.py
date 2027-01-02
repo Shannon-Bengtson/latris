@@ -9,7 +9,7 @@ from latris.operations.specs.session import (
     ACTIVITY_HELP,
     BASE,
     EXAMPLE_PRIVATE_ACTIVITY,
-    EXAMPLE_SESSION,
+    EXAMPLE_PRIVATE_SESSION,
     SESSION_HELP,
     STEP,
 )
@@ -23,7 +23,7 @@ class SessionRevealInput(BaseModel):
 
 @operation("session.reveal", cli="session reveal", route=("POST", BASE + "/{session}/activities/{activity}/reveal"),
            step=STEP, mutates=True, person=True, output=Session,
-           examples=[{"session": EXAMPLE_SESSION, "activity": EXAMPLE_PRIVATE_ACTIVITY}])
+           examples=[{"session": EXAMPLE_PRIVATE_SESSION, "activity": EXAMPLE_PRIVATE_ACTIVITY}])
 def reveal(inp: SessionRevealInput, ctx: OpContext) -> Done[Session]:
     """Reveal an activity's answers, entered privately until now.
 

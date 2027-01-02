@@ -62,9 +62,9 @@ def _scale(value: Any) -> Any:
 class SessionActivityInput(BaseModel):
     session: str = Arg(help=SESSION_HELP)
     title: str = Arg(help="What the activity is called.")
-    asks: list[AskInput] = Opt([], "--ask", help="Something asked, as '<target> / <attribute>': a factor's label, "
-                               "a link as 'From -> To' or another thing, and one attribute of it ('/ <attribute>' "
-                               "for the model's own). Repeatable.")
+    asks: list[AskInput | str] = Opt(
+        [], "--ask", help="Something asked, as '<target> / <attribute>': a factor's label, a link as 'From -> To' or "
+        "another thing, and one attribute of it ('/ <attribute>' for the model's own). Repeatable.")
     structure: bool = Opt(False, "--structure", help="It asks about the model's structure: which factors and "
                           "links there are.")
     questions: list[str] = Opt([], "--question", help="A free question it asks, in words (repeatable).")
@@ -74,7 +74,7 @@ class SessionActivityInput(BaseModel):
                            "participant (--no-attributed: answers are the group's as a whole).")
     round: int = Opt(1, "--round", help="Which round it is.", ge=1)
     form: AnswerForm = Opt("text", "--form", help="The form an answer takes.")
-    scale: ScaleInput | None = Opt(None, "--scale", help="A rating's scale: 'low,high', or with what each end "
+    scale: ScaleInput | str | None = Opt(None, "--scale", help="A rating's scale: 'low,high', or with what each end "
                                    "means, '1=never,5=always'.")
     options: list[str] = Opt([], "--option", help="An option of a choice (repeatable, or comma-separated).")
     reasons: Reasons = Opt("optional", "--reasons", help="Whether each answer needs its reasons (required), may "
@@ -86,8 +86,8 @@ class SessionActivityInput(BaseModel):
     _options = field_validator("options", mode="before")(classmethod(lambda cls, v: split_commas(v)))
 
 
-@operation("session.activity", cli="session activity", route=("POST", BASE + "/{session}/activities"), step=STEP,
-           mutates=True, output=Session,
+@operation("session.activity", cli="session activity", route=("POST", BASE + "/{session}/activities"),
+           step=STEP, mutates=True, output=Session,
            examples=[{"session": EXAMPLE_SESSION, "title": "What is missing?", "structure": True,
                       "questions": ["What would you add?"], "entry": "private-then-reveal"},
                      {"session": EXAMPLE_SESSION, "title": "How sure?", "asks": ["Workload -> Burnout / confidence"],
@@ -102,12 +102,13 @@ def activity(inp: SessionActivityInput, ctx: OpContext) -> Done[Session]:
     (--ask), the model's structure (--structure), or a question in words (--question)."""
     from latris.operations.sessions.activity import add_activity
 
-    asks = [a.model_dump(exclude_defaults=True) for a in inp.asks]
+    asks = [a.model_dump(exclude_defaults=True) for a in inp.asks if isinstance(a, AskInput)]
     asks += [{"structure": True}] if inp.structure else []
     asks += [{"question": q} for q in inp.questions]
     session, sha = add_activity(
         inp.session, inp.title, asks=asks, entry=inp.entry, attributed=inp.attributed, round=inp.round,
-        form=inp.form, scale=inp.scale.model_dump() if inp.scale else None, options=list(inp.options),
+        form=inp.form, scale=inp.scale.model_dump() if isinstance(inp.scale, ScaleInput) else None,
+        options=list(inp.options),
         reasons=inp.reasons, rule=inp.rule, root=ctx.root,
     )
     return Done(session, sha)

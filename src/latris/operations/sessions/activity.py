@@ -10,7 +10,7 @@ from latris.operations.targets import resolve
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.schema import new_id
-from latris.schema.sessions import Activity, Ask, Scale, Session
+from latris.schema.sessions import Ask, Scale, Session, SessionActivity
 
 RULES = ("none",)
 """How an activity's answers combine. Only ``none`` (each answer stands alone) until rules are built."""
@@ -23,7 +23,8 @@ def _ask(given: dict[str, Any], paths: ProjectPaths) -> Ask:
         return Ask(**given)
     address = resolve(given.get("target"), paths, attribute=given.get("attribute"))
     if address.attribute is None:
-        raise ValueError("what is asked about a thing is one attribute of it: say which (its polarity, its description)")
+        raise ValueError(
+            "what is asked about a thing is one attribute of it: say which (its polarity, its description)")
     return Ask(target_id=address.target_id, attribute=address.attribute)
 
 
@@ -51,7 +52,7 @@ def add_activity(
     record.require_open(found)
     if rule not in RULES:
         raise ValueError(f"no rule for combining answers is called {rule!r}. The rules: {', '.join(RULES)}.")
-    activity = Activity(
+    activity = SessionActivity(
         id=new_id("activity"), title=(title or "").strip(), entry=entry, attributed=attributed, round=round,  # type: ignore[arg-type]
         asks=[_ask(a, paths) for a in asks], form=form,  # type: ignore[arg-type]
         scale=Scale(**scale) if scale is not None else None, options=list(options or []),

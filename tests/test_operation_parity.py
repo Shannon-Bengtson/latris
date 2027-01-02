@@ -101,26 +101,36 @@ def _data_remote(root: Path) -> None:
 
 
 def _session(root: Path) -> None:
-    """An open, named session with the IDs the session examples name: two participants, an open activity
-    that asks a probability, and a private one whose one answer isn't revealed."""
+    """Two open, named sessions with the IDs the session examples name. The first has two participants and an
+    open activity that asks a probability, with one answer (the contribution the examples name). The second
+    has a private activity whose one answer isn't revealed yet."""
     from datetime import date
     from unittest import mock
 
+    from latris.operations import provenance
     from latris.operations.sessions import activity, answer, start
     from latris.operations.specs import session as names
+    from latris.operations.specs._entries import example_id
 
-    with mock.patch.object(start, "new_id", lambda kind: names.EXAMPLE_SESSION if kind == "session"
-                           else f"participant_{'0' * 25}{next(count)}"):
-        count = iter("12")
-        start.start_session("Scoping", participants=[{"name": names.EXAMPLE_PARTICIPANT}, {"name": "Ben"}],
-                            dates=[date(2026, 1, 2)], facilitator="Alice", root=root)
-    with mock.patch.object(activity, "new_id", lambda _kind: names.EXAMPLE_ACTIVITY):
-        activity.add_activity(names.EXAMPLE_SESSION, "How likely?", form="probability",
-                              asks=[{"target": "Workload -> Burnout", "attribute": "existence"}], root=root)
-    with mock.patch.object(activity, "new_id", lambda _kind: names.EXAMPLE_PRIVATE_ACTIVITY):
-        activity.add_activity(names.EXAMPLE_SESSION, "Brainstorm", entry="private-then-reveal",
-                              asks=[{"structure": True}], root=root)
-    answer.record_answer(names.EXAMPLE_SESSION, names.EXAMPLE_PRIVATE_ACTIVITY, "Sleep matters.", by="Ben", root=root)
+    def fixed(**ids: str):
+        real = start.new_id  # schema.ids.new_id, as each module imported it
+        return lambda kind: ids[kind] if kind in ids else real(kind)
+
+    for session, title, act, act_title, settings in (
+        (names.EXAMPLE_SESSION, "Scoping", names.EXAMPLE_ACTIVITY, "How likely?",
+         {"form": "probability", "asks": [{"target": "Workload -> Burnout", "attribute": "existence"}]}),
+        (names.EXAMPLE_PRIVATE_SESSION, "Interviews", names.EXAMPLE_PRIVATE_ACTIVITY, "Brainstorm",
+         {"entry": "private-then-reveal", "asks": [{"structure": True}]}),
+    ):
+        with mock.patch.object(start, "new_id", fixed(session=session)):
+            start.start_session(title, participants=[{"name": names.EXAMPLE_PARTICIPANT}, {"name": "Ben"}],
+                                dates=[date(2026, 1, 2)], facilitator="Alice", root=root)
+        with mock.patch.object(activity, "new_id", fixed(activity=act)):
+            activity.add_activity(session, act_title, root=root, **settings)
+    with mock.patch.object(provenance, "new_id", fixed(contribution=example_id("contribution"))):
+        answer.record_answer(names.EXAMPLE_SESSION, names.EXAMPLE_ACTIVITY, "0.7", by="Ben", root=root)
+    answer.record_answer(names.EXAMPLE_PRIVATE_SESSION, names.EXAMPLE_PRIVATE_ACTIVITY, "Sleep matters.", by="Ben",
+                         root=root)
 
 
 def _interpret(root: Path) -> None:

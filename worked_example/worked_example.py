@@ -29,7 +29,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -4427,8 +4427,8 @@ def build_example(ex: WorkedExample) -> None:
     ex.note("What was said is a contribution: an entry about the part of the model it concerns, closed "
             "(withdrawn, excluded or superseded) and never edited or removed.")
     ex.run(["contribution", "list", "--target", "Air Quality Index"])
-    from latris.operations.provenance import list_entries as _list_entries
-    _freight = next(c for c in _list_entries("contribution", root=ex.root) if "Freight" in getattr(c.answer, "text", ""))
+    _freight = next(c for c in _list_entries("contribution", root=ex.root)
+                    if "Freight" in getattr(c.answer, "text", ""))
     ex.run(["contribution", "close", _freight.id, "--outcome", "excluded",
             "--rationale", "Outside the city boundary."])
     ex.run(["contribution", "show", _freight.id])

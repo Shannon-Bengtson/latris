@@ -44,7 +44,7 @@ class SessionStartInput(BaseModel):
     title: str = Arg(help="What the session is called.")
     people: People = Opt("named", "--people", help="Whether participants are named, or labelled (no name is "
                          "written anywhere in the project's files).")
-    participants: list[ParticipantInput] = Opt(
+    participants: list[ParticipantInput | str] = Opt(
         [], "--participant", "-p",
         help="Someone taking part (repeatable). Named: 'name; affiliation; credentials'. Labelled: "
              "'label; role in plain words'. Only the first part is needed.")
@@ -80,8 +80,9 @@ def start(inp: SessionStartInput, ctx: OpContext) -> Done[Session]:
     with `session close`. In a labelled session no name is stored: participants are labels."""
     from latris.operations.sessions.start import start_session
 
+    taking_part = [p.model_dump(exclude_none=True) for p in inp.participants if isinstance(p, ParticipantInput)]
     session, sha = start_session(
-        inp.title, participants=[p.model_dump(exclude_none=True) for p in inp.participants], people=inp.people,
+        inp.title, participants=taking_part, people=inp.people,
         dates=list(inp.dates), facilitator=inp.facilitator, report_participants=inp.report_participants,
         report_answers=inp.report_answers, consent=inp.consent, consent_named=inp.consent_named,
         withdraw_until=inp.withdraw_until, notes=inp.notes, notes_file=inp.notes_file, agent=ctx.agent,

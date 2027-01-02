@@ -1,15 +1,16 @@
 """Provenance entries: the one writer.
 
 An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge, a
-sign-off or a contribution to a session (``schema/provenance.py``). Each kind has one file in ``provenance/``. This module is the
+sign-off or a contribution to a session (``schema/provenance.py``). Each kind has one file in
+``provenance/``. This module is the
 only place that constructs an entry (``new_entry``) or writes one of those files (``save_entries``,
 ``append``): so every entry gets an ID, the responsible person, where it came from and the agent
 that wrote it, the same way. ``tests/operations/test_one_writer.py`` fails when anything else does
 either. Operations that add behaviour to a kind (a citation's check in ``operations/evidence.py``,
 a challenge's conversation in ``operations/challenges.py``) call in here to store it.
 
-Also the logs that are not entries: model choices and predictions. (A session's own record is
-``operations/sessions/``; what is said in one is a contribution, written here.)
+Also the logs that are not entries: model choices and predictions. (A session's own record
+is ``operations/sessions/``; what is said in one is a contribution, written here.)
 
 Author identity is derived from git's effective identity (env or config) so
 the commit author and the provenance record always agree on who did what.

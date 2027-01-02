@@ -94,7 +94,9 @@ def show(shown: Any) -> None:
             words = f" “{escape(c.statement)}”" if c.statement else ""
             why = f" because {escape(c.rationale)}" if c.rationale else ""
             state = f" [dim]({c.closed.outcome})[/dim]" if c.closed else ""
-            relayed = f" [yellow](relayed by {escape(c.agent)}, unchecked)[/yellow]" if c.agent and not c.checked else ""
+            relayed = ""
+            if c.agent and not c.checked:
+                relayed = f" [yellow](relayed by {escape(c.agent)}, unchecked)[/yellow]"
             out(f"   - {escape(who)}: {escape(_said(c.answer))}{words}{why}{state}{relayed}", highlight=False)
     if shown.log is not None:
         out("\n[bold]Log[/bold]")

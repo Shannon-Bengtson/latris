@@ -20,7 +20,7 @@ Latris never asks you to fill one in. They are recorded as you work and shown wh
 | Origin | It means |
 |---|---|
 | Written by a person | Someone typed it, or told an agent exactly what to record. |
-| Elicited | It came out of an elicitation or a working session with named people. |
+| Elicited | It came out of a session with people: a workshop, an interview or an elicitation. |
 | AI-proposed | An AI drafted it. A person approved adding it; nobody has yet confirmed it is right. |
 | From data | It was fitted to, or learned from, a dataset. |
 | Computed | Latris worked it out from the model: a result, or a question Latris raises itself. A result worked out elsewhere and recorded here is Imported. |

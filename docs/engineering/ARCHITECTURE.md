@@ -261,7 +261,7 @@ src/latris/
 │   ├── substrate.py   # conceptual.yaml (entities + edges), mappings.yaml
 │   ├── attributes.py  # descriptions / confidence / polarity
 │   ├── views.py       # one View shape for every kind (kind checked against the registry)
-│   ├── provenance.py  # the seven kinds of entry (Entry, ENTRY_KINDS) and the other logs
+│   ├── provenance.py  # the kinds of entry (Entry, ENTRY_KINDS) and the other logs
 │   ├── ai.py          # interactions.jsonl record
 │   ├── references.py  # extended BibTeX entries
 │   ├── datasets.py    # Dataset (a registration of bytes in the store), DatasetBytes, ColumnSpec, DatasetLibrary
@@ -275,7 +275,7 @@ src/latris/
 │   ├── review.py      # ReviewManifest, ReviewFeedbackItem, ReviewSession
 │   ├── findings.py    # Finding, FindingCategory, FindingStatus
 │   ├── analysis.py    # AnalysisRun (schema only)
-│   └── elicitation.py # ElicitationSession, ElicitationProtocol
+│   └── sessions.py    # Session, SessionActivity, the forms of an answer (SESSIONS.md)
 ├── repo/              # on-disk project handling
 │   ├── layout.py      # canonical directory shape — single source of truth
 │   ├── project.py     # Project.load/save/validate
@@ -284,7 +284,8 @@ src/latris/
 ├── operations/        # pure business logic — CLI and GUI both call here
 │   ├── init.py, nodes.py, edges.py, attributes.py
 │   ├── evidence.py, challenges.py, provenance.py, views.py
-│   ├── mappings.py, lineage.py, elicitation.py
+│   ├── mappings.py, lineage.py
+│   ├── sessions/      # sessions with people, one module per command (SESSIONS.md)
 │   ├── datasets.py    # register a dataset (its bytes to the store), column metadata, preview, stats
 │   ├── data_access.py # the one loader: a dataset or a recipe's output, as a table and the fingerprint read
 │   ├── references.py  # CRUD, BibTeX import, DOI import, OpenAlex search
@@ -623,7 +624,7 @@ been built:
 | `operations/datasets.py` + `data_access.py` | **built** | Dataset registration (the bytes in the store, outside git), the one loader every analysis reads data through |
 | `operations/references.py` | **built** | CRUD, BibTeX import, DOI import, OpenAlex search |
 | `operations/lineage.py` | **built** | Milestones, alternatives, version tree |
-| `operations/elicitation.py` | **built** | Session lifecycle, basic Q&A protocol |
+| `operations/sessions/` | **built** | Sessions with people: activities, answers held to their activity, reveal, close, the log from git's history ([SESSIONS.md](SESSIONS.md)) |
 | `operations/checks/` | **built** | Checks: each model type's structure (its formalism's validators, the link values it requires, a score), integrity, coherence |
 | `operations/gates/` | **built** | Stage gates composed from the checks; the gate into Communicate is the handover list |
 | `operations/graph_analysis.py` | **built** | CLD loop analysis + DAG structural analysis (pure algorithms) |
