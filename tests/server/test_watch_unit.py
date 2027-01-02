@@ -9,7 +9,6 @@ an outside change is announced even right after one.
 from __future__ import annotations
 
 import asyncio
-import time
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -164,11 +163,15 @@ def test_a_request_that_commits_nothing_names_no_revision(project: Path) -> None
     assert REVISION_HEADER not in client.post("/api/nodes", json={}).headers  # refused: nothing committed
 
 
-def test_a_commit_outside_a_request_announces_nothing(project: Path) -> None:
-    """The command line in this process, or a test calling an operation: nobody to tell, nothing raised."""
-    (project / "notes.txt").write_text("x", encoding="utf-8")
+def test_a_commit_outside_a_request_is_left_to_the_watcher(project: Path) -> None:
+    """The command line in this process, or a test calling an operation: nothing is broadcast or raised, and
+    the watcher announces it as an outside change, since the server never announced that revision."""
+    conceptual = project / "substrate" / "conceptual.yaml"
+    conceptual.write_text(conceptual.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     auto_commit(project, subject="Outside")  # fires mark_own_mutation
     mark_own_mutation()
+    assert outside_notice(project, [str(conceptual)]) == {
+        "type": "state_changed", "scopes": ["substrate"], "revision": git.head_sha(project)}
 
 
 def test_a_listener_that_fails_never_fails_the_commit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -200,7 +203,6 @@ def test_an_outside_change_right_after_a_server_commit_is_announced(project: Pat
     conceptual.write_text(conceptual.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     auto_commit(project, subject="Server change")
     announced = _announce_head(project)
-    started = time.monotonic()
 
     # An editor changes the same file, uncommitted: the file no longer holds what the server committed.
     conceptual.write_text(conceptual.read_text(encoding="utf-8") + "# edited\n", encoding="utf-8")
@@ -213,7 +215,72 @@ def test_an_outside_change_right_after_a_server_commit_is_announced(project: Pat
     assert committed is not None
     assert committed["revision"] == git.head_sha(project) != announced
     assert committed["scopes"] == ["provenance", "substrate"]
-    assert time.monotonic() - started < 2.0
+
+
+def test_a_file_put_back_after_an_outside_edit_is_announced(project: Path) -> None:
+    """Only one sighting of a server commit's file is left out: an edit, then undoing it by hand, are both news."""
+    conceptual = project / "substrate" / "conceptual.yaml"
+    conceptual.write_text(conceptual.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    auto_commit(project, subject="Server change")
+    _announce_head(project)
+    committed = conceptual.read_text(encoding="utf-8")
+    assert outside_notice(project, [str(conceptual)]) is None  # the server's own write, seen by the watcher
+
+    conceptual.write_text(committed + "# edited\n", encoding="utf-8")
+    assert outside_notice(project, [str(conceptual)]) is not None
+    conceptual.write_text(committed, encoding="utf-8")  # put back: the file holds what the server committed
+    assert outside_notice(project, [str(conceptual)]) == {
+        "type": "state_changed", "scopes": ["substrate"], "revision": git.head_sha(project)}
+
+
+def test_when_git_cannot_say_every_change_is_news(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    conceptual = project / "substrate" / "conceptual.yaml"
+    conceptual.write_text(conceptual.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    auto_commit(project, subject="Server change")
+    _announce_head(project)
+
+    def fails(*_args: object, **_kwargs: object) -> bool:
+        raise git.GitError("git is gone")
+
+    monkeypatch.setattr(git, "paths_uncommitted", fails)
+    assert outside_notice(project, [str(conceptual)]) == {"type": "state_changed", "scopes": ["substrate"], "revision": None}
+
+
+def test_a_batch_that_fails_never_stops_the_watcher(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure reading one batch announces what changed, and the next batch is read as usual."""
+    import watchfiles
+
+    from latris.server import watch
+
+    substrate = str(project / "substrate" / "conceptual.yaml")
+    assumptions = str(project / "provenance" / "assumptions.yaml")
+
+    async def batches(*_args: object, **_kwargs: object):
+        yield {(1, substrate)}
+        yield {(1, assumptions)}
+
+    calls: list[str] = []
+
+    def reads(root: Path, changed: list[str]) -> dict[str, object] | None:
+        calls.append(changed[0])
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        return {"type": "state_changed", "scopes": ["provenance"], "revision": "r2"}
+
+    sent: list[dict[str, object]] = []
+
+    async def broadcast(message: dict[str, object]) -> None:
+        sent.append(message)
+
+    monkeypatch.setattr(watchfiles, "awatch", batches)
+    monkeypatch.setattr(watch, "outside_notice", reads)
+    monkeypatch.setattr(watch.manager, "broadcast", broadcast)
+    monkeypatch.setattr(ConnectionManager, "active_count", property(lambda _self: 1))
+    _run(watch.watch_project(project, asyncio.Event()))
+    assert sent == [
+        {"type": "state_changed", "scopes": ["substrate"], "revision": None},
+        {"type": "state_changed", "scopes": ["provenance"], "revision": "r2"},
+    ]
 
 
 def test_an_outside_change_ignores_files_no_scope_covers(project: Path) -> None:

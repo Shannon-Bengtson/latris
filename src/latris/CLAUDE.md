@@ -382,7 +382,8 @@ injects an explicit path via `Depends(get_project_root)`.
   in `X-Latris-Revision` (set through the app-wide middleware,
   `server/perf.py`). The file watcher (`watchfiles.awatch`) announces
   outside changes with the revision the project is at, leaving out only
-  the files of an announced commit that still hold what it committed.
+  its one sighting of each file of an announced commit that still holds
+  what the server committed.
   Nothing is suppressed (ARCHITECTURE.md → "Communication").
 
 ## Testing

@@ -13,8 +13,13 @@ Every change is announced to every connection as ``{"type": "state_changed", "sc
 - **A change from outside the server** (the command line, another editor, a pull) is seen by
   the file watcher (``watchfiles.awatch``, which already ignores ``.git/``, ``__pycache__/``,
   etc. and debounces) and announced with the revision the project is at. The watcher leaves
-  out only the files of a commit this server has already announced that still hold what it
-  committed, so an outside change right after a server commit is announced as any other.
+  out only the one sighting of each file of a commit this server has already announced, while
+  it still holds what the server committed, so an outside change right after a server commit,
+  or one that puts a file back, is announced as any other.
+
+Every commit the server makes is made while it serves a request (the watcher is its only
+background task, and it commits nothing), so the request's context is where the announcement
+finds its project and its loop.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import threading
 from collections import OrderedDict
 from collections.abc import Iterator
@@ -142,7 +148,9 @@ _request: ContextVar[_Request | None] = ContextVar("latris_announcing_request", 
 _in_flight = 0  # mutating requests running now (read by the watcher, on the loop)
 
 _ANNOUNCED_KEPT = 64
-_announced: OrderedDict[tuple[Path, str], frozenset[str]] = OrderedDict()
+# Each commit this server announced, with the files whose change the watcher hasn't seen yet: the watcher
+# leaves out one sighting of each, and every later change to the file is news.
+_announced: OrderedDict[tuple[Path, str], set[str]] = OrderedDict()
 _announced_lock = threading.Lock()
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -198,19 +206,27 @@ def _remember(root: Path, revision: str, files: list[str]) -> bool:
         key = (root, revision)
         if key in _announced:
             return False
-        _announced[key] = frozenset(f.replace("\\", "/") for f in files)
+        _announced[key] = {f.replace("\\", "/") for f in files}
         while len(_announced) > _ANNOUNCED_KEPT:
             _announced.popitem(last=False)
         return True
 
 
-def _announced_files(root: Path, revision: str | None) -> frozenset[str] | None:
-    """When *revision* is a commit this server announced: every file of the commits it announced in
-    *root*. None when it isn't, so every change is news."""
+def _unseen_files(root: Path, revision: str | None) -> set[str]:
+    """When *revision* is a commit this server announced: the files of its announced commits in *root*
+    whose change the watcher hasn't seen yet. Empty when it isn't, so every change is news."""
     with _announced_lock:
         if revision is None or (root, revision) not in _announced:
-            return None
-        return frozenset().union(*(files for (r, _), files in _announced.items() if r == root))
+            return set()
+        return set().union(*(files for (r, _), files in _announced.items() if r == root))
+
+
+def _seen(root: Path, rels: list[str]) -> None:
+    """The watcher has seen these files change: a later change to any of them is news."""
+    with _announced_lock:
+        for (r, _), files in _announced.items():
+            if r == root:
+                files.difference_update(rels)
 
 
 def _own_notice(sha: str, by: str, what: str, files: list[str]) -> dict[str, Any]:
@@ -242,30 +258,45 @@ on_own_mutation(_announce_own)
 
 def outside_notice(root: Path, changed: list[str]) -> dict[str, Any] | None:
     """The notice for files the watcher saw change (absolute paths), or None when there is nothing
-    to announce: the files no scope covers, and the files of a commit this server already announced
-    that still hold what it committed (the project being at one of its commits)."""
+    to announce: the files no scope covers, and the one sighting of each file of a commit this server
+    already announced while it still holds what the server committed (the project being at one of
+    its commits). When git can't say, every changed file is news."""
+    try:
+        return _outside_notice(root, changed)
+    except git.GitError:
+        return _notice(_scopes_of(changed), None)
+
+
+def _outside_notice(root: Path, changed: list[str]) -> dict[str, Any] | None:
     revision: str | None
     try:
         revision = git.head_sha(root)
     except git.GitError:
         revision = None
-    covered = _announced_files(root, revision)
+    unseen = _unseen_files(root, revision)
     fresh: list[str] = []
     own: dict[str, str] = {}  # path as seen -> path in the repository
     for path_str in changed:
         if _classify_scope(path_str) is None:
             continue
         rel = _relative(root, path_str)
-        if covered is not None and rel is not None and rel in covered:
+        if rel is not None and rel in unseen:
             own[path_str] = rel
         else:
             fresh.append(path_str)
-    if own and git.paths_uncommitted(root, list(own.values())):  # some changed again since: find which
-        fresh += [p for p, rel in own.items() if git.paths_uncommitted(root, [rel])]
-    scopes = sorted({s for p in fresh if (s := _classify_scope(p)) is not None})
-    if not scopes:
-        return None
-    return {"type": "state_changed", "scopes": scopes, "revision": revision}
+    if own:
+        if git.paths_uncommitted(root, list(own.values())):  # some changed again since: find which
+            fresh += [p for p, rel in own.items() if git.paths_uncommitted(root, [rel])]
+        _seen(root, list(own.values()))
+    return _notice(_scopes_of(fresh), revision)
+
+
+def _scopes_of(paths: list[str]) -> list[str]:
+    return sorted({s for p in paths if (s := _classify_scope(p)) is not None})
+
+
+def _notice(scopes: list[str], revision: str | None) -> dict[str, Any] | None:
+    return {"type": "state_changed", "scopes": scopes, "revision": revision} if scopes else None
 
 
 def _relative(root: Path, path_str: str) -> str | None:
@@ -296,6 +327,11 @@ async def watch_project(root: Path, stop_event: asyncio.Event) -> None:
             if not _in_flight:
                 break
             await asyncio.sleep(_SETTLE_STEP)
-        notice = await asyncio.to_thread(outside_notice, root, [p for _change, p in changes])
+        paths = [p for _change, p in changes]
+        try:
+            notice = await asyncio.to_thread(outside_notice, root, paths)
+        except Exception:  # noqa: BLE001 — never let one batch stop the watcher: announce what changed
+            logging.getLogger("latris.server").warning("reading a change failed", exc_info=True)
+            notice = _notice(_scopes_of(paths), None)
         if notice is not None and manager.active_count > 0:
             await manager.broadcast(notice)

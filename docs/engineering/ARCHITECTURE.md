@@ -728,9 +728,13 @@ notice is
 - **A change from outside the server** (the command line, another
   editor, a pull) is seen by the file watcher and announced with the
   `scopes` and the `revision` the project is at; it has no `by` or
-  `what`. The watcher leaves out only the files of a commit the server
-  already announced that still hold what it committed, so an outside
-  change right after a server commit is announced like any other.
+  `what`. The watcher leaves out only its one sighting of each file of a
+  commit the server already announced, while the file still holds what
+  the server committed, so an outside change right after a server
+  commit, or one that puts a file back, is announced like any other. When
+  git can't say, every changed file is announced. (Every commit the
+  server makes is made while it serves a request; a commit made outside
+  one, such as the command line's, is an outside change.)
 - **A client tells its own change** by the response to its mutating
   request: the `X-Latris-Revision` header names the commit that request
   made (none when it made no commit), and the client ignores the notice
