@@ -11,6 +11,14 @@ and every HTTP and WebSocket request must then carry the token, as either
 ``/api/health`` and CORS preflights stay open so liveness probes and
 browsers keep working. With no token configured the gate is off (the
 local desktop/dev default).
+
+A request that passed the token check may say who it is from
+(``X-Latris-Person-Name``, ``X-Latris-Person-Email``, ``X-Latris-Agent``,
+``X-Latris-Role``): the trusted proxy in front sets them, having removed
+any the outside request carried. They are read here, once, into the
+request's caller (:mod:`latris.caller`), for HTTP and WebSocket alike,
+and everything the request does is done as that person. Without the
+token check nothing reads them: anyone could set them.
 """
 
 from __future__ import annotations
@@ -20,6 +28,8 @@ import ipaddress
 import json
 import os
 import sys
+
+from latris import caller
 
 TOKEN_ENV = "LATRIS_SERVER_TOKEN"
 TOKEN_HEADER = "x-latris-token"
@@ -49,30 +59,50 @@ class AccessTokenMiddleware:
         self.app = app
         self._token = token.encode("utf-8")
 
-    def _allowed(self, scope) -> bool:
-        if scope.get("path") in _OPEN_PATHS:
-            return True
-        if scope["type"] == "http" and scope.get("method") == "OPTIONS":
-            return True  # CORS preflight carries no custom headers
+    def _passed(self, scope) -> bool:
+        """The request carries the token."""
         presented = _presented_token(scope.get("headers") or [])
         return presented is not None and hmac.compare_digest(presented.encode("utf-8"), self._token)
 
+    def _open(self, scope) -> bool:
+        """Let through without the token: the liveness probe and CORS preflights."""
+        if scope.get("path") in _OPEN_PATHS:
+            return True
+        return scope["type"] == "http" and scope.get("method") == "OPTIONS"  # a preflight carries no custom headers
+
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] not in ("http", "websocket") or self._allowed(scope):
+        if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
-        if scope["type"] == "websocket":
-            await send({"type": "websocket.close", "code": 4401})
+        if self._passed(scope):
+            # Only now are the headers that say who is calling believed.
+            try:
+                who = caller.from_headers(scope.get("headers") or [])
+            except caller.CallerHeaderError as exc:
+                await _refuse(scope, send, 400, "bad_caller", str(exc))
+                return
+            with caller.acting_as(who):
+                await self.app(scope, receive, send)
             return
-        body = json.dumps({"error": "unauthorized", "detail": "missing or invalid server token"}).encode()
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 401,
-                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
-            }
-        )
-        await send({"type": "http.response.body", "body": body})
+        if self._open(scope):
+            await self.app(scope, receive, send)
+            return
+        await _refuse(scope, send, 401, "unauthorized", "missing or invalid server token")
+
+
+async def _refuse(scope, send, status: int, error: str, detail: str) -> None:
+    if scope["type"] == "websocket":
+        await send({"type": "websocket.close", "code": 4000 + status})
+        return
+    body = json.dumps({"error": error, "detail": detail}).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
 
 
 def warn_if_exposed(host: str) -> None:

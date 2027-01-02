@@ -724,6 +724,35 @@ server per user session, in containers that share a host):
   `X-Latris-Token: <token>` (or `Authorization: Bearer <token>`); see
   `server/access.py`. The server warns at startup if it binds beyond
   loopback without one.
+- **Who a request is from.** The server checks nobody's identity: a
+  proxy in front that signs people in is trusted to say who each request
+  is from, exactly as the access token already trusts it. A request
+  that passed the token check may carry `X-Latris-Person-Name` and
+  `X-Latris-Person-Email` (the person), `X-Latris-Agent` and
+  `X-Latris-Role`. `server/access.py` reads them once, into the request's
+  caller (`latris/caller.py`, a context variable that follows the request
+  into its worker thread), for HTTP and WebSocket alike. With a person in
+  it, the commits the request makes have that person as author and
+  committer (`repo/git.py` hands git the identity for each process it
+  starts; nothing is written to the server's environment or the project's
+  git configuration, so overlapping requests never share one), the stored
+  records that name who wrote them name that person
+  (`operations/_actor.author`), and `GET /api/identity` answers with
+  them. The identity guard holds the carried person to what it asks of a
+  configured one; a request that sends only half a person is refused a
+  commit, never completed from the configured identity. The agent and
+  the role are carried and not yet acted on. Three rules make this safe:
+  - **Believed only behind the token.** A server with no access token
+    never reads the headers (anyone who can reach it could set them), and
+    a request with a missing or wrong token is refused before they are
+    read. With no headers, a request is the configured identity's, as on
+    a desktop.
+  - **The proxy replaces them.** It must remove all four headers from the
+    request it received from outside and set its own from the session it
+    signed in. A header that arrives twice is refused (400, `bad_caller`):
+    it means the outside request's copy was passed on beside the proxy's.
+  - **Names are UTF-8.** A value that isn't valid UTF-8 is read as
+    Latin-1.
 - **CORS** allows the localhost dev origins only — never `"null"`, which
   any web page can send from a sandboxed iframe.
 - **Errors** return a message and an `error_id`; tracebacks go to the

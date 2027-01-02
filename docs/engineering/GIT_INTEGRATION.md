@@ -28,6 +28,13 @@ Before any commit, `operations/commit.py`:
 
 The `latris doctor` command runs this same check proactively.
 
+On the server, a request may say which person it is from (ARCHITECTURE.md →
+"Trust boundary"). That person is then the identity: the commit's author and
+committer, passed to git for that commit alone, and the guard applies to
+them as it does to a configured identity (an empty or placeholder name or
+email is refused, and the refusal names the header to send). The command
+line always reads the configured identity.
+
 ## User-facing contract
 
 Git is an implementation layer, not a prerequisite mental model. Technical

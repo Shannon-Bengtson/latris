@@ -183,3 +183,92 @@ def test_batch_none_paths_sets_add_all(project: Path) -> None:
         state = _BATCH_STATE.get()
         assert state is not None
         assert state.use_add_all is True
+
+
+# ── A request's person (latris.caller; latris#580) ────────────────────
+
+
+def _who(root: Path, ref: str = "HEAD") -> tuple[str, str, str, str]:
+    out = git.run_git(["log", "-1", "--format=%an%x1f%ae%x1f%cn%x1f%ce", ref], cwd=root).stdout.strip()
+    author, author_email, committer, committer_email = out.split("\x1f")
+    return author, author_email, committer, committer_email
+
+
+def test_a_carried_person_is_the_commits_author_and_committer(project: Path, git_identity) -> None:
+    import os
+
+    from latris import caller
+    from latris.operations import _actor
+
+    environment = dict(os.environ)
+    config = (project / ".git" / "config").read_text(encoding="utf-8")
+    with caller.acting_as(caller.Caller(name="Carol Example", email="carol@example.invalid")):
+        _touch(project)
+        auto_commit(project, subject="Carol's change")
+        assert _who(project) == ("Carol Example", "carol@example.invalid") * 2
+        assert git.get_effective_identity(project) == ("Carol Example", "carol@example.invalid")
+        stored = _actor.author(project)
+        assert (stored.name, stored.email) == ("Carol Example", "carol@example.invalid")
+        # Passed to git for that commit: neither this process's environment nor the project's git
+        # configuration was written to.
+        assert dict(os.environ) == environment
+        assert (project / ".git" / "config").read_text(encoding="utf-8") == config
+
+    # Outside the request everything is as before.
+    _touch(project, content="again")
+    auto_commit(project, subject="The configured person's change")
+    assert _who(project) == git_identity * 2
+    assert (_actor.author(project).name, _actor.author(project).email) == git_identity
+
+
+def test_a_merge_commit_made_for_a_carried_person_is_theirs(project: Path, git_identity) -> None:
+    from latris import caller
+
+    git.create_branch(project, "other")
+    git.checkout(project, "other")
+    _touch(project, "theirs.txt")
+    auto_commit(project, subject="On the other branch")
+    git.checkout(project, git.DEFAULT_BRANCH)
+    _touch(project, "ours.txt")
+    auto_commit(project, subject="On main")
+
+    with caller.acting_as(caller.Caller(name="Carol Example", email="carol@example.invalid")):
+        git.merge_ours(project, "other")
+    assert _who(project) == ("Carol Example", "carol@example.invalid") * 2
+    assert _who(project, "HEAD^1") == git_identity * 2
+
+
+@pytest.mark.parametrize(
+    ("name", "email"),
+    [("", "carol@example.invalid"), ("Carol Example", ""), ("admin", "carol@example.invalid"),
+     ("Carol Example", "root@localhost"), ("Carol Example", None), (None, "carol@example.invalid")],
+)
+def test_the_guard_refuses_a_carried_person_it_would_refuse_configured(
+    project: Path, git_identity, name: str | None, email: str | None
+) -> None:
+    from latris import caller
+
+    before = _commit_count(project)
+    with caller.acting_as(caller.Caller(name=name, email=email)):
+        _touch(project)
+        with pytest.raises(git.IdentityError, match="the person this request is from"):
+            auto_commit(project, subject="Refused")
+    assert _commit_count(project) == before
+
+
+def test_a_caller_with_no_person_leaves_the_configured_identity(project: Path, git_identity) -> None:
+    from latris import caller
+
+    with caller.acting_as(caller.Caller(agent="some-agent", role="editor")):
+        _touch(project)
+        auto_commit(project, subject="No person named")
+    assert _who(project) == git_identity * 2
+
+
+def test_the_person_an_import_names_still_comes_first_in_stored_records(project: Path, git_identity) -> None:
+    from latris import caller
+    from latris.operations import _actor
+
+    with caller.acting_as(caller.Caller(name="Carol Example", email="carol@example.invalid")), \
+            _actor.written_by_person("Dana Example"):
+        assert _actor.author(project).name == "Dana Example"

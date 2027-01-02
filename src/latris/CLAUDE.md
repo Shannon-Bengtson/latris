@@ -359,6 +359,13 @@ injects an explicit path via `Depends(get_project_root)`.
 - **Errors** map to statuses in one place (`server/app.py`): `ValueError`
   422, `LookupError` (`operations.errors.NotFoundError`) 404, `GitError`
   500, `LLMCallError` 502. Routes don't catch these themselves.
+- **Who is calling**: a request that passed the access-token check may
+  name its person in headers; `server/access.py` reads them into
+  `latris/caller.py`, and `repo/git.py` answers with that person before
+  the configured identity and hands git the same for each commit
+  (ARCHITECTURE.md → "Trust boundary"). Never read those headers anywhere
+  else, and never write an identity to `os.environ` or the project's git
+  configuration for a request: requests overlap.
 - **One writer per project**: an app-wide dependency holds
   `operations/write_lock` for every mutating request; the LLM call
   sites release it while waiting on the model.

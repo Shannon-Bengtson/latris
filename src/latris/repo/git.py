@@ -14,6 +14,8 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+from latris import caller
+
 DEFAULT_BRANCH = "main"
 
 # Bound network git operations (clone/fetch/push/pull) so a dead connection
@@ -83,11 +85,22 @@ def run_git(
     no terminal to answer one, so a prompt would hang forever. ``timeout``
     (seconds) bounds the call and surfaces as ``GitError`` on expiry; callers
     doing network I/O pass :data:`NETWORK_TIMEOUT`.
+
+    When the request running now is from a person (:mod:`latris.caller`), git is told so for this one
+    process, in the environment handed to it: whatever commit it makes (a change, a merge, a revert) has
+    that person as author and committer. Nothing is written to this process's environment or to the
+    project's git configuration, so another request, running at the same moment, is never affected.
     """
     ensure_git_available()
     cmd = ["git", *args]
     run_env = dict(env) if env is not None else os.environ.copy()
     run_env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    carried = caller.person()
+    if carried is not None:
+        name, email = carried
+        run_env.update(
+            GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email, GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email
+        )
     try:
         result = subprocess.run(
             cmd,
@@ -112,10 +125,13 @@ def run_git(
 def get_effective_identity(cwd: Path | None = None) -> tuple[str, str]:
     """Return the (name, email) git will actually use for a commit.
 
-    Resolution order matches git's own: env vars override config; config is
-    read with local-repo precedence over global when ``cwd`` points inside a
-    repo.
+    The person the request running now is from comes first (:mod:`latris.caller`; :func:`run_git` hands
+    git the same). Otherwise the resolution order matches git's own: env vars override config; config is
+    read with local-repo precedence over global when ``cwd`` points inside a repo.
     """
+    carried = caller.person()
+    if carried is not None:
+        return carried
     name = os.environ.get("GIT_AUTHOR_NAME") or os.environ.get("GIT_COMMITTER_NAME") or ""
     email = os.environ.get("GIT_AUTHOR_EMAIL") or os.environ.get("GIT_COMMITTER_EMAIL") or ""
     if name and email:
@@ -135,8 +151,12 @@ def get_effective_identity(cwd: Path | None = None) -> tuple[str, str]:
 
 
 def ensure_identity(cwd: Path | None = None) -> tuple[str, str]:
-    """Verify a usable identity is available. Raise ``IdentityError`` otherwise."""
+    """Verify a usable identity is available. Raise ``IdentityError`` otherwise.
+
+    The person a request carries is held to the same guard as a configured one."""
     name, email = get_effective_identity(cwd)
+    if caller.person() is not None:
+        return _ensure_carried(name, email)
     if not name:
         raise IdentityError('git user.name is not set. Run: git config --global user.name "Your Name"')
     if not email:
@@ -150,6 +170,23 @@ def ensure_identity(cwd: Path | None = None) -> tuple[str, str]:
             f"git user.email '{email}' looks generic. Set a real email: "
             'git config --global user.email "you@example.com"'
         )
+    return name, email
+
+
+def _ensure_carried(name: str, email: str) -> tuple[str, str]:
+    """The guard, for the person a request says it is from: the same refusals, worded for whoever set the
+    headers, since no ``git config`` would change them."""
+    problem = None
+    if not name.strip():
+        problem = f"no name. Send it in the {caller.PERSON_NAME_HEADER} header"
+    elif not email.strip():
+        problem = f"no email. Send it in the {caller.PERSON_EMAIL_HEADER} header"
+    elif name.strip().lower() in GENERIC_NAMES:
+        problem = f"a name that looks generic ('{name}'). Send their own in the {caller.PERSON_NAME_HEADER} header"
+    elif email.strip().lower() in GENERIC_EMAILS:
+        problem = f"an email that looks generic ('{email}'). Send their own in the {caller.PERSON_EMAIL_HEADER} header"
+    if problem:
+        raise IdentityError(f"the person this request is from has {problem}.")
     return name, email
 
 

@@ -1,11 +1,15 @@
 """Shared actor resolution for operations that record human provenance.
 
-Most operations stamp the responsible human by reading the configured git
-identity. This is the single home for that ``ensure_identity`` → ``HumanActor``
-step, replacing the per-module ``_author`` copies.
+Most operations stamp the responsible human by reading the git identity:
+the person the request running now is from, when the server was told
+(:mod:`latris.caller`), and the configured identity otherwise. This is the
+single home for that ``ensure_identity`` → ``HumanActor`` step, replacing
+the per-module ``_author`` copies.
 
 Note: ``analysis_runs`` and ``datasets`` deliberately use different identity
 sources (``get_effective_identity`` / ``head_author``); they do not use this.
+``get_effective_identity`` answers with a request's person first, as
+``ensure_identity`` does.
 """
 
 from __future__ import annotations
@@ -37,7 +41,8 @@ def written_by_person(name: str | None) -> Iterator[None]:
 
 
 def author(root: Path) -> HumanActor:
-    """The responsible human: the configured git identity, or the person an import says wrote it."""
+    """The responsible human: the person an import says wrote it, else the person the request running now
+    is from, else the configured git identity (``git.ensure_identity`` answers with the last two)."""
     carried = _WRITTEN_BY.get()
     if carried:
         return HumanActor(name=carried)
