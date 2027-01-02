@@ -88,6 +88,7 @@ def test_a_session_end_to_end(project: Path) -> None:
     assert (line["title"], line["phase"], line["participants"], line["activities"], line["answered"]) == (
         "Workshop", "closed", 3, 2, 4)
     text = runner.invoke(app, ["session", "show", "Workshop"]).output
+    assert "asks: Workload → Burnout (confidence)" in text  # a thing is shown by its name, stored by its ID
     assert "Ana Ruiz: Sleep" in text and "Ben Ode: 4 “Fairly sure.” because Last winter's rota." in text
 
 

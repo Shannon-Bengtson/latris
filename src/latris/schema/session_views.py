@@ -56,4 +56,7 @@ class SessionShown(SchemaModel):
 
     session: Session
     answers: list[ActivityAnswers] = Field(default_factory=list)
+    # What each thing the session names by ID is called now: the targets its activities ask about, and
+    # the two ends of a link given as an answer.
+    names: dict[str, str] = Field(default_factory=dict)
     log: list[LogLine] | None = None

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from latris.operations import sessions as record
+from latris.operations.targets import name_of, names
 from latris.repo import git
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
@@ -35,7 +36,12 @@ def show_session(session: str, *, log: bool = False, root: Path | None = None) -
     """One session in full. With ``log``, the commits its commands made."""
     paths = require_project(root)
     found = record.find_session(record.load(paths), session)
+    answers = record.answers(found, record.contributions(paths))
+    named = {ask.target_id for activity in found.activities for ask in activity.asks if ask.target_id}
+    for said in (c.answer for a in answers for c in a.contributions):
+        named |= {i for i in (getattr(said, "from_id", None), getattr(said, "to_id", None)) if i}
+    known = names(paths) if named else {}
     return SessionShown(
-        session=found, answers=record.answers(found, record.contributions(paths)),
+        session=found, answers=answers, names={i: name_of(i, paths, known=known) for i in sorted(named)},
         log=session_log(paths, found.id) if log else None,
     )

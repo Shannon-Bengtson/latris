@@ -12783,7 +12783,7 @@ give 55.0.'}] · output · commit a1d260efce
 ### `latris data step combine heart-corrected checked corrected --sample 3 --listed 3`
 
 ```
-draft draft_01KE78EWRWSESKYFN10FTDK1F4 — one step in place of checked, corrected
+draft draft_01KE78EWS43D0GJJ8Y8W425X7A — one step in place of checked, corrected
 in heart-corrected · human-direct
   corrected runs steps/set_cells.py:set_cells · reads table←means · settings 
 key=age_band, edits=[{'key': 30, 'column': 'band_mean', 'value': 50.0, 
@@ -12795,11 +12795,11 @@ output
 (sha256:8adc38728fb80f2fcd0900656fe35ddd766be5b552f7792926446276743644b7)
 
 Nothing is recorded or committed. Keep it, replacing those steps: latris data 
-step keep draft_01KE78EWRWSESKYFN10FTDK1F4 · or discard it: latris data step 
-discard draft_01KE78EWRWSESKYFN10FTDK1F4
+step keep draft_01KE78EWS43D0GJJ8Y8W425X7A · or discard it: latris data step 
+discard draft_01KE78EWS43D0GJJ8Y8W425X7A
 ```
 
-### `latris data step keep draft_01KE78EWRWSESKYFN10FTDK1F4`
+### `latris data step keep draft_01KE78EWS43D0GJJ8Y8W425X7A`
 
 ```
 kept corrected runs steps/set_cells.py:set_cells · reads table←means · settings 
@@ -12807,7 +12807,7 @@ key=age_band, edits=[{'key': 30, 'column': 'band_mean', 'value': 50.0,
 'rationale': 'An example of a second correction: the forms for the thirties give
 50.0.'}, {'key': 20, 'column': 'band_mean', 'value': 55.0, 'rationale': 'An 
 example of a hand correction: the paper forms for the twenties give 55.0.'}] · 
-output · commit 411522cbe9
+output · commit e7ac5285ca
 ```
 
 ### `latris data recipe show heart-corrected`
@@ -12921,7 +12921,7 @@ _Naming the column each time is how every analysis was told its data. A binding 
 
 ```
 bound Exercise: column exercise_hours of heart-by-age/relative (hours) 
-(binding_01KE78EWS3P7EKWKZB02XHX84W) · commit 11eb543748
+(binding_01KE78EWSB1GXJ5VARCA4JXKGE) · commit 11eb543748
   Analyses and tests of this data now read that column for the factor. Accept it
 with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
 --target <id>`.
@@ -12937,7 +12937,7 @@ exercise_hours, Heart health, Grip strength, age_band, band_mean, above_band)
 ### `latris data binding list`
 
 ```
-01KE78EWS3  Exercise: column exercise_hours of heart-by-age/relative (hours)  
+01KE78EWSB  Exercise: column exercise_hours of heart-by-age/relative (hours)  
 (proposed)
 ```
 
@@ -12972,13 +12972,13 @@ for reasons unrelated to the outcome.
 
 _A binding is a part of the project like a step or a dataset. Accepting the output as the measure of the factor is a sign-off about the binding, and it covers the binding, the step that makes the output, every step upstream of it and the datasets they start from: change any of them and the acceptance no longer stands. `check integrity` reports a binding whose column the output has lost._
 
-### `latris signoff add Hours of exercise as the survey asked for them --role Lead modeller --target binding_01KE78EWS3P7EKWKZB02XHX84W`
+### `latris signoff add Hours of exercise as the survey asked for them --role Lead modeller --target binding_01KE78EWSB1GXJ5VARCA4JXKGE`
 
 ```
-recorded signoff signoff_01KE78EWS43D0GJJ8Y8W425X7A · commit 3325324918
+recorded signoff signoff_01KE78EWSC7G7EKNNY5FPRM93R · commit 665abb2ca6
 ```
 
-### `latris provenance binding_01KE78EWS3P7EKWKZB02XHX84W`
+### `latris provenance binding_01KE78EWSB1GXJ5VARCA4JXKGE`
 
 ```
 Exercise: column exercise_hours of heart-by-age/relative (hours)    written by a person · signed off
@@ -13073,7 +13073,7 @@ _Sign-offs follow one rule. Something a person made (a factor, a step, a dataset
 ### `latris signoff add The model and the data it rests on --role Lead modeller`
 
 ```
-recorded signoff signoff_01KE78EWS6E8J4X15SQ80ZJM11 · commit 46fd6200ad
+recorded signoff signoff_01KE78EWSERN6R8K42QJXPBDMY · commit 46fd6200ad
 ```
 
 ### `latris provenance --model`
@@ -13089,7 +13089,7 @@ _A factor has one binding. Binding a bound factor changes that binding: it keeps
 
 ```
 bound Age: column age_band of heart-by-age/relative 
-(binding_01KE78EWS8JQ1N2AMT2TA1B0Y7) · commit 8baf258a17
+(binding_01KE78EWSG0K83CGCF790SEYPX) · commit 8baf258a17
   Analyses and tests of this data now read that column for the factor. Accept it
 with a sign-off naming it by that ID: `latris signoff add "…" --role "…" 
 --target <id>`.
@@ -13108,7 +13108,7 @@ the model
 
 ```
 changed the binding to Age: column Age of heart-by-age/relative 
-(binding_01KE78EWS8JQ1N2AMT2TA1B0Y7) · commit 82d8988ea9
+(binding_01KE78EWSG0K83CGCF790SEYPX) · commit 82d8988ea9
   The factor was bound already: this is that binding, with what was recorded 
 about it. It is no longer checked, and a sign-off about it no longer stands.
   Analyses and tests of this data now read that column for the factor. Accept it
@@ -13119,16 +13119,16 @@ with a sign-off naming it by that ID: `latris signoff add "…" --role "…"
 ### `latris data binding list`
 
 ```
-01KE78EWS3  Exercise: column exercise_hours of heart-by-age/relative (hours)  
+01KE78EWSB  Exercise: column exercise_hours of heart-by-age/relative (hours)  
 (accepted)
-01KE78EWS8  Age: column Age of heart-by-age/relative  (proposed)
+01KE78EWSG  Age: column Age of heart-by-age/relative  (proposed)
 ```
 
 ### `latris data bind Age heart-by-age/relative --column Age`
 
 ```
 error: Age: column Age of heart-by-age/relative is the binding already 
-(binding_01KE78EWS8JQ1N2AMT2TA1B0Y7): nothing to change
+(binding_01KE78EWSG0K83CGCF790SEYPX): nothing to change
 ```
 
 _One that is no longer wanted is removed, named by its ID or by its factor._
@@ -13136,7 +13136,7 @@ _One that is no longer wanted is removed, named by its ID or by its factor._
 ### `latris data binding remove Age`
 
 ```
-removed binding binding_01KE78EWS8JQ1N2AMT2TA1B0Y7 · commit 9745aaff1c
+removed binding binding_01KE78EWSG0K83CGCF790SEYPX · commit 9745aaff1c
 ```
 
 _Robust (HC3) standard errors are the default. Most textbooks report the classical model-based ones; --se model gives those, recorded beside the robust estimate._
@@ -13247,18 +13247,18 @@ External estimate of the effect of Exercise on Heart health (IPW, R 4.4,
 WeightIt 1.3): 1.98 points per hour (95% CI 1.84 to 2.12).
 Latris's own estimate (linear regression, model-based errors): 1.952 (95% CI 
 1.829 to 2.075)
-recorded, not yet checked · run analysis-run_01KE78EWSA7K04EG438B4C5Q6N · commit
+recorded, not yet checked · run analysis-run_01KE78EWSJ9WGTSX4D3NVACPE2 · commit
 0d0d8a95c8
 Once you have checked how it was made: latris mature review 
-analysis-run_01KE78EWSA7K04EG438B4C5Q6N
+analysis-run_01KE78EWSJ9WGTSX4D3NVACPE2
 ```
 
 _A person who has checked how it was made checks the result, as they check anything else._
 
-### `latris mature review analysis-run_01KE78EWSA7K04EG438B4C5Q6N`
+### `latris mature review analysis-run_01KE78EWSJ9WGTSX4D3NVACPE2`
 
 ```
-checked analysis-run_01KE78EWSA7K04EG438B4C5Q6N · commit c730ca2750
+checked analysis-run_01KE78EWSJ9WGTSX4D3NVACPE2 · commit cda43a7661
 ```
 
 _The estimate becomes interpretation claims, with its assumptions stated beside it._
@@ -13282,7 +13282,7 @@ initialised 10 section(s) · commit 0fdf3d48f6
 ### `latris interpret show assumptions_limitations --model-type dag`
 
 ```
-assumptions_limitations (dag) · interpret-section_01KE78EWSJ9WGTSX4D3NVACPE2 · 
+assumptions_limitations (dag) · interpret-section_01KE78EWST57837WCGM1J27D5K · 
 state=claims_only
 
 Claims
@@ -13303,14 +13303,14 @@ _A DAG can be wrong, and data can show it. Where no open path joins two factors 
 ### `latris node add Grip strength --kind variable`
 
 ```
-added variable Grip strength (node_01KE78EWT06SFYMBJHX7WDVQT8) · commit 
+added variable Grip strength (node_01KE78EWT8KZF4PP9BZQDP6A1A) · commit 
 a1b809eaa3
 ```
 
 ### `latris edge add Age Grip strength`
 
 ```
-added edge edge_01KE78EWT1KWSN4683FXG0Y9FV (causal) · commit fc12750662
+added edge edge_01KE78EWT9B7821Z51F6SZP1EV (causal) · commit fc12750662
 ```
 
 ### `latris test implied`
@@ -13328,7 +13328,7 @@ Or every untested one: latris test add-implied --dataset D --max X --rationale
 
 ```
 With survey: Grip strength is independent of Exercise given Age: partial 
-correlation at most 0.1 in size  test_01KE78EWT2H1GCGQ1KVV8TYDXS
+correlation at most 0.1 in size  test_01KE78EWTAMFVW3G4SJMYXRPMJ
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Grip strength is independent of Exercise given Age: partial 
@@ -13336,7 +13336,7 @@ correlation at most 0.1 in size
   Why        A partial correlation under 0.1 is too small to change what we 
 adjust for.
 added · commit a702ec2f05 · run it with `latris test run 
-test_01KE78EWT2H1GCGQ1KVV8TYDXS`
+test_01KE78EWTAMFVW3G4SJMYXRPMJ`
 ```
 
 _With nothing held fixed the two are correlated through age, and the DAG implies no independence there, so that test is refused rather than recorded._
@@ -13355,7 +13355,7 @@ _One command writes a test for every independence the DAG implies that has none 
 
 ```
 With survey: Heart health is independent of Grip strength given Age, Exercise: 
-partial rank correlation at most 0.1 in size  test_01KE78EWT61V8JMC9FAK268VCK
+partial rank correlation at most 0.1 in size  test_01KE78EWTEFZ5YDHZ1E9Z3TFZ0
   implied-independence test of dag · not run
   Setup      survey
   Criterion  Heart health is independent of Grip strength given Age, Exercise: 
@@ -13371,13 +13371,13 @@ _A refutation tries to break the estimate: with the exercise column shuffled, th
 
 ```
 With survey, the treatment's column shuffled: the effect of Exercise on Heart 
-health vanishes  test_01KE78EWT8KZF4PP9BZQDP6A1A
+health vanishes  test_01KE78EWTGT3E44SWR1N2943R0
   refutation test of dag · not run
   Setup      survey, the treatment's column shuffled
   Criterion  the effect of Exercise on Heart health vanishes
   Why        A shuffled treatment can have no effect.
 added · commit 543304855a · run it with `latris test run 
-test_01KE78EWT8KZF4PP9BZQDP6A1A`
+test_01KE78EWTGT3E44SWR1N2943R0`
 ```
 
 ### `latris test run`
@@ -13406,24 +13406,24 @@ inconclusive  set_cells: no other cell changes  test_01KE78EWRK6AB5M0992DS1TG21
     The test could not be run: the step the test is of has been removed from its
 recipe
 passed  set_cells: the cell named by its key holds the new value  
-test_01KE78EWRYZ7DTT4MTCKCCQ4M0
+test_01KE78EWS6E8J4X15SQ80ZJM11
     It is 9.
-passed  set_cells: no other cell changes  test_01KE78EWS07FT5MZK6HCKQEEQM
+passed  set_cells: no other cell changes  test_01KE78EWS8JQ1N2AMT2TA1B0Y7
     It is 10.
 passed  With survey: Grip strength is independent of Exercise given Age: partial
-correlation at most 0.1 in size  test_01KE78EWT2H1GCGQ1KVV8TYDXS
+correlation at most 0.1 in size  test_01KE78EWTAMFVW3G4SJMYXRPMJ
     Partial correlation -0.017 (95% interval -0.079 to 0.045) on 1000 rows; the 
 test requires at most 0.1 in size. A linear measure: it can miss a dependence 
 that isn't a straight line.
 passed  With survey: Heart health is independent of Grip strength given Age, 
 Exercise: partial rank correlation at most 0.1 in size  
-test_01KE78EWT61V8JMC9FAK268VCK
+test_01KE78EWTEFZ5YDHZ1E9Z3TFZ0
     Partial rank correlation (Spearman) 0.019 (95% interval -0.043 to 0.081) on 
 1000 rows; the test requires at most 0.1 in size. A rank measure: it sees a 
 dependence that only rises or only falls, straight or not, and can miss one that
 rises and then falls.
 passed  With survey, the treatment's column shuffled: the effect of Exercise on 
-Heart health vanishes  test_01KE78EWT8KZF4PP9BZQDP6A1A
+Heart health vanishes  test_01KE78EWTGT3E44SWR1N2943R0
     Estimated effect 1.95155 (95% interval 1.83202 to 2.07108); with the 
 treatment's column shuffled (seed 0), -0.0190868 (95% interval -0.107409 to 
 0.0692359) on 1000 rows; no threshold was set, so the test asks only that this 
@@ -13436,19 +13436,19 @@ _If the DAG says income also drives both, and the survey didn't measure it, no u
 ### `latris node add Income --kind variable`
 
 ```
-added variable Income (node_01KE78EWV4RNAZFH0NS56KJYPM) · commit 6732b4744a
+added variable Income (node_01KE78EWVC25VSFVGPSTJBPH0J) · commit 6732b4744a
 ```
 
 ### `latris edge add Income Exercise`
 
 ```
-added edge edge_01KE78EWV56HNS9XJ764E284NV (causal) · commit b263d5e3a7
+added edge edge_01KE78EWVD63556WF9994DQZCE (causal) · commit b263d5e3a7
 ```
 
 ### `latris edge add Income Heart health`
 
 ```
-added edge edge_01KE78EWV6B3BSZFY6BTPAFJYN (causal) · commit 190f70fc86
+added edge edge_01KE78EWVE1WBMWKQYEV6T5QBH (causal) · commit 190f70fc86
 ```
 
 ### `latris analyse estimate Exercise Heart health --dataset survey --column Exercise=exercise_hours`
@@ -13461,10 +13461,10 @@ DAG. Measure one of: Income.
 
 _A result that is out of date can't be signed off: a sign-off about it couldn't stand while the DAG it relied on differs, so Latris refuses and says to run the analysis again._
 
-### `latris mature approve analysis-run_01KE78EWSA7K04EG438B4C5Q6N --role Lead analyst`
+### `latris mature approve analysis-run_01KE78EWSJ9WGTSX4D3NVACPE2 --role Lead analyst`
 
 ```
-error: result analysis-run_01KE78EWSA7K04EG438B4C5Q6N is out of date: the model 
+error: result analysis-run_01KE78EWSJ9WGTSX4D3NVACPE2 is out of date: the model 
 or the data it was computed from has changed since it was run, so a sign-off 
 about it couldn't stand. Run the analysis again and sign off the new result 
 (`latris results list` shows which results are out of date).
@@ -18181,7 +18181,7 @@ form: text · reasons: optional · rule: none
 2. Is air quality a cause here?  activity_01KE7E6006D7YST7GHXK1FBG0J
    round 1 · entered open · answers are each a participant's · form: probability
 · reasons: required · rule: none
-   asks: node_01KE6ME0T2EJEE6A3F6JE6G9BJ (existence)
+   asks: Air Quality Index (existence)
 ```
 
 ### `latris session reveal Kickoff workshop What is missing?`
@@ -18291,7 +18291,7 @@ a participant's · form: text · reasons: optional · rule: none
 2. Is air quality a cause here?  activity_01KE7E6006D7YST7GHXK1FBG0J
    round 1 · entered open · answers are each a participant's · form: probability
 · reasons: required · rule: none
-   asks: node_01KE6ME0T2EJEE6A3F6JE6G9BJ (existence)
+   asks: Air Quality Index (existence)
    - Dr. Smith: 0.9 “Almost certainly.” because 15 years of field monitoring.
    - Dr. Jones: 0.6 because Rural sites may differ. (superseded)
    - Dr. Jones: 0.7 because The rural monitors agree more than I thought.

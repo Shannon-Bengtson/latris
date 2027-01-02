@@ -16,12 +16,12 @@ def _sha(sha: str | None) -> str:
     return f" · commit [cyan]{sha[:10]}[/cyan]" if sha else ""
 
 
-def _asked(ask: Any) -> str:
+def _asked(ask: Any, names: dict[str, str]) -> str:
     if ask.structure:
         return "the model's structure"
     if ask.question is not None:
-        return ask.question
-    return f"{ask.target_id or 'the model'} ({ask.attribute})"
+        return str(ask.question)
+    return f"{names.get(ask.target_id, ask.target_id) if ask.target_id else 'the model'} ({ask.attribute})"
 
 
 def start(session: Any, sha: str | None) -> None:
@@ -84,7 +84,7 @@ def show(shown: Any) -> None:
         out(f"   round {act.round} · entered {entered} · answers are {whose} · form: {act.form} · reasons: "
             f"{act.reasons} · rule: {escape(act.rule)}", highlight=False)
         for ask in act.asks:
-            out(f"   asks: {escape(_asked(ask))}", highlight=False)
+            out(f"   asks: {escape(_asked(ask, shown.names))}", highlight=False)
         if said.hidden:
             out(f"   {said.answered} answers from {said.participants} participants, not revealed yet",
                 highlight=False)
@@ -97,7 +97,8 @@ def show(shown: Any) -> None:
             relayed = ""
             if c.agent and not c.checked:
                 relayed = f" [yellow](relayed by {escape(c.agent)}, unchecked)[/yellow]"
-            out(f"   - {escape(who)}: {escape(_said(c.answer))}{words}{why}{state}{relayed}", highlight=False)
+            given = _said(c.answer, lambda i: shown.names.get(i, i))
+            out(f"   - {escape(who)}: {escape(given)}{words}{why}{state}{relayed}", highlight=False)
     if shown.log is not None:
         out("\n[bold]Log[/bold]")
         for line in shown.log:
