@@ -1,4 +1,5 @@
-"""Equation model: formulas with units, the valid range, scenarios, sweep, Monte Carlo, and the project surfaces."""
+"""Equation model: formulas with units, the valid range, scenarios, sweep, Monte Carlo, the tornado and global
+sensitivity on its ranges, and the project surfaces."""
 
 from __future__ import annotations
 
@@ -459,7 +460,7 @@ def test_routes(built):
 
     # The generic analysis surface (the app's forms) lists and runs this type's analyses too.
     kinds = {a["analysis"] for a in c.get("/api/analyses", params={"model_type": "equation_model"}).json()["analyses"]}
-    assert kinds == {"eq_evaluate", "eq_sweep", "eq_monte_carlo"}
+    assert kinds == {"eq_evaluate", "eq_sweep", "eq_monte_carlo", "eq_tornado", "eq_gsa"}
     assert c.get("/api/analyses/choices", params={"model_type": "equation_model"}).json()["scenarios"] == ["Flood"]
 
 
@@ -520,6 +521,135 @@ def test_cli(project):
     data = json.loads(runner.invoke(app, ["--json", "eq", "show"]).stdout)["result"]
     assert {q["role"] for q in data["quantities"]} == {"input", "parameter", "computed", "output"}
     assert data["problems"][0]["kind"] == "eq_unknown_reference"
+
+
+# ── ranking the inputs: the tornado and global sensitivity (#576) ────
+
+
+@pytest.fixture
+def manning(tmp_path: Path, git_identity, monkeypatch):
+    """The library's Manning channel (``replications/manning-channel``), two of its values given a range."""
+    from latris.operations import library
+
+    root = tmp_path / "manning"
+    library.new_project("manning-channel", root)
+    monkeypatch.chdir(root)
+    ranges.set_range("equation_model", "Flow depth", "uniform", {"min": 1.0, "max": 1.4}, rationale="gauge reading",
+                     root=root)
+    ranges.set_range("equation_model", "Roughness", "triangular", {"min": 0.025, "mode": 0.035, "max": 0.05},
+                     rationale="natural streams of this kind", root=root)
+    return root
+
+
+def test_the_ranked_analyses_are_recorded_on_the_manning_channel(manning):
+    """Each of the three methods gives a recorded result, and the command and the route give the same JSON."""
+    import json
+
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.operations import analyse_step
+    from latris.operations.analysis_results import get_result
+    from latris.server.app import create_app
+
+    assert analyse_step.methods("sensitivity", "equation_model") == ["sweep", "sobol", "morris", "tornado"]
+    client, runner = TestClient(create_app(project_root=manning)), CliRunner()
+    for method, kind, n in (("tornado", "eq-tornado", None), ("sobol", "eq-gsa", 64), ("morris", "eq-gsa", 8)):
+        options = {"n": n} if n else {}
+        out = analyse_step.analyse("sensitivity", method=method, options_given=options, root=manning)
+        assert out["result_kind"] == kind and out["run_id"] and out["commit_sha"]
+        run, recorded = get_result(out["run_id"], root=manning)
+        assert run.result_kind == kind and recorded == out["result"] and recorded["model_type"] == "equation_model"
+        assert recorded["primary"] == "Discharge" and recorded["fixed"] == ["Bed slope", "Channel width"]
+        ranked = ([r["label"] for r in recorded["parameters"]] if method == "tornado" else
+                  [r["input"] for r in recorded["outputs"][0]["indices"]])
+        assert sorted(ranked) == ["Flow depth", "Roughness"]
+        # the command and the route, neither recording: the same answer
+        args = ["--json", "analyse", "sensitivity", "-m", method, "--no-record", *(["-n", str(n)] if n else [])]
+        said = runner.invoke(app, args)
+        assert said.exit_code == 0, said.output
+        route = client.post("/api/analysis/sensitivity", json={"method": method, "record": False, **options})
+        assert route.status_code == 200, route.text
+        assert json.loads(said.stdout)["result"] == route.json()["result"]
+        assert route.json()["result"]["result"] == recorded
+    tornado = get_result(analyse_step.analyse("sensitivity", method="tornado", root=manning)["run_id"],
+                         root=manning)[1]
+    assert tornado["baseline"] == pytest.approx(8.223, abs=5e-4)  # the replication's own discharge
+    top = tornado["parameters"][0]
+    assert top["swing"] == pytest.approx(abs(top["result_high"] - top["result_low"])) and top["swing"] > 0
+    md = Path(manning, "out.md")
+    assert runner.invoke(app, ["export", "md", "--no-ai", "-o", str(md)]).exit_code == 0
+    report = md.read_text(encoding="utf-8")
+    assert "tornado of Discharge" in report and "Equation model: global sensitivity of Discharge" in report
+
+
+def test_the_sweep_and_the_monte_carlo_are_what_they_were(manning):
+    """Declaring the problem changes neither: the sweep is still what the step runs with no method named, and
+    the shared commands give what the model's own functions give."""
+    from latris.operations import analyse_step
+
+    swept = eq.sweep(input="Flow depth", steps=7, root=manning)
+    for method in (None, "sweep"):  # with no method it is the sweep, as before the type had other methods
+        out = analyse_step.analyse("sensitivity", method=method, options_given={"input": "Flow depth", "steps": 7},
+                                   record=False, root=manning)
+        assert out["result_kind"] == "eq-sweep" and out["result"] == swept
+    assert swept["reference"]["y"] == pytest.approx(8.223, abs=5e-4)
+    mc = eq.monte_carlo(runs=200, seed=5, root=manning)
+    out = analyse_step.analyse("uncertainty", options_given={"runs": 200, "seed": 5}, record=False, root=manning)
+    assert out["result_kind"] == "eq-monte-carlo" and out["result"] == mc
+    assert mc["quantity"] == "value" and mc["evaluated"] == 200  # the Monte Carlo's own problem is unchanged
+
+
+def test_sobol_indices_against_their_closed_form(small):
+    """Y = A·B + C with independent inputs has exact indices: with means m and variances v,
+    V = vA·mB² + vB·mA² + vA·vB + vC; A alone explains vA·mB², and A with B the product term vA·vB besides."""
+    from latris.operations import global_sensitivity as gs
+
+    eq.set_value("X", 2.0, "dimensionless", role="input", root=small)  # A ~ uniform(1, 3)
+    eq.set_value("Z", 3.0, "dimensionless", role="parameter", root=small)  # B ~ uniform(2, 4)
+    node_ops.add_node("C", root=small)
+    eq.set_value("C", 0.0, "dimensionless", role="input", root=small)  # C ~ normal(0, 1.5)
+    eq.set_formula("Y", "x * z + c", "dimensionless", role="output", root=small)
+    ranges.set_range("equation_model", "X", "uniform", {"min": 1, "max": 3}, root=small)
+    ranges.set_range("equation_model", "Z", "uniform", {"min": 2, "max": 4}, root=small)
+    ranges.set_range("equation_model", "C", "normal", {"mean": 0, "sd": 1.5}, root=small)
+    m_a, m_b, v_a, v_b, v_c = 2.0, 3.0, 2 ** 2 / 12, 2 ** 2 / 12, 1.5 ** 2
+    total = v_a * m_b ** 2 + v_b * m_a ** 2 + v_a * v_b + v_c
+    exact = {"X": (v_a * m_b ** 2 / total, (v_a * m_b ** 2 + v_a * v_b) / total),
+             "Z": (v_b * m_a ** 2 / total, (v_b * m_a ** 2 + v_a * v_b) / total),
+             "C": (v_c / total, v_c / total)}
+    p = gs.analyse("equation_model", method="sobol", n=4096, seed=11, root=small)
+    main = p["outputs"][0]
+    assert p["primary"] == main["output"] == "Y" and p["runs"] == 4096 * 5
+    assert main["variance"] == pytest.approx(total, rel=0.03) and main["mean"] == pytest.approx(m_a * m_b, abs=0.05)
+    got = {r["input"]: (r["S1"], r["ST"]) for r in main["indices"]}
+    assert set(got) == set(exact)
+    for name, (s1, st) in exact.items():  # within 0.02 of the exact share, at 4096 base samples
+        assert got[name][0] == pytest.approx(s1, abs=0.02), name
+        assert got[name][1] == pytest.approx(st, abs=0.02), name
+    assert [r["input"] for r in main["indices"]] == ["X", "C", "Z"]  # ranked by the total index
+    assert gs.record(p, root=small)[1]
+
+
+def test_a_value_the_formulas_cannot_take_stops_the_ranked_analyses(project):
+    """The Monte Carlo leaves such a draw out and counts it; a design no run can be dropped from is refused."""
+    from latris.operations import global_sensitivity as gs
+    from latris.operations import tornado
+
+    _build(project)
+    ranges.set_range("equation_model", "Roughness", "uniform", {"min": 0.03, "max": 0.04}, root=project)
+    with pytest.raises(ValueError, match="needs at least two inputs with a range"):
+        gs.analyse("equation_model", root=project)
+    assert tornado.analyse("equation_model", root=project)["parameters"][0]["label"] == "Roughness"
+    ranges.set_range("equation_model", "Slope", "uniform", {"min": -0.002, "max": 0.002}, root=project)  # SQRT
+    assert eq.monte_carlo(runs=200, root=project)["evaluated"] < 200
+    for run in (lambda: gs.analyse("equation_model", n=16, root=project),
+                lambda: gs.analyse("equation_model", method="morris", n=4, root=project),
+                lambda: tornado.analyse("equation_model", root=project)):
+        with pytest.raises(ValueError, match="needs every run, so narrow the range, or run the Monte Carlo") as e:
+            run()
+        assert not isinstance(e.value, EquationError)
 
 
 # ── regressions ──────────────────────────────────────────────────────

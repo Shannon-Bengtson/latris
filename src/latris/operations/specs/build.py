@@ -180,7 +180,7 @@ def build(inp: BuildInput, ctx: OpContext) -> Done[BuildResult | BuildPreview]:
       outcome, dataset, adjust, columns, estimator | mcda_analyse |
       ach_analyse | dt_analyse | markov_analyse | dt_psa | markov_psa |
       argument_analyse | ft_gsa | bt_gsa | et_gsa | dt_gsa | markov_gsa |
-      sd_gsa | bn_gsa | eq_evaluate | eq_sweep: input, target, low, high,
+      sd_gsa | bn_gsa | eq_gsa | eq_evaluate | eq_sweep: input, target, low, high,
       steps | eq_monte_carlo)
       + its options — run and recorded after building, so the report shows them
 

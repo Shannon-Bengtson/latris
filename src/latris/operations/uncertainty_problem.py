@@ -3,9 +3,7 @@
 Each model type whose values can carry a range declares a :class:`ProblemSource` on its formalism
 (``Formalism.problem``); the analyses read it from there and name no type themselves. Global
 sensitivity (``operations/global_sensitivity.py``) and Monte Carlo (``operations/monte_carlo.py``) read
-it; latris#151 moves the one-at-a-time tornado onto it too. (The equation model builds its problem in
-``operations/equation_model.uncertainty_problem`` and doesn't declare it yet: global sensitivity would then
-be offered for it, which needs its own result kind.)
+it, and so does the one-at-a-time tornado (``operations/tornado.py``) for a type with none of its own.
 """
 
 from __future__ import annotations

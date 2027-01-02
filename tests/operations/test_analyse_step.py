@@ -17,6 +17,7 @@ def test_every_sensitivity_kind_says_its_methods_and_no_type_offers_one_twice():
         assert all(k.methods for k in kinds), mt
         offered = [m for k in kinds for m in k.methods]
         assert len(offered) == len(set(offered)), (mt, offered)
+        assert sum(k.without_method for k in kinds) <= 1, mt  # at most one runs when no method is named
 
 
 def test_each_type_has_one_uncertainty_analysis():
@@ -27,7 +28,11 @@ def test_each_type_has_one_uncertainty_analysis():
 def test_picking_a_method():
     assert analyse_step.pick("sensitivity", "fault_tree", "tornado").kind == "ft-tornado"
     assert analyse_step.pick("sensitivity", "fault_tree", "morris").kind == "ft-gsa"
-    assert analyse_step.pick("sensitivity", "equation_model").kind == "eq-sweep"  # its only one
+    # the one of its several that declares it runs when no method is named (it was once its only one)
+    assert analyse_step.pick("sensitivity", "equation_model").kind == "eq-sweep"
+    assert analyse_step.pick("sensitivity", "equation_model", "sweep").kind == "eq-sweep"
+    assert analyse_step.pick("sensitivity", "equation_model", "tornado").kind == "eq-tornado"
+    assert analyse_step.pick("sensitivity", "equation_model", "sobol").kind == "eq-gsa"
     with pytest.raises(ValueError, match=r"say which method \(--method\): sobol, morris, tornado"):
         analyse_step.pick("sensitivity", "fault_tree")
     with pytest.raises(ValueError, match="no method 'sweep'.*offers sobol, morris, tornado"):
