@@ -154,3 +154,98 @@ def test_remove_many_route(project: Path) -> None:
     assert client.post("/api/history/undo").status_code == 200
     assert sorted(n["label"] for n in client.get("/api/nodes").json()) == ["A", "B"]
     assert client.post("/api/nodes/remove", json={}).status_code == 422
+
+
+# --- Two people in one project: each steps through their own actions ------------------------------------------
+
+
+def _as(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """From here on, the person writing (and asking for undo) is ``name``."""
+    email = f"{name.lower()}@example.invalid"
+    for var, value in (
+        ("GIT_AUTHOR_NAME", name),
+        ("GIT_AUTHOR_EMAIL", email),
+        ("GIT_COMMITTER_NAME", name),
+        ("GIT_COMMITTER_EMAIL", email),
+    ):
+        monkeypatch.setenv(var, value)
+
+
+@pytest.fixture
+def shared(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Three factors far enough apart in their file that renaming one doesn't touch the lines of another."""
+    for label in ("X", "Y", "Z"):
+        node_ops.add_node(label, root=project)
+    return project
+
+
+def test_each_persons_undo_takes_back_their_own_latest_action(shared: Path, monkeypatch) -> None:
+    _as(monkeypatch, "Alice")
+    node_ops.rename_node("X", "X1", root=shared)
+    _as(monkeypatch, "Bob")
+    node_ops.rename_node("Z", "Z1", root=shared)
+    _as(monkeypatch, "Alice")
+    assert "X1" in history_ops.status(shared).undo
+    _, subject = history_ops.undo(shared)
+    assert "X1" in subject
+    assert _labels(shared) == {"X", "Y", "Z1"}  # Bob's rename is still there
+    with pytest.raises(history_ops.NothingToUndo):  # Alice has nothing more of her own to undo
+        history_ops.undo(shared)
+    _as(monkeypatch, "Bob")
+    assert "Z1" in history_ops.status(shared).undo
+    history_ops.undo(shared)
+    assert _labels(shared) == {"X", "Y", "Z"}
+
+
+def test_someone_elses_action_leaves_your_redo(shared: Path, monkeypatch) -> None:
+    _as(monkeypatch, "Alice")
+    node_ops.rename_node("X", "X1", root=shared)
+    history_ops.undo(shared)
+    _as(monkeypatch, "Bob")
+    node_ops.rename_node("Z", "Z1", root=shared)
+    assert history_ops.status(shared).redo is None  # Bob undid nothing
+    _as(monkeypatch, "Alice")
+    assert "X1" in history_ops.status(shared).redo
+    history_ops.redo(shared)
+    assert _labels(shared) == {"X1", "Y", "Z1"}
+    # Her own new action still clears her redo.
+    history_ops.undo(shared)
+    node_ops.rename_node("Y", "Y1", root=shared)
+    assert history_ops.status(shared).redo is None
+
+
+def test_an_undo_blocked_by_someone_elses_change_names_them(shared: Path, monkeypatch) -> None:
+    _as(monkeypatch, "Alice")
+    node_ops.rename_node("X", "X1", root=shared)
+    _as(monkeypatch, "Bob")
+    node_ops.rename_node("X1", "X2", root=shared)
+    _as(monkeypatch, "Alice")
+    before = _count(shared)
+    with pytest.raises(history_ops.CannotUndo) as err:
+        history_ops.undo(shared)
+    message = str(err.value)
+    assert "Bob" in message and '"X1" → "X2"' in message
+    assert _count(shared) == before and _labels(shared) == {"X2", "Y", "Z"}  # nothing changed
+
+
+def test_the_route_answers_for_the_caller(shared: Path, monkeypatch) -> None:
+    client = TestClient(create_app(project_root=shared))
+    _as(monkeypatch, "Alice")
+    node_ops.rename_node("X", "X1", root=shared)
+    _as(monkeypatch, "Bob")
+    node_ops.rename_node("Z", "Z1", root=shared)
+    assert "Z1" in client.get("/api/history").json()["undo"]
+    _as(monkeypatch, "Alice")
+    assert "X1" in client.get("/api/history").json()["undo"]
+    node_ops.rename_node("X1", "X2", root=shared)
+    history_ops.undo(shared)
+    _as(monkeypatch, "Bob")
+    node_ops.rename_node("Z1", "Z2", root=shared)
+    _as(monkeypatch, "Alice")
+    node_ops.rename_node("X1", "X3", root=shared)
+    _as(monkeypatch, "Bob")
+    r = client.post("/api/history/undo")
+    assert r.status_code == 200 and "Z2" in r.json()["action"]
+    r = client.post("/api/history/undo")
+    assert r.status_code == 200 and "Z1" in r.json()["action"]
+    assert _labels(shared) == {"X3", "Y", "Z"}

@@ -766,7 +766,20 @@ Where the steps are is read from the log, so it needs no state of its own:
 - a merge, the commit that created an alternative, and the first commit are
   floors undo doesn't pass.
 
-The server exposes `GET /api/history` (what undo and redo would do next),
+Undo is per person. The steps are the caller's own commits (the person
+`operations/_actor.author` names, told apart by their email, or by their name
+when they have none): another person's actions are skipped, so one person's
+undo never takes back a colleague's work, and a colleague's new action leaves
+the caller's redo as it was. A bookkeeping commit belongs to the action before
+it only when that action is the caller's. Alone in a project, every action is
+the caller's and nothing differs. When someone else's later change builds on
+the action to undo, so that it can't be reverted cleanly, undo refuses
+(`CannotUndo`, 409 from the route) and names who made the newest later change to
+the same files and what it was; nothing is committed. The revert is git's, line
+by line: two changes close together in one file (two factors added one after the
+other, say) can't be taken back apart.
+
+The server exposes `GET /api/history` (what the caller's undo and redo would do next),
 `POST /api/history/undo` and `POST /api/history/redo`; Ctrl+Z / Ctrl+Shift+Z
 in the app call them and re-read the state.
 

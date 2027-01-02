@@ -21,7 +21,7 @@ for _group in ("log", "status", "diff"):
 
 
 class HistoryState(Response):
-    """What undo and redo would do next: each the action's description, or None when there is none."""
+    """What the caller's undo and redo would do next: each the action's description, or None when there is none."""
 
     undo: str | None
     redo: str | None
@@ -42,13 +42,14 @@ def _status(root: Root) -> dict[str, str | None]:
 
 @router.get("")
 def history_status(root: Root) -> HistoryState:
-    """What undo and redo would do next: the action's description, or null when there is none."""
+    """What the caller's undo and redo would do next: the action's description, or null when there is none."""
     return HistoryState(**_status(root))
 
 
 @router.post("/undo")
 def undo(root: Root) -> Stepped:
-    """Take back the last action (a new commit; nothing is rewritten). Repeat to step further back."""
+    """Take back the caller's last action (a new commit; nothing is rewritten). Repeat to step further back.
+    409 when there is none, or when a later change (the message names whose) builds on it."""
     try:
         sha, subject = history_ops.undo(root)
     except (history_ops.NothingToUndo, history_ops.CannotUndo) as exc:
@@ -58,7 +59,8 @@ def undo(root: Root) -> Stepped:
 
 @router.post("/redo")
 def redo(root: Root) -> Stepped:
-    """Put back the last action undone. A new action after an undo leaves nothing to redo."""
+    """Put back the caller's last action undone. Their own new action leaves nothing to redo; another
+    person's doesn't."""
     try:
         sha, subject = history_ops.redo(root)
     except (history_ops.NothingToUndo, history_ops.CannotUndo) as exc:
