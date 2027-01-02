@@ -33,7 +33,17 @@ Each analysis below is recorded for the report with a chart, and goes out of dat
 
 ## Sensitivity analysis (one input at a time)
 
-`latris analyse sensitivity --method sweep --input Depth` moves one input across a range (by default its valid range), holding the rest, and gives the output's curve, whether it rises or falls throughout, and how many percent the output changes for a one percent change in the input.
+`latris analyse sensitivity --method sweep --input Depth` moves one input across a range (by default its valid range), holding the rest, and gives the output's curve, whether it rises or falls throughout, and how many percent the output changes for a one percent change in the input. With no `--method`, the sweep is what runs.
+
+## Which inputs matter most
+
+Once inputs and parameters have ranges, three methods rank them by how much they move an output (the first output, or `--output`):
+
+- `latris analyse sensitivity --method tornado` takes each value with a range from its 5th to its 95th percentile while the others stay at their values, and ranks them by how far the output moves. Two runs per value, and the plainest to read.
+- `latris analyse sensitivity --method sobol` varies them all together and gives the share of the output's variance each explains on its own (S1) and with its interactions (ST), with 95% intervals. It needs at least two values with a range; `-n` sets the base samples (a power of two).
+- `latris analyse sensitivity --method morris` ranks them in far fewer runs (`-n` trajectories).
+
+Each is recorded with a chart, and a range nobody has checked is flagged. These need every run: if a range reaches a value a formula can't be worked out at (a negative under a square root), they say so and stop; narrow the range, or use the Monte Carlo, which leaves such runs out and counts them.
 
 ## In the app
 
@@ -41,4 +51,4 @@ The model is drawn on the Formalise canvas: inputs and parameters as rounded box
 
 ## Practical caution
 
-Passing the units check does not make a formula right, and an empirical relationship is only as good as the study behind it: record the source of every formula and coefficient, and state its valid range. Formulas must be explicit; a set that depends on itself is refused, not solved. Temperatures in formulas must be in kelvin. Sweeps move one input at a time, and the Monte Carlo samples ranges independently. Methods: Buckingham (1914) and Bridgman (1922) on dimensional analysis; JCGM 101:2008 on propagating distributions by Monte Carlo.
+Passing the units check does not make a formula right, and an empirical relationship is only as good as the study behind it: record the source of every formula and coefficient, and state its valid range. Formulas must be explicit; a set that depends on itself is refused, not solved. Temperatures in formulas must be in kelvin. Sweeps and the tornado move one input at a time; the Monte Carlo and the Sobol and Morris methods sample the ranges independently. Methods: Buckingham (1914) and Bridgman (1922) on dimensional analysis; JCGM 101:2008 on propagating distributions by Monte Carlo.

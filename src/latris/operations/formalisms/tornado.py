@@ -1,8 +1,8 @@
 """One-at-a-time sensitivity (a tornado) as an analysis layer (``operations/tornado.py``).
 
 Not a model type: it adds a result to each type with an uncertainty problem and no tornado of its own (fault
-trees, bow-ties, event trees, decision trees, Markov models; system dynamics and Bayesian networks have
-theirs), read from the same ranges their Monte Carlo uses. Its kinds are named from the type's global
+trees, bow-ties, event trees, decision trees, Markov models, equation models; system dynamics and Bayesian
+networks have theirs), read from the same ranges their Monte Carlo uses. Its kinds are named from the type's global
 sensitivity (``ft-gsa`` → ``ft-tornado``), so a new type with a problem gets one with no table to edit.
 """
 

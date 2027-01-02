@@ -75,6 +75,17 @@ extrapolation is shown as one, beside the number.
 | `eq-evaluation` | `eq_evaluate` | The value of every quantity at the reference inputs and under each scenario. |
 | `eq-sweep` | `eq_sweep` | How an output responds as one input moves across a range, the others held. |
 | `eq-monte-carlo` | `eq_monte_carlo` | The spread of the outputs given the ranges on inputs and parameters, and what drives it. |
+| `eq-tornado` | `eq_tornado` | Which single ranged value moves an output most: each swung over its 5th–95th percentile, the others held. |
+| `eq-gsa` | `eq_gsa` | Which ranged values an output's variance comes from, alone and through interactions (Sobol indices), or a cheaper ranking (Morris). |
+
+The last two aren't the type's own code: the plugin declares its uncertainty problem (`Formalism.problem`),
+and the shared tornado (`operations/tornado.py`) and global sensitivity (`operations/global_sensitivity.py`)
+run on it, as for every type that declares one. The problem they are given is
+`equation_model.sensitivity_problem`: the Monte Carlo's (`uncertainty_problem`), except that a value the
+formulas can't be worked out at is refused instead of left out, since neither design can drop a run, and
+that it names no unit (each output has its own, so these word a value as a bare number). The sweep is what
+`latris analyse sensitivity` runs for this type when no method is named (`ResultKind.without_method`), as
+it did when the sweep was its only sensitivity analysis.
 
 ## Structure problems
 
@@ -99,7 +110,8 @@ quantity with no value or no formula is not, since that quantity's own problem s
 
 `eq_units` also covers a formula that can't be evaluated at the reference values (a negative number
 under a fractional power, a division by zero). Such a failure is always an `EquationError`: the check
-reports it, a sweep marks the point, and a Monte Carlo leaves the draw out and counts it.
+reports it, a sweep marks the point, a Monte Carlo leaves the draw out and counts it, and the tornado and
+global sensitivity refuse the range that reaches it.
 
 ### Changing a value's units
 
@@ -121,6 +133,4 @@ warnings. See [PREDICT.md](PREDICT.md).
 
 - Lookup tables (`TABLE`) and time-series inputs.
 - Simultaneous (circular) equations and root finding.
-- Global sensitivity (Sobol, Morris): the layer exists for other types; adding this one is a small
-  follow-up.
 - Units with an offset (°C, °F) in arithmetic: use kelvin, as `pint` requires.

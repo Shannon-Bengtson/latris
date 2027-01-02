@@ -748,11 +748,11 @@ latris analyse sensitivity [--type T] --method sobol|morris|tornado|sweep [-n N]
     [--target R] [--variable V --metric M --pct P (SD)] [--state S -e "Factor=state" ... (BN)]
     [--input I --low X --high X --steps N (equation model sweep)] [--set ...] [--option ...] [--no-record]
     # which inputs the result depends on. sobol: S1/ST with bootstrap 95% (n base samples, a power of two);
-    # morris: μ*/σ (n trajectories) — ft-, bt-, et-, dt-, markov-, sd-, bn-gsa. tornado: each input with a
+    # morris: μ*/σ (n trajectories) — ft-, bt-, et-, dt-, markov-, sd-, bn-, eq-gsa. tornado: each input with a
     # range swung over its 5th–95th percentile, the rest at their points, ranked by how far the result
-    # moves, unchecked ranges flagged — ft-, bt-, et-, dt-, markov-tornado, and SD's and BN's own
+    # moves, unchecked ranges flagged — ft-, bt-, et-, dt-, markov-, eq-tornado, and SD's and BN's own
     # (sd-sensitivity, bn-sensitivity). sweep: an equation model's one input across a range (eq-sweep).
-    # --method may be left out where the type offers one
+    # --method may be left out where the type offers one; an equation model with none runs its sweep
 latris analyse estimate <treatment> <outcome> --dataset NAME [--adjust F ...] [--no-adjust]
                         [--column "Factor=column" ...] [--model auto|linear|logistic] [--se hc3|model]
                         [--no-record]
@@ -1807,8 +1807,9 @@ Quantities joined by sourced formulas, with units and no clock. Inputs,
 parameters, computed quantities and outputs are view roles; a formula names
 other quantities by slugified label and adds the links it reads. Values can
 state a valid range; analyses report values outside it. `evaluate`, the sweep
-(`analyse sensitivity`) and the Monte Carlo (`analyse uncertainty`) are recorded (`eq-evaluation`, `eq-sweep`,
-`eq-monte-carlo`). Design: [EQUATION_MODEL.md](EQUATION_MODEL.md).
+(`analyse sensitivity`), the tornado and global sensitivity on the ranges (`analyse sensitivity --method
+tornado|sobol|morris`) and the Monte Carlo (`analyse uncertainty`) are recorded (`eq-evaluation`, `eq-sweep`,
+`eq-tornado`, `eq-gsa`, `eq-monte-carlo`). Design: [EQUATION_MODEL.md](EQUATION_MODEL.md).
 
 ```bash
 latris eq input <node> <value> <units> [--min] [--max] [--source] [--origin] [--checked] [--notes]
@@ -1822,8 +1823,9 @@ latris eq remove-scenario <name>
 latris eq scenarios
 latris eq evaluate [--scenario NAME …] [--set "Quantity=value"] [--no-record]
 # a range on an input or parameter: `latris range set <node> triangular --min --mode --max`; the sweep:
-# `latris analyse sensitivity --input NODE [--target OUTPUT] [--low X] [--high X] [--steps 25]`; the Monte Carlo:
-# `latris analyse uncertainty [--runs 2000] [--target OUTPUT]`. See Ranges.
+# `latris analyse sensitivity --input NODE [--target OUTPUT] [--low X] [--high X] [--steps 25]`; which ranged
+# values move an output most: `latris analyse sensitivity --method tornado|sobol|morris [--output OUTPUT] [-n N]`;
+# the Monte Carlo: `latris analyse uncertainty [--runs 2000] [--target OUTPUT]`. See Ranges.
 ```
 
 ## Contract and predict

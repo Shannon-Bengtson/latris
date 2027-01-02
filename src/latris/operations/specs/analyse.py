@@ -776,7 +776,8 @@ class SensitivityInput(StepInput):
     method: str | None = Opt(None, "--method", "-m", help="sobol (variance shares) | morris (a cheaper screen) | "
                                                           "tornado (one input at a time) | sweep (equation models: "
                                                           "one input across a range). Required where the type "
-                                                          "offers several.")
+                                                          "offers several; an equation model given none "
+                                                          "runs its sweep.")
     n: int | None = Opt(None, "-n", help="Sobol: base samples, a power of two (default 512; SD 128). Morris: "
                                          "trajectories (default 20; SD 10).")
     output: str | None = Opt(None, "--output", help="The result to headline (default: the model's main one: the top "
