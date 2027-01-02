@@ -295,7 +295,9 @@ class SubmittedRun(_Base):
     the drawings of the steps' own charts it took, as stored (appended to ``data/charts.jsonl`` in the same
     commit), and ``charts_refused`` the drawings the runner returned that didn't pass their checks, each with
     why (they are stored nowhere else, and a try's or a combine's are all refused: it asks for none). Once a try is,
-    ``draft`` is the draft it made, ``view`` its view (``operations/step_view.StepView``, as JSON) and ``ran``
+    ``draft`` is the draft it made (a try of a draft that was already there, in place, carries that draft from
+    the start, and once settled it is the same draft with its run), ``view`` its view
+    (``operations/step_view.StepView``, as JSON) and ``ran``
     the steps run for it. ``basis``, ``copied``, ``sample`` and ``listed`` are a try's own: what it was tried
     against, the template files copied in for it, and how much of each table its view shows. ``code`` is a
     try's too: the step's code as it was sent with the try (each file's path from ``data/`` and its text),

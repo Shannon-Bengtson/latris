@@ -297,6 +297,26 @@ def try_step(
     return tried
 
 
+def draft_to_try(paths: ProjectPaths, query: str) -> DraftStep:
+    """The draft *query* names, when it can be tried in place: here (``try_draft``) or through a host's runner
+    (``recipe_runner.start_try_draft``). Refused, and the draft discarded, when what it was written or tried
+    against has changed since; refused when it is a combined draft, which is tried with its steps beside it."""
+    if not query.startswith("draft_"):
+        raise ValueError(f"{query!r} isn't a draft's ID: give a draft's ID alone (draft_…, as `latris data step "
+                         "drafts` lists them) to try that draft, or a recipe and a step's name to try a new one")
+    draft = find_draft(paths, query)
+    if not _current(paths, draft):
+        _remove(paths, draft)
+        raise ValueError(f"draft {draft.id} ({draft.step.name} in {draft.recipe}) was written against a recipe, "
+                         "code or data that has changed since, so it is discarded: propose or try it again")
+    combined = draft.combines
+    if combined is not None:
+        raise ValueError(f"draft {draft.id} replaces steps {', '.join(combined.names)}: try it with latris data "
+                         f"step combine {draft.recipe} {' '.join(combined.names)} --run {draft.step.run}, which "
+                         "also says whether its output is identical to theirs")
+    return draft
+
+
 def try_draft(
     query: str, *, ai: bool = False, sample: int = step_view.SAMPLE_ROWS, listed: int = step_view.LISTED,
     root: Path | None = None,
@@ -314,19 +334,7 @@ def try_draft(
         if not 0 <= value <= step_view.MOST:
             raise ValueError(f"{what} is {value}: give a number from 0 to {step_view.MOST}")
     paths = require_project(root)
-    if not query.startswith("draft_"):
-        raise ValueError(f"{query!r} isn't a draft's ID: give a draft's ID alone (draft_…, as `latris data step "
-                         "drafts` lists them) to try that draft, or a recipe and a step's name to try a new one")
-    draft = find_draft(paths, query)
-    if not _current(paths, draft):
-        _remove(paths, draft)
-        raise ValueError(f"draft {draft.id} ({draft.step.name} in {draft.recipe}) was written against a recipe, "
-                         "code or data that has changed since, so it is discarded: propose or try it again")
-    combined = draft.combines
-    if combined is not None:
-        raise ValueError(f"draft {draft.id} replaces steps {', '.join(combined.names)}: try it with latris data "
-                         f"step combine {draft.recipe} {' '.join(combined.names)} --run {draft.step.run}, which "
-                         "also says whether its output is identical to theirs")
+    draft = draft_to_try(paths, query)
     if draft.code:
         raise ValueError(f"draft {draft.id} was tried with code sent to a host's runner, which this project "
                          "doesn't hold yet: try it there again, or keep or discard it")

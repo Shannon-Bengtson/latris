@@ -14,6 +14,8 @@ themselves:
 
 - ``POST /api/data/recipes/{recipe}/run``: run a recipe, as ``latris data run`` does;
 - ``POST /api/data/recipes/{recipe}/steps/{name}/try``: try a draft step, as ``latris data step try`` does;
+- ``POST /api/data/drafts/{draft}/try``: try a draft that is already there, in place, as ``latris data step
+  try <draft>`` does: the draft an AI wrote (``POST /api/data/drafts``) gets its run and stays ``ai-proposed``;
 - ``POST /api/data/recipes/{recipe}/steps/combine``: try one step in place of consecutive steps, as ``latris
   data step combine`` does: the runner runs both the draft and the steps as they are;
 - ``GET /api/data/runs/{run_id}``: where the run stands and, once it has finished, what it made;
@@ -21,7 +23,7 @@ themselves:
 - ``POST /api/data/drafts/{draft}/keep``: keep a tried draft step, as ``latris data step keep`` does. Keeping
   runs nothing: it is here because only a server with a runner can try a draft, so only it has one to keep.
 
-The first three answer at once with the run's id. The fourth takes a finished run's results the first time it
+The first four answer at once with the run's id. The fifth takes a finished run's results the first time it
 is asked after the run ends: they are checked before anything is stored
 (``operations/recipe_runner.accept``), under the project's write lock.
 """
@@ -107,6 +109,16 @@ class TryBody(BaseModel):
     listed: int = Field(LISTED, ge=0, le=MOST)
 
 
+class TryDraftBody(BaseModel):
+    """How much of each table the view of a draft tried in place shows, as `data step try` takes them. The
+    step is the draft's own: nothing else of it is sent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample: int = Field(SAMPLE_ROWS, ge=0, le=MOST)
+    listed: int = Field(LISTED, ge=0, le=MOST)
+
+
 class CombineBody(BaseModel):
     """What `data step combine` takes, under the same names: ``steps`` are the consecutive steps to replace
     with one, in order (names or IDs), and the rest its options."""
@@ -175,6 +187,23 @@ def try_step(recipe: str, name: str, root: Root, request: Request, body: TryBody
         inputs=recipe_edit.parse_pairs(body.inputs, "input"), params=recipe_edit.parse_settings(body.settings),
         key=body.key, rationale=body.rationale, sample=body.sample, listed=body.listed,
         code=None if body.code is None else {body.code.file: body.code.text}, root=root)
+    return _started(runner, run, root)
+
+
+@router.post("/drafts/{draft}/try")
+def try_draft(draft: str, root: Root, request: Request, body: TryDraftBody | None = None) -> HostedRun:
+    """Try a draft that is already there, in place, where the host runs steps, as `data step try <draft>`
+    does on a person's own machine: the answer is the run's id at once. ``draft`` is its ID (or a prefix of
+    it, as keep and discard take). This is how a draft an AI wrote (`POST /api/data/drafts`) is tried: once
+    the run has finished the same draft has its run, its step still ``ai-proposed`` with the call's
+    ``source_id``, and no second draft is made; a draft tried before is run again the same way, with the
+    code that was sent with it when there was any. Refused as the command refuses: a draft written or tried
+    against a recipe, code or data that has changed since (it is discarded), and a combined draft (`POST
+    /api/data/recipes/{recipe}/steps/combine` tries one). The recipe isn't changed, and nothing of a try is
+    recorded or committed."""
+    runner = _runner(request)
+    body = body or TryDraftBody()
+    run = recipe_runner.start_try_draft(runner, draft, sample=body.sample, listed=body.listed, root=root)
     return _started(runner, run, root)
 
 

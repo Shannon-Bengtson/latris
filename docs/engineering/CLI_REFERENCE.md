@@ -1055,11 +1055,14 @@ that draft in place. The same draft gets the run and no second one is made, so i
 and `source_id` (the AI call) and the step kept is `ai-proposed` with that call; `--sample` and `--listed` may
 be given, and any option that would change the step is refused (try a new one instead). A draft tried before
 is run again the same way; one whose recipe, code or data changed since is discarded, a combined draft is
-tried with `data step combine`, and one whose code was sent to a host's runner is tried there. `try` and `keep` have no route of the server's own, as
+tried with `data step combine`, and one whose code was sent to a host's runner is tried there
+(`POST /api/data/drafts/{draft}/try`). `try` and `keep` have no route of the server's own, as
 `data run` has none (trying runs a project's own code, and keeping goes with it); `GET /api/data/drafts` lists
 drafts (`?recipe=`) and `DELETE /api/data/drafts/{draft}` discards one. A server whose host supplies a runner
 also has `POST /api/data/recipes/{recipe}/steps/{name}/try`, whose body can carry the step's code as text
-(`code`: `file` and `text`; written to the project only when the draft is kept), and
+(`code`: `file` and `text`; written to the project only when the draft is kept),
+`POST /api/data/drafts/{draft}/try`, which tries a draft that is already there in place as
+`data step try <draft>` does (so a draft an AI wrote stays `ai-proposed`, and no second draft is made), and
 `POST /api/data/drafts/{draft}/keep`, which answers as `data step keep` does
 ([DATA.md](DATA.md) → "Where it runs").
 

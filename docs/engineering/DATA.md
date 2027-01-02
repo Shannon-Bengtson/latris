@@ -787,12 +787,14 @@ that is the host's.
 | `cancel` | the run id | the run's state afterwards |
 
 **Only when one is supplied** does the server have routes that run a recipe, try a draft step, combine
-steps into one, and keep a draft. The three that run something hand it to the runner and answer with the
+steps into one, and keep a draft. The four that run something hand it to the runner and answer with the
 run's id at once; no step runs in the server:
 
 - `POST /api/data/recipes/{recipe}/run` (body: `output`), as `data run`;
 - `POST /api/data/recipes/{recipe}/steps/{name}/try` (body: the options of `data step try`, and `code`,
   below);
+- `POST /api/data/drafts/{draft}/try` (body: `sample` and `listed`), as `data step try <draft>`: a draft
+  that is already there is tried in place ("A draft tried in place", below);
 - `POST /api/data/recipes/{recipe}/steps/combine` (body: `steps`, the consecutive steps to replace, and the
   options of `data step combine`), as `data step combine` ("A combine is two runs", below);
 - `GET /api/data/runs/{run_id}`: the run's state and, once it has finished, what the command would have
@@ -804,6 +806,17 @@ run's id at once; no step runs in the server:
 
 With none, none of these exists, and `data run`, `data step try`, `data step combine` and `data step keep`
 stay commands with no route (`tests/test_operation_parity.py::NO_ROUTE`).
+
+**A draft tried in place** (`recipe_runner.start_try_draft`). `POST /api/data/drafts/{draft}/try` hands the
+runner the draft's own step, as `data step try <draft>` runs it on a person's own machine ("A draft step",
+below), and is refused as that command refuses: a draft whose recipe, code or data changed since is
+discarded, and a combined draft is tried with the combine route. The note of the run carries the draft, and
+once the run is settled that draft has the run: its ID, the files copied in for it and its step are as they
+were, so a draft an AI wrote (`POST /api/data/drafts`) stays `ai-proposed` with the call's `source_id`, and
+`GET /api/data/drafts` lists one draft throughout. A draft whose code was sent with an earlier try is tried
+with that code again. If the draft is kept or discarded while the run is with the runner, the run is
+`failed` and brings nothing back; a try the runner couldn't carry out, or whose results are refused, leaves
+the draft as it was.
 
 **A combine is two runs** (`recipe_runner.start_combine`). `data step combine` runs the draft and, to
 compare with, the steps it replaces as they are ("Combining steps", below). Where the host runs steps,
@@ -1285,7 +1298,8 @@ templates and what the recipe can read, with their columns; it answers with a te
 function and its file. Latris reads the code without running it, holds the step to the recipe check and keeps
 it as a draft that is `ai-proposed` and points at the AI call, with no run: nothing runs until a person tries
 it (`latris data step try <draft>`, which runs that draft in place, so the step kept still says the AI wrote it
-and which call), and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
+and which call; where the host runs steps, `POST /api/data/drafts/{draft}/try` does the same through its
+runner: "Where it runs"), and a draft nobody has tried can't be kept. An answer that can't be used leaves no draft and no file, and
 says why. It runs no project code, so it has a route.
 
 ### Combining steps

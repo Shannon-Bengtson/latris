@@ -10,7 +10,9 @@ library's side of that, and sets nothing about how the isolation is done:
   recipe also asks for each step's own chart (``Step.chart``), and carries the chart's code beside the
   step's; a try asks for none. Nothing is run or imported to make one: step files are read as text.
 - ``start_run`` and ``start_try`` hand it to the runner, which answers at once with a run id, and note the
-  run under ``.graph-tooling/runs/`` (on this machine only, never committed).
+  run under ``.graph-tooling/runs/`` (on this machine only, never committed). ``start_try_draft`` hands over
+  a try of a draft that is already there, in place: once settled, that draft has the run, and its step is as
+  it was (a draft an AI wrote stays ``ai-proposed``, with the call's ``source_id``).
 - ``follow`` asks the runner where the run stands, ``cancel`` asks it to stop, and ``settle`` takes a
   finished run's results. **Nothing a runner returns is stored unchecked** (``accept``): every record must
   read as the one a run of Latris's own would have written for the request (of a step the run needed, wired
@@ -434,6 +436,42 @@ def start_try(
         raise
 
 
+def start_try_draft(
+    runner: Runner, query: str, *, sample: int | None = None, listed: int | None = None,
+    root: Path | None = None,
+) -> SubmittedRun:
+    """Hand a try of a draft that is already there to *runner*, in place, and note it: what ``data step try
+    <draft>`` does on a person's own machine (``recipe_drafts.try_draft``), with its refusals (a draft whose
+    basis changed is discarded; a combined draft is tried with its steps beside it). The step is the draft's
+    as it stands, so a draft an AI wrote stays ``ai-proposed`` with the call's ``source_id``. Once the run is
+    settled the same draft has the run: no second draft is made, and the files copied in for it stay its own.
+    A draft whose code was sent with an earlier try is tried with that code again. Nothing runs here."""
+    from latris.operations import step_view
+
+    sample = step_view.SAMPLE_ROWS if sample is None else sample
+    listed = step_view.LISTED if listed is None else listed
+    for what, value in (("sample", sample), ("listed", listed)):
+        if not 0 <= value <= step_view.MOST:
+            raise ValueError(f"{what} is {value}: give a number from 0 to {step_view.MOST}")
+    paths = require_project(root)
+    draft = recipe_drafts.draft_to_try(paths, query)
+    recipe = recipes.get_recipe(draft.recipe_id, paths.root)
+    step, replaces, sent = draft.step, draft.replaces, dict(draft.code)
+    after = recipe_drafts.with_draft(recipe, step, replaces)
+    with pending_code.holding(paths, sent):
+        wrong = [p for p in recipes.problems_of(after, paths) if p.kind != "no_outputs"]
+        if wrong:
+            raise recipes.RecipeError(after.name, wrong)
+        steps = {s.name for s in after.steps}
+        reads = [source for source in dict.fromkeys(step.inputs.values()) if source in steps and source != step.name]
+        request, files = _request(paths, recipe, [step.name, *reads], draft=step, replaces=replaces, sent=sent)
+    basis = recipe_drafts._basis(paths, recipe, step, replaces, sent)
+    # The note carries the draft from the start: that is what says the try is of it, in place. Nothing is
+    # copied in for the try, so nothing is taken out if it fails: the draft's files are the draft's.
+    return _submit(runner, paths, request, files, kind="try", basis=basis, sample=sample, listed=listed,
+                   code=sent, draft=draft)
+
+
 def start_combine(
     runner: Runner, recipe_query: str, steps: Sequence[str], *, run: str | None = None,
     inputs: Mapping[str, str] | None = None, params: Mapping[str, Any] | None = None,
@@ -669,13 +707,16 @@ def _settle_run(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun],
 
 def _try_stands(paths: ProjectPaths, run: SubmittedRun, results: RunResults) -> None:
     """Refuse a try that leaves no draft, before anything of it is stored: a step the draft reads failed,
-    or what it was tried against changed while it ran."""
+    what it was tried against changed while it ran, or the draft it was a try of, in place, is gone."""
     request = run.request
     step = request.draft
     assert step is not None and run.basis is not None
     if results.steps and results.steps[-1].step != step.name and not results.steps[-1].succeeded:
         last = results.steps[-1]
         raise _NoDraft(f"step {last.step!r}, which the draft reads, failed: {last.error}. Run the recipe to see it")
+    if run.draft is not None and not paths.data_draft(run.draft.id).is_file():  # tried in place, and gone since
+        raise _NoDraft(f"draft {run.draft.id} was kept or discarded while it ran, so the run has no draft to "
+                       "go to")
     try:
         current = recipe_drafts._basis(paths, recipes.get_recipe(request.recipe.id, paths.root), step,
                                        request.replaces, run.code) == run.basis
@@ -695,9 +736,13 @@ def _settle_try(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun],
     assert step is not None and run.basis is not None
     by_step = {record.step: record for record in records}
     last = records[-1]
-    draft = DraftStep(id=new_id("draft"), recipe_id=request.recipe.id, recipe=request.recipe.name, step=step,
-                      replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied),
-                      code=dict(run.code), combines=combines)
+    if run.draft is not None:  # a draft tried in place (``start_try_draft``): it keeps its ID, its files and its step
+        draft = run.draft.model_copy(update={"recipe": request.recipe.name, "basis": run.basis, "run": last,
+                                             "tried_at": now_utc()})
+    else:
+        draft = DraftStep(id=new_id("draft"), recipe_id=request.recipe.id, recipe=request.recipe.name, step=step,
+                          replaces=request.replaces, basis=run.basis, run=last, copied=list(run.copied),
+                          code=dict(run.code), combines=combines)
     recipe_drafts._write(paths, draft)
     view: StepView | None = None
     if last.stored_as is not None and last.output_type == "table":  # a grid's try has no table view
