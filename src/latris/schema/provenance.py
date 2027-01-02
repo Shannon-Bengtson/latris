@@ -1,7 +1,7 @@
 """Provenance entries: notes about a target, and the logs that hold them.
 
-An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge or a
-sign-off. They share one base, ``Entry``: what it
+An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge, a
+sign-off or a contribution to a session. They share one base, ``Entry``: what it
 is about, what it says, who is responsible for it, and how it stopped standing, on top of the
 provenance fields every thing carries. Design: docs/engineering/PROVENANCE.md → "Entries".
 """
@@ -25,6 +25,7 @@ from latris.schema.common import (
     now_utc,
 )
 from latris.schema.model_tests import Observation
+from latris.schema.sessions import Answer
 
 
 class _Base(SchemaModel):
@@ -202,32 +203,6 @@ class SignoffLog(_Base):
     entries: list[Signoff] = Field(default_factory=list)
 
 
-class Session(_Base):
-    """Workshop / working session record. Attached changes live in git history; this is the anchor.
-
-    Either ``notes`` (short inline summary) or ``notes_file`` (path to a
-    Markdown transcript), but not both — pick whichever fits the session.
-    """
-
-    id: str
-    held_at: date
-    attendees: list[HumanActor]
-    notes: str | None = None
-    notes_file: str | None = None  # path to a Markdown transcript, relative to project root
-
-    @model_validator(mode="after")
-    def _notes_xor_notes_file(self) -> Session:
-        if self.notes is not None and self.notes_file is not None:
-            raise ValueError(
-                "Session: set either 'notes' (inline) or 'notes_file' (path), not both."
-            )
-        return self
-
-
-class SessionLog(_Base):
-    entries: list[Session] = Field(default_factory=list)
-
-
 class Question(Entry):
     """This isn't settled: open until it is answered or abandoned. ``closed.rationale`` is the answer."""
 
@@ -291,6 +266,41 @@ class Challenge(Entry):
 
 class ChallengeLog(_Base):
     entries: list[Challenge] = Field(default_factory=list)
+
+
+class Contribution(Entry):
+    """What one participant, or the group, said in one activity of a session about one thing it asks
+    (``schema/sessions.py``; docs/engineering/SESSIONS.md).
+
+    ``statement`` is their words and ``rationale`` their reasons; ``answer`` is what they said as a
+    structured value, in the form the activity asks for. ``author`` is the responsible person who
+    recorded it, and ``agent`` the AI that relayed it when one did (its origin is then ``ai-proposed``,
+    and it stays unchecked until a person confirms it). ``participant_id`` is who said it, by their ID
+    in that session; None is the group as a whole. ``structure`` and ``question`` say, with the
+    ``target_id`` and ``attribute`` every entry has, which of the activity's asks it answers.
+
+    It is closed, never edited or removed: ``withdrawn`` (the person took it back), ``excluded`` (left
+    out of any combination, with the reason) or ``superseded`` (they answered again)."""
+
+    OUTCOMES = ("withdrawn", "excluded", "superseded")
+
+    statement: str = ""
+    session_id: str
+    activity_id: str
+    participant_id: str | None = None
+    round: int = Field(default=1, ge=1)
+    structure: bool = False
+    question: str | None = None
+    answer: Answer
+
+    @property
+    def ask_key(self) -> tuple[str | None, str | None, bool, str | None]:
+        """Which of its activity's asks it answers (``schema/sessions.Ask.key``)."""
+        return (self.target_id, self.attribute, self.structure, self.question)
+
+
+class ContributionLog(_Base):
+    entries: list[Contribution] = Field(default_factory=list)
 
 
 class Prediction(_Base):
@@ -362,6 +372,8 @@ ENTRY_KINDS: tuple[EntryKind, ...] = (
     EntryKind("question", Question, QuestionLog, "questions_yaml", "a question", "Questions"),
     EntryKind("challenge", Challenge, ChallengeLog, "challenges_yaml", "a challenge", "Challenges"),
     EntryKind("signoff", Signoff, SignoffLog, "signoffs_yaml", "a sign-off", "Sign-offs"),
+    EntryKind("contribution", Contribution, ContributionLog, "contributions_yaml", "a contribution to a session",
+              "Contributions"),
 )
 
 ENTRY_VERBS: tuple[str, ...] = ("add", "list", "show", "edit", "close", "remove")
@@ -370,6 +382,9 @@ ENTRY_VERBS: tuple[str, ...] = ("add", "list", "show", "edit", "close", "remove"
 VERBS_NOT_FOR: dict[tuple[str, str], str] = {
     ("evidence", "close"): "a citation that is wrong is removed; one that is right stands",
     ("signoff", "edit"): "a sign-off is a signature: withdraw it and sign again",
+    ("contribution", "add"): "it is an answer given in a session's activity: record it with `latris session answer`",
+    ("contribution", "edit"): "it is what someone said: they answer again, and the earlier answer is superseded",
+    ("contribution", "remove"): "what was said in a session stays on record: close it as withdrawn or excluded",
 }
 """The verbs a kind doesn't have, each with the reason. Everything else in ``ENTRY_VERBS`` × ``ENTRY_KINDS``
 exists (tests/cli/test_entry_verbs.py)."""

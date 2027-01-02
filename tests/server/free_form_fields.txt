@@ -11,7 +11,6 @@ Comparison.result
 DataPage.rows
 Dataset.schema_info
 DeclaredAnalysis.analysis_schema
-ElicitationSession.aggregated_result
 EntryView.entry
 Explanation.result
 Finding.payload

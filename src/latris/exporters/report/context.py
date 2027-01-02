@@ -156,7 +156,6 @@ class ReportContext:
     datasets: list[Any]
     decisions: list[Any]
     descriptions: dict[Any, Any]
-    elicit_sessions: list[Any]
     evidence: EvidenceLog
     exclusions: list[Any]
     foundation: ProjectFoundation
@@ -172,6 +171,7 @@ class ReportContext:
     references: list[Any]
     report_url: str | None
     sessions: list[Any]
+    session_answers: dict[str, int]  # the answers that stand, by session
     show_ids: bool
     signoffs: list[Any]
     # The one ladder (``operations/maturity.py``): which rung each thing is on, read from the sign-offs.

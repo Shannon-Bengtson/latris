@@ -1,14 +1,15 @@
 """Provenance entries: the one writer.
 
-An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge or a
-sign-off (``schema/provenance.py``). Each kind has one file in ``provenance/``. This module is the
+An entry is evidence, an assumption, a decision, an exclusion, a question, a challenge, a
+sign-off or a contribution to a session (``schema/provenance.py``). Each kind has one file in ``provenance/``. This module is the
 only place that constructs an entry (``new_entry``) or writes one of those files (``save_entries``,
 ``append``): so every entry gets an ID, the responsible person, where it came from and the agent
 that wrote it, the same way. ``tests/operations/test_one_writer.py`` fails when anything else does
 either. Operations that add behaviour to a kind (a citation's check in ``operations/evidence.py``,
 a challenge's conversation in ``operations/challenges.py``) call in here to store it.
 
-Also the logs that are not entries: model choices, sessions and predictions.
+Also the logs that are not entries: model choices and predictions. (A session's own record is
+``operations/sessions/``; what is said in one is a contribution, written here.)
 
 Author identity is derived from git's effective identity (env or config) so
 the commit author and the provenance record always agree on who did what.
@@ -18,7 +19,6 @@ Design: docs/engineering/PROVENANCE.md → "Entries".
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import date
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -37,6 +37,7 @@ from latris.schema import (
     ENTRY_KINDS,
     Assumption,
     Closure,
+    Contribution,
     Decision,
     Entry,
     Evidence,
@@ -45,8 +46,6 @@ from latris.schema import (
     Prediction,
     PredictionLog,
     Question,
-    Session,
-    SessionLog,
     Signoff,
     new_id,
 )
@@ -121,6 +120,24 @@ def drop_evidence_about(paths: ProjectPaths, removed_ids: Collection[str]) -> tu
     return path, gone
 
 
+def responsible(paths: ProjectPaths) -> HumanActor:
+    """The person responsible for what is recorded now: the configured identity."""
+    return _author(paths.root)
+
+
+def acting_agent() -> str | None:
+    """The AI agent doing the writing now, when one is; None for a person."""
+    return _agent()
+
+
+def closed_now(paths: ProjectPaths, outcome: str, rationale: str | None = None) -> Closure:
+    """A closure made now by the configured person, for a writer that closes entries as part of its own
+    change (an answer given again supersedes the earlier one)."""
+    from latris.operations._actor import closure
+
+    return closure(paths.root, outcome, rationale)
+
+
 # ── Writing one ──────────────────────────────────────────────────────────
 
 
@@ -148,6 +165,7 @@ def add_entry(
     and why. Evidence and a sign-off carry more and have their own (``operations/evidence.add_evidence``,
     ``record_signoff``)."""
     k = entry_kind_named(kind)
+    _refuse(k, "add")
     if k.model in (Evidence, Signoff):
         raise ValueError(f"{k.words} isn't added this way: it needs more than a statement.")
     statement = _required(statement, k.words.capitalize())
@@ -351,34 +369,6 @@ def record_signoff(
     return entry, sha
 
 
-def record_session(
-    held_at: date,
-    attendees: list[str],
-    *,
-    notes: str | None = None,
-    notes_file: str | None = None,
-    root: Path | None = None,
-) -> tuple[Session, str]:
-    if not attendees:
-        raise ValueError("at least one attendee is required")
-    paths = require_project(root)
-    entry = Session(
-        id=new_id("session"),
-        held_at=held_at,
-        attendees=[HumanActor(name=n) for n in attendees],
-        notes=notes,
-        notes_file=notes_file,
-    )
-    _append(SessionLog, paths.sessions_yaml, entry)
-    sha = auto_commit(
-        paths.root,
-        subject=f"Recorded session on {held_at.isoformat()} ({len(attendees)} attendees)",
-        body=f"id: {entry.id}\nattendees: {', '.join(attendees)}",
-        paths=[paths.sessions_yaml],
-    )
-    return entry, sha
-
-
 def add_question(
     question: str,
     *,
@@ -441,7 +431,25 @@ def _refuse(kind: EntryKind, verb: str) -> None:
         raise ValueError(f"{kind.words.capitalize()} can't be {_PAST[verb]}: {why}.")
 
 
-_PAST = {"edit": "edited", "close": "closed", "remove": "removed"}
+_PAST = {"add": "added", "edit": "edited", "close": "closed", "remove": "removed"}
+
+
+def shown(paths: ProjectPaths, entries: list[Any]) -> list[Any]:
+    """``entries`` less what a screen doesn't show yet: the answers of a session's activity that is
+    private until revealed (``operations/session_file.py``). They are on file from the start; this is about what
+    is shown, and the session says how many there are."""
+    if not any(isinstance(e, Contribution) for e in entries):
+        return entries
+    from latris.operations import session_file
+
+    hidden = session_file.hidden_activities(paths)
+    return [e for e in entries if not (isinstance(e, Contribution) and e.activity_id in hidden)]
+
+
+def _trailers(entry: Entry) -> list[str] | None:
+    """The trailers a commit about this entry carries: a contribution's names its session, so the commit
+    is in the session's log."""
+    return [f"Session: {entry.session_id}"] if isinstance(entry, Contribution) else None
 
 
 def list_entries(
@@ -455,7 +463,7 @@ def list_entries(
     """Every entry of one kind, or of all; about one thing when ``target`` names it (and one claim about
     it when ``attribute`` does); the ones not yet closed when ``standing_only``. Oldest first, by kind."""
     paths = require_project(root)
-    out = [e for k in _kinds(kind) for e in load_entries(paths, k.model).entries]
+    out = shown(paths, [e for k in _kinds(kind) for e in load_entries(paths, k.model).entries])
     if target is not None:
         address = _resolve(target, paths, attribute=attribute)
         out = [e for e in out if e.target_id == address.target_id]
@@ -466,7 +474,12 @@ def list_entries(
 
 def get_entry(ref: str, *, kind: str | None = None, root: Path | None = None) -> Entry:
     """One entry, by its ID or an unambiguous start of it."""
-    return _find(ref, require_project(root), kind)[2]
+    paths = require_project(root)
+    entry = _find(ref, paths, kind)[2]
+    if not shown(paths, [entry]):
+        raise ValueError(f"{entry.id} is an answer in an activity that hasn't been revealed yet: "
+                         "`latris session reveal` opens its answers")
+    return entry
 
 
 def edit_entry(
@@ -551,7 +564,8 @@ def close_entry(
     file = save_entries(paths, k.model, log)
     said = f"\nrationale: {entry.closed.rationale}" if entry.closed.rationale else ""
     body = f"id: {entry.id}\noutcome: {outcome}{said}"
-    sha = auto_commit(paths.root, subject=f"Closed {k.name} {entry.id[:20]}…: {outcome}", body=body, paths=[file])
+    sha = auto_commit(paths.root, subject=f"Closed {k.name} {entry.id[:20]}…: {outcome}", body=body, paths=[file],
+                      trailers=_trailers(entry))
     return entry, sha
 
 

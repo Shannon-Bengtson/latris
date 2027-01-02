@@ -45,16 +45,10 @@ def _runs(paths: ProjectPaths) -> Iterable[Any]:
     return iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl) if paths.analysis_runs_jsonl.exists() else ()
 
 
-def _elicitations(paths: ProjectPaths) -> Iterable[Any]:
-    from latris.schema.elicitation import ElicitationLog
-
-    return load_model_or_default(ElicitationLog, paths.elicitations_yaml).entries
-
-
 def _sessions(paths: ProjectPaths) -> Iterable[Any]:
-    from latris.schema import SessionLog
+    from latris.operations import session_file
 
-    return load_model_or_default(SessionLog, paths.sessions_yaml).entries
+    return session_file.load(paths).entries
 
 
 def _person_inputs(paths: ProjectPaths) -> Iterable[Any]:
@@ -69,15 +63,6 @@ def _review_sessions(paths: ProjectPaths) -> Iterable[Any]:
     return load_model_or_default(ReviewSessionLog, paths.review_sessions_yaml).entries
 
 
-def _elicitation_session(entry: Any, paths: ProjectPaths) -> Any:
-    """The session an index entry names (the index holds only where its file is)."""
-    from latris.repo.yaml_io import load_model
-    from latris.schema.elicitation import ElicitationSession
-
-    file = paths.root / entry.file_path
-    return load_model(ElicitationSession, file) if file.exists() else None
-
-
 def _as_interaction(r: Any, _paths: ProjectPaths) -> dict:
     return {"author": r.approved_by, "agent": r.model_id, "at": r.at, "read": list(r.target_ids),
             "summary": f"{r.prompt_name}: {r.response_summary}" if r.response_summary else r.prompt_name}
@@ -88,17 +73,10 @@ def _as_run(r: Any, _paths: ProjectPaths) -> dict:
     return {"author": r.author, "at": _made(r.id), "read": read, "summary": r.output_summary or r.algorithm}
 
 
-def _as_elicitation(entry: Any, paths: ProjectPaths) -> dict:
-    session = _elicitation_session(entry, paths)
-    if session is None:
-        return {"at": _made(entry.id)}
-    experts = ", ".join(e.name for e in session.experts)
-    return {"author": session.facilitator, "at": _day(session.held_at),
-            "summary": f"{session.protocol.name} elicitation" + (f" with {experts}" if experts else "")}
-
-
 def _as_session(s: Any, _paths: ProjectPaths) -> dict:
-    return {"at": _day(s.held_at), "summary": "Session with " + ", ".join(a.name for a in s.attendees)}
+    # Who took part is the session's to show, under its own settings: here, how many.
+    took_part = f"{len(s.participants)} participant{'' if len(s.participants) == 1 else 's'}"
+    return {"author": s.facilitator, "at": _day(s.dates[0]), "summary": f"{s.title} ({s.protocol}), {took_part}"}
 
 
 def _as_person_input(p: Any, _paths: ProjectPaths) -> dict:
@@ -127,7 +105,6 @@ def _as_import(r: Any, _paths: ProjectPaths) -> dict:
 _READERS: dict[str, tuple[Callable[[ProjectPaths], Iterable[Any]], Callable[[Any, ProjectPaths], dict]]] = {
     "interaction": (_interactions, _as_interaction),
     "analysis-run": (_runs, _as_run),
-    "elicitation": (_elicitations, _as_elicitation),
     "session": (_sessions, _as_session),
     "person-input": (_person_inputs, _as_person_input),
     "review-session": (_review_sessions, _as_review_session),

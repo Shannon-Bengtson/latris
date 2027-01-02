@@ -266,7 +266,6 @@ def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.Monke
     import latris.ai.call as ai_call
     import latris.operations.bn_compare as bn_compare
     import latris.operations.bn_montecarlo as bn_montecarlo
-    import latris.operations.elicitation as elicitation
     import latris.operations.monte_carlo as monte_carlo
     import latris.operations.recipes as recipes
     import latris.operations.sd_montecarlo as sd_montecarlo
@@ -283,7 +282,7 @@ def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.Monke
         with deterministic(clock):
             clock.start_section()
             node = new_id("node")
-            out = [now_utc(), node, id_timestamp(node), sync._now_iso(), elicitation.date.today(),
+            out = [now_utc(), node, id_timestamp(node), sync._now_iso(), now_utc().date(),
                    os.environ["GIT_AUTHOR_DATE"]]
             out += [m.time.perf_counter() for m in (bn_compare, bn_montecarlo, monte_carlo, recipes, sd_montecarlo)]
             out.append(ai_call.time.monotonic())
@@ -300,7 +299,7 @@ def test_every_reader_of_the_clock_is_on_the_fixed_one(monkeypatch: pytest.Monke
 # `deterministic` patches it. A new reader goes through `schema.common.now_utc`, or is patched there.
 _CLOCK_READERS_ALLOWED = {
     "schema/common.py",  # now_utc: patched
-    "operations/sync.py", "operations/elicitation.py",  # patched
+    "operations/sync.py",  # patched
     "operations/bn_compare.py", "operations/bn_montecarlo.py", "operations/monte_carlo.py",
     "operations/sd_montecarlo.py", "operations/recipes.py", "ai/call.py",  # stopwatches: patched
     "server/perf.py", "perf.py",  # request and step timings, logged when asked; never in the transcript

@@ -84,6 +84,20 @@ def section_signoffs(rep: ReportContext) -> None:
         rep.out.append("")
 
 
+def _session_line(s: Any, answered: int) -> str:
+    """One session in a line: when, what, who ran it, and how much was said. Who took part is shown as the
+    session allows (``report.participants``): names, labels, or only how many."""
+    shown = s.report.participants
+    if (shown == "names" and s.people == "named") or (shown == "labels" and s.people == "labelled"):
+        who = ", ".join(p.called for p in s.participants) or "nobody listed"
+    else:
+        who = f"{len(s.participants)} participant{'' if len(s.participants) == 1 else 's'}"
+    days = ", ".join(d.isoformat() for d in s.dates)
+    return (f"- **{days}** — {s.title} ({s.protocol}; facilitated by {s.facilitator.name}; {who}; "
+            f"{len(s.activities)} activit{'y' if len(s.activities) == 1 else 'ies'}; {answered} "
+            f"answer{'' if answered == 1 else 's'}; {s.phase})")
+
+
 def section_sessions(rep: ReportContext) -> None:
     if rep.include("sessions"):
         rep.out.append("## Sessions")
@@ -92,9 +106,7 @@ def section_sessions(rep: ReportContext) -> None:
             rep.out.append("_None._")
         else:
             for s in rep.sessions:
-                attendees = ", ".join(_actor_name(a) for a in s.attendees)
-                notes = f" — {s.notes}" if s.notes else ""
-                rep.out.append(f"- **{s.held_at.isoformat()}** with {attendees}{notes}")
+                rep.out.append(_session_line(s, rep.session_answers.get(s.id, 0)))
         rep.out.append("")
 
 

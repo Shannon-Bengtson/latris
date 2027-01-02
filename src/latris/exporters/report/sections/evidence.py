@@ -1,4 +1,4 @@
-"""The sections about what the model rests on: evidence, references, elicitation and datasets."""
+"""The sections about what the model rests on: evidence, references and datasets."""
 
 from __future__ import annotations
 
@@ -146,30 +146,6 @@ def section_references(rep: ReportContext) -> None:
                 rep.out.append(line)
         rep.out.append("")
         recorded_about(rep, list(rep.references), "source", "What is recorded about each source")
-
-
-def section_elicitations(rep: ReportContext) -> None:
-    if rep.include("elicitations"):
-        rep.out.append("## Elicitation Sessions")
-        rep.out.append("")
-        if not rep.elicit_sessions:
-            rep.out.append("_None._")
-        else:
-            for s in rep.elicit_sessions:
-                experts = ", ".join(e.name for e in s.experts) if s.experts else "none listed"
-                targets = (
-                    ", ".join(f"{rep.labels.get(t.target_id, t.target_id)}/{t.attribute}" for t in s.target_attributes)
-                    if s.target_attributes
-                    else "none"
-                )
-                notes = f" — _{s.notes}_" if s.notes else ""
-                rep.out.append(
-                    f"- **{s.held_at.isoformat()}** — {s.protocol.name} "
-                    f"(facilitated by {s.facilitator.name}; "
-                    f"experts: {experts}; targets: {targets}; "
-                    f"phase: {s.phase}){notes}"
-                )
-        rep.out.append("")
 
 
 def section_datasets(rep: ReportContext) -> None:

@@ -15,7 +15,6 @@ from latris.schema import (
     ExclusionLog,
     PredictionLog,
     QuestionLog,
-    SessionLog,
     SignoffLog,
 )
 
@@ -70,25 +69,6 @@ def test_record_signoff(project: Path, git_identity) -> None:
     assert log.entries[0].id == entry.id
 
 
-def test_record_session_requires_attendees(project: Path) -> None:
-    with pytest.raises(ValueError, match="at least one attendee"):
-        ops.record_session(date(2026, 4, 10), [], root=project)
-
-
-def test_record_session_with_attendees(project: Path) -> None:
-    entry, _ = ops.record_session(
-        date(2026, 4, 10),
-        ["Alice", "Bob"],
-        notes="Kickoff.",
-        root=project,
-    )
-    assert entry.held_at == date(2026, 4, 10)
-    assert [a.name for a in entry.attendees] == ["Alice", "Bob"]
-
-    log = load_model(SessionLog, project / "provenance" / "sessions.yaml")
-    assert log.entries[0].id == entry.id
-
-
 def test_add_question(project: Path, git_identity) -> None:
     entry, _ = ops.add_question("Does seasonality apply?", root=project)
     assert entry.author.name == git_identity[0]
@@ -135,9 +115,8 @@ def test_each_op_creates_exactly_one_commit(project: Path) -> None:
     ops.add_assumption("A", root=project)
     ops.log_decision("D", "because", root=project)
     ops.record_signoff(role="role", scope="scope", root=project)
-    ops.record_session(date(2026, 4, 10), ["A"], root=project)
     ops.add_question("Q?", root=project)
     ops.add_exclusion("X", "reason", root=project)
     ops.add_prediction("P", "horizon", root=project)
     after = _commit_count(project)
-    assert after == before + 7
+    assert after == before + 6

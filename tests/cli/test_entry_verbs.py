@@ -64,7 +64,8 @@ def test_the_verbs_a_kind_lacks_each_say_why() -> None:
 @pytest.mark.parametrize("kind", [k.name for k in ENTRY_KINDS])
 def test_an_entry_command_takes_the_shared_options(kind: str) -> None:
     """``--target``, ``--attribute`` and ``--rationale``, under those names, wherever the verb takes them."""
-    if kind != "evidence":  # a citation names its claim and its source in place: `evidence add <target> <attribute> <key>`
+    # A citation names its claim and its source in place: `evidence add <target> <attribute> <key>`.
+    if kind != "evidence" and (kind, "add") not in VERBS_NOT_FOR:
         add = _options(COMMANDS[f"{kind} add"])
         assert {"--target", "--rationale"} <= add, add
         assert "--attribute" in add or kind == "signoff"  # a sign-off accepts a thing, not one claim about it
@@ -104,7 +105,9 @@ def _json(*args: str) -> dict:
     return json.loads(result.output)
 
 
-PLAIN = [k.name for k in ENTRY_KINDS if k.name not in ("evidence", "signoff")]
+# The kinds added with a statement, a reason and a target. Evidence and a sign-off take more; a contribution
+# is recorded in a session's activity (tests/cli/test_session_cmd.py).
+PLAIN = [k.name for k in ENTRY_KINDS if k.name not in ("evidence", "signoff", "contribution")]
 
 
 @pytest.mark.parametrize("kind", PLAIN)

@@ -92,7 +92,8 @@ def test_the_shared_entry_routes_take_the_shared_names(empty_project_root: Path)
     schemas = create_app(project_root=empty_project_root).openapi()["components"]["schemas"]
     for kind in (k.name for k in ENTRY_KINDS):
         title = kind.capitalize()
-        if kind not in ("evidence", "signoff"):  # a citation names its source; a sign-off its signer's role
+        # A citation names its source and a sign-off its signer's role; a contribution is recorded in a session.
+        if kind not in ("evidence", "signoff") and (kind, "add") not in VERBS_NOT_FOR:
             assert set(schemas[f"{title}AddInput"]["properties"]) == {"statement", "rationale", "target", "attribute"}
         if (kind, "edit") not in VERBS_NOT_FOR:
             assert set(schemas[f"{title}EditBody"]["properties"]) == {"statement", "rationale", "target", "attribute"}

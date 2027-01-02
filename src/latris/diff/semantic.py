@@ -33,11 +33,12 @@ from latris.schema import (
     ProjectFoundation,
     QuestionLog,
     ReferenceLibrary,
-    SessionLog,
     SignoffLog,
     Substrate,
 )
 from latris.schema.bindings import BindingRegister
+from latris.schema.provenance import ContributionLog
+from latris.schema.sessions import SessionLog
 
 
 @dataclass
@@ -528,7 +529,6 @@ def _summarise_log_entry(entry, kind: str) -> str:
         "assumption": "Logged assumption",
         "decision": "Logged decision",
         "signoff": "Recorded sign-off",
-        "session": "Recorded session",
         "question": "Logged question",
         "exclusion": "Logged exclusion",
         "prediction": "Logged prediction",
@@ -564,6 +564,47 @@ def _make_log_differ(kind: str):
         return events
 
     return _diff
+
+
+def _diff_sessions(old: SessionLog | None, new: SessionLog | None, path: str) -> list[SemanticEvent]:
+    """What changed in the sessions: one started, an activity added to one, answers revealed, one closed."""
+    before = {s.id: s for s in (old.entries if old else [])}
+    events: list[SemanticEvent] = []
+    for s in new.entries if new else []:
+        was = before.pop(s.id, None)
+        if was is None:
+            events.append(SemanticEvent("session_added", f"Started session: {_truncate(s.title, 60)}", path))
+        had = {a.id: a for a in (was.activities if was else [])}
+        for a in s.activities:
+            if a.id not in had:
+                events.append(SemanticEvent("session_activity_added", f"Added activity to session {_truncate(s.title, 40)}: "
+                                            f"{_truncate(a.title, 60)}", path))
+            elif a.revealed_at is not None and had[a.id].revealed_at is None:
+                events.append(SemanticEvent("session_activity_revealed", f"Revealed the answers of: {_truncate(a.title, 60)}",
+                                            path))
+        if was is not None and was.phase != s.phase:
+            events.append(SemanticEvent("session_phase_changed", f"Session {_truncate(s.title, 60)}: {s.phase}", path))
+    events += [SemanticEvent("session_removed", f"Removed session {_id_short(s.id)}", path) for s in before.values()]
+    return events
+
+
+def _diff_contributions(old: ContributionLog | None, new: ContributionLog | None, path: str) -> list[SemanticEvent]:
+    """Answers recorded in a session, and answers closed. What an answer says is the session's to show (an
+    activity may not be revealed yet), so an event says only that there is one and what it is about."""
+    before = {c.id: c for c in (old.entries if old else [])}
+    events: list[SemanticEvent] = []
+    for c in new.entries if new else []:
+        was = before.pop(c.id, None)
+        about = f" about {_name(c.target_id)}" if c.target_id else ""
+        if was is None:
+            events.append(SemanticEvent("contribution_added", f"Recorded an answer in a session{about}", path,
+                                        target_id=c.target_id))
+        elif c.closed is not None and was.closed is None:
+            events.append(SemanticEvent("contribution_closed", f"Answer {_id_short(c.id)}{about}: {c.closed.outcome}",
+                                        path, target_id=c.target_id))
+    events += [SemanticEvent("contribution_removed", f"Removed contribution {_id_short(c.id)}", path)
+               for c in before.values()]
+    return events
 
 
 def _diff_references(
@@ -698,7 +739,8 @@ DIFF_REGISTRY: list[tuple[str, type[BaseModel], Callable]] = [
     (_rel("assumptions_yaml"), AssumptionLog, _make_log_differ("assumption")),
     (_rel("decisions_yaml"), DecisionLog, _make_log_differ("decision")),
     (_rel("signoffs_yaml"), SignoffLog, _make_log_differ("signoff")),
-    (_rel("sessions_yaml"), SessionLog, _make_log_differ("session")),
+    (_rel("sessions_yaml"), SessionLog, _diff_sessions),
+    (_rel("contributions_yaml"), ContributionLog, _diff_contributions),
     (_rel("questions_yaml"), QuestionLog, _make_log_differ("question")),
     (_rel("exclusions_yaml"), ExclusionLog, _make_log_differ("exclusion")),
     (_rel("predictions_yaml"), PredictionLog, _make_log_differ("prediction")),

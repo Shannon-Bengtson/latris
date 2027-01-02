@@ -18,7 +18,6 @@ from latris.schema import (
     ConfidenceSet,
     DatasetLibrary,
     DescriptionSet,
-    ElicitationLog,
     MappingRegistry,
     PredictionLog,
     ProjectFoundation,
@@ -119,8 +118,7 @@ def init_project(
     paths.reports_draft_md.write_text("# Draft report\n", encoding="utf-8", newline="")
     paths.interactions_jsonl.write_text("", encoding="utf-8", newline="")
 
-    # M11: elicitation, data, analysis stubs
-    dump_model(ElicitationLog(), paths.elicitations_yaml)
+    # M11: data, analysis stubs
     dump_model(DatasetLibrary(), paths.data_datasets_yaml)
     paths.analysis_runs_jsonl.write_text("", encoding="utf-8", newline="")
 

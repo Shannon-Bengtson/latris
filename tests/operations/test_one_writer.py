@@ -57,6 +57,7 @@ def test_the_registry_lists_every_kind_of_entry() -> None:
     assert {kind.model for kind in ENTRY_KINDS} == subclasses(Entry)
     assert [kind.name for kind in ENTRY_KINDS] == [
         "evidence", "assumption", "decision", "exclusion", "question", "challenge", "signoff",
+        "contribution",
     ]
 
 
@@ -105,7 +106,9 @@ def test_the_guard_sees_both_ways_of_breaking_the_rule() -> None:
 def test_new_entry_stamps_every_kind_the_same_way(tmp_path: Path, git_identity: None, monkeypatch) -> None:
     paths = init_project(tmp_path / "demo", statement="A demo.")
     extra = {"evidence": {"attribute": "framing", "bibkey": "smith2020"},
-             "decision": {"rationale": "because"}, "exclusion": {"rationale": "because"}}
+             "decision": {"rationale": "because"}, "exclusion": {"rationale": "because"},
+             "contribution": {"session_id": "session_01EXAMPLE", "activity_id": "activity_01EXAMPLE",
+                              "structure": True, "answer": {"form": "text", "text": "Something said."}}}
 
     def make(kind):
         return provenance.new_entry(kind.model, paths, statement="Something said.", **extra.get(kind.name, {}))

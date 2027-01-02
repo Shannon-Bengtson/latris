@@ -28,7 +28,6 @@ from latris.cli import (  # noqa: E402
     data_cmd,
     docs_cmd,
     edge_cmd,
-    elicit_cmd,
     evidence_cmd,
     export_cmd,
     findings_cmd,
@@ -50,6 +49,7 @@ from latris.cli import (  # noqa: E402
     replicate_cmd,
     results_cmd,
     scenario_cmd,
+    session_cmd,
     sync_cmd,
     threshold_cmd,
     view_cmd,
@@ -88,14 +88,14 @@ command(app, "provenance", human=provenance_cmd.show_provenance)
 app.add_typer(provenance_cmd.assumption_app, name="assumption")
 app.add_typer(provenance_cmd.decision_app, name="decision")
 app.add_typer(provenance_cmd.signoff_app, name="signoff")
-app.add_typer(provenance_cmd.session_app, name="session")
+app.add_typer(session_cmd.app, name="session")
+app.add_typer(provenance_cmd.contribution_app, name="contribution")
 app.add_typer(provenance_cmd.question_app, name="question")
 app.add_typer(provenance_cmd.exclusion_app, name="exclusion")
 app.add_typer(provenance_cmd.prediction_app, name="prediction")
 command(app, "log", human=history_cmd.show_log)
 command(app, "status", human=history_cmd.show_status)
 command(app, "diff", human=history_cmd.show_changes)
-app.add_typer(elicit_cmd.app, name="elicit")
 app.add_typer(mapping_cmd.app, name="mapping")
 app.add_typer(view_cmd.app, name="view")
 app.add_typer(export_cmd.app, name="export")

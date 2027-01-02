@@ -52,7 +52,7 @@ MAJOR_SECTIONS: tuple[MajorSection, ...] = (
         "person_input", "assumptions", "exclusions",
     )),
     MajorSection(APPENDIX, APPENDIX, (
-        "edges", "nodes", "diagram_detail", "results_detail", "analyses", "evidence", "datasets", "elicitations",
+        "edges", "nodes", "diagram_detail", "results_detail", "analyses", "evidence", "datasets",
         "decisions", "signoffs", "sessions", "milestones", "person_input_detail", "modelling_approach", "methods",
         SCALE_CHUNK, "references",
     )),
@@ -83,11 +83,9 @@ SECTION_INFO: dict[str, tuple[str, str]] = {
     "analyses": ("Analysis Runs", "The runs of structure learning, validation and other algorithms."),
     "evidence": ("Evidence", "The evidence attached to factors and links, by source."),
     "datasets": ("Datasets", "The registered datasets, the data bound to factors and the steps that prepare it."),
-    "elicitations": ("Elicitation Sessions", "The expert elicitation sessions, with their protocol and "
-                                             "responses."),
     "decisions": ("Decisions", "The modelling decisions recorded, each with its rationale."),
     "signoffs": ("Sign-offs", "Who signed off which part of the model, and when."),
-    "sessions": ("Sessions", "The workshops and modelling sessions held."),
+    "sessions": ("Sessions", "The sessions held with people (workshops, interviews, elicitations), a line each."),
     "milestones": ("Milestones", "The named versions of the model."),
     "modelling_approach": ("Modelling Approach", "Why each model type was chosen."),
     "methods": ("Methods and foundations", "The methods behind the results shown, with their references."),

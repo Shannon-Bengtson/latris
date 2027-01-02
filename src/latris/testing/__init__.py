@@ -117,7 +117,7 @@ def build_full_report(root: Path) -> Path:
     """The ``system`` example with something in every section of a report; returns ``root``.
 
     One or more of each kind of record a report writes up (assumptions, decisions, sign-offs, sessions,
-    questions, exclusions, predictions, challenges, an elicitation session, a dataset with an action on
+    questions, exclusions, predictions, challenges, a dataset with an action on
     it, a finding on each rung, interpretation prose, a milestone, why a model type was chosen and what
     the person said at a checkpoint), so a test of a report, in any
     format, reaches every section a pack can show. ``tests/exporters/test_pack_coverage.py`` fails when
@@ -125,7 +125,7 @@ def build_full_report(root: Path) -> Path:
     """
     from datetime import date
 
-    from latris.operations import checkpoints, datasets, elicitation, lineage, provenance
+    from latris.operations import checkpoints, datasets, lineage, provenance
     from latris.operations.challenges import open_challenge
     from latris.operations.edges import list_edges
     from latris.operations.findings import record_new_finding
@@ -144,14 +144,15 @@ def build_full_report(root: Path) -> Path:
     provenance.log_decision("Model one city.", "The data covers one.", target_id=node.id, root=root)
     provenance.record_signoff(target_id=node.id, role="Reviewer", scope="structure", notes="Read in full.",
                               root=root)
-    provenance.record_session(date(2026, 3, 2), ["Ada Field", "Sam Okoro"], notes="Walked the loops.", root=root)
+    from latris.operations.sessions.start import start_session
+
+    start_session("Walking the loops", participants=[{"name": "Ada Field"}, {"name": "Sam Okoro"}],
+                  dates=[date(2026, 3, 2)], report_participants="names", notes="Walked the loops.", root=root)
     provenance.add_question("Does street greening change exposure?", target_id=edge.id, root=root)
     provenance.add_exclusion("Indoor air.", "Outside the question.", root=root)
     provenance.add_prediction("PM2.5 falls within two years of the policy.", "2 years", root=root)
     open_challenge(edge.id, "The effect may run the other way.", root=root)
     open_challenge(None, "The boundary is drawn too tightly.", root=root)
-    elicitation.start_session("shelf", "Ada Field", ["Sam Okoro", "Lin Wei"], [(node.id, "description")],
-                              held_at=date(2026, 3, 9), root=root)
 
     datasets.add_dataset(EXAMPLES_DIR / "survey.csv", name="Resident survey", description="Self-reported symptoms.",
                          root=root)

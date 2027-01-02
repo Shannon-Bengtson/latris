@@ -18,7 +18,6 @@ from latris.ai import interactions as inter_ops
 from latris.operations import (
     analysis_runs,
     checkpoints,
-    elicitation,
     imports,
     nodes,
     origins,
@@ -31,6 +30,7 @@ from latris.repo.yaml_io import dump_model, dump_raw, load_raw
 from latris.schema import HumanActor
 from latris.schema.build_spec import BuildSpec
 from latris.schema.origins import ALL_ORIGINS, ANY_KIND, NOT_HERE, ORIGIN_KINDS, OriginRecord, kinds_for
+from latris.operations.sessions.start import start_session
 from latris.schema.review import ReviewSession, ReviewSessionLog
 from latris.schema.targets import NOT_TARGETS, kind_of_id
 
@@ -56,7 +56,7 @@ def test_every_origin_has_a_rule() -> None:
     assert kinds_for("mixed") == ORIGIN_KINDS and ANY_KIND == ("mixed",)
     assert kinds_for("imported") == ()
     assert [k.id_kind for k in kinds_for("ai-proposed")] == ["interaction"]
-    assert [k.id_kind for k in kinds_for("human-elicited")] == ["elicitation", "session"]
+    assert [k.id_kind for k in kinds_for("human-elicited")] == ["session"]
     assert [k.id_kind for k in kinds_for("computed")] == ["analysis-run"]
 
 
@@ -77,11 +77,8 @@ def project(tmp_path: Path, git_identity: None) -> dict:
         purpose="simulation", algorithm="euler", library_version="1", output_summary="Stock doubles by year 5.",
         root=root,
     )
-    asked, _ = elicitation.start_session(
-        "shelf", "Fay Facilitator", ["Ed Expert"], [(price.id, "description")], held_at=date(2026, 11, 2),
-        root=root,
-    )
-    met, _ = provenance.record_session(date(2026, 11, 3), ["Ada", "Ben"], notes="Scoping.", root=root)
+    met, _ = start_session("Scoping", participants=[{"name": "Ada"}, {"name": "Ben"}], dates=[date(2026, 11, 3)],
+                           facilitator="Fay Facilitator", root=root)
     said, _ = checkpoints.record_input("framing", "It is for the board.", via="claude-code", root=root)
     reviewed = ReviewSession(
         id="review-session_01EXAMPLE", export_commit_sha="abcdef0123456789", exported_by=HumanActor(name="Ada"),
@@ -89,7 +86,7 @@ def project(tmp_path: Path, git_identity: None) -> dict:
     )
     dump_model(ReviewSessionLog(entries=[reviewed]), paths.review_sessions_yaml)
     brought = imports.record_import(paths, kind="spec", name="Another model", spec=BuildSpec(), things=[price.id])
-    return {"import": brought, "root": root, "price": price, "interaction": call, "analysis-run": run, "elicitation": asked,
+    return {"import": brought, "root": root, "price": price, "interaction": call, "analysis-run": run,
             "session": met, "person-input": said, "review-session": reviewed}
 
 
@@ -117,9 +114,9 @@ def test_each_kind_is_shown_in_the_one_shape(project: dict) -> None:
     assert (call.agent, call.read, call.summary) == ("some-model", [price.id], "ExplainThisElement: Explained.")
     run = shown("analysis-run")
     assert run.author is not None and run.summary == "Stock doubles by year 5." and run.read[0].startswith("model at")
-    asked = shown("elicitation")
-    assert asked.author is not None and asked.author.name == "Fay Facilitator" and "Ed Expert" in asked.summary
-    assert shown("session").summary == "Session with Ada, Ben"
+    met = shown("session")
+    assert met.author is not None and met.author.name == "Fay Facilitator" and met.at is not None
+    assert met.summary == "Scoping (custom), 2 participants"  # who took part is the session's to show
     said = shown("person-input")
     assert (said.agent, said.summary) == ("claude-code", "framing checkpoint, It is for the board.")
     assert shown("review-session").summary == "review review pack"
@@ -155,7 +152,7 @@ def test_an_origin_may_point_at_any_kind_registered_for_it(project: dict) -> Non
 def test_a_pointer_of_the_wrong_kind_is_reported(project: dict) -> None:
     root = project["root"]
     ((kind, message),) = _problems(root, "ai-proposed", project["session"].id)
-    assert kind == "source_mismatch" and "is ai-proposed but its source_id is a working session" in message
+    assert kind == "source_mismatch" and "is ai-proposed but its source_id is a session" in message
     # The kind is read from the ID even when the record isn't here.
     ((kind, message),) = _problems(root, "human-direct", "interaction_01J0000000000000000000000Z")
     assert kind == "source_mismatch" and "its source_id is an AI call" in message
@@ -166,5 +163,5 @@ def test_a_pointer_at_no_record_is_reported(project: dict) -> None:
     ((kind, message),) = _problems(root, "ai-proposed", "interaction_01J0000000000000000000000Z")
     assert kind == "dangling_source" and "isn't a record of an AI call here" in message
     ((kind, message),) = _problems(root, "human-elicited", "from the workshop")
-    assert kind == "dangling_source" and "an elicitation session or a working session" in message
+    assert kind == "dangling_source" and "isn't a record of a session here" in message
     assert _problems(root, "imported", "from-another-project") == []

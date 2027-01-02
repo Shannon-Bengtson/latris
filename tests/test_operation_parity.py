@@ -77,8 +77,8 @@ def _fixture(base: Path) -> Path:
     # Then one way only: effect estimation needs the causal links acyclic (the loop analysis still has the
     # stock-and-flow model's loop).
     edge_ops.remove_edge("Burnout -> Workload", root=root)
-    _elicitation(root, b.id)
     _provenance(root)
+    _session(root)
     _data_remote(root)
     _recipe(root)
     _sd(root)
@@ -100,18 +100,27 @@ def _data_remote(root: Path) -> None:
     data_remote.set_remote("../parity-data-remote", root=root)
 
 
-def _elicitation(root: Path, burnout: str) -> None:
-    """An open elicitation session on Burnout's confidence, with the ID the elicit examples name."""
+def _session(root: Path) -> None:
+    """An open, named session with the IDs the session examples name: two participants, an open activity
+    that asks a probability, and a private one whose one answer isn't revealed."""
     from datetime import date
     from unittest import mock
 
-    from latris.operations import elicitation
-    from latris.operations.specs.elicit import EXAMPLE_SESSION
+    from latris.operations.sessions import activity, answer, start
+    from latris.operations.specs import session as names
 
-    with mock.patch.object(elicitation, "new_id", lambda _kind: EXAMPLE_SESSION):
-        elicitation.start_session("delphi", "Alice", ["Dr A"], [(burnout, "confidence")],
-                                  held_at=date(2026, 1, 2), root=root)
-    elicitation.add_round(EXAMPLE_SESSION, "Dr A", "medium", root=root)
+    with mock.patch.object(start, "new_id", lambda kind: names.EXAMPLE_SESSION if kind == "session"
+                           else f"participant_{'0' * 25}{next(count)}"):
+        count = iter("12")
+        start.start_session("Scoping", participants=[{"name": names.EXAMPLE_PARTICIPANT}, {"name": "Ben"}],
+                            dates=[date(2026, 1, 2)], facilitator="Alice", root=root)
+    with mock.patch.object(activity, "new_id", lambda _kind: names.EXAMPLE_ACTIVITY):
+        activity.add_activity(names.EXAMPLE_SESSION, "How likely?", form="probability",
+                              asks=[{"target": "Workload -> Burnout", "attribute": "existence"}], root=root)
+    with mock.patch.object(activity, "new_id", lambda _kind: names.EXAMPLE_PRIVATE_ACTIVITY):
+        activity.add_activity(names.EXAMPLE_SESSION, "Brainstorm", entry="private-then-reveal",
+                              asks=[{"structure": True}], root=root)
+    answer.record_answer(names.EXAMPLE_SESSION, names.EXAMPLE_PRIVATE_ACTIVITY, "Sleep matters.", by="Ben", root=root)
 
 
 def _interpret(root: Path) -> None:
@@ -189,7 +198,7 @@ def _dag(root: Path) -> None:
 
 def _provenance(root: Path) -> None:
     """Two sources (smith2020 cited on Workload -> Burnout's polarity, lee2019 not), a dataset ("roster",
-    whose exhaustion column is evidence on Burnout), and one entry of each kind, a session and a claim, each
+    whose exhaustion column is evidence on Burnout), and one entry of each kind a person adds and a claim, each
     with the ID its examples name (``specs/_entries.example_id``)."""
     from unittest import mock
 
@@ -217,7 +226,6 @@ def _provenance(root: Path) -> None:
         for kind in ("assumption", "decision", "exclusion", "question", "challenge"):
             provenance.add_entry(kind, f"A {kind}.", rationale="Because.", target="Workload", root=root)
         provenance.record_signoff(target_id="Burnout", role="Reviewer", root=root)
-        provenance.record_session(__import__("datetime").date(2026, 1, 2), ["Ana"], root=root)
         outcomes.add_prediction("Burnout falls.", "a year", root=root)
 
 

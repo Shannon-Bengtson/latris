@@ -39,9 +39,6 @@ from latris.schema import (
     DescriptionEntry,
     DescriptionSet,
     Edge,
-    ElicitationIndexEntry,
-    ElicitationLog,
-    ElicitationSession,
     Entity,
     Evidence,
     EvidenceLog,
@@ -73,6 +70,8 @@ from latris.schema import (
     ReferenceLibrary,
     RoleEntry,
     RoleSet,
+    Contribution,
+    ContributionLog,
     Session,
     SessionLog,
     Signoff,
@@ -84,10 +83,14 @@ from latris.schema import (
     View,
     new_id,
 )
-from latris.schema.elicitation import (
-    ElicitationProtocol,
-    ExpertResponse,
-    TargetAttribute,
+from latris.schema.sessions import (
+    Activity,
+    ActivityResult,
+    Ask,
+    Consent,
+    Participant,
+    Scale,
+    Shown,
 )
 from latris.schema.review import (
     ReviewerInfo,
@@ -349,9 +352,77 @@ def _fixtures() -> dict[str, BaseModel]:
                 ),
             ]
         ),
+        # -- the session record: a session, its activities, and what was said (SESSIONS.md) --
+        "sessions_empty": SessionLog(),
         "sessions": SessionLog(
             entries=[
-                Session(id=new_id("session"), held_at=date(2026, 4, 10), attendees=[ALICE, BOB], notes="Kickoff."),
+                Session(
+                    id="session_01EXAMPLE", title="Kickoff workshop", dates=[date(2026, 4, 10), date(2026, 4, 11)],
+                    facilitator=ALICE, people="named",
+                    participants=[
+                        Participant(id="participant_01EXAMPLE", name="Dr. Smith", affiliation="Uni of Example",
+                                    credentials="PhD Epidemiology"),
+                        Participant(id="participant_02EXAMPLE", name="Bo Lin"),
+                    ],
+                    report=Shown(participants="names", answers="labels"),
+                    consent=Consent(terms="Notes are kept; nothing is recorded.", named=True,
+                                    withdraw_until=date(2026, 5, 1)),
+                    notes="Kickoff.",
+                    activities=[
+                        Activity(
+                            id="activity_01EXAMPLE", title="Private brainstorm", entry="private-then-reveal",
+                            revealed_at=FIXED_DT, asks=[Ask(structure=True), Ask(question="What is missing?")],
+                        ),
+                        Activity(
+                            id="activity_02EXAMPLE", title="How strong?", entry="open", attributed=False, round=2,
+                            asks=[Ask(target_id="edge_Y", attribute="confidence"), Ask(attribute="boundary")],
+                            form="rating", scale=Scale(low=1, high=5, low_label="weak", high_label="strong"),
+                            reasons="required",
+                            result=ActivityResult(rule="none", contribution_ids=["contribution_01EXAMPLE"],
+                                                  value={"form": "rating", "value": 4}, at=FIXED_DT),
+                        ),
+                        Activity(id="activity_03EXAMPLE", title="Vote", entry="private", form="choice",
+                                 options=["Rota", "Pay"], reasons="group", asks=[Ask(question="Which first?")]),
+                    ],
+                ),
+                Session(
+                    id="session_02EXAMPLE", title="Farm interviews", dates=[date(2026, 4, 12)], facilitator=BOB,
+                    phase="closed", people="labelled",
+                    participants=[Participant(id="participant_03EXAMPLE", label="Participant 1", role="a farmer")],
+                    report=Shown(participants="labels"), notes_file="notes/interviews.md",
+                ),
+            ]
+        ),
+        "contributions_empty": ContributionLog(),
+        "contributions": ContributionLog(
+            entries=[
+                Contribution(
+                    id="contribution_01EXAMPLE", session_id="session_01EXAMPLE", activity_id="activity_02EXAMPLE",
+                    round=2, target_id="edge_Y", attribute="confidence", statement="Fairly strong.",
+                    rationale="Ten years of field data.", author=ALICE, answer={"form": "rating", "value": 4},
+                ),
+                Contribution(
+                    id="contribution_02EXAMPLE", session_id="session_01EXAMPLE", activity_id="activity_01EXAMPLE",
+                    participant_id="participant_01EXAMPLE", question="What is missing?", author=ALICE,
+                    agent="claude-code", origin="ai-proposed", answer={"form": "text", "text": "Sleep."},
+                    closed=Closure(outcome="superseded", rationale="answered again: contribution_03EXAMPLE",
+                                   author=ALICE, at=FIXED_DT),
+                ),
+                *(
+                    Contribution(id=f"contribution_1{i}EXAMPLE", session_id="session_01EXAMPLE",
+                                 activity_id="activity_01EXAMPLE", participant_id="participant_02EXAMPLE",
+                                 structure=True, author=ALICE, answer=answer)
+                    for i, answer in enumerate([
+                        {"form": "number", "value": 12.5},
+                        {"form": "probability", "value": 0.3},
+                        {"form": "quantiles", "quantiles": [{"p": 0.05, "value": 10}, {"p": 0.5, "value": 20},
+                                                            {"p": 0.95, "value": 40}]},
+                        {"form": "interval", "value": 20, "low": 10, "high": 40},
+                        {"form": "choice", "choice": "Rota"},
+                        {"form": "signed-link", "from_id": "node_X", "to_id": "node_Y", "polarity": "-"},
+                        {"form": "link-weight", "from_id": "node_X", "to_id": "node_Y", "weight": -0.6},
+                    ])
+                ),
             ]
         ),
         "questions": QuestionLog(
@@ -435,7 +506,7 @@ def _fixtures() -> dict[str, BaseModel]:
                     target_id="node_X",
                     value="Sourced from expert elicitation.",
                     origin="human-elicited",
-                    source_id="elicitation_01EXAMPLE",
+                    source_id="session_01EXAMPLE",
                 ),
             ]
         ),
@@ -456,40 +527,6 @@ def _fixtures() -> dict[str, BaseModel]:
             ]
         ),
         # -- M11: new schema stubs --
-        "elicitation_log_empty": ElicitationLog(),
-        "elicitation_log_populated": ElicitationLog(
-            entries=[
-                ElicitationIndexEntry(
-                    id="elicitation_01EXAMPLE",
-                    file_path="provenance/elicitations/2026-04-15-delphi-pricing.yaml",
-                ),
-            ]
-        ),
-        "elicitation_session": ElicitationSession(
-            id=new_id("elicitation"),
-            held_at=FIXED_DATE,
-            facilitator=ALICE,
-            experts=[EXPERT_DR_SMITH],
-            protocol=ElicitationProtocol(
-                name="delphi",
-                rounds_planned=3,
-                anonymous=True,
-                aggregation_method="median",
-            ),
-            target_attributes=[TargetAttribute(target_id="node_X", attribute="confidence")],
-            raw_responses=[
-                ExpertResponse(
-                    expert=EXPERT_DR_SMITH,
-                    round=1,
-                    raw_input="high confidence based on 10 years of field data",
-                    rationale="Direct observation in 3 sites",
-                    submitted_at=FIXED_DT,
-                ),
-            ],
-            aggregated_result={"confidence": "high"},
-            confidence_summary="High agreement among 1 expert.",
-            phase="active",
-        ),
         "dataset_library_empty": DatasetLibrary(),
         "dataset_library_populated": DatasetLibrary(
             entries=[

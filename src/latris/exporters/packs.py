@@ -94,7 +94,6 @@ ALL_SECTIONS = [
     "challenges",
     "contested",
     "references",
-    "elicitations",
     "datasets",
     "analyses",
     "findings",

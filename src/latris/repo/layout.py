@@ -248,6 +248,17 @@ class ProjectPaths:
         return self.provenance_dir / "sessions.yaml"
 
     @property
+    def old_session_records(self) -> tuple[Path, ...]:
+        """Where Latris kept elicitation sessions before the session record replaced them
+        (docs/engineering/SESSIONS.md). Nothing reads or writes them; ``latris check`` says when they are there."""
+        return (self.provenance_dir / "elicitations.yaml", self.provenance_dir / "elicitations")
+
+    @property
+    def contributions_yaml(self) -> Path:
+        """What was said in the sessions: one entry per answer (docs/engineering/SESSIONS.md)."""
+        return self.provenance_dir / "contributions.yaml"
+
+    @property
     def questions_yaml(self) -> Path:
         return self.provenance_dir / "questions.yaml"
 
@@ -305,15 +316,6 @@ class ProjectPaths:
         the artefact can never land outside ``references_extracts_dir``.
         """
         return self.references_extracts_dir / f"{safe_filename_stem(bibkey)}.txt"
-
-    # Elicitations (under provenance)
-    @property
-    def elicitations_dir(self) -> Path:
-        return self.provenance_dir / "elicitations"
-
-    @property
-    def elicitations_yaml(self) -> Path:
-        return self.provenance_dir / "elicitations.yaml"
 
     # Data
     @property
@@ -469,7 +471,6 @@ ALL_DIRS_TO_CREATE = (
     "parameters_dir",
     "layout_dir",
     "provenance_dir",
-    "elicitations_dir",
     "ai_dir",
     "reports_dir",
     "reports_exports_dir",

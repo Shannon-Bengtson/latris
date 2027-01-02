@@ -259,7 +259,6 @@ ignore_imports = [
     "latris.operations.contract -> latris.operations.predict",
     "latris.operations.contract -> latris.operations.predictors",
     "latris.operations.decision_tree_psa -> latris.operations.formalisms",
-    "latris.operations.elicitation -> latris.operations.formalisms",
     "latris.operations.fcm_indices -> latris.operations.analysis_results",
     "latris.operations.fcm_indices -> latris.operations.formalisms",
     "latris.operations.feedback -> latris.operations.sd",

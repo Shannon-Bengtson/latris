@@ -28,7 +28,7 @@ from latris.operations.targets import Address, name_of, names, resolve
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model_or_default
-from latris.schema import ENTRY_KINDS, Entry, Evidence, Signoff
+from latris.schema import ENTRY_KINDS, Contribution, Entry, Evidence, Signoff
 from latris.schema.ids import id_timestamp
 from latris.schema.origins import ORIGIN_WORDS, OriginRecord
 from latris.schema.provenance import entry_kind
@@ -130,6 +130,12 @@ def _said(entry: Entry, project: _Project, thing: Any | None) -> str:
         lapsed = "" if entry.closed or ladder.stands(entry, thing) else ", given for an earlier state"
         tests = f"; tests then: {entry.tests}" if entry.tests else ""
         return f"{entry.author.name}, {entry.role}, {_day(entry.signed_at)}{lapsed}{tests}"
+    if isinstance(entry, Contribution):
+        from latris.operations.sessions import answer_words
+
+        said = answer_words(entry.answer, lambda i: name_of(i, project.paths, known=project.known))
+        asked = f"{entry.question} " if entry.question else ("On the structure: " if entry.structure else "")
+        return f"{asked}{said}" + (f" (“{entry.statement}”)" if entry.statement else "")
     return entry.statement
 
 
@@ -198,7 +204,7 @@ class _Project:
         if self._about is None:
             self._about = {}
             for k in ENTRY_KINDS:
-                for e in _entries.load_entries(self.paths, k.model).entries:
+                for e in _entries.shown(self.paths, list(_entries.load_entries(self.paths, k.model).entries)):
                     self._about.setdefault(e.target_id, []).append(e)
         return self._about.get(target_id, [])
 

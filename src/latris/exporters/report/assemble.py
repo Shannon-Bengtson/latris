@@ -24,7 +24,6 @@ from latris.exporters.report.context import (
 from latris.exporters.report.sections.evidence import (
     section_contested,
     section_datasets,
-    section_elicitations,
     section_evidence,
     section_references,
 )
@@ -65,7 +64,6 @@ from latris.schema import (
     ChallengeLog,
     DatasetLibrary,
     DecisionLog,
-    ElicitationSession,
     EvidenceLog,
     ExclusionLog,
     MilestoneLog,
@@ -73,7 +71,6 @@ from latris.schema import (
     ProjectFoundation,
     QuestionLog,
     ReferenceLibrary,
-    SessionLog,
     SignoffLog,
     Substrate,
 )
@@ -127,15 +124,18 @@ def render(
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml).entries
     decisions = load_model(DecisionLog, paths.decisions_yaml).entries
     signoffs = load_model(SignoffLog, paths.signoffs_yaml).entries
-    sessions = load_model(SessionLog, paths.sessions_yaml).entries
+    from latris.operations import sessions as session_record
+
+    sessions = session_record.load(paths).entries
+    session_answers: dict[str, int] = {}
+    for said in session_record.contributions(paths):
+        if said.stands:
+            session_answers[said.session_id] = session_answers.get(said.session_id, 0) + 1
     questions = load_model(QuestionLog, paths.questions_yaml).entries
     exclusions = load_model(ExclusionLog, paths.exclusions_yaml).entries
     predictions = load_model(PredictionLog, paths.predictions_yaml).entries
     challenges = load_model(ChallengeLog, paths.challenges_yaml).entries
     datasets = load_model(DatasetLibrary, paths.data_datasets_yaml).entries
-    from latris.operations.elicitation import load_sessions
-
-    elicit_sessions: list[ElicitationSession] = load_sessions(paths)
     from latris.schema.findings import Finding
 
     analysis_runs = list(iter_jsonl(AnalysisRun, paths.analysis_runs_jsonl))
@@ -185,7 +185,6 @@ def render(
         datasets=datasets,
         decisions=decisions,
         descriptions=descriptions,
-        elicit_sessions=elicit_sessions,
         evidence=evidence,
         exclusions=exclusions,
         foundation=foundation,
@@ -202,6 +201,7 @@ def render(
         references=references,
         report_url=report_url,
         sessions=sessions,
+        session_answers=session_answers,
         show_ids=show_ids,
         signoffs=signoffs,
         ladder=Ladder(paths),
@@ -282,7 +282,6 @@ SECTIONS: tuple[tuple[str, Callable[[ReportContext], None]], ...] = (
     ("exclusions", section_exclusions),
     ("challenges", section_challenges),
     ("references", section_references),
-    ("elicitations", section_elicitations),
     ("datasets", section_datasets),
     ("analyses", section_analyses),
     ("findings", section_findings),

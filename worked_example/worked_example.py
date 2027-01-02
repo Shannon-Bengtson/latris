@@ -265,15 +265,13 @@ def deterministic(clock: DemoClock) -> Iterator[None]:
 
     Latris reads the time in one place (``schema.common.now_utc``) and makes ids
     in one place (``schema.ids.new_id``); the two other readers of the wall
-    clock a command reaches (sync's grace period, an elicitation's default date)
-    are patched alongside, and so are the stopwatches that time a run.
+    clock a command reaches (sync's grace period) is patched alongside, and so are the stopwatches that time a run.
     """
     import pytest
 
     import latris.ai.call as ai_call
     import latris.operations.bn_compare as bn_compare
     import latris.operations.bn_montecarlo as bn_montecarlo
-    import latris.operations.elicitation as elicitation
     import latris.operations.monte_carlo as monte_carlo
     import latris.operations.recipes as recipes
     import latris.operations.sd_montecarlo as sd_montecarlo
@@ -286,11 +284,6 @@ def deterministic(clock: DemoClock) -> Iterator[None]:
         def now(cls, tz=None):  # type: ignore[override]
             t = clock.now()
             return t.astimezone(tz) if tz is not None else t.replace(tzinfo=None)
-
-    class _Date(date):
-        @classmethod
-        def today(cls):  # type: ignore[override]
-            return clock.now().date()
 
     class _ULID:
         """``ULID()`` makes the clock's next id; everything else is the real class (``ULID.from_str``)."""
@@ -316,7 +309,6 @@ def deterministic(clock: DemoClock) -> Iterator[None]:
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(common, "datetime", _Datetime)
         mp.setattr(sync, "datetime", _Datetime)
-        mp.setattr(elicitation, "date", _Date)
         mp.setattr(ids, "ULID", _ULID())
         # What a run records about how long it took (a result's seconds, an AI call's latency).
         for timed in (ai_call, bn_compare, bn_montecarlo, monte_carlo, recipes, sd_montecarlo):
@@ -1251,10 +1243,6 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["prediction", "add",
             "AQI will improve 15% in areas with new green corridors",
             "--horizon", "3 years"])
-
-    ex.run(["session", "record", "--date", "2026-04-15",
-            "--attendee", "Alice", "--attendee", "Bob",
-            "--notes", "Kickoff workshop: identified core causal pathways."])
 
     # ── 5b. Build from a spec ─────────────────────────────────────────
     ex.section(
@@ -4399,33 +4387,55 @@ def build_example(ex: WorkedExample) -> None:
         ex.run(["interpret", "restore-prose", sec.section_type, drafts[-2].version_id,
                 "--model-type", sec.model_type])
 
-    # ── 13. Elicitation ───────────────────────────────────────────────
-    ex.section("Expert Elicitation", "Run a structured expert elicitation session.")
+    # ── 13. Sessions ──────────────────────────────────────────────────
+    ex.section("Sessions", "Record a session with people: who took part, what was asked, and what each said.")
 
-    ex.run(["elicit", "start",
-            "--protocol", "delphi",
-            "--facilitator", "Alice",
-            "--expert", "Dr. Smith",
-            "--expert", "Dr. Jones",
-            "--target", f"{nids['Air Quality Index']}/confidence",
-            "--date", "2026-04-20"])
-
-    from latris.operations.elicitation import list_sessions
-    sessions = list_sessions(root=ex.root)
-    session_id = sessions[0].id
-
-    ex.run(["elicit", "round", session_id,
-            "--expert", "Dr. Smith", "--input", "high confidence based on WHO data",
-            "--rationale", "15 years of field monitoring", "--round", "1"])
-    ex.run(["elicit", "round", session_id,
-            "--expert", "Dr. Jones", "--input", "medium — uncertain about rural transferability",
-            "--round", "1"])
-    ex.run(["elicit", "aggregate", session_id,
-            "--result", '{"confidence": "high"}',
-            "--confidence", "Agreement: both experts support medium-to-high."])
-    ex.run(["elicit", "finalise", session_id])
-    ex.run(["elicit", "list"])
-    ex.run(["elicit", "show", session_id])
+    ex.note("A workshop, an interview and an expert elicitation are each a session. It has participants and "
+            "the consent they gave, and a sequence of activities, each with its own settings.")
+    workshop = "Kickoff workshop"
+    ex.run(["session", "start", workshop,
+            "--participant", "Dr. Smith; City Health; epidemiologist",
+            "--participant", "Dr. Jones",
+            "--participant", "Sam Lee; Transit Agency",
+            "--date", "2026-04-20", "--facilitator", "Alice",
+            "--consent", "Notes are kept; nothing is recorded.", "--consent-named",
+            "--report-participants", "names"])
+    ex.note("A private brainstorm about the model's structure, then an open round that asks a probability "
+            "and wants each answer's reasons.")
+    ex.run(["session", "activity", workshop, "What is missing?", "--structure", "--entry", "private-then-reveal"])
+    ex.run(["session", "activity", workshop, "Is air quality a cause here?",
+            "--ask", "Air Quality Index / existence", "--form", "probability", "--reasons", "required"])
+    ex.run(["session", "answer", workshop, "What is missing?", "Indoor sources: cooking and heating.",
+            "--participant", "Dr. Smith"])
+    ex.run(["session", "answer", workshop, "What is missing?", "School run traffic.", "--participant", "Dr. Jones"])
+    ex.run(["session", "answer", workshop, "What is missing?", "Freight at night.", "--participant", "Sam Lee"])
+    ex.note("Until the facilitator reveals them, a screen shows that answers exist and from how many "
+            "participants, not what they say.")
+    ex.run(["session", "show", workshop])
+    ex.run(["session", "reveal", workshop, "What is missing?"])
+    ex.note("An answer is held to its activity: a probability here, with reasons, from a participant.")
+    ex.run(["session", "answer", workshop, "2", "0.9", "--participant", "Dr. Smith",
+            "--statement", "Almost certainly.", "--rationale", "15 years of field monitoring."])
+    ex.run(["session", "answer", workshop, "2", "likely", "--participant", "Dr. Jones",
+            "--rationale", "Rural sites may differ."], expect_fail=True)
+    ex.run(["session", "answer", workshop, "2", "0.6", "--participant", "Dr. Jones"], expect_fail=True)
+    ex.run(["session", "answer", workshop, "2", "0.6", "--participant", "Dr. Jones",
+            "--rationale", "Rural sites may differ."])
+    ex.note("Answering again supersedes the earlier answer, which stays on record.")
+    ex.run(["session", "answer", workshop, "2", "0.7", "--participant", "Dr. Jones",
+            "--rationale", "The rural monitors agree more than I thought."])
+    ex.note("What was said is a contribution: an entry about the part of the model it concerns, closed "
+            "(withdrawn, excluded or superseded) and never edited or removed.")
+    ex.run(["contribution", "list", "--target", "Air Quality Index"])
+    from latris.operations.provenance import list_entries as _list_entries
+    _freight = next(c for c in _list_entries("contribution", root=ex.root) if "Freight" in getattr(c.answer, "text", ""))
+    ex.run(["contribution", "close", _freight.id, "--outcome", "excluded",
+            "--rationale", "Outside the city boundary."])
+    ex.run(["contribution", "show", _freight.id])
+    ex.run(["session", "close", workshop])
+    ex.run(["session", "list"])
+    ex.note("The session's log is the project's history, filtered to the session.")
+    ex.run(["session", "show", workshop, "--log"])
 
     # ── 11. Export ────────────────────────────────────────────────────
     ex.section(

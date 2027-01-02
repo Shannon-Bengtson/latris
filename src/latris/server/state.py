@@ -35,7 +35,6 @@ from latris.schema import (
     PredictionLog,
     ProjectFoundation,
     QuestionLog,
-    SessionLog,
     SignoffLog,
     Substrate,
 )
@@ -44,6 +43,8 @@ from latris.schema.interpretation import InterpretationStore
 from latris.schema.maturity import Maturity
 from latris.schema.references import ReferenceLibrary
 from latris.schema.review import ReviewSessionLog
+from latris.schema.session_views import ActivityAnswers
+from latris.schema.sessions import SessionLog
 
 # ── The state's shape: typed, so the API types the app is built against carry every entity ─────────────
 
@@ -72,6 +73,9 @@ class ProvenanceState(BaseModel):
     decisions: DecisionLog
     signoffs: SignoffLog
     sessions: SessionLog
+    # What was said in each session's activities, as a screen shows it: only that answers exist, and from
+    # how many participants, while an activity entered privately isn't revealed.
+    session_answers: list[ActivityAnswers]
     questions: QuestionLog
     exclusions: ExclusionLog
     predictions: PredictionLog
@@ -131,7 +135,10 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
     assumptions = load_model(AssumptionLog, paths.assumptions_yaml)
     decisions = load_model(DecisionLog, paths.decisions_yaml)
     signoffs = load_model(SignoffLog, paths.signoffs_yaml)
-    sessions = load_model(SessionLog, paths.sessions_yaml)
+    from latris.operations import sessions as session_record
+
+    sessions = session_record.load(paths)
+    session_answers = session_record.all_answers(paths)
     questions = load_model(QuestionLog, paths.questions_yaml)
     exclusions = load_model(ExclusionLog, paths.exclusions_yaml)
     predictions = load_model(PredictionLog, paths.predictions_yaml)
@@ -185,7 +192,7 @@ def _load_full_state(paths: ProjectPaths) -> ProjectState:
         ),
         provenance=ProvenanceState(
             assumptions=assumptions, decisions=decisions, signoffs=signoffs,
-            sessions=sessions, questions=questions, exclusions=exclusions, predictions=predictions,
+            sessions=sessions, session_answers=session_answers, questions=questions, exclusions=exclusions, predictions=predictions,
             review_sessions=review_sessions,
         ),
         findings=findings,

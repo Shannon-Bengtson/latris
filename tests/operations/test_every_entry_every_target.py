@@ -158,9 +158,9 @@ def _attribute(kind: str) -> str | None:
 
 
 def _takes(entry: str, kind: str) -> bool:
-    """Evidence supports a claim, so it needs a kind of thing that has one to name. Everything else goes
-    on anything."""
-    return entry != "evidence" or _attribute(kind) is not None
+    """Evidence supports a claim, so it needs a kind of thing that has one to name; a contribution answers
+    what a session's activity asks, which is one attribute of a thing. Everything else goes on anything."""
+    return entry not in ("evidence", "contribution") or _attribute(kind) is not None
 
 
 def _add(entry: str, kind: str, name: str | None, root: Path):
@@ -169,6 +169,16 @@ def _add(entry: str, kind: str, name: str | None, root: Path):
         return evidence.add_evidence(name, _attribute(kind), "cited2020", notes=said, root=root)[0], said
     if entry == "signoff":
         return provenance.record_signoff(target_id=name, role="Reviewer", notes=said, root=root)[0], "Reviewer"
+    if entry == "contribution":  # said in a session, in an activity that asks about the thing
+        from latris.operations import sessions
+        from latris.operations.sessions.activity import add_activity
+        from latris.operations.sessions.answer import record_answer
+        from latris.operations.sessions.start import start_session
+
+        if not sessions.load(ProjectPaths(root)).entries:
+            start_session("Guard", participants=[{"name": "Ana"}], root=root)
+        add_activity("Guard", f"About the {kind}", asks=[{"target": name, "attribute": _attribute(kind)}], root=root)
+        return record_answer("Guard", f"About the {kind}", said, by="Ana", rationale="Because.", root=root)[0], said
     return provenance.add_entry(entry, said, rationale="Because.", target=name, root=root)[0], said
 
 
@@ -177,7 +187,7 @@ PAIRS = [(e, k) for e in ENTRIES for k in KINDS]
 
 def test_evidence_needs_a_claim_and_nothing_else_is_left_out() -> None:
     left_out = {(e, k) for e, k in PAIRS if not _takes(e, k)}
-    assert {e for e, _ in left_out} <= {"evidence"}
+    assert {e for e, _ in left_out} == {"evidence", "contribution"}
     assert {k for _, k in left_out} == {k.name for k in TARGET_KINDS if not k.attributes}
 
 

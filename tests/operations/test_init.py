@@ -48,9 +48,9 @@ def test_init_scaffolds_full_layout(tmp_path: Path, git_identity) -> None:
     assert paths.ai_project_context_md.is_file()
     assert paths.reports_draft_md.is_file()
 
-    # M11: elicitation, data, analysis stubs
-    assert paths.elicitations_yaml.is_file()
-    assert paths.elicitations_dir.is_dir()
+    # M11: data, analysis stubs
+    assert paths.contributions_yaml.is_file()
+    assert not any(old.exists() for old in paths.old_session_records)
     assert paths.data_datasets_yaml.is_file()
     assert paths.data_dir.is_dir()
     assert not (paths.data_dir / "files").exists()  # data lives in the store, outside git

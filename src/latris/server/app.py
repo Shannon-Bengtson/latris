@@ -50,7 +50,6 @@ from latris.server.routes import (
     contract,
     datasets,
     edges,
-    elicitations,
     evidence,
     export,
     findings,
@@ -340,7 +339,6 @@ def create_app(*, project_root: Path | None = None, access_token: str | None = N
     app.include_router(attributes.router)
     app.include_router(references.router)
     app.include_router(evidence.router)
-    app.include_router(elicitations.router)
     app.include_router(provenance.router)
     app.include_router(ranges.router)
     app.include_router(replicate.router)

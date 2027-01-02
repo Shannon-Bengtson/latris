@@ -18,8 +18,7 @@ Severities:
 
 ``source_id`` follows the origin → record table in
 ``docs/engineering/SCHEMA_NOTES.md``: ``ai-proposed`` → an AI interaction,
-``data-derived`` → an analysis run, ``human-elicited`` → an elicitation
-session, ``human-direct`` → none. ``mixed`` may point at any of the three;
+``data-derived`` → an analysis run, ``human-elicited`` → a session, ``human-direct`` → none. ``mixed`` may point at any of the three;
 ``imported`` may carry the source project's pointer, which needn't resolve
 here.
 """
@@ -163,7 +162,28 @@ def check_integrity(*, root: Path | None = None) -> IntegrityReport:
     _check_audit_logs(check)
     _check_thresholds(check)
     _check_bindings(check)
+    _check_old_session_records(check)
     return IntegrityReport(check.problems)
+
+
+def _check_old_session_records(check: _Pass) -> None:
+    """Say plainly when the project still holds session records in a shape Latris no longer reads: they are
+    not converted (docs/engineering/SESSIONS.md), and nothing else would mention them."""
+    from latris.operations import session_file
+
+    paths = check.paths
+    if session_file.old_shape(paths):
+        check.add("warning", "old_session_record",
+                  "provenance/sessions.yaml holds sessions in an older shape (a date, attendees and notes), which "
+                  "Latris no longer reads and doesn't convert: they appear nowhere. Remove the file (git keeps "
+                  "its history) to record sessions with `latris session start`.", paths.sessions_yaml)
+    for old in paths.old_session_records:
+        holds = old.is_file() and bool(_entries(old)) or old.is_dir() and any(old.iterdir())
+        if holds:
+            check.add("warning", "old_session_record",
+                      f"{_rel(paths, old)} holds elicitation sessions from before `latris session` replaced "
+                      "`latris elicit`: Latris no longer reads them and doesn't convert them. They can be removed "
+                      "(git keeps their history).", old)
 
 
 # ── Substrate: IDs, endpoints, duplicates ───────────────────────────────

@@ -39,7 +39,10 @@ _KIND_WORDS = {
     "story-asset": "a picture",
     "person-input": "an answer",
     "review-session": "a review",
-    "elicitation": "an elicitation",
+    "session": "a session",
+    "activity": "an activity of a session",
+    "contribution": "an answer in a session",
+    "participant": "a participant",
     "interaction": "an AI suggestion",
 }
 

@@ -1,9 +1,9 @@
 """What produced a thing: the records a ``source_id`` points at, and the one shape they are read in.
 
 A thing's ``origin`` says how it came to be; its ``source_id`` points at the record of what
-produced it: an AI call, an analysis run, an elicitation or working session, a person's answer at
+produced it: an AI call, an analysis run, a session with people, a person's answer at
 a checkpoint. Each kind of record keeps its own file and its own fields (a call its prompt and
-cost, a run its seed and settings, a session its attendees). This module registers the kinds, says
+cost, a run its seed and settings, a session its participants). This module registers the kinds, says
 which origins may point at each, and gives the shape a surface shows any of them in: who, when,
 with what. ``operations/origins.py`` finds one.
 
@@ -52,8 +52,7 @@ ORIGIN_KINDS: tuple[OriginKind, ...] = (
     OriginKind("interaction", "an AI call", ("ai-proposed",)),
     # A value fitted to data, and a result worked out from the model, both come from a run.
     OriginKind("analysis-run", "an analysis run", ("data-derived", "computed")),
-    OriginKind("elicitation", "an elicitation session", ("human-elicited",)),
-    OriginKind("session", "a working session", ("human-elicited",)),
+    OriginKind("session", "a session", ("human-elicited",)),
     OriginKind("person-input", "a person's answer at a checkpoint", ("human-direct",)),
     OriginKind("review-session", "a review session", ("human-direct",)),
     # The record of a model brought in. No origin points at it: what came with an import keeps the

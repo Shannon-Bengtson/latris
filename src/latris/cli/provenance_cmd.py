@@ -67,11 +67,12 @@ signoff_app = _group("signoff", "Sign-offs: a named person, in a role, accepts t
 question_app = _group("question", "Questions: what isn't settled, open until answered or abandoned.")
 exclusion_app = _group("exclusion", "Exclusions: what was left out on purpose (scope boundaries, validity limits).")
 
-# ---- session ----
+# ---- contribution ----
 
-session_app = typer.Typer(help="Record working/workshop sessions.", no_args_is_help=True)
-command(session_app, "session.record",
-        human=lambda s, sha: console.print(f"[green]recorded session[/green] [cyan]{s.id}[/cyan]{_sha(sha)}"))
+# What was said in a session (`latris session answer` records one): listed, shown and closed here, never
+# added, edited or removed (schema/provenance.VERBS_NOT_FOR).
+contribution_app = typer.Typer(help="Contributions: what was said in a session's activities.", no_args_is_help=True)
+add_shared_verbs(contribution_app, "contribution", console)
 
 # ---- prediction ----
 

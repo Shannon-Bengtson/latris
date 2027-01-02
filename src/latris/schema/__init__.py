@@ -51,14 +51,6 @@ from latris.schema.completeness import (
 )
 from latris.schema.data_remote import DataRemote
 from latris.schema.datasets import ColumnSpec, Dataset, DatasetBytes, DatasetLibrary
-from latris.schema.elicitation import (
-    ElicitationIndexEntry,
-    ElicitationLog,
-    ElicitationProtocol,
-    ElicitationSession,
-    ExpertResponse,
-    TargetAttribute,
-)
 from latris.schema.events import TelemetryEvent
 from latris.schema.findings import (
     FINDING_CATEGORIES,
@@ -99,6 +91,8 @@ from latris.schema.provenance import (
     ChallengeLog,
     ChallengeState,
     Closure,
+    Contribution,
+    ContributionLog,
     ConversationTurn,
     Decision,
     DecisionLog,
@@ -112,8 +106,6 @@ from latris.schema.provenance import (
     PredictionLog,
     Question,
     QuestionLog,
-    Session,
-    SessionLog,
     Signoff,
     SignoffLog,
 )
@@ -145,6 +137,7 @@ from latris.schema.sd import (
     SDTableSet,
     TablePoint,
 )
+from latris.schema.sessions import Activity, Session, SessionLog
 from latris.schema.shapes import ShapesColumn, ShapesInfo, ShapesLayer
 from latris.schema.substrate import (
     Edge,
@@ -179,6 +172,7 @@ __all__ = [
     "fingerprint_of",
     "validate_fingerprint",
     "AIActor",
+    "Activity",
     "AIInteraction",
     "TelemetryEvent",
     "Actor",
@@ -189,12 +183,7 @@ __all__ = [
     "Dataset",
     "DatasetBytes",
     "DatasetLibrary",
-    "ElicitationIndexEntry",
-    "ElicitationLog",
-    "ElicitationProtocol",
-    "ElicitationSession",
     "ExpertActor",
-    "ExpertResponse",
     "FINDING_CATEGORIES",
     "Finding",
     "FindingCategory",
@@ -213,6 +202,8 @@ __all__ = [
     "ChallengeLog",
     "ChallengeState",
     "Closure",
+    "Contribution",
+    "ContributionLog",
     "ENTRY_KINDS",
     "EntryKind",
     "Entry",
@@ -314,7 +305,6 @@ __all__ = [
     "Signoff",
     "SignoffLog",
     "Substrate",
-    "TargetAttribute",
     "coerce_edge_kind",
     "coerce_entity_kind",
     "get_model_type",
