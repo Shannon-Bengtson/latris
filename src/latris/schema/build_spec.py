@@ -1519,12 +1519,12 @@ class MarkovAnalyseAnalysis(_Analysis):
 
 
 class GsaAnalysis(_Analysis):
-    """Global sensitivity of a fault tree, bow-tie, event tree, decision tree, Markov, SD or Bayesian-network
-    model: Sobol indices or Morris screening over every input with a range. ``n``: Sobol base samples (a power
-    of two) or Morris trajectories; ``output``: the result to headline; SD takes ``variable`` and ``metric``,
-    a BN ``variable``, ``state`` and ``evidence``."""
+    """Global sensitivity of a fault tree, bow-tie, event tree, decision tree, Markov, SD, Bayesian-network
+    or equation model: Sobol indices or Morris screening over every input with a range. ``n``: Sobol base
+    samples (a power of two) or Morris trajectories; ``output``: the result to headline; SD takes
+    ``variable`` and ``metric``, a BN ``variable``, ``state`` and ``evidence``."""
 
-    kind: Literal["ft_gsa", "bt_gsa", "et_gsa", "dt_gsa", "markov_gsa", "sd_gsa", "bn_gsa"]
+    kind: Literal["ft_gsa", "bt_gsa", "et_gsa", "dt_gsa", "markov_gsa", "sd_gsa", "eq_gsa", "bn_gsa"]
     method: Literal["sobol", "morris"] | None = None
     n: int | None = Field(default=None, ge=4)
     seed: int | None = None
@@ -1536,11 +1536,11 @@ class GsaAnalysis(_Analysis):
 
 
 class TornadoAnalysis(_Analysis):
-    """One-at-a-time sensitivity (a tornado) of a fault tree, bow-tie, event tree, decision tree or Markov
-    model: each input with a range swung from its 5th to its 95th percentile, the rest at their points.
+    """One-at-a-time sensitivity (a tornado) of a fault tree, bow-tie, event tree, decision tree, Markov or
+    equation model: each input with a range swung from its 5th to its 95th percentile, the rest at their points.
     ``output``: the result to headline."""
 
-    kind: Literal["ft_tornado", "bt_tornado", "et_tornado", "dt_tornado", "markov_tornado"]
+    kind: Literal["ft_tornado", "bt_tornado", "et_tornado", "dt_tornado", "eq_tornado", "markov_tornado"]
     output: str | None = None
 
 

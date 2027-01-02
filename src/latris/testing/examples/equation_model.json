@@ -185,6 +185,15 @@
    "kind": "eq_monte_carlo",
    "runs": 500,
    "seed": 7
+  },
+  {
+   "kind": "eq_gsa",
+   "method": "sobol",
+   "n": 128,
+   "seed": 1234
+  },
+  {
+   "kind": "eq_tornado"
   }
  ]
 }

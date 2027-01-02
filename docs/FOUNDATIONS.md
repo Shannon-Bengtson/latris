@@ -508,7 +508,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   carrying its units (`pint`), so a formula that is dimensionally
   inconsistent, or gives other units than it declares, is refused. Named
   scenarios; a sweep of one input across a range with the output's shape and
-  its elasticity at the reference value; Monte Carlo over the stated ranges
+  its elasticity at the reference value; a tornado and global sensitivity
+  (Sobol indices, Morris screening) over the stated ranges, which rank the
+  inputs and parameters (their own sections below); Monte Carlo over the
+  stated ranges
   with Spearman rank correlations for what drives the spread, and for a
   stated threshold on an output (`--threshold "Discharge < 40 m^3/s"`) the
   share of the runs that meet it with its binomial standard error. A value
@@ -518,9 +521,13 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   and there are no lookup tables or time-varying inputs (system dynamics has
   both). Dimensional consistency is necessary, not sufficient: it does not
   make a formula right, and an empirical relationship is only as good as the
-  study behind it, inside the range that study covered. Sweeps move one
-  input at a time and miss interactions; the Monte Carlo samples ranges
-  independently. Units with an offset (°C, °F) can't be used in arithmetic.
+  study behind it, inside the range that study covered. The sweep and the
+  tornado move one input at a time and miss interactions, which the Sobol
+  indices measure; every analysis of the ranges samples them independently.
+  The tornado, Sobol and Morris need every run, so a range that reaches a
+  value the formulas can't be worked out at (a negative under a square
+  root) is refused there, where the Monte Carlo leaves the run out and
+  counts it. Units with an offset (°C, °F) can't be used in arithmetic.
 
 ## Probabilistic sensitivity analysis (decision trees and Markov models)
 
@@ -581,7 +588,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   effects after Morris (1991), with μ* after Campolongo, Cariboni & Saltelli
   (2007).
 - **Implemented.** For fault trees, bow-ties, event trees, decision trees,
-  Markov models, system dynamics and Bayesian networks, every input with a range (the same
+  Markov models, system dynamics, Bayesian networks and equation models, every input with a range (the same
   distributions their Monte Carlo or PSA samples) is varied together on the
   unit hypercube and mapped through its quantile function. Sobol: a
   scrambled Sobol sequence, n·(k + 2) runs, first-order and total indices
@@ -590,7 +597,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   with a bootstrap interval on μ*. The headline output is the model's main
   result (the top event, the best option's advantage over the runner-up,
   the net monetary benefit at the willingness to pay, an SD variable's
-  metric, a Bayesian network's posterior). A set of probabilities — a
+  metric, a Bayesian network's posterior, an equation model's first output). A set of probabilities — a
   chance node's branches, a state's transitions out, a Bayesian-network
   table worth n observations — is one input spanning several columns,
   decoded into an exact Dirichlet draw (each component a gamma quantile,
@@ -610,8 +617,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
 - **Lineage.** The tornado diagram of decision analysis (Howard 1988,
   *Management Science* 34(6)); one-at-a-time sensitivity as Saltelli et al.
   (2008), *Global Sensitivity Analysis: The Primer*, ch. 1, describe it.
-- **Implemented.** For fault trees, bow-ties, event trees, decision trees
-  and Markov models (every type with ranges and no tornado of its own;
+- **Implemented.** For fault trees, bow-ties, event trees, decision trees,
+  Markov models and equation models (every type with ranges and no tornado
+  of its own;
   system dynamics and Bayesian networks have theirs), each input with a
   range is set to its 5th and then its 95th percentile while every other
   input stays at its point value, and the headline result is recomputed:

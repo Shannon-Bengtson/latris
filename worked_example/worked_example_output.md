@@ -1125,7 +1125,7 @@ People rarely know which formalism fits their question. Guide the choice by the 
 - "What should we do, given what we don't know — and is it worth finding out more first?" → Decision tree. `latris dt element <factor> decision|chance|terminal`, link parent → child, `dt branch "Parent -> Child" --label L [-p P] [--value V]`, `dt payoff <terminal> <value>`, `dt share-chance <chance node> <name>` (same name = same uncertainty under different choices), `dt settings --objective maximise|minimise --units`; `dt analyse` gives the best strategy, the expected value of perfect information per uncertainty, and the probabilities at which the choice flips. How sure: `range set <terminal | "Parent -> Child" | chance node> beta|gamma|normal|dirichlet --mean M --sd S` (or `--n N`), then `analyse uncertainty` (a PSA: spread per option, how often each is best, EVPI over the parameters, partial EVPI per input, drivers); `range correlate A B 0.6` samples two ranges together.
 - "What does each option cost and achieve over years, and is the better one worth its price?" → Markov cohort model. `latris markov element <factor> state|strategy`, link states, `markov transition "From -> To" <p> [--strategy S] [--from-cycle A --to-cycle B]` (a value for some cycles only, e.g. a two-year treatment effect; `--clock state` counts time in the state, a tunnel state), `markov hazard "From -> To" weibull --rate L --shape G` (a probability from a survival distribution: exponential, Weibull, Gompertz; `--hazard-ratio HR --strategy S` alone for proportional hazards on the shared one), `markov fit-survival <dataset> --time COL --event COL [--group COL] [--link "From -> To" --strategy "Group=Strategy" --ranges]` (fit the hazard to time-to-event data with censoring: exponential, Weibull, Gompertz ranked by AIC against Kaplan-Meier, written onto the transition as data-derived with PSA ranges from the fit), `markov reward <state> --cost C --utility U [--strategy S] [--to-cycle B]`, `markov start <state> 1`, `markov set-settings --cycles N --discount 0.035 --wtp 20000 --cost-units £ --outcome-units QALY` (`--no-half-cycle --count-at end` to count after each transition); `markov analyse` gives discounted costs and outcomes per strategy and the incremental analysis (ICERs, dominance, extended dominance, the strategy to choose at the WTP). How sure: `range set "From -> To" beta --mean 0.1 --sd 0.02 [--strategy S]`, `range set <state> gamma --quantity cost --mean M --sd S` (utility, a hazard's `rate`, `shape` or `hazard_ratio`, or `leaving dirichlet --n N`; a value for some cycles only is named by them, `--from-cycle A --to-cycle B [--clock state]`), then `analyse uncertainty` (a PSA: probabilistic ICERs, acceptability curve, EVPI and partial EVPI per input, drivers); `range correlate A B 0.8 [--other-strategy S]` samples two ranges together. With two or more ranges on any of these types (or SD): `latris analyse sensitivity --method sobol|morris` — each input's share of the result's variance, alone and with interactions; `latris analyse sensitivity --method tornado` swings each range alone (every one of these types; `--type` picks one in a project of several).
 - "Does the case hold up, and what does it rest on?" → Argument map. `latris argument element <factor> conclusion|claim|question`, link premise → claim, `argument link "Premise -> Claim" --relation supports|attacks [--reason NAME] [--warrant W] [--qualifier probably]` (premises sharing a reason only work together; an objection to an objection answers it), sources on claims as usual (`evidence add <claim> description <key>`), `challenge add "..." --target "Premise -> Claim"` to object to an inference, `argument claim <claim> accepted|rejected`; `argument analyse` says whether the conclusion stands, its linchpins, unanswered objections and which premises have no checked source.
-- "What do the equations give for these inputs, and how far can I trust it?" → Equation model: sourced formulas with units and no clock (a physical law, a published parameterisation). `latris eq input <factor> <value> <units> [--min --max]`, `eq parameter <factor> <value> <units> --source <key> [--min --max]`, `eq formula <factor> "<formula>" <units> [--output] --source <key>` (formulas name other quantities by slugified label and add the links they read; units are checked, so a dimensionally wrong formula is refused), `check structure --type equation_model`; `eq evaluate` works out every quantity at the reference values and under each saved scenario (`eq scenario <name> --set "Quantity=value units"`), flagging values outside their stated valid range; `analyse sensitivity --input <factor>` gives an output's response curve; `range set <factor> triangular --min --mode --max` then `analyse uncertainty` gives the spread and what drives it.
+- "What do the equations give for these inputs, and how far can I trust it?" → Equation model: sourced formulas with units and no clock (a physical law, a published parameterisation). `latris eq input <factor> <value> <units> [--min --max]`, `eq parameter <factor> <value> <units> --source <key> [--min --max]`, `eq formula <factor> "<formula>" <units> [--output] --source <key>` (formulas name other quantities by slugified label and add the links they read; units are checked, so a dimensionally wrong formula is refused), `check structure --type equation_model`; `eq evaluate` works out every quantity at the reference values and under each saved scenario (`eq scenario <name> --set "Quantity=value units"`), flagging values outside their stated valid range; `analyse sensitivity --input <factor>` gives an output's response curve; `range set <factor> triangular --min --mode --max` then `analyse uncertainty` gives the spread and what drives it, and `analyse sensitivity --method tornado` (one ranged value at a time), `--method sobol` (each one's share of the variance, alone and with interactions) or `--method morris` (a cheaper screen) ranks the ranged values.
 
 ## Using a model outside Latris (contract and predict)
 
@@ -17039,6 +17039,90 @@ independently.
 recorded · run analysis-run_01KE7… · commit d0925386b1
 ```
 
+_Which of the uncertain values matters most? A tornado moves each across its likely range with the other held; Sobol indices vary them together and give each one's share of the spread; a Morris screen ranks them in fewer runs._
+
+### `latris analyse sensitivity --type equation_model --method tornado`
+
+```
+eq-tornado
+
+Discharge: 8.223 at the point values; Roughness moves it most (10.09 to 6.302   
+over its 5th–95th percentile).                                                  
+
+How far Discharge moves as each input goes from its 5th to its 95th percentile, 
+the others at their point values:                                               
+
+                                                                   
+ Input      Range (5th–95th)   Discharge      Swing  Range checked 
+ ───────────────────────────────────────────────────────────────── 
+ Roughness  0.02854 – 0.04567  10.09 – 6.302  3.784  unverified    
+ Bed slope  0.00082 – 0.00118  7.446 – 8.932  1.486  unverified    
+                                                                   
+
+No range given, so not swung: Channel width, Flow depth.                        
+
+5 model runs. One input at a time: what inputs do together isn't measured here. 
+
+recorded · run analysis-run_01KE7… · commit 6c14057ad9
+```
+
+### `latris analyse sensitivity --type equation_model --method sobol -n 128`
+
+```
+eq-gsa
+
+Sobol indices for Discharge over 512 runs: most of its variance comes from      
+Roughness (total 88%, alone 87%), Bed slope (total 14%, alone 14%).             
+
+Share of the variance of Discharge each input explains — in total (with its     
+interactions) and alone — with 95% bootstrap intervals:                         
+
+                                                                                
+ Input      Total (ST)  Alone (S1)  Range                         Range checked 
+ ────────────────────────────────────────────────────────────────────────────── 
+ Roughness  88% ± 19%   87% ± 20%   triangular (5th–95th: 0.0285  unverified    
+                                    – 0.0457)                                   
+ Bed slope  14% ± 4%    14% ± 9%    uniform (5th–95th: 0.00082 –  unverified    
+                                    0.00118)                                    
+                                                                                
+
+Held at their point value (no range given): Channel width, Flow depth.          
+
+512 model runs (Sobol, 128 base samples), seed 1234. Inputs vary independently, 
+each over its whole distribution.                                               
+
+recorded · run analysis-run_01KE7… · commit be25de3769
+```
+
+### `latris analyse sensitivity --type equation_model --method morris`
+
+```
+eq-gsa
+
+Morris screening of Discharge over 60 runs (20 trajectories): most influential  
+Roughness (μ* 4.31), Bed slope (μ* 1.67).                                       
+
+Elementary effects on Discharge, in its units per unit of each input's quantile:
+μ* ranks influence, a σ near or above μ* means interaction or a non-linear      
+effect.                                                                         
+
+                                                                                
+ Input      μ*    ± (95%)  σ      Range                           Range checked 
+ ────────────────────────────────────────────────────────────────────────────── 
+ Roughness  4.31  0.234    0.613  triangular (5th–95th: 0.0285 –  unverified    
+                                  0.0457)                                       
+ Bed slope  1.67  0.162    0.349  uniform (5th–95th: 0.00082 –    unverified    
+                                  0.00118)                                      
+                                                                                
+
+Held at their point value (no range given): Channel width, Flow depth.          
+
+60 model runs (Morris, 20 trajectories), seed 1234. Inputs vary independently,  
+each over its whole distribution.                                               
+
+recorded · run analysis-run_01KE7… · commit 076835bb4e
+```
+
 ### `latris interpret initialise`
 
 ```
@@ -17060,7 +17144,7 @@ state=claims_only
 ### `latris interpret show evidence_gaps --model-type equation_model`
 
 ```
-evidence_gaps (equation_model) · interpret-section_01KE7BWR97M3K47MN9H1393YHX · 
+evidence_gaps (equation_model) · interpret-section_01KE7BWR9AJ1J2VBMPV7AK57AM · 
 state=claims_only
 
 Claims
@@ -17300,12 +17384,13 @@ test_01KE7CF26HWAV0GJC3WY1F7GRF
     Every formula is dimensionally consistent.
 passed  Each recorded result comes out the same when run again.  
 test_01KE7CF26KMRP6JZ5ZH1PSMGTR
-    The 3 recorded results came out the same when run again, recording nothing.
+    The 5 recorded results came out the same when run again, recording nothing.
 passed  A sampled result holds with another seed and with twice the samples.  
 test_01KE7CF26NZJQRMM2FCHK96DSD
     The 1 sampled result held with another seed and at another sample size: no 
 mean or interval end moved by more than 5% of its interval's width (the 
-furthest, 1.3%).
+furthest, 1.3%). Not compared, since it reports no mean with an interval: 
+Equation model: global sensitivity.
 9 tests: 8 passed, 1 failed. · commit f79d63a861
 ```
 
@@ -19065,7 +19150,10 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   carrying its units (`pint`), so a formula that is dimensionally
   inconsistent, or gives other units than it declares, is refused. Named
   scenarios; a sweep of one input across a range with the output's shape and
-  its elasticity at the reference value; Monte Carlo over the stated ranges
+  its elasticity at the reference value; a tornado and global sensitivity
+  (Sobol indices, Morris screening) over the stated ranges, which rank the
+  inputs and parameters (their own sections below); Monte Carlo over the
+  stated ranges
   with Spearman rank correlations for what drives the spread, and for a
   stated threshold on an output (`--threshold "Discharge < 40 m^3/s"`) the
   share of the runs that meet it with its binomial standard error. A value
@@ -19075,9 +19163,13 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   and there are no lookup tables or time-varying inputs (system dynamics has
   both). Dimensional consistency is necessary, not sufficient: it does not
   make a formula right, and an empirical relationship is only as good as the
-  study behind it, inside the range that study covered. Sweeps move one
-  input at a time and miss interactions; the Monte Carlo samples ranges
-  independently. Units with an offset (°C, °F) can't be used in arithmetic.
+  study behind it, inside the range that study covered. The sweep and the
+  tornado move one input at a time and miss interactions, which the Sobol
+  indices measure; every analysis of the ranges samples them independently.
+  The tornado, Sobol and Morris need every run, so a range that reaches a
+  value the formulas can't be worked out at (a negative under a square
+  root) is refused there, where the Monte Carlo leaves the run out and
+  counts it. Units with an offset (°C, °F) can't be used in arithmetic.
 
 ## Probabilistic sensitivity analysis (decision trees and Markov models)
 
@@ -19138,7 +19230,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   effects after Morris (1991), with μ* after Campolongo, Cariboni & Saltelli
   (2007).
 - **Implemented.** For fault trees, bow-ties, event trees, decision trees,
-  Markov models, system dynamics and Bayesian networks, every input with a range (the same
+  Markov models, system dynamics, Bayesian networks and equation models, every input with a range (the same
   distributions their Monte Carlo or PSA samples) is varied together on the
   unit hypercube and mapped through its quantile function. Sobol: a
   scrambled Sobol sequence, n·(k + 2) runs, first-order and total indices
@@ -19147,7 +19239,7 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   with a bootstrap interval on μ*. The headline output is the model's main
   result (the top event, the best option's advantage over the runner-up,
   the net monetary benefit at the willingness to pay, an SD variable's
-  metric, a Bayesian network's posterior). A set of probabilities — a
+  metric, a Bayesian network's posterior, an equation model's first output). A set of probabilities — a
   chance node's branches, a state's transitions out, a Bayesian-network
   table worth n observations — is one input spanning several columns,
   decoded into an exact Dirichlet draw (each component a gamma quantile,
@@ -19167,8 +19259,9 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
 - **Lineage.** The tornado diagram of decision analysis (Howard 1988,
   *Management Science* 34(6)); one-at-a-time sensitivity as Saltelli et al.
   (2008), *Global Sensitivity Analysis: The Primer*, ch. 1, describe it.
-- **Implemented.** For fault trees, bow-ties, event trees, decision trees
-  and Markov models (every type with ranges and no tornado of its own;
+- **Implemented.** For fault trees, bow-ties, event trees, decision trees,
+  Markov models and equation models (every type with ranges and no tornado
+  of its own;
   system dynamics and Bayesian networks have theirs), each input with a
   range is set to its 5th and then its 95th percentile while every other
   input stays at its point value, and the headline result is recomputed:

@@ -138,6 +138,10 @@ class ResultKind:
     # global ("sobol", "morris"; the method is then one of its options). Every one at analyse.sensitivity
     # declares at least one (``operations/analyse_step.py``).
     methods: tuple[str, ...] = ()
+    # Of the several a type has at its step, the one `latris analyse <step>` runs when no method is named:
+    # set where the step had this one analysis, and so needed no method, before the type gained others (the
+    # equation model's sweep). At most one at a step of a type; with none, the method has to be named.
+    without_method: bool = False
     # Set by a result only a modeller reads (measures of the map's shape, in terms of art): payload → what
     # it says to anyone else, in a sentence with the factors' names, or "" where there is no honest plain
     # wording. A report for a reader outside the modelling work that keeps a modeller's material for its

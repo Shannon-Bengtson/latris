@@ -782,8 +782,8 @@ that is the host's.
 |---|---|---|
 | `submit` | a run request, and a way to read the bytes of each object of its inputs by fingerprint | a run id, at once |
 | `state` | the run id | `queued` (with its place, when it can tell), `running` (with the step), `finished`, `failed` (with why) or `cancelled` |
-| `results` | the run id, once finished | each step's record, and the fingerprint of each output asked for (a table's object; a grid's manifest) |
-| `output` | the run id and the fingerprint of an object of one of those outputs (a grid's manifest, or a file it lists) | that object's bytes |
+| `results` | the run id, once finished | each step's record, the fingerprint of each output asked for (a table's object; a grid's manifest), and the drawing of each step's own chart asked for |
+| `output` | the run id and the fingerprint of an object of one of those outputs (a grid's manifest, or a file it lists) or of a drawing's figure | that object's bytes |
 | `cancel` | the run id | the run's state afterwards |
 
 **Only when one is supplied** does the server have routes that run a recipe, try a draft step, combine
@@ -839,8 +839,8 @@ where it is.
 
 **A run request is self-contained** (`schema/hosted_runs.py::RunRequest`): the recipe; for a try, the
 draft step; the text of every code file the run's steps use (their own, their checks', and each project
-file those import; a step's own chart function will travel the same way,
-[#401](https://github.com/Shannon-Bengtson/latris/issues/401)); each dataset they read, named by the
+file those import); the steps whose own chart is asked for, with each chart function's code among the
+code files ("A step's own chart is drawn there too", below); each dataset they read, named by the
 fingerprint of its bytes, with its kind and format (a grid kept as a Zarr folder is a tree in the store:
 its manifest's fingerprint names it, and the request lists every object of it, each file the manifest
 lists, so the runner is given them all); the steps whose outputs are asked for; the commit, and who
@@ -864,6 +864,50 @@ read rule there too. Each input's objects go into that folder's store, checked a
 fingerprints, and its kind opens it as it would in a project; a lazy grid one step hands on is handed to
 the next there, and its record names the fingerprint of its run, as a run here records it. Every step of a handed-over run runs: a stored result is reused only where its
 fingerprint matches, and a fingerprint covers the environment, which only the runner knows.
+
+**A step's own chart is drawn there too** (`RunRequest.charts`, `RunResults.charts`;
+[#550](https://github.com/Shannon-Bengtson/latris/issues/550)). A chart function is a project's code, so
+where the host runs steps it runs in the host's runner, under the same isolation as the step, and never in
+the server. What a runner is sent: the request of a run of a recipe names, under `charts`, each step of
+the run that names a chart of its own ("A step's own chart", below), and its code files include each of
+those charts' files and every project file they import, as text, beside the steps' own. A try and a combine
+ask for no chart, as `data step try` draws none, and carry no chart's code; a request that asks for none
+is written without the key. `run_request` draws each chart asked for after its step, as a run in a project
+does: handed the step's output and the inputs it names, under the read rule, recorded as failed when it
+raises, returns no figure, makes one over the size cap or does what the rule stops, the step's record
+untouched either way. A chart that isn't asked for isn't drawn, and a runner doesn't count its missing
+file against the recipe. Every chart asked for is drawn, as every step runs: nothing is reused there.
+
+What a runner may return: beside the records, one drawing for each chart asked for whose step made an
+output (`ChartRun`, the line a run here appends to `data/charts.jsonl`), its `run_id` naming its step's
+record in the same results; and, through `output`, the bytes of each figure a drawing names. **The drawings
+are held to checks of their own** (`recipe_runner._charts_checked`), after the records have held, and one
+at a time: a drawing is taken only when
+
+- it is of a step whose chart the request asked for, once, under the step's and the recipe's own ids and
+  names, naming the chart function the step names;
+- it names the record of that step in the same results, which succeeded, and gives the output and the
+  inputs that record gives, and the environment it ran in;
+- the code it names is the chart's as the request has it (its file and what it imports), whole and nothing
+  more, each file matching the text that was sent, under the same rules as this Latris's
+  (`step_charts.RULES`), and its fingerprint is the one its chart, output, inputs and code give, worked out
+  again here;
+- a drawing that succeeded names its figure and the figure's size, no more than the cap, and the figure's
+  bytes come back, match their fingerprint, are as many as the drawing says and read as a JSON object (no
+  more than the cap is ever read); one that failed says why and names no figure.
+
+**A drawing that fails any of these is refused alone, with the reason, and the step's own result still
+stands**: nothing of that drawing is stored or appended, the run's records and every other drawing are
+taken as they would have been, and the run is `finished`. A runner that raises while giving a figure loses
+that drawing and nothing else. The refusals are kept with the server's note of the run (`charts_refused`:
+the step the drawing named and why), for a day, on that machine. The drawings taken are appended to
+`data/charts.jsonl` in the commit that appends the run's records, their figures stored with the outputs,
+and the run's answer lists them (`result.charts`); who asked, the commit, which of the chart's code was
+uncommitted, each drawing's id and the id of its step's record are the server's to say. What stays the
+runner's word: what the chart was seen to read, when it was drawn and for how long, why a failed one
+failed, and what the figure shows. Every field of a drawing is one or the other:
+`tests/operations/test_recipe_runner_charts.py::HELD` lists them, and fails on a field nobody placed. A
+runner that returns no drawings (one that draws none) has its run recorded as it always was.
 
 **A sandbox can learn which step is at work.** `run_request` returns only when the whole run has ended, so
 a caller that wants to say more than `running` gives it `on_step`: a function called with a step's name
@@ -918,7 +962,8 @@ nobody placed.
 
 Results that fail any of this are refused whole: nothing is stored, and the run is `failed`, saying
 what was wrong. An accepted run of a recipe is recorded as `data run` records one (its records appended
-to `data/runs.jsonl` and committed); an accepted try leaves a draft, as `data step try` does, and nothing
+to `data/runs.jsonl`, the drawings of its steps' own charts to `data/charts.jsonl`, and both committed);
+an accepted try leaves a draft, as `data step try` does, and nothing
 else. A runner that raises, or answers with something that isn't an answer (a state of another run
 among them), gives the route an error
 (`502`, `runner_error`), and the run can be asked for again. The server keeps a note of each run it
@@ -1158,7 +1203,8 @@ step's: that changes nothing about the step.
   origin as it was), and neither does an edit to the chart's file or to the recipe by hand. A recipe's file
   has no `chart` key for a step that names none. Who drew a figure, where and when is on its own record.
 
-Not yet: a host's runner draws no chart, since a run request doesn't carry the chart's code. The step's view
+Where a host runs the recipe, its runner draws the chart too, and what it returns is checked before it is
+stored ("Where it runs" → "A step's own chart is drawn there too"). The step's view
 says where its own chart stands (above, "For tables"). The names (`chart`, `data/charts.jsonl` and its keys, `--own`,
 `--chart`, `--clear-chart`) and the size cap are as built, and are confirmed or changed at the pull request ("Decided
 since").

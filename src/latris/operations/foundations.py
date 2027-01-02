@@ -272,7 +272,8 @@ _WRITTEN: tuple[Foundation, ...] = (
         used_for=(
             "evaluating formulas in dependency order with every value carrying its units, so a dimensionally "
             "inconsistent formula is refused; comparing named scenarios; one-at-a-time sweeps of an input with the "
-            "elasticity at the reference value; and Monte Carlo propagation of the stated ranges through the "
+            "elasticity at the reference value; ranking the inputs and parameters that have a range (a tornado, "
+            "Sobol indices, a Morris screen); and Monte Carlo propagation of the stated ranges through the "
             "formulas, with rank correlations for what drives the spread and the share of the runs that meet "
             "a stated threshold"
         ),
@@ -280,7 +281,8 @@ _WRITTEN: tuple[Foundation, ...] = (
             "Explicit formulas only: a circular set is refused, not solved, and there are no lookup tables or "
             "time-varying inputs. Dimensional consistency does not make a formula right, and an empirical formula "
             "is only as good as its source: values outside a stated valid range are reported, not corrected. "
-            "Sweeps move one input at a time and miss interactions; Monte Carlo samples the ranges independently."
+            "Sweeps and the tornado move one input at a time and miss interactions; every analysis of the ranges "
+            "samples them independently."
         ),
     ),
     Foundation(
