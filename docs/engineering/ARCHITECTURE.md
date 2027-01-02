@@ -710,8 +710,34 @@ disposable — on reconnect, the frontend reloads from backend.
 
 - **HTTP** for request-response operations (add node, set attribute,
   resolve challenge, etc.)
-- **WebSocket** for real-time push (file-change notifications,
-  operation progress, AI streaming responses)
+- **WebSocket** for real-time push (change notices, operation
+  progress, AI streaming responses)
+
+Every connection hears about every change (`server/watch.py`). A change
+notice is
+
+```json
+{"type": "state_changed", "scopes": ["substrate"], "revision": "<commit>",
+ "by": "<author's name>", "what": "<commit subject>"}
+```
+
+- **A commit the server made** is announced to every connection as soon
+  as it is made, with its revision, its author's name (`by`) and its
+  subject (`what`). Its scopes come from the files the commit changed, so
+  they are right whether or not the file watcher is running.
+- **A change from outside the server** (the command line, another
+  editor, a pull) is seen by the file watcher and announced with the
+  `scopes` and the `revision` the project is at; it has no `by` or
+  `what`. The watcher leaves out only the files of a commit the server
+  already announced that still hold what it committed, so an outside
+  change right after a server commit is announced like any other.
+- **A client tells its own change** by the response to its mutating
+  request: the `X-Latris-Revision` header names the commit that request
+  made (none when it made no commit), and the client ignores the notice
+  with that revision. Nothing is suppressed on the server's side.
+
+A notice names scopes, not data: a client refetches what the scopes
+name. The canvas layout isn't committed and isn't announced.
 
 ### Trust boundary
 
@@ -795,8 +821,9 @@ function calls. In practice, the server also owns:
 
 - **State projection** (`server/state.py`) — loads all YAML/JSONL into
   a single dict, served at `GET /api/state`.
-- **File watching** (`server/watch.py`) — detects CLI or external edits
-  and pushes `state_changed` via WebSocket.
+- **Change notices** (`server/watch.py`) — announces each commit the
+  server makes, and the CLI or external edits its file watcher sees, as
+  `state_changed` over the WebSocket ("Communication", above).
 - **Layout persistence** — `GET/PUT /api/layout` stores canvas positions
   (separate from the git-tracked model data).
 - **Checks and gates** — `GET /api/checks*` and `GET /api/gates*` compute them from current state.

@@ -1,31 +1,46 @@
-"""File watcher + WebSocket push for CLI/GUI coexistence.
+"""Change notices over the WebSocket, for every connected client.
 
-Monitors the project tree for changes to YAML/JSONL files and broadcasts
-notifications to connected WebSocket clients.  The watcher uses
-``watchfiles.awatch`` which already ignores ``.git/``, ``__pycache__/``,
-etc. and debounces rapid changes.
+Every change is announced to every connection as ``{"type": "state_changed", "scopes": [...],
+"revision": ...}`` (ARCHITECTURE.md → "Communication"):
 
-Own-commit suppression: when the server itself mutates files via an API
-endpoint, the response already carries the updated state.  To avoid a
-redundant WebSocket push, the server sets a short suppression window
-after each mutation.
+- **A commit this server made** is announced straight away, from the commit itself: the signal
+  ``operations/commit.py`` fires after every commit (:mod:`latris._mutation_signal`) reaches
+  :func:`_announce_own`, which reads the commit (its files give the scopes, so they are right
+  even when the file watcher isn't running) and adds its author's name (``by``) and subject
+  (``what``). The request that made it answers with the same revision in the
+  :data:`REVISION_HEADER` header (set by the app-wide middleware through :func:`own_changes`),
+  so a client ignores the notice of its own change. Nothing is suppressed on the server's side.
+- **A change from outside the server** (the command line, another editor, a pull) is seen by
+  the file watcher (``watchfiles.awatch``, which already ignores ``.git/``, ``__pycache__/``,
+  etc. and debounces) and announced with the revision the project is at. The watcher leaves
+  out only the files of a commit this server has already announced that still hold what it
+  committed, so an outside change right after a server commit is announced as any other.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import threading
+from collections import OrderedDict
+from collections.abc import Iterator
+from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocket
 
 from latris._mutation_signal import (
-    is_suppressed as _is_suppressed,
-)
-from latris._mutation_signal import (
     mark_own_mutation as mark_own_mutation,  # re-exported for callers that already imported it from here
 )
+from latris._mutation_signal import on_own_mutation
+from latris.repo import git
+
+REVISION_HEADER = "X-Latris-Revision"
+"""The response header naming the commit a mutating request made (absent when it made none)."""
 
 
 class ConnectionManager:
@@ -109,10 +124,167 @@ def _classify_scope(path_str: str) -> str | None:
     return "unknown"
 
 
-async def watch_project(root: Path, stop_event: asyncio.Event) -> None:
-    """Watch the project directory and broadcast changes via WebSocket.
+# ── Commits this server made, and the requests that made them ─────────
 
-    Runs as a background task; cancelled via ``stop_event``.
+
+@dataclass
+class _Request:
+    """One HTTP request in flight: where to find its project, the loop to announce on, and the
+    revision it committed (the last, when it made several)."""
+
+    connection: HTTPConnection
+    loop: asyncio.AbstractEventLoop
+    mutating: bool
+    revision: str | None = None
+
+
+_request: ContextVar[_Request | None] = ContextVar("latris_announcing_request", default=None)
+_in_flight = 0  # mutating requests running now (read by the watcher, on the loop)
+
+_ANNOUNCED_KEPT = 64
+_announced: OrderedDict[tuple[Path, str], frozenset[str]] = OrderedDict()
+_announced_lock = threading.Lock()
+_MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+@contextlib.contextmanager
+def own_changes(connection: HTTPConnection) -> Iterator[_Request]:
+    """Around one HTTP request (the app-wide middleware): a commit made while it runs is announced
+    to every connection, and the request's ``revision`` says which, for its response's header."""
+    global _in_flight  # noqa: PLW0603
+    made = _Request(connection, asyncio.get_running_loop(), connection.scope.get("method") in _MUTATING)
+    token = _request.set(made)
+    _in_flight += made.mutating
+    try:
+        yield made
+    finally:
+        _in_flight -= made.mutating
+        _request.reset(token)
+
+
+def _root_of(connection: HTTPConnection) -> Path | None:
+    from latris.server.deps import get_project_root  # deps reaches operations/; import it only when asked
+
+    try:
+        return get_project_root(connection)
+    except Exception:  # noqa: BLE001 — no project (or an unreadable one), no notice
+        return None
+
+
+def _commit_read(root: Path) -> tuple[str, str, str, list[str]] | None:
+    """HEAD's revision, author's name, subject and the files it changed (against its first parent for
+    a merge), or None when there is no commit to read."""
+    try:
+        lines = git.log_text(root, "%H%x00%an%x00%s", limit=1, name_only=True).splitlines()
+    except git.GitError:
+        return None
+    if not lines or lines[0].count("\0") < 2:
+        return None
+    sha, by, what = lines[0].split("\0", 2)
+    files = [ln for ln in lines[1:] if ln.strip()]
+    if not files:  # a merge lists none of its own
+        with contextlib.suppress(git.GitError):
+            files = git.changed_paths(root, f"{sha}^", sha, ["."])
+    return sha, by, what, files
+
+
+def _scopes(files: list[str]) -> list[str]:
+    return sorted({s for f in files if (s := _classify_scope("/" + f.replace("\\", "/"))) is not None})
+
+
+def _remember(root: Path, revision: str, files: list[str]) -> bool:
+    """Record *revision* as announced by this server; False when it already was."""
+    with _announced_lock:
+        key = (root, revision)
+        if key in _announced:
+            return False
+        _announced[key] = frozenset(f.replace("\\", "/") for f in files)
+        while len(_announced) > _ANNOUNCED_KEPT:
+            _announced.popitem(last=False)
+        return True
+
+
+def _announced_files(root: Path, revision: str | None) -> frozenset[str] | None:
+    """When *revision* is a commit this server announced: every file of the commits it announced in
+    *root*. None when it isn't, so every change is news."""
+    with _announced_lock:
+        if revision is None or (root, revision) not in _announced:
+            return None
+        return frozenset().union(*(files for (r, _), files in _announced.items() if r == root))
+
+
+def _own_notice(sha: str, by: str, what: str, files: list[str]) -> dict[str, Any]:
+    return {"type": "state_changed", "scopes": _scopes(files), "revision": sha, "by": by, "what": what}
+
+
+def _announce_own() -> None:
+    """Listener on :func:`latris._mutation_signal.mark_own_mutation`: announce the commit just made.
+
+    Runs in the thread that committed. Outside a request (the command line, a test calling an
+    operation) there is nobody to tell."""
+    made = _request.get()
+    if made is None:
+        return
+    root = _root_of(made.connection)
+    if root is None:
+        return
+    read = _commit_read(root)
+    if read is None:
+        return
+    notice = _own_notice(*read)
+    made.revision = notice["revision"]
+    if _remember(root, notice["revision"], read[3]) and notice["scopes"]:
+        asyncio.run_coroutine_threadsafe(manager.broadcast(notice), made.loop)
+
+
+on_own_mutation(_announce_own)
+
+
+def outside_notice(root: Path, changed: list[str]) -> dict[str, Any] | None:
+    """The notice for files the watcher saw change (absolute paths), or None when there is nothing
+    to announce: the files no scope covers, and the files of a commit this server already announced
+    that still hold what it committed (the project being at one of its commits)."""
+    revision: str | None
+    try:
+        revision = git.head_sha(root)
+    except git.GitError:
+        revision = None
+    covered = _announced_files(root, revision)
+    fresh: list[str] = []
+    own: dict[str, str] = {}  # path as seen -> path in the repository
+    for path_str in changed:
+        if _classify_scope(path_str) is None:
+            continue
+        rel = _relative(root, path_str)
+        if covered is not None and rel is not None and rel in covered:
+            own[path_str] = rel
+        else:
+            fresh.append(path_str)
+    if own and git.paths_uncommitted(root, list(own.values())):  # some changed again since: find which
+        fresh += [p for p, rel in own.items() if git.paths_uncommitted(root, [rel])]
+    scopes = sorted({s for p in fresh if (s := _classify_scope(p)) is not None})
+    if not scopes:
+        return None
+    return {"type": "state_changed", "scopes": scopes, "revision": revision}
+
+
+def _relative(root: Path, path_str: str) -> str | None:
+    try:
+        return Path(path_str).resolve().relative_to(root.resolve()).as_posix()
+    except (ValueError, OSError):
+        return None
+
+
+_SETTLE_SECONDS = 10.0
+_SETTLE_STEP = 0.05
+
+
+async def watch_project(root: Path, stop_event: asyncio.Event) -> None:
+    """Watch the project directory and announce changes from outside the server.
+
+    Runs as a background task; cancelled via ``stop_event``. A batch of changes seen while a
+    mutating request of this server is running is read once it ends (up to ten seconds), so the
+    files it commits are read as the commit it announced, not as news.
     """
     try:
         from watchfiles import awatch
@@ -120,19 +292,10 @@ async def watch_project(root: Path, stop_event: asyncio.Event) -> None:
         return  # watchfiles not installed; watcher disabled
 
     async for changes in awatch(root, stop_event=stop_event, debounce=1600):
-        if _is_suppressed():
-            continue
-
-        scopes: set[str] = set()
-        for _change_type, path_str in changes:
-            scope = _classify_scope(path_str)
-            if scope is not None:
-                scopes.add(scope)
-
-        if scopes and manager.active_count > 0:
-            await manager.broadcast(
-                {
-                    "type": "state_changed",
-                    "scopes": sorted(scopes),
-                }
-            )
+        for _step in range(int(_SETTLE_SECONDS / _SETTLE_STEP)):
+            if not _in_flight:
+                break
+            await asyncio.sleep(_SETTLE_STEP)
+        notice = await asyncio.to_thread(outside_notice, root, [p for _change, p in changes])
+        if notice is not None and manager.active_count > 0:
+            await manager.broadcast(notice)

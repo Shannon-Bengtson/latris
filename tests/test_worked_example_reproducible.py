@@ -304,7 +304,7 @@ _CLOCK_READERS_ALLOWED = {
     "operations/bn_compare.py", "operations/bn_montecarlo.py", "operations/monte_carlo.py",
     "operations/sd_montecarlo.py", "operations/recipes.py", "ai/call.py",  # stopwatches: patched
     "server/perf.py", "perf.py",  # request and step timings, logged when asked; never in the transcript
-    "_mutation_signal.py",  # how recently this process wrote, to ignore its own file events
+    "_mutation_signal.py",  # how recently this process committed; no command the example runs reads it
 }
 
 

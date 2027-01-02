@@ -374,11 +374,16 @@ injects an explicit path via `Depends(get_project_root)`.
   dataclass), since they are always sent.
 - **State loader** in `server/state.py` — single dict of all
   project YAML/JSONL, served at `GET /api/state`.
-- **File watcher** in `server/watch.py` — `watchfiles.awatch`,
-  classifies changed paths into scopes, pushes
-  `{"type": "state_changed", "scopes": [...]}` via WebSocket.
-  Own-mutation suppression (2s window) prevents redundant pushes
-  after server-initiated writes.
+- **Change notices** in `server/watch.py` — every commit the server
+  makes is announced to every WebSocket connection at once
+  (`_mutation_signal.mark_own_mutation`, fired by `auto_commit`, reaches
+  its listener there), as `{"type": "state_changed", "scopes": [...],
+  "revision", "by", "what"}`, and the request's response names the commit
+  in `X-Latris-Revision` (set through the app-wide middleware,
+  `server/perf.py`). The file watcher (`watchfiles.awatch`) announces
+  outside changes with the revision the project is at, leaving out only
+  the files of an announced commit that still hold what it committed.
+  Nothing is suppressed (ARCHITECTURE.md → "Communication").
 
 ## Testing
 

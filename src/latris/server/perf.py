@@ -22,6 +22,12 @@ When enabled, every request gets:
 
 Output is NDJSON appended to ``logs/perf-<port>.jsonl`` and is
 queryable with ``jq``.
+
+Being the one middleware every request passes through, it also carries,
+telemetry or not, what ``server/watch.py`` needs of a request: a commit
+made while it runs is announced to every WebSocket connection, and the
+response names that commit in ``X-Latris-Revision``
+(:func:`latris.server.watch.own_changes`).
 """
 
 from __future__ import annotations
@@ -34,16 +40,25 @@ from uuid import uuid4
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from latris.perf import perf_ctx, perf_enabled, write_ndjson
+from latris.server.watch import REVISION_HEADER, own_changes
 
 
 class PerfMiddleware(BaseHTTPMiddleware):
     """Times every request when ``LATRIS_PERF=1``; no-op otherwise.
 
     The env check happens per request, not per install, so operators
-    can flip telemetry on without restarting the worker pool.
+    can flip telemetry on without restarting the worker pool. Every
+    request, timed or not, goes through :func:`own_changes`.
     """
 
     async def dispatch(self, request, call_next):  # type: ignore[override]
+        with own_changes(request) as made:
+            response = await self._timed(request, call_next)
+        if made.revision is not None:
+            response.headers[REVISION_HEADER] = made.revision
+        return response
+
+    async def _timed(self, request, call_next):  # type: ignore[no-untyped-def]
         if not perf_enabled():
             return await call_next(request)
 

@@ -1,20 +1,34 @@
 """Unit tests for the file watcher + WebSocket push (server/watch.py).
 
 Covers scope classification paths not tested by the existing
-test_websocket.py, the ConnectionManager, and suppression window.
+test_websocket.py, the ConnectionManager, and the change notices: a
+commit the server made reaches every connection with its revision, and
+an outside change is announced even right after one.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from unittest.mock import AsyncMock
 
+import pytest
+from fastapi.testclient import TestClient
+
+from latris import _mutation_signal
+from latris.operations.commit import auto_commit
+from latris.operations.init import init_project
+from latris.repo import git
+from latris.server.app import create_app
 from latris.server.watch import (
+    REVISION_HEADER,
     ConnectionManager,
     _classify_scope,
-    _is_suppressed,
+    _commit_read,
+    _remember,
     mark_own_mutation,
+    outside_notice,
 )
 
 # ── _classify_scope — paths not covered by test_websocket.py ────────
@@ -114,18 +128,93 @@ def test_broadcast_removes_dead_connections() -> None:
     live_ws.send_text.assert_awaited_once()
 
 
-# ── Suppression window ──────────────────────────────────────────────
+# ── Change notices ──────────────────────────────────────────────────
 
 
-def test_mark_own_mutation_suppresses() -> None:
+@pytest.fixture
+def project(tmp_path: Path, git_identity) -> Path:
+    root = tmp_path / "demo"
+    init_project(root, statement="Q?")
+    return root.resolve()
+
+
+def test_a_server_commit_reaches_every_connection(project: Path, git_identity) -> None:
+    """Two browsers on one server: both hear of one's change, and the response names the same commit."""
+    with (
+        TestClient(create_app(project_root=project)) as client,
+        client.websocket_connect("/ws") as first,
+        client.websocket_connect("/ws") as second,
+    ):
+        response = client.post("/api/nodes", json={"label": "Rainfall"})
+        assert response.status_code == 200
+        revision = response.headers[REVISION_HEADER]
+        assert revision == git.head_sha(project)
+        for ws in (first, second):
+            notice = ws.receive_json()
+            assert notice["type"] == "state_changed"
+            assert notice["revision"] == revision
+            assert notice["by"] == git_identity[0]
+            assert notice["what"] == git.recent_commits(project, 1)[0]["subject"]
+            assert "substrate" in notice["scopes"]
+
+
+def test_a_request_that_commits_nothing_names_no_revision(project: Path) -> None:
+    client = TestClient(create_app(project_root=project))
+    assert REVISION_HEADER not in client.get("/api/state").headers
+    assert REVISION_HEADER not in client.post("/api/nodes", json={}).headers  # refused: nothing committed
+
+
+def test_a_commit_outside_a_request_announces_nothing(project: Path) -> None:
+    """The command line in this process, or a test calling an operation: nobody to tell, nothing raised."""
+    (project / "notes.txt").write_text("x", encoding="utf-8")
+    auto_commit(project, subject="Outside")  # fires mark_own_mutation
     mark_own_mutation()
-    assert _is_suppressed() is True
 
 
-def test_suppression_expires() -> None:
-    """After the suppression window, _is_suppressed should return False."""
-    import latris._mutation_signal as sig
+def test_a_listener_that_fails_never_fails_the_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken() -> None:
+        raise RuntimeError("boom")
 
-    # Simulate a mutation that happened well in the past
-    sig._last_own_mutation = time.monotonic() - 10.0
-    assert _is_suppressed() is False
+    monkeypatch.setattr(_mutation_signal, "_listeners", [broken])
+    mark_own_mutation()  # logged, not raised
+
+
+def _announce_head(root: Path) -> str:
+    """What the server does after its own commit: remember HEAD as announced."""
+    sha, _by, _what, files = _commit_read(root)  # type: ignore[misc]
+    _remember(root, sha, files)
+    return sha
+
+
+def test_the_files_of_an_announced_commit_are_not_news(project: Path) -> None:
+    conceptual = project / "substrate" / "conceptual.yaml"
+    conceptual.write_text(conceptual.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    auto_commit(project, subject="Server change")
+    _announce_head(project)
+    assert outside_notice(project, [str(conceptual)]) is None
+
+
+def test_an_outside_change_right_after_a_server_commit_is_announced(project: Path) -> None:
+    """Within two seconds of a server commit being announced, an edit and a commit from outside still reach clients."""
+    conceptual = project / "substrate" / "conceptual.yaml"
+    conceptual.write_text(conceptual.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    auto_commit(project, subject="Server change")
+    announced = _announce_head(project)
+    started = time.monotonic()
+
+    # An editor changes the same file, uncommitted: the file no longer holds what the server committed.
+    conceptual.write_text(conceptual.read_text(encoding="utf-8") + "# edited\n", encoding="utf-8")
+    edited = outside_notice(project, [str(conceptual)])
+    assert edited == {"type": "state_changed", "scopes": ["substrate"], "revision": announced}
+
+    # The command line commits it: the project is at a revision the server never announced.
+    auto_commit(project, subject="From the command line")
+    committed = outside_notice(project, [str(conceptual), str(project / "provenance" / "assumptions.yaml")])
+    assert committed is not None
+    assert committed["revision"] == git.head_sha(project) != announced
+    assert committed["scopes"] == ["provenance", "substrate"]
+    assert time.monotonic() - started < 2.0
+
+
+def test_an_outside_change_ignores_files_no_scope_covers(project: Path) -> None:
+    assert outside_notice(project, [str(project / "layout" / "conceptual.layout.yaml")]) is None
