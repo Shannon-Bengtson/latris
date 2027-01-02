@@ -22,9 +22,9 @@ def _moved(p: dict[str, Any]) -> list[dict[str, Any]] | None:
     """The free factors a scenario moved from the baseline, the largest change first; ``None`` when the
     result has no baseline (no clamp, or recorded before a scenario was read against one).
 
-    A change smaller than the threshold both runs stopped at is not told apart from no change: each run
-    ends within about that of where it was heading, so the words don't call it a rise or a fall (the table
-    still gives the number)."""
+    A change smaller than the threshold both runs stopped at is not told apart from no change: a run stops
+    once no activation moves by more than that in a step, so the words don't call a smaller difference a
+    rise or a fall (the table still gives the number)."""
     from latris.schema.settings import FCMSettings
 
     if p.get("baseline_converged") is None:
@@ -200,8 +200,7 @@ def _definition(p: dict[str, Any]):
 _TOOLS = {
     "fcm-inference": ("run_fcm",
         "Fuzzy cognitive map inference to a steady state: each factor's activation (0-1). clamp holds "
-        "factors at a value for a scenario, e.g. {'Price': 1.0}, and the result then gives each factor's "
-        "change from the baseline (the same run with nothing held); one recorded result per scenario."),
+        "factors at a value for a scenario, e.g. {'Price': 1.0}; one recorded result per scenario."),
 }
 
 register_analysis(Analysis(

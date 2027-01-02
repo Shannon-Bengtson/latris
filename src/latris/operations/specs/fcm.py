@@ -120,8 +120,8 @@ class Activation(BaseModel):
     activation: float
     clamped: bool
     # With a clamp: the factor's level where the map settles with nothing held, and ``activation`` less it.
-    baseline: float | None = None
-    change: float | None = None
+    baseline: float | None
+    change: float | None
 
 
 class FactorSeries(BaseModel):
@@ -141,8 +141,8 @@ class Inference(BaseModel):
     converged: bool
     iterations: int
     # The run with nothing held that a scenario is read against; none when the run has no clamp.
-    baseline_converged: bool | None = None
-    baseline_iterations: int | None = None
+    baseline_converged: bool | None
+    baseline_iterations: int | None
     activations: list[Activation]
     trajectory: Trajectory
     run_id: str | None

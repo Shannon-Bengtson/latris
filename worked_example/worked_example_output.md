@@ -1114,7 +1114,7 @@ People rarely know which formalism fits their question. Guide the choice by the 
 - "How does this work — what feeds back on what?" → CLD. The cheapest honest answer when the question is about feedback and nobody has the equations; other types can be added on the same model map later. `latris analyse network` gives each factor's degrees, betweenness, closeness, eigenvector centrality, reach (factors and outcomes) and community, stating how each measure is computed; `latris analyse drivers <factor>` lists what drives a factor, upstream, and `latris analyse shortest-path <a> <b>` the shortest chain of links between two. `latris analyse influence` classes each factor of a CLD, DAG or FCM as influential, relay, dependent or autonomous from what it acts on and what acts on it, directly and through chains of links. Not every question is causal: with formulas, data, options or a failure to analyse, start with the type that fits.
 - "Can this effect actually be estimated, and from what data?" → DAG. Adjustment sets; then, with a dataset (`latris data add file.csv`), `latris analyse estimate <treatment> <outcome> --dataset <name>` picks the smallest valid adjustment set the data measures, fits linear (robust SEs, or model-based with `--se model`) or logistic regression, shows the unadjusted association beside it, and refuses — naming what to measure — when the DAG says the data can't support it. For IP weighting, the g-formula or g-estimation, `latris --json analyse brief <treatment> <outcome>` hands an analyst or agent the estimand, the adjustment set and why it's valid, and what not to adjust for; `latris analyse record-estimate` records the result back, unverified, beside Latris's own. Causal only under the DAG's assumptions; no counterfactuals.
 - "How likely is each outcome, and what would change my mind?" → BN. Discrete states and probabilities; CPTs elicited, learned (`latris bn learn <dataset>`, or `bn.learn` in a build spec), or mixed.
-- "Which forces dominate, roughly?" → FCM. Signed, weighted links; steady-state tendencies.
+- "Which forces dominate, roughly?" → FCM. Signed, weighted links; steady-state tendencies. `latris fcm infer --clamp 'Factor=1.0'` holds a factor as a scenario and gives each factor's change from the baseline (the same run with nothing held).
 - "How will it behave over time if we intervene?" → SD. Stocks, flows, units, scenarios — the most commitment; sketch a CLD first when the structure is unclear, or go straight to SD with the equations in hand.
 - "How is this programme supposed to work, and which steps are we taking on trust?" → Theory of Change. Levels from activity to impact (`latris toc level <factor> <level>`); `latris toc analyse` lays out every pathway from an activity to an impact and, link by link, whether it is checked, cited, untested or contested, with its stated assumptions. Process tracing weighs the evidence: `latris toc prior "A -> B" 0.6`, `latris toc test "A -> B" <name> --if-true 0.9 --if-false 0.3 --found` (hoop, smoking gun, doubly decisive, straw in the wind), then `latris toc trace` for each link's posterior with a word beside it from the project's scale of probability words (ICD 203's unless another is chosen with `latris project set probability_scale <id>`: almost no chance up to 5%, very unlikely to 20%, unlikely to 45%, roughly even chance to 55%, likely to 80%, very likely to 95%, almost certain above), each pathway's confidence and the most informative test still to run. With data over time, `latris toc impact <outcome> --dataset D --time COL --at T` gives an interrupted time series (for counts, `--family quasi_poisson --offset POPULATION` gives a rate ratio; `--impact-model level|slope` fixes the form of the effect in advance; `--seasons 2 --period 12` adds seasonal terms; add `--group COL --treated V` for difference-in-differences), with a caution for each validity check that fails.
 - "What combinations of failures cause this, and how likely is it?" → Fault Tree. `latris ft event <factor> top_event|intermediate_event|basic_event|undeveloped_event`, link inputs to the event they feed (`edge add <input> <event> --kind logical`), `ft gate <event> and|or|vote --k K`, `ft probability <event> <p> --source <where>`; `ft analyse` gives minimal cut sets, single points of failure, the exact top-event probability and importance (Fussell–Vesely, Birnbaum, RAW), flagging important values nobody has verified. Assumes independent basic events. How sure: `range set <event> --median 1e-3 --error-factor 3` on uncertain probabilities, then `analyse uncertainty` (percentiles, mean vs point estimate, which ranges drive the spread; the same pair serves bow-ties and event trees).
@@ -7883,40 +7883,44 @@ FCM inference: converged in 4 iteration(s)
 recorded · e045e7f1
 ```
 
+_A scenario holds a factor at a level (`--clamp`). It is read against the baseline, the same run with nothing held: each factor's baseline level and its change from it are given, here and in the report, and `--json` also keeps the run step by step (`trajectory`) for a figure._
+
 ### `latris fcm infer --clamp Transport Policy=1.0`
 
 ```
 FCM inference: converged in 4 iteration(s)
 
-┏━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━┓
-┃ Variable               ┃ Activation ┃ Status  ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━┩
-│ Transport Policy       │      1.000 │ clamped │
-│ Air Quality Index      │      0.508 │         │
-│ Green Infrastructure   │      0.500 │         │
-│ Service Outage         │      0.500 │         │
-│ Grid Failure           │      0.500 │         │
-│ Cyber Attack           │      0.500 │         │
-│ Clinic Visits          │      0.500 │         │
-│ PM2.5 Load             │      0.500 │         │
-│ Emission               │      0.500 │         │
-│ Dispersal              │      0.500 │         │
-│ Emission Rate          │      0.500 │         │
-│ Dispersal Rate         │      0.500 │         │
-│ Urban Sources          │      0.500 │         │
-│ Regional Air           │      0.500 │         │
-│ Stagnation Effect      │      0.500 │         │
-│ Reference Load         │      0.500 │         │
-│ Perceived Load         │      0.500 │         │
-│ Perception Delay       │      0.500 │         │
-│ Winter Inversion       │      0.500 │         │
-│ One Year               │      0.500 │         │
-│ Industrial Emissions   │      0.500 │         │
-│ Atmospheric Dispersion │      0.500 │         │
-│ Receptor Exposure      │      0.500 │         │
-│ Respiratory Health     │      0.424 │         │
-│ Vehicle Emissions      │      0.310 │         │
-└────────────────────────┴────────────┴─────────┘
+┏━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┓
+┃ Variable               ┃ Activation ┃ Baseline ┃ Change ┃ Status  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━┩
+│ Transport Policy       │      1.000 │    0.500 │ +0.500 │ clamped │
+│ Air Quality Index      │      0.508 │    0.492 │ +0.016 │         │
+│ Green Infrastructure   │      0.500 │    0.500 │  0.000 │         │
+│ Service Outage         │      0.500 │    0.500 │  0.000 │         │
+│ Grid Failure           │      0.500 │    0.500 │  0.000 │         │
+│ Cyber Attack           │      0.500 │    0.500 │  0.000 │         │
+│ Clinic Visits          │      0.500 │    0.500 │  0.000 │         │
+│ PM2.5 Load             │      0.500 │    0.500 │  0.000 │         │
+│ Emission               │      0.500 │    0.500 │  0.000 │         │
+│ Dispersal              │      0.500 │    0.500 │  0.000 │         │
+│ Emission Rate          │      0.500 │    0.500 │  0.000 │         │
+│ Dispersal Rate         │      0.500 │    0.500 │  0.000 │         │
+│ Urban Sources          │      0.500 │    0.500 │  0.000 │         │
+│ Regional Air           │      0.500 │    0.500 │  0.000 │         │
+│ Stagnation Effect      │      0.500 │    0.500 │  0.000 │         │
+│ Reference Load         │      0.500 │    0.500 │  0.000 │         │
+│ Perceived Load         │      0.500 │    0.500 │  0.000 │         │
+│ Perception Delay       │      0.500 │    0.500 │  0.000 │         │
+│ Winter Inversion       │      0.500 │    0.500 │  0.000 │         │
+│ One Year               │      0.500 │    0.500 │  0.000 │         │
+│ Industrial Emissions   │      0.500 │    0.500 │  0.000 │         │
+│ Atmospheric Dispersion │      0.500 │    0.500 │  0.000 │         │
+│ Receptor Exposure      │      0.500 │    0.500 │  0.000 │         │
+│ Respiratory Health     │      0.424 │    0.427 │ -0.002 │         │
+│ Vehicle Emissions      │      0.310 │    0.401 │ -0.091 │         │
+└────────────────────────┴────────────┴──────────┴────────┴─────────┘
+
+Baseline: the same run with nothing clamped; change is the activation less it.
 
 recorded · 4aacf867
 ```
@@ -18694,6 +18698,18 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   the transfer function and its steepness are the model's settings
   (`latris fcm set-settings`), stored with it, so inference, `latris predict`
   and the tests of the model run the same rule; a run can override one.
+- **A scenario is change from the baseline.** Activations are relative, so
+  what a study with the method reports is how far a scenario moves each
+  factor, not its level. With a clamp, `latris fcm infer` also runs the
+  baseline (nothing held, the same rule, settings and starting values) and
+  gives each factor's change: its level in the scenario less its level in
+  the baseline, each as the run left it. A run stops once no activation
+  moves by more than the convergence threshold in a step, so a change
+  smaller than the threshold is not told apart from none: the report gives
+  the number and doesn't call it a rise or a fall. When either run doesn't
+  settle, the result says which, and the changes are between snapshots. The
+  result keeps the scenario's run step by step (thinned, for a long run, to
+  the number of points a test's series keeps).
 - **Structural indices.** `latris fcm indices` gives the indices of Özesmi &
   Özesmi (2004), "Ecological models based on people's knowledge: a multi-step
   fuzzy cognitive mapping approach", *Ecological Modelling* 176(1–2). With

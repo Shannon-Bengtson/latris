@@ -1505,11 +1505,17 @@ latris fcm set-settings [--transfer sigmoid|tanh|step] [--steepness L] [--memory
     # stored with the model: `fcm infer`, `predict` and the tests of the model all read them
 latris fcm infer [--clamp entity=value] [--initial entity=value] [--memory/--no-memory] [--threshold T]
     # run inference to steady state with the model's settings; --memory and --threshold are for this run only
+                 [--clamp entity=value]   # hold a factor (a scenario): also runs the baseline (nothing held) and
+                                          # gives each factor's baseline level and its change from it
                  [--initial entity=value] # start a factor at a value (the rest start at 0.5)
                  [--memory]               # A ← f(A + A·W): each factor keeps its own level (Stylios & Groumpos)
                  [--threshold 1e-5]       # settled when no activation moves by more than this
 latris fcm indices [--no-record]                 # density, hierarchy index, complexity; each factor's degrees and role
 ```
+
+`--json` gives, for each factor, `activation`, `clamped`, and with a clamp `baseline` and `change`
+(both null without one, as are `baseline_converged` and `baseline_iterations`); and `trajectory`, the
+run step by step (`steps`, and each factor's `values` at them), thinned for a long run.
 
 ## BN (Bayesian Networks)
 

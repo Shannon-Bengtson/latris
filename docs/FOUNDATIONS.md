@@ -141,6 +141,18 @@ dominate?" (FCM), "how does it behave over time?" (SD) — lives at
   the transfer function and its steepness are the model's settings
   (`latris fcm set-settings`), stored with it, so inference, `latris predict`
   and the tests of the model run the same rule; a run can override one.
+- **A scenario is change from the baseline.** Activations are relative, so
+  what a study with the method reports is how far a scenario moves each
+  factor, not its level. With a clamp, `latris fcm infer` also runs the
+  baseline (nothing held, the same rule, settings and starting values) and
+  gives each factor's change: its level in the scenario less its level in
+  the baseline, each as the run left it. A run stops once no activation
+  moves by more than the convergence threshold in a step, so a change
+  smaller than the threshold is not told apart from none: the report gives
+  the number and doesn't call it a rise or a fall. When either run doesn't
+  settle, the result says which, and the changes are between snapshots. The
+  result keeps the scenario's run step by step (thinned, for a long run, to
+  the number of points a test's series keeps).
 - **Structural indices.** `latris fcm indices` gives the indices of Özesmi &
   Özesmi (2004), "Ecological models based on people's knowledge: a multi-step
   fuzzy cognitive mapping approach", *Ecological Modelling* 176(1–2). With

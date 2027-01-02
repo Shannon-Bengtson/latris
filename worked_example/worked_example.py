@@ -2601,6 +2601,9 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["analyse", "drivers", "Respiratory Health", "--steps", "2", "--type", "cld"])
     ex.run(["analyse", "shortest-path", "Transport Policy", "Respiratory Health"])
     ex.run(["fcm", "infer"])
+    ex.note("A scenario holds a factor at a level (`--clamp`). It is read against the baseline, the same run "
+            "with nothing held: each factor's baseline level and its change from it are given, here and in the "
+            "report, and `--json` also keeps the run step by step (`trajectory`) for a figure.")
     ex.run(["fcm", "infer", "--clamp", "Transport Policy=1.0"])
     ex.note("A run can take a setting of its own. `--memory` adds each factor's own previous level to what its "
             "links bring (Stylios & Groumpos's rule, the usual one in applied work); it settles at different "
