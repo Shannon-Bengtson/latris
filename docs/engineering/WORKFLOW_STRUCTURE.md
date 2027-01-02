@@ -268,7 +268,7 @@ ISPOR-SMDM Task Force report 6.
 
 Each placement follows from the rules.
 
-### Analyses (41 result kinds, plus three that record nothing)
+### Analyses (48 result kinds, plus three that record nothing)
 
 | Step | Result kinds |
 |---|---|
@@ -279,7 +279,7 @@ Each placement follows from the rules.
 | Sensitivity analysis | `sd-sensitivity`, `bn-sensitivity`, `eq-sweep`, `sd-gsa`, `bn-gsa`, `ft-gsa`, `bt-gsa`, `et-gsa`, `dt-gsa`, `markov-gsa`, `eq-gsa`, `ft-tornado`, `bt-tornado`, `et-tornado`, `dt-tornado`, `markov-tornado`, `eq-tornado` |
 | Estimation from data | `dag-estimate`, `dag-external-estimate`, `toc-impact`, `sd-calibration`, `markov-survival` |
 
-1 + 12 + 5 + 8 + 10 + 5 = 41.
+1 + 12 + 5 + 8 + 17 + 5 = 48.
 
 - MCDA, decision trees and Markov cost-effectiveness compare strategies, so
   they are option comparison. Competing hypotheses are not choices, so that

@@ -109,9 +109,10 @@ formula that reads itself through other formulas is called circular; one that is
 quantity with no value or no formula is not, since that quantity's own problem says what to do.
 
 `eq_units` also covers a formula that can't be evaluated at the reference values (a negative number
-under a fractional power, a division by zero). Such a failure is always an `EquationError`: the check
-reports it, a sweep marks the point, a Monte Carlo leaves the draw out and counts it, and the tornado and
-global sensitivity refuse the range that reaches it.
+under a fractional power, a division by zero). Inside the engine (`compute`) such a failure is always an `EquationError`: the check
+reports it, a sweep marks the point and a Monte Carlo leaves the draw out and counts it. The tornado and
+global sensitivity can't drop a run, so `sensitivity_problem` catches it and refuses the range that
+reaches it with a plain `ValueError` that says what to do, which is what their callers see.
 
 ### Changing a value's units
 
