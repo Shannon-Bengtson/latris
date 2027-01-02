@@ -25,6 +25,8 @@ latris threshold list
 
 A threshold is about one factor, says which side of the value is meant (above or below), and may name a time on the model's clock. Its units must convert to the factor's own where the model gives the factor units.
 
+In the app, thresholds are listed in Use, under **Decision thresholds**. **Add threshold…** records one there (the factor, above or below, the value, and optionally its units, the time it is read at and what it is in your words), and **Remove** takes one away after asking: the sources cited for it go with it, and the assumptions, decisions, questions and challenges about it stay on record. A threshold isn't changed in place: remove it and add the new one. Latris's own words are shown when it refuses either. `latris threshold remove <id>` does the same from the command line.
+
 Say where the number comes from the way you would for any value in the model, naming the threshold by the ID `latris threshold list` shows: cite a source (`latris evidence add <id> value <key>`), record an assumption (`latris assumption add "..." --target <id>`) or the decision that set it (`latris decision add "..." --rationale "..." --target <id>`). A question, a challenge and a sign-off attach the same way, and `latris mature review <id>` records that a person has checked it. `latris provenance <id>` lists everything recorded about it.
 
 A threshold with nothing attached is accepted. It is shown for what it is: the gate into Interpret lists it as having no source or reasoning, and the report says so beside it. The report states each threshold near its top, under "What the decision turns on", with what it rests on.
