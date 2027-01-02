@@ -25,7 +25,7 @@ from latris.operations.checks.coherence import (
     CoherenceFinding,
     check_polarity_description_coherence,
 )
-from latris.operations.fcm_inference import FCMInferenceResult, fcm_infer
+from latris.operations.fcm_inference import FCMInferenceResult, change_from_baseline, fcm_infer, trajectory
 from latris.repo.layout import ProjectPaths
 from latris.repo.project import require_project
 from latris.repo.yaml_io import load_model
@@ -277,6 +277,11 @@ def fcm_steady_state(
     """FCM inference as a result: factors named by label (as a build spec names them), each factor's
     activation at the end, ranked, whether it settled, and the scenario (``clamp``) it ran under.
 
+    A scenario is also run with nothing held (the baseline: the same settings and starting values), and
+    each factor then has its ``baseline`` level and its ``change`` from it, with whether the baseline
+    settled; a run with no clamp is the baseline itself, and those are ``None``. ``trajectory`` is the run
+    step by step (``fcm_inference.trajectory``).
+
     It runs with the model's stored settings, with ``settings`` (those not ``None``) over them for this run;
     the result's ``settings`` are what it ran with that isn't the default."""
     from latris.operations import fcm
@@ -294,12 +299,22 @@ def fcm_steady_state(
     result = infer_fcm(paths.root, initial_activations=ids(initial) or None, clamped=ids(clamp) or None,
                        settings=used)
     clamped = ids(clamp)
+    base = infer_fcm(paths.root, initial_activations=ids(initial) or None, settings=used) if clamped else None
+    moved = change_from_baseline(result, base) if base else {}
     ranked = sorted(result.activations.items(), key=lambda kv: -kv[1])
+    steps, levels = trajectory(result)
     return {
-        "activations": [{"id": i, "label": label.get(i, i), "activation": round(a, 4), "clamped": i in clamped}
+        "activations": [{"id": i, "label": label.get(i, i), "activation": round(a, 4), "clamped": i in clamped,
+                         "baseline": round(base.activations[i], 4) if base else None,
+                         "change": round(moved[i], 4) if base else None}
                         for i, a in ranked],
         "converged": result.converged,
         "iterations": result.iterations,
+        "baseline_converged": base.converged if base else None,
+        "baseline_iterations": base.iterations if base else None,
+        "trajectory": {"steps": steps,
+                       "series": [{"id": i, "label": label.get(i, i), "values": [round(v, 4) for v in levels[i]]}
+                                  for i, _ in ranked]},
         "clamp": {label.get(i, i): v for i, v in clamped.items()},
         "initial": {label.get(i, i): v for i, v in ids(initial).items()},
         "settings": given,

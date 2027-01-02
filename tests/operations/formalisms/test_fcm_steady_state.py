@@ -43,16 +43,99 @@ def _claims(p):
 
 def test_render_and_claims_for_a_settled_scenario(town):
     p = fcm_steady_state(clamp={"Fuel price": 0.9}, root=town)
-    assert p["converged"]
+    assert p["converged"] and p["baseline_converged"]
     text = "\n".join(_kind().render(p))
     assert text.startswith("Fuzzy cognitive map with Fuel price held at 0.9: most active")
-    assert "| Factor | Activation (0–1) | Scenario |" in text
-    assert "| Fuel price | 0.9 | held |" in text
+    # A scenario is stated against the baseline: each factor's level with nothing held, and the difference.
+    assert "| Factor | Activation (0–1) | Baseline | Change | Scenario |" in text
+    assert "| Fuel price | 0.9 | 0.5 | +0.4 | held |" in text
+    assert ("Against the baseline (the same run with nothing held), Driving falls by 0.0657, Bus use rises by "
+            "0.0485, Congestion falls by 0.0145.") in text
     assert "hadn't settled" not in text
     out = _claims(p)
-    assert out["answer_to_question"] == [text.splitlines()[0]]
+    against = next(line for line in text.splitlines() if line.startswith("Against the baseline"))
+    assert out["answer_to_question"] == [text.splitlines()[0], against]
     assert out["confidence_assessment"] == []
     assert "relative (0–1)" in out["assumptions_limitations"][0]
+
+
+def test_a_scenarios_changes_are_its_levels_less_the_run_with_nothing_held(town):
+    base = {a["label"]: a["activation"] for a in fcm_steady_state(root=town)["activations"]}
+    p = fcm_steady_state(clamp={"Fuel price": 0.9}, root=town)
+    for a in p["activations"]:
+        assert a["baseline"] == base[a["label"]]
+        assert a["change"] == pytest.approx(a["activation"] - a["baseline"], abs=1.01e-4)
+    # Dearer fuel: less driving and congestion, more bus use.
+    change = {a["label"]: a["change"] for a in p["activations"]}
+    assert change["Driving"] < 0 and change["Congestion"] < 0 and change["Bus use"] > 0
+    steps, series = p["trajectory"]["steps"], p["trajectory"]["series"]
+    assert steps == list(range(p["iterations"] + 1))
+    assert [s["label"] for s in series] == [a["label"] for a in p["activations"]]
+    assert [s["values"][-1] for s in series] == [a["activation"] for a in p["activations"]]
+    assert next(s for s in series if s["label"] == "Fuel price")["values"] == [0.9] * len(steps)
+
+
+def test_a_run_with_no_clamp_has_no_baseline_and_reads_as_levels(town):
+    p = fcm_steady_state(root=town)
+    assert p["baseline_converged"] is None and p["baseline_iterations"] is None
+    assert all(a["baseline"] is None and a["change"] is None for a in p["activations"])
+    text = "\n".join(_kind().render(p))
+    assert "| Factor | Activation (0–1) | Scenario |" in text and "baseline" not in text.lower()
+    assert len(_claims(p)["answer_to_question"]) == 1
+    assert p["trajectory"]["steps"][-1] == p["iterations"]
+
+
+def test_a_result_recorded_before_the_baseline_still_renders(town):
+    p = fcm_steady_state(clamp={"Fuel price": 0.9}, root=town)
+    old = {k: v for k, v in p.items() if k not in ("baseline_converged", "baseline_iterations", "trajectory")}
+    old["activations"] = [{k: v for k, v in a.items() if k not in ("baseline", "change")} for a in p["activations"]]
+    text = "\n".join(_kind().render(old))
+    assert "| Factor | Activation (0–1) | Scenario |" in text and "| Fuel price | 0.9 | held |" in text
+    assert len(_claims(old)["answer_to_question"]) == 1
+    assert _kind().reader_summary(old).startswith("Where the map settles with Fuel price held at 0.9, ")
+
+
+def test_a_change_smaller_than_the_stopping_threshold_is_not_called_a_move(town):
+    p = fcm_steady_state(clamp={"Fuel price": 0.9}, root=town)
+    for a in p["activations"]:
+        if a["label"] == "Congestion":
+            a["change"] = 0.0004  # under the default threshold of 0.001
+    text = "\n".join(_kind().render(p))
+    assert "Driving falls by 0.0657, Bus use rises by 0.0485." in text and "Congestion falls" not in text
+    row = next(line for line in text.splitlines() if line.startswith("| Congestion |"))
+    assert row.endswith("| +0.0004 |  |")  # the table still gives the number
+    still = {**p, "activations": [{**a, "change": 0.0} for a in p["activations"]]}
+    assert "no free factor moves by as much as the threshold" in "\n".join(_kind().render(still))
+    assert "no factor that was left free moves by more than the run can tell apart" in _kind().reader_summary(still)
+
+
+def test_the_reader_is_told_a_scenario_as_change_from_the_baseline(town):
+    p = fcm_steady_state(clamp={"Fuel price": 0.9}, root=town)
+    summary = _kind().reader_summary(p)
+    assert summary == ("Where the map settles with Fuel price held at 0.9, Driving falls by about 0.066 (to about "
+                       "0.29 on a scale from 0 to 1) and Bus use rises by about 0.048 (to about 0.61), compared "
+                       "with where the map settles with nothing held.")
+    out = {k: [] for k in ("answer_to_question", "confidence_assessment", "assumptions_limitations")}
+    _kind().reader_claims(p, out)
+    assert out["answer_to_question"][0] == summary
+    assert out["answer_to_question"][1].startswith("From the largest change to the smallest: Driving falls by ")
+    assert out["confidence_assessment"] == []
+    assert any("how far a factor's level moved" in line for line in out["assumptions_limitations"])
+
+
+def test_a_baseline_that_does_not_settle_is_said(town):
+    p = fcm_steady_state(clamp={"Fuel price": 1.0}, settings={"max_iterations": 1}, root=town)
+    assert not p["baseline_converged"] and p["baseline_iterations"] == 1
+    assert "The baseline (the run with nothing held) hadn't settled" in "\n".join(_kind().render(p))
+    assert any("The baseline" in line for line in _claims(p)["confidence_assessment"])
+    out = {k: [] for k in ("answer_to_question", "confidence_assessment", "assumptions_limitations")}
+    _kind().reader_claims(p, out)
+    assert any(line.startswith("With nothing held the map never settled either") for line in out["confidence_assessment"])
+    assert "compared with where the map stood, with nothing held, when that run stopped" in _kind().reader_summary(p)
+    # The scenario settled and the baseline did not: only the baseline is said not to have.
+    half = {**p, "converged": True}
+    assert "It hadn't settled when the run stopped" not in "\n".join(_kind().render(half))
+    assert len(_claims(half)["confidence_assessment"]) == 1
 
 
 def test_a_map_that_does_not_settle_says_so(town):

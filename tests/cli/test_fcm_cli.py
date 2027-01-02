@@ -74,6 +74,14 @@ def test_infer_with_clamp(project):
     result = runner.invoke(app, ["fcm", "infer", "--clamp", "Investment=1.0"])
     assert result.exit_code == 0
     assert "clamped" in result.stdout.lower()
+    # A scenario is printed against the baseline; a run with no clamp has nothing to be compared with.
+    assert "Baseline" in result.stdout and "Change" in result.stdout and "+0.500" in result.stdout
+    assert "the same run with nothing clamped" in result.stdout and "did not converge" not in result.stdout
+    plain = runner.invoke(app, ["fcm", "infer", "--no-record"])
+    assert plain.exit_code == 0 and "Baseline" not in plain.stdout and "Change" not in plain.stdout
+    runner.invoke(app, ["fcm", "set-settings", "--max-iterations", "1", "--threshold", "1e-9"])
+    stopped = runner.invoke(app, ["fcm", "infer", "--clamp", "Investment=1.0", "--no-record"])
+    assert stopped.exit_code == 0 and "The baseline did not converge in 1 iteration(s)" in stopped.stdout
 
 
 def test_set_weight_out_of_range(project):

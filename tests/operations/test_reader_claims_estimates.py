@@ -126,6 +126,22 @@ def test_the_tank_process_maps_steady_states_read_for_a_reader(tmp_path: Path, g
     summary, claims = assert_reads_for_a_reader("fcm-inference", unsettled)
     assert summary.startswith("Where the map stood when the run stopped, ")
     assert claims["confidence_assessment"][0].startswith("The map never settled")
+    # A scenario is told as change from the baseline, every number of it from the result.
+    from latris.operations.analysis import fcm_steady_state
+
+    scenario = fcm_steady_state(clamp={"Temperature in tank 2": 0.9}, root=root)
+    summary, claims = assert_reads_for_a_reader("fcm-inference", scenario)
+    assert summary == ("Where the map settles with Temperature in tank 2 held at 0.9, Valve 2 rises by about 0.025 "
+                       "(to about 0.70 on a scale from 0 to 1) and Liquid height in tank 1 falls by about 0.0051 (to "
+                       "about 0.47), compared with where the map settles with nothing held.")
+    assert claims["answer_to_question"][1].endswith(
+        "The other 4 left free move by less than the run can tell apart, or not at all.")
+    stopped = fcm_steady_state(clamp={"Valve 1": 1.0, "Heating element": 0.2}, settings={"max_iterations": 1},
+                               root=root)
+    summary, claims = assert_reads_for_a_reader("fcm-inference", stopped)
+    assert summary.startswith("Where the map stood when the run stopped with Valve 1 held at 1 and Heating element "
+                              "held at 0.2, Liquid height in tank 1 rises by about 0.094 ")
+    assert len(claims["confidence_assessment"]) == 2
 
 
 def test_the_kissinger_maps_structure_reads_for_a_reader(tmp_path: Path, git_identity: None) -> None:

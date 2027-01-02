@@ -9,6 +9,10 @@ functions squash the weighted sum into [0, 1].  With
 ``settings.memory`` the factor's own previous activation is added:
 ``A_new[j] = f(A[j] + Σ_i A[i] × W[i,j])`` (Stylios & Groumpos 2000,
 2004), so a factor keeps some of its level from step to step.
+
+A scenario (factors held at a value) is read against the **baseline**: the same map, settings and starting
+values with nothing held. :func:`change_from_baseline` is each factor's level in the scenario less its level
+in the baseline, and :func:`trajectory` the run step by step, for a figure.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from latris.schema.model_tests import SERIES_POINTS
 from latris.schema.settings import FCMSettings
 
 # ── Protocols ────────────────────────────────────────────────────────
@@ -204,3 +209,27 @@ def fcm_infer(
         iterations=iterations,
         history=tuple(history),
     )
+
+
+# ── A scenario against the baseline, and the run step by step ────────
+
+
+def change_from_baseline(scenario: FCMInferenceResult, baseline: FCMInferenceResult) -> dict[str, float]:
+    """Each factor's final activation in ``scenario`` less its final activation in ``baseline`` (the same map
+    with nothing held): how far the scenario moved it, positive for a rise. A held factor has one too: its
+    held value less where it settles when it is free."""
+    return {i: a - baseline.activations[i] for i, a in scenario.activations.items()}
+
+
+def trajectory(result: FCMInferenceResult, *, most: int = SERIES_POINTS) -> tuple[list[int], dict[str, list[float]]]:
+    """The run step by step: the steps kept (0 is the start) and each factor's activation at them.
+
+    A run of more than ``most`` states is thinned evenly, as a test's series is, always keeping its first
+    and last: a picture of the run, not the whole of it."""
+    n = len(result.history)
+    if n <= most:
+        steps = list(range(n))
+    else:
+        stride = (n - 1) / (most - 1)
+        steps = sorted({round(k * stride) for k in range(most)} | {n - 1})
+    return steps, {i: [result.history[s][i] for s in steps] for i in (result.history[0] if n else {})}

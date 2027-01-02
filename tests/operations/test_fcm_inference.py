@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from latris.operations.fcm_inference import fcm_infer
+from latris.operations.fcm_inference import change_from_baseline, fcm_infer, trajectory
 from latris.schema.settings import FCMSettings
 
 
@@ -211,3 +211,119 @@ def test_the_sigmoid_saturates_where_the_exponential_would_overflow():
     assert _sigmoid(1000.0, 1.0) == 1.0
     assert _sigmoid(0.0, 5.0) == 0.5
     assert _sigmoid(1.0, 2.0) == pytest.approx(1 / (1 + 2.718281828459045 ** -2))
+
+
+# ── a scenario against the baseline, and the run step by step ────────
+
+
+def test_change_from_baseline_is_the_scenario_less_the_run_with_nothing_held():
+    edges = [E("e1", "a", "b"), E("e2", "b", "c")]
+    weights = {"e1": 0.8, "e2": -0.6}
+    baseline = fcm_infer(edges, weights, ["a", "b", "c"])
+    scenario = fcm_infer(edges, weights, ["a", "b", "c"], clamped={"a": 1.0})
+    change = change_from_baseline(scenario, baseline)
+    assert change == {i: scenario.activations[i] - baseline.activations[i] for i in "abc"}
+    # a is held above where it settles, b follows it up, and c, which b pushes down, falls.
+    assert change["a"] > 0 and change["b"] > 0 and change["c"] < 0
+    assert change_from_baseline(baseline, baseline) == {"a": 0.0, "b": 0.0, "c": 0.0}
+
+
+def test_trajectory_is_the_run_step_by_step():
+    result = fcm_infer([E("e1", "a", "b")], {"e1": 0.8}, ["a", "b"], initial_activations={"a": 0.2})
+    steps, levels = trajectory(result)
+    assert steps == list(range(result.iterations + 1))
+    assert levels["a"][0] == 0.2 and levels["b"][0] == 0.5
+    assert {i: v[-1] for i, v in levels.items()} == result.activations
+    assert levels["b"] == [state["b"] for state in result.history]
+    assert trajectory(fcm_infer([], {}, [])) == ([], {})
+
+
+def test_a_long_trajectory_is_thinned_keeping_its_first_and_last_steps():
+    # No change is smaller than a threshold of zero, so the run goes its full 300 steps: 301 states.
+    edges = [E("e1", "a", "b"), E("e2", "b", "a")]
+    settings = FCMSettings(convergence_threshold=0.0, max_iterations=300)
+    result = fcm_infer(edges, {"e1": 0.9, "e2": -0.9}, ["a", "b"], initial_activations={"a": 1.0, "b": 0.0},
+                       settings=settings)
+    assert not result.converged and len(result.history) == 301
+    steps, levels = trajectory(result)
+    assert len(steps) <= 200 and steps[0] == 0 and steps[-1] == 300 and steps == sorted(set(steps))
+    assert all(levels[i] == [result.history[s][i] for s in steps] for i in "ab")
+    few, _ = trajectory(result, most=5)
+    assert few == [0, 75, 150, 225, 300]
+
+
+def _tank_spec() -> dict:
+    import json
+    from pathlib import Path
+
+    import latris
+
+    spec = Path(latris.__file__).parent / "replications" / "tank-process-fcm" / "spec.json"
+    return json.loads(spec.read_text(encoding="utf-8"))
+
+
+def _tank(clamp: dict[str, float], steps: int = 600) -> dict[str, float]:
+    """The tank-process map iterated here, without Latris: Kosko's rule, a sigmoid, the spec's own weights
+    and starting values, with ``clamp`` held at every step."""
+    import math
+
+    spec = _tank_spec()
+    names = [f["label"] for f in spec["factors"]]
+    w = {(e["from"], e["to"]): (-1 if e["polarity"] == "-" else 1) * abs(e["weight"]) for e in spec["links"]}
+    a = {**spec["analyses"][0]["initial"], **clamp}
+    for _ in range(steps):
+        a = {j: clamp[j] if j in clamp else 1 / (1 + math.exp(-sum(a[i] * w.get((i, j), 0.0) for i in names)))
+             for j in names}
+    return a
+
+
+def test_a_scenario_on_the_tank_process_map_is_stated_against_the_baseline(tmp_path, git_identity, monkeypatch):
+    """`latris fcm infer --clamp` gives each factor's baseline level, scenario level and the difference, as
+    iterated independently here; a run with no clamp reports no change."""
+    import json
+
+    from typer.testing import CliRunner
+
+    from latris.cli.app import app
+    from latris.operations.library import new_project
+
+    root = tmp_path / "tank"
+    new_project("tank-process-fcm", root)
+    monkeypatch.chdir(root)
+    runner = CliRunner()
+    initial = _tank_spec()["analyses"][0]["initial"]
+    start = [x for name, v in initial.items() for x in ("--initial", f"{name}={v}")]
+    assert runner.invoke(app, ["fcm", "set-settings", "--max-iterations", "600", "--threshold", "1e-9"]).exit_code == 0
+
+    clamp = {"Valve 1": 1.0}
+    done = runner.invoke(app, ["--json", "fcm", "infer", "--clamp", "Valve 1=1.0", "--no-record", *start])
+    assert done.exit_code == 0, done.stdout
+    result = json.loads(done.stdout)["result"]
+    baseline, scenario = _tank({}), _tank(clamp)
+    assert result["converged"] and result["baseline_converged"] and result["baseline_iterations"] > 1
+    rows = {a["variable"]: a for a in result["activations"]}
+    assert set(rows) == set(baseline)
+    for name, row in rows.items():
+        assert row["baseline"] == pytest.approx(baseline[name], abs=5.1e-5)
+        assert row["activation"] == pytest.approx(scenario[name], abs=5.1e-5)
+        assert row["change"] == pytest.approx(scenario[name] - baseline[name], abs=5.1e-5)
+        assert row["clamped"] is (name == "Valve 1")
+    # Valve 1 is held open, above where it settles; what it feeds moves, and not everything does.
+    assert rows["Valve 1"]["activation"] == 1.0 and rows["Valve 1"]["change"] > 0.2
+    assert sum(1 for r in rows.values() if not r["clamped"] and abs(r["change"]) > 0.001) >= 2
+    # The run itself, step by step: it starts where it was told to and ends at the levels reported.
+    steps, series = result["trajectory"]["steps"], {s["variable"]: s["values"] for s in result["trajectory"]["series"]}
+    assert steps[0] == 0 and steps[-1] == result["iterations"] and len(steps) <= 200
+    for name, values in series.items():
+        assert len(values) == len(steps)
+        assert values[0] == (1.0 if name == "Valve 1" else round(initial[name], 4))
+        assert values[-1] == rows[name]["activation"]
+
+    plain = runner.invoke(app, ["--json", "fcm", "infer", "--no-record", *start])
+    assert plain.exit_code == 0, plain.stdout
+    alone = json.loads(plain.stdout)["result"]
+    assert alone["baseline_converged"] is None and alone["baseline_iterations"] is None
+    assert all(a["baseline"] is None and a["change"] is None for a in alone["activations"])
+    # The baseline a scenario is read against is this very run.
+    assert {a["variable"]: a["activation"] for a in alone["activations"]} == {n: r["baseline"] for n, r in rows.items()}
+    assert alone["trajectory"]["steps"][-1] == alone["iterations"] == result["baseline_iterations"]

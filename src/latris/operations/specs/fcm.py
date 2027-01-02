@@ -119,12 +119,32 @@ class Activation(BaseModel):
     variable: str
     activation: float
     clamped: bool
+    # With a clamp: the factor's level where the map settles with nothing held, and ``activation`` less it.
+    baseline: float | None = None
+    change: float | None = None
+
+
+class FactorSeries(BaseModel):
+    variable: str
+    values: list[float]  # its activation at each of the trajectory's ``steps``
+
+
+class Trajectory(BaseModel):
+    """The run step by step, so it can be drawn. A long run is thinned, always keeping its first and last
+    steps."""
+
+    steps: list[int]  # 0 is the start
+    series: list[FactorSeries]
 
 
 class Inference(BaseModel):
     converged: bool
     iterations: int
+    # The run with nothing held that a scenario is read against; none when the run has no clamp.
+    baseline_converged: bool | None = None
+    baseline_iterations: int | None = None
     activations: list[Activation]
+    trajectory: Trajectory
     run_id: str | None
 
 
@@ -178,7 +198,11 @@ def indices(inp: IndicesInput, ctx: OpContext) -> Done[Indices]:
            output=Inference, examples=[{"record": False}, {"clamp": ["Workload=1.0"]}])
 def infer(inp: InferInput, ctx: OpContext) -> Done[Inference]:
     """Run FCM inference to a steady state with the model's settings (recorded for reports, one result per
-    clamp scenario)."""
+    clamp scenario).
+
+    With --clamp, the map is also run with nothing held (the baseline: the same settings and starting values),
+    and each factor gets its baseline level and its change from it. The answer keeps the run step by step
+    (`trajectory`), for a figure."""
     from latris.operations.analysis import fcm_steady_state, record_fcm
 
     payload = fcm_steady_state(clamp=inp.clamp, initial=inp.initial, root=ctx.root,
@@ -187,6 +211,12 @@ def infer(inp: InferInput, ctx: OpContext) -> Done[Inference]:
     if inp.record:
         sha, run_id = record_fcm(payload, root=ctx.root)
     out = Inference(converged=payload["converged"], iterations=payload["iterations"], run_id=run_id,
-                    activations=[Activation(variable=a["label"], activation=a["activation"], clamped=a["clamped"])
-                                 for a in payload["activations"]])
+                    baseline_converged=payload["baseline_converged"],
+                    baseline_iterations=payload["baseline_iterations"],
+                    activations=[Activation(variable=a["label"], activation=a["activation"], clamped=a["clamped"],
+                                            baseline=a["baseline"], change=a["change"])
+                                 for a in payload["activations"]],
+                    trajectory=Trajectory(steps=payload["trajectory"]["steps"],
+                                          series=[FactorSeries(variable=s["label"], values=s["values"])
+                                                  for s in payload["trajectory"]["series"]]))
     return Done(out, sha)

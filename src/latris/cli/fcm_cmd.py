@@ -51,13 +51,23 @@ def _shade(value: float) -> str:
 def _inferred(r: Any, sha: str | None) -> None:
     status = "[green]converged[/green]" if r.converged else "[yellow]did not converge[/yellow]"
     console.print(f"FCM inference: {status} in {r.iterations} iteration(s)\n")
+    compared = r.baseline_converged is not None  # a scenario: read against the map with nothing held
     table = Table(show_header=True, header_style="bold")
     table.add_column("Variable")
     table.add_column("Activation", justify="right")
+    if compared:
+        table.add_column("Baseline", justify="right")
+        table.add_column("Change", justify="right")
     table.add_column("Status")
     for a in r.activations:
-        table.add_row(a.variable, _shade(a.activation), "[bold]clamped[/bold]" if a.clamped else "")
+        against = [f"{a.baseline:.3f}", f"{a.change:+.3f}" if round(a.change, 3) else "0.000"] if compared else []
+        table.add_row(a.variable, _shade(a.activation), *against, "[bold]clamped[/bold]" if a.clamped else "")
     console.print(table)
+    if compared:
+        console.print("\nBaseline: the same run with nothing clamped; change is the activation less it."
+                      + ("" if r.baseline_converged else
+                         f" [yellow]The baseline did not converge[/yellow] in {r.baseline_iterations} "
+                         "iteration(s): read the changes as a snapshot."))
     if sha:
         console.print(f"\nrecorded · {sha[:8]}")
 
