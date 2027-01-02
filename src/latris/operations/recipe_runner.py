@@ -6,8 +6,9 @@ library's side of that, and sets nothing about how the isolation is done:
 
 - ``request_for_run`` and ``start_try`` make the ``RunRequest`` (``schema/hosted_runs.py``): the recipe, the
   code its steps use, its datasets by the fingerprint of their bytes (and a table that a step asks for
-  lazily, with the copy of its table that step scans), and the steps whose tables are asked for. Nothing is
-  run or imported to make one: step files are read as text.
+  lazily, with the copy of its table that step scans), and the steps whose tables are asked for. A run of a
+  recipe also asks for each step's own chart (``Step.chart``), and carries the chart's code beside the
+  step's; a try asks for none. Nothing is run or imported to make one: step files are read as text.
 - ``start_run`` and ``start_try`` hand it to the runner, which answers at once with a run id, and note the
   run under ``.graph-tooling/runs/`` (on this machine only, never committed).
 - ``follow`` asks the runner where the run stands, ``cancel`` asks it to stop, and ``settle`` takes a
@@ -16,7 +17,9 @@ library's side of that, and sets nothing about how the isolation is done:
   and set as the request says, with inputs that are the request's data or an earlier record's output, the
   request's code, its own fingerprint, and one whole output or none); every output asked for must have
   come back, its bytes matching their fingerprint and reading as what its record describes; and only the
-  outputs asked for are stored.
+  outputs asked for are stored. The drawings of the steps' own charts a runner returns have checks of their
+  own (``_charts_checked``), one drawing at a time: one that fails them is refused alone, with why, and the
+  step's record stands.
 - ``run_request`` carries a request out in an empty folder with Latris's own runner. It is what a host's
   sandbox calls: a request and the bytes of its inputs are all it is given.
 
@@ -25,8 +28,8 @@ tried in place of consecutive steps, and those steps as they are, each a request
 as any run's results are. The note is one, under the draft's run id, and its state is of the two together.
 
 A run of a recipe that is accepted is recorded as ``data run`` records one: its records appended to
-``data/runs.jsonl`` and committed. A try is recorded as ``data step try`` records one: a draft on this
-machine, and nothing else.
+``data/runs.jsonl``, the drawings taken appended to ``data/charts.jsonl``, and both committed. A try is
+recorded as ``data step try`` records one: a draft on this machine, and nothing else.
 
 Every step of a handed-over run runs: a stored result isn't reused, since a step's fingerprint covers the
 environment it runs in, which only the runner knows.
@@ -35,9 +38,12 @@ environment it runs in, which only the runner knows.
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
+import json
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
@@ -50,6 +56,7 @@ from latris.operations import (
     recipe_drafts,
     recipe_edit,
     recipes,
+    step_charts,
     step_combine,
     step_identity,
 )
@@ -65,6 +72,7 @@ from latris.schema.common import now_utc
 from latris.schema.fingerprint import fingerprint_from_hex
 from latris.schema.hosted_runs import (
     ComparedRun,
+    RefusedChart,
     RunInput,
     RunRequest,
     RunResults,
@@ -73,6 +81,7 @@ from latris.schema.hosted_runs import (
     valid_run_id,
 )
 from latris.schema.recipes import (
+    ChartRun,
     CodeIdentity,
     Combination,
     DraftStep,
@@ -104,7 +113,8 @@ class Runner(Protocol):
     ``submit`` is handed one self-contained request, and ``read``, which gives the bytes of each of the
     request's inputs by its fingerprint for as long as the call lasts; it answers at once with an id of
     its own for the run, and runs it when and where it likes. ``state`` says where a run stands.
-    ``results`` gives a finished run's records and names its outputs; ``output`` gives one output's bytes.
+    ``results`` gives a finished run's records, names its outputs and gives the drawings of the charts asked
+    for; ``output`` gives the bytes of one object of those: an output's, or a drawing's figure.
     ``cancel`` stops a run that hasn't finished and says where it then stands. Each may raise: whatever it
     raises reaches the caller as a ``RunnerError``."""
 
@@ -149,18 +159,22 @@ def _ask(what: str, call: Callable[[], Any], model: type[T] | None = None) -> T:
 
 def _request(
     paths: ProjectPaths, recipe: Recipe, outputs: Sequence[str], *, draft: Step | None = None,
-    replaces: str | None = None, sent: Mapping[str, str] | None = None,
+    replaces: str | None = None, sent: Mapping[str, str] | None = None, charts: bool = False,
 ) -> tuple[RunRequest, dict[str, Path]]:
     """The request to run *outputs* of *recipe* (with *draft* in it, when given), and the file that holds
     each input's bytes, by fingerprint. Reads files; runs and imports nothing. *sent* is the code sent with
     a try (each file's path from ``data/``): the caller holds it (``pending_code.holding``), so it is read
-    here in place of the project's file, and it is always uncommitted."""
+    here in place of the project's file, and it is always uncommitted. With *charts*, the request asks for
+    the own chart of each of its steps that names one, and holds the chart's code with the step's."""
     after = recipe if draft is None else recipe_drafts.with_draft(recipe, draft, replaces)
     steps = recipes.needed(after, outputs)
+    asked = [step.name for step in steps if charts and step.chart is not None]
     entries: list[Path] = []
     for step in steps:
         entries.append(paths.data_dir / step.file)
         entries += [paths.data_dir / check.file for check in step.checks if check.file]
+        if step.name in asked:
+            entries.append(paths.data_dir / step_charts.code_of(step).file)
     data_dir = paths.data_dir.resolve()
     code: dict[str, str] = {}
     for file in step_identity.code_files(paths, entries):
@@ -193,7 +207,7 @@ def _request(
                 inputs[source] = RunInput(dataset_id=dataset.id, fingerprint=dataset.fingerprint,
                                           format=dataset.format, kind=dataset.kind, objects=objects[1:], **copy)
     request = RunRequest(recipe=recipe, draft=draft, replaces=replaces, code=code, uncommitted=uncommitted,
-                         inputs=inputs, outputs=list(outputs), recipe_commit=commit,
+                         inputs=inputs, outputs=list(outputs), charts=asked, recipe_commit=commit,
                          author=_actor.author(paths.root))
     return request, files
 
@@ -252,7 +266,8 @@ def request_for_run(
     query: str, *, output: str | None = None, root: Path | None = None,
 ) -> tuple[RunRequest, dict[str, Path]]:
     """The request for a run of a recipe: its outputs (or the one *output*) and the steps marked ``keep``
-    that they need. Refused, as ``data run`` refuses, while the recipe's wiring doesn't fit its functions."""
+    that they need, and the own chart of each step of the run that names one. Refused, as ``data run``
+    refuses, while the recipe's wiring doesn't fit its functions."""
     paths = require_project(root)
     recipe = recipes.get_recipe(query, paths.root)
     problems = recipes.problems_of(recipe, paths)
@@ -263,7 +278,7 @@ def request_for_run(
                          f"(outputs: {recipes._listed(recipe.outputs)})")
     wanted = [output] if output is not None else list(recipe.outputs)
     kept = [step.name for step in recipes.needed(recipe, wanted) if step.keep and step.name not in wanted]
-    return _request(paths, recipe, [*wanted, *kept])
+    return _request(paths, recipe, [*wanted, *kept], charts=True)
 
 
 # ── The server's notes ─────────────────────────────────────────────────────────────────────────────────
@@ -549,8 +564,10 @@ def settle(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
     """Take a finished run's results: check them (``accept``), store the tables asked for, and record the
     run as the command would have (a recipe's run: its records appended and committed; a try: a draft).
     Results that don't hold to the request are refused whole: the run is settled ``failed``, saying what
-    was wrong, and nothing of it is stored. Call it holding the project's write lock; a run already settled
-    comes back as it is."""
+    was wrong, and nothing of it is stored. The drawings of the steps' own charts that came back are checked
+    apart (``_charts_checked``): those that pass are stored and recorded with the run, and each that doesn't
+    is refused alone and noted with why (``charts_refused``), the records standing. Call it holding the
+    project's write lock; a run already settled comes back as it is."""
     paths = require_project(root)
     run = get_run(run_id, paths.root)
     if run.settled:
@@ -563,15 +580,18 @@ def settle(runner: Runner, run_id: str, root: Path | None = None) -> SubmittedRu
             _try_stands(paths, run, results)
         if run.compared is not None:
             done = _settle_combine(runner, paths, run, results)
+            refused = done.charts_refused
         else:
-            records = accept(paths, run.request, results, _output_reader(runner, run_id))
-            done = _settle_try(paths, run, records) if run.kind == "try" else _settle_run(paths, run, records)
+            taken = _accept(paths, run.request, results, _output_reader(runner, run_id))
+            refused = taken.refused
+            done = (_settle_try(paths, run, taken.records) if run.kind == "try"
+                    else _settle_run(paths, run, taken.records, taken.charts))
     except _NoDraft as exc:
         return _end(paths, run, "failed", str(exc))
     except ResultsRefused as exc:
         return _end(paths, run, "failed", f"the runner's results were refused: {exc}")
     done = done.model_copy(update={"state": "finished", "place": None, "step": None, "settled_at": now_utc(),
-                                   "isolated": results.isolated})
+                                   "isolated": results.isolated, "charts_refused": refused})
     _write(paths, done)
     return done
 
@@ -584,7 +604,8 @@ def _settle_combine(runner: Runner, paths: ProjectPaths, run: SubmittedRun, resu
     """Take both runs of a combine, or neither: the draft's *results* and those of the steps it replaces are
     each held to their own request (``accept``'s checks), and only when both hold is any output stored. The
     draft then says what it replaces and whether its output is theirs (``step_combine.combination``), as
-    ``data step combine`` records it."""
+    ``data step combine`` records it. A combine asks for no chart, of either run: a drawing that came back
+    with either is refused and noted."""
     compared, step = run.compared, run.request.draft
     assert compared is not None and step is not None
     theirs = _ask("give the run's results", lambda: runner.results(compared.run_id), RunResults)
@@ -618,22 +639,32 @@ def _settle_combine(runner: Runner, paths: ProjectPaths, run: SubmittedRun, resu
     combines = step_combine.combination(
         paths, named, step, final if made else None, None if made else step_combine.failed(final),
         records[-1] if records[-1].step == step.name else None, compared.basis)
-    return _settle_try(paths, run, records, combines)
+    refused = [*_unasked(run.request, results), *_unasked(compared.request, theirs)]
+    return _settle_try(paths, run, records, combines).model_copy(update={"charts_refused": refused})
 
 
-def _settle_run(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun]) -> SubmittedRun:
+def _settle_run(paths: ProjectPaths, run: SubmittedRun, records: list[StepRun],
+                charts: Sequence[ChartRun] = ()) -> SubmittedRun:
+    """Record an accepted run as ``data run`` records one (``recipes._commit_run``): its records and the
+    drawings of its steps' own charts, each appended to its log, in one commit."""
     recipe = run.request.recipe
     for record in records:
         dump_jsonl_append(record, paths.data_runs_jsonl)
+    for drawing in charts:
+        dump_jsonl_append(drawing, paths.data_charts_jsonl)
     failed = "" if records[-1].succeeded else f", stopped at {records[-1].step}"
+    charted = f", {len(charts)} chart{'' if len(charts) == 1 else 's'} drawn" if charts else ""
     sha = auto_commit(
         paths.root,
-        subject=f"Data run: {recipe.name} ({len(records)} step{'' if len(records) == 1 else 's'} ran{failed})",
-        body="\n".join(f"{r.step}: {r.output if r.succeeded else r.error}" for r in records),
-        paths=[paths.data_runs_jsonl],
+        subject=(f"Data run: {recipe.name} ({len(records)} step{'' if len(records) == 1 else 's'} "
+                 f"ran{charted}{failed})"),
+        body="\n".join([*(f"{r.step}: {r.output if r.succeeded else r.error}" for r in records),
+                        *(f"{d.step} (its chart): {d.figure if d.succeeded else d.error}" for d in charts)]),
+        paths=[paths.data_runs_jsonl, *([paths.data_charts_jsonl] if charts else [])],
     )
     outputs = {r.step: r.output for r in records if r.succeeded and r.step in recipe.outputs and r.output}
-    return run.model_copy(update={"steps": records, "outputs": outputs, "commit_sha": sha or None})
+    return run.model_copy(update={"steps": records, "outputs": outputs, "charts": list(charts),
+                                  "commit_sha": sha or None})
 
 
 def _try_stands(paths: ProjectPaths, run: SubmittedRun, results: RunResults) -> None:
@@ -726,11 +757,36 @@ def accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: 
     records say. What stays the runner's word: the environment it ran in, what each step was seen to read,
     when and how long, a failed step's error, each check's finding, whether the run was isolated, and the
     description of an output nobody asked for. ``tests/operations/test_recipe_runner.py::HELD`` says which
-    of these each field of a record is: a new field is placed there, and held here."""
+    of these each field of a record is: a new field is placed there, and held here.
+
+    The drawings of the steps' own charts the results hold are not taken here: ``settle`` takes them with
+    the records (``_accept``), each held to checks of its own (``_charts_checked``)."""
     with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
         records, objects = _checked(paths, request, results, read, Path(scratch))
         _store(paths, Path(scratch), objects)
     return records
+
+
+@dataclass(frozen=True)
+class _Accepted:
+    """What was taken of a run's results: the records as stored, the drawings of the steps' own charts as
+    stored, and the drawings that were refused, each with why."""
+
+    records: list[StepRun]
+    charts: list[ChartRun]
+    refused: list[RefusedChart]
+
+
+def _accept(paths: ProjectPaths, request: RunRequest, results: RunResults, read: ReadObject) -> _Accepted:
+    """``accept``, and the drawings of the steps' own charts with it: the records are checked first and
+    refused whole as ever; each drawing is then held to its own checks (``_charts_checked``) against the
+    records that held. The outputs asked for and the figures of the drawings taken are stored together,
+    once all of that is done."""
+    with tempfile.TemporaryDirectory(prefix="latris-run-") as scratch:
+        records, objects = _checked(paths, request, results, read, Path(scratch))
+        charts, figures, refused = _charts_checked(request, results, records, read, Path(scratch))
+        _store(paths, Path(scratch), [*objects, *figures])
+    return _Accepted(records=records, charts=charts, refused=refused)
 
 
 def _checked(paths: ProjectPaths, request: RunRequest, results: RunResults, read: ReadObject,
@@ -852,6 +908,19 @@ def _code_of_steps(request: RunRequest, steps: Iterable[Step]) -> dict[str, dict
     """For each of *steps*, by name, the code files a run of it runs (its file, its checks' and every file of
     the request they import) with each one's fingerprint, worked out from the request's code alone, as a
     runner given the request works it out. Reads the code; imports and runs none of it."""
+    return _code_of(request, {step.name: [step.file, *(c.file for c in step.checks if c.file)] for step in steps})
+
+
+def _code_of_charts(request: RunRequest, steps: Iterable[Step]) -> dict[str, dict[str, str]]:
+    """For each of *steps*, by name, the code files drawing its own chart runs (the chart's file and every
+    file of the request it imports) with each one's fingerprint, worked out as ``_code_of_steps`` works out
+    a step's."""
+    return _code_of(request, {step.name: [step_charts.code_of(step).file] for step in steps})
+
+
+def _code_of(request: RunRequest, entries: Mapping[str, Sequence[str]]) -> dict[str, dict[str, str]]:
+    """For each name of *entries*, the files of the request's code its entry files (by their paths from
+    ``data/``) are and import, each with its fingerprint. Reads the code; imports and runs none of it."""
     with tempfile.TemporaryDirectory(prefix="latris-code-") as scratch:
         paths = ProjectPaths(Path(scratch))
         for name, text in request.code.items():
@@ -860,12 +929,11 @@ def _code_of_steps(request: RunRequest, steps: Iterable[Step]) -> dict[str, dict
             target.write_text(text, encoding="utf-8", newline="\n")
         data_dir = paths.data_dir.resolve()
         out: dict[str, dict[str, str]] = {}
-        for step in steps:
-            entries = [paths.data_dir / step.file, *(paths.data_dir / c.file for c in step.checks if c.file)]
-            out[step.name] = {name: _code_fingerprint(request.code[name])
-                              for name in (f.relative_to(data_dir).as_posix()
-                                           for f in step_identity.code_files(paths, entries))
-                              if name in request.code}
+        for key, files in entries.items():
+            out[key] = {name: _code_fingerprint(request.code[name])
+                        for name in (f.relative_to(data_dir).as_posix()
+                                     for f in step_identity.code_files(paths, [paths.data_dir / f for f in files]))
+                        if name in request.code}
         return out
 
 
@@ -995,6 +1063,149 @@ def _receive(received: Path, step: Step, fingerprint: str, read: ReadObject) -> 
         raise RunnerError(f"the runner couldn't give an output ({type(exc).__name__}: {exc})") from exc
 
 
+# ── Checking the charts a runner returns ───────────────────────────────────────────────────────────────
+
+
+class _ChartRefused(Exception):
+    """A drawing a runner returned isn't taken: its message is why."""
+
+
+def _unasked(request: RunRequest, results: RunResults) -> list[RefusedChart]:
+    """The drawings of *results*, all refused, for a request that asked for none (a try, a combine)."""
+    assert not request.charts
+    return _charts_checked(request, results, [], lambda fingerprint: iter(()), Path())[2]
+
+
+def _charts_checked(request: RunRequest, results: RunResults, stored: Sequence[StepRun], read: ReadObject,
+                    received: Path) -> tuple[list[ChartRun], list[str], list[RefusedChart]]:
+    """The drawings of the steps' own charts in *results* (``RunResults.charts``), each held to the request
+    and to the run's records, which have already held (*stored* is those records as they will be stored):
+    the drawings as they may be stored, the figures they name, read from *read* into the store under
+    *received*, and the drawings refused, each with why.
+
+    **A drawing is taken or refused alone**: refusing one refuses no record and no other drawing, since a
+    chart is a way of looking at a step and never part of its result. Nothing is raised for one, whatever
+    the runner does while its figure is read. A drawing is taken only when:
+
+    - it is of a step whose chart the request asked for (``RunRequest.charts``), once, under the step's and
+      the recipe's ids and names, naming the chart function the step names;
+    - it names the record of that step in these results (``run_id``), which succeeded, and says the output
+      and the inputs that record says; its environment is that record's;
+    - the code it names is the chart's, all of it and nothing else, as the request has it, and its
+      fingerprint is the one its chart, output, inputs and code give under this Latris's rules
+      (``step_charts.drawing_fingerprint``);
+    - one that succeeded names a figure and its size and gives no error, the size no more than a chart may
+      be (``step_charts.MOST_BYTES``), and the figure's bytes came back, are that fingerprint's, are that
+      many, and read as a JSON object, which Plotly's JSON for a figure is (more than the cap is never
+      read); one that failed says why and names no figure.
+
+    Who asked, the commit, which code was uncommitted, each drawing's id and the id of its step's record
+    are given here, whatever the drawing says. What stays the runner's word: what the chart was seen to
+    read, when and how long, a failed drawing's error, and what the figure shows.
+    ``tests/operations/test_recipe_runner_charts.py::HELD`` says which of these each field of a drawing is: a
+    new field is placed there, and held here."""
+    recipe = request.to_run
+    by_name = {step.name: step for step in recipe.steps}
+    asked = {name: by_name[name] for name in request.charts}
+    code = _code_of_charts(request, asked.values()) if results.charts else {}
+    theirs = {record.step: record for record in results.steps}
+    mine = {record.step: record for record in stored}
+    taken: list[ChartRun] = []
+    figures: list[str] = []
+    refused: list[RefusedChart] = []
+    seen: set[str] = set()
+    for line in results.charts:
+        try:
+            step = asked.get(line.step)
+            if step is None:
+                raise _ChartRefused(f"the run wasn't asked for a chart of step {line.step!r}")
+            if line.step in seen:
+                raise _ChartRefused(f"step {line.step!r} has two drawings of its chart")
+            seen.add(line.step)
+            _chart_held(recipe, step, line, theirs.get(line.step), code[step.name])
+            if line.figure is not None:
+                _receive_figure(received, line, read)
+                figures.append(line.figure)
+        except _ChartRefused as exc:
+            refused.append(RefusedChart(step=line.step, error=str(exc)))
+            continue
+        taken.append(line.model_copy(update={
+            "id": new_id("chart-run"), "run_id": mine[line.step].id, "author": request.author,
+            "recipe_commit": request.recipe_commit, "code": _code_as_requested(request, line.code)}))
+    return taken, figures, refused
+
+
+def _chart_held(recipe: Recipe, step: Step, line: ChartRun, record: StepRun | None,
+                code: Mapping[str, str]) -> None:
+    """Hold the drawing *line* to its *step*, to *record* (the step's record as the runner gave it) and to
+    *code*, the chart's code files as the request has them; ``_ChartRefused`` says what doesn't hold."""
+    if (line.step_id, line.recipe_id, line.recipe) != (step.id, recipe.id, recipe.name):
+        raise _ChartRefused("it names another step or recipe by id")
+    if line.chart != step.chart:
+        raise _ChartRefused(f"it is of chart {line.chart!r}, and the step names {step.chart!r}")
+    if record is None or line.run_id != record.id:
+        raise _ChartRefused(f"it names no run of step {step.name!r} among this run's records")
+    if not record.succeeded or record.output is None:
+        raise _ChartRefused(f"step {step.name!r} made no output in this run, so there was nothing to draw")
+    if line.output != record.output or line.inputs != record.inputs:
+        raise _ChartRefused("the output or the inputs it says it drew aren't the ones its step's record gives")
+    if line.environment != record.environment:
+        raise _ChartRefused("it says it was drawn in another environment than its step ran in")
+    if dict(line.code.files) != dict(code):
+        raise _ChartRefused("the code it says it ran isn't the chart's code as it was handed over")
+    if line.rules != step_charts.RULES:
+        raise _ChartRefused(f"it was drawn under the runner's rules {line.rules!r}, and this Latris's are "
+                            f"{step_charts.RULES}: the runner has to run the same Latris")
+    if line.fingerprint != step_charts.drawing_fingerprint(line.chart, line.output, line.inputs, line.code.files):
+        raise _ChartRefused("its fingerprint isn't the one its chart, output, inputs and code give")
+    if not line.succeeded:
+        if not line.error or line.figure is not None or line.size is not None:
+            raise _ChartRefused("it says it failed and doesn't say why, or names a figure")
+        return
+    if line.error is not None or line.figure is None or line.size is None:
+        raise _ChartRefused("it says it succeeded and gives an error, or names no figure and its size")
+    if line.size > step_charts.MOST_BYTES:
+        raise _ChartRefused(f"the figure is {line.size:,} bytes of JSON, over the {step_charts.MOST_BYTES:,} a "
+                            "chart may be")
+
+
+def _receive_figure(received: Path, line: ChartRun, read: ReadObject) -> None:
+    """The figure *line* names, from *read*, into the store under *received*: refused unless its bytes are
+    that fingerprint's, as many as the drawing says, no more than a chart may be, and a JSON object. No more
+    than the cap is read, and whatever the runner raises while giving them refuses the drawing alone."""
+    fingerprint, most = line.figure, step_charts.MOST_BYTES
+    assert fingerprint is not None
+
+    def capped() -> Iterator[bytes]:
+        so_far = 0
+        for chunk in read(fingerprint):
+            so_far += len(chunk)
+            if so_far > most:
+                raise _ChartRefused(f"the figure's bytes are more than the {most:,} a chart may be")
+            yield chunk
+
+    try:
+        if not store.has(received, fingerprint):
+            store.receive(received, fingerprint, capped())
+        data = store.path(received, fingerprint).read_bytes() if store.size(received, fingerprint) <= most else b""
+    except _ChartRefused:
+        raise
+    except store.CorruptObjectError:
+        raise _ChartRefused(f"the figure's bytes don't match their fingerprint ({fingerprint})") from None
+    except RunnerError as exc:
+        raise _ChartRefused(f"its figure didn't come back: {exc}") from None
+    except Exception as exc:  # noqa: BLE001 - whatever a host's runner raises while giving the bytes
+        raise _ChartRefused(f"the runner couldn't give the figure ({type(exc).__name__}: {exc})") from None
+    if len(data) != line.size:
+        raise _ChartRefused(f"the figure isn't the {line.size:,} bytes its drawing says")
+    try:
+        figure = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):  # not JSON, or nested past what the decoder reads
+        figure = None
+    if not isinstance(figure, dict):
+        raise _ChartRefused("the figure isn't a JSON object, which Plotly's JSON for a figure is")
+
+
 # ── Carrying a request out ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -1007,6 +1218,12 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
     is held to its fingerprint, and the steps the outputs need run in order, each held to the rule that a
     step reads only what it is handed; a step that raises or fails a check stops the run, and its record
     says why. Every step runs: nothing is reused. Each table asked for is then at ``output_file``.
+
+    The own chart of each step the request asks one of (``RunRequest.charts``) is drawn after its step, as a
+    run in a project draws it (``step_charts.Charting``): under the same read rule, recorded as failed when
+    it fails, and the step's record untouched either way. The drawings are the results' ``charts``, and each
+    figure is at ``output_file`` too. A chart the request doesn't ask for isn't drawn, and its code needn't
+    be in the request.
 
     *isolated* is the caller's word that this happens with nothing but the request's data present and no
     network: every record says so. The run id of the results is the caller's to set (``run_id`` is "run"
@@ -1044,9 +1261,12 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
 
     recipe = request.to_run
     steps = recipes.needed(recipe, request.outputs)
+    charted = set(request.charts)
     problems = [*recipes._shadowing(paths)]
     for step in steps:
-        problems += recipes._step_problems(recipe, step, paths, None)
+        # A chart nobody asked for isn't drawn, and its code isn't here: it is no problem of this run.
+        seen = step if step.name in charted else step.model_copy(update={"chart": None})
+        problems += recipes._step_problems(recipe, seen, paths, None)
     if problems:
         raise recipes.RecipeError(recipe.name, problems)
     running = recipes._Running(paths=paths, recipe=recipe, commit="", author=request.author,
@@ -1055,6 +1275,7 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
     with recipes._step_code(paths) as load, running.opened:
         functions, check_functions = recipes._load_functions(recipe, steps, load, paths)
         running.again = recipes.calling_again(running, functions, check_functions)
+        charting = step_charts.Charting(running, load, clock=recipes._clock, have=recipes._have)
         for step in steps:
             if on_step is not None:
                 # Telling the caller is a courtesy: the run doesn't depend on it.
@@ -1071,9 +1292,14 @@ def run_request(request: RunRequest, read: ReadObject, workdir: Path, *, isolate
             running.made[step.name] = record
             if not record.succeeded:
                 break
+            if step.name in charted:
+                charting.after(step, record, functools.partial(recipes._own_objects, running, step))
     records = [_as_requested(request, record, isolated) for record in running.made.values()]
     asked = set(request.outputs)
-    return RunResults(run_id="run", isolated=isolated, steps=records,
+    charts = [drawing.model_copy(update={"recipe_commit": request.recipe_commit,
+                                         "code": _code_as_requested(request, drawing.code)})
+              for drawing in charting.done.drawings]
+    return RunResults(run_id="run", isolated=isolated, steps=records, charts=charts,
                       outputs={r.step: r.stored_as for r in records if r.step in asked and r.stored_as is not None})
 
 
@@ -1081,14 +1307,19 @@ def _as_requested(request: RunRequest, record: StepRun, isolated: bool) -> StepR
     """*record* saying what only the request knows: the commit, and which of its code was uncommitted. The
     runner says so of the records it gives, and the server says it again of the records it takes: of a
     record's code, only which files ran and their fingerprints are ever the record's own."""
-    code = record.code
-    if code is not None:
-        code = CodeIdentity(
-            files=code.files, commit=request.recipe_commit,
-            uncommitted=not request.recipe_commit or any(name in request.uncommitted for name in code.files))
+    code = None if record.code is None else _code_as_requested(request, record.code)
     return record.model_copy(update={"recipe_commit": request.recipe_commit, "code": code, "isolated": isolated})
 
 
+def _code_as_requested(request: RunRequest, code: CodeIdentity) -> CodeIdentity:
+    """*code* (a record's, or a drawing's) saying the commit and whether any of it was uncommitted as the
+    request knows them."""
+    return CodeIdentity(
+        files=code.files, commit=request.recipe_commit,
+        uncommitted=not request.recipe_commit or any(name in request.uncommitted for name in code.files))
+
+
 def output_file(workdir: Path, fingerprint: str) -> Path:
-    """Where ``run_request`` left the object *fingerprint* (an entry of its results' ``outputs``)."""
+    """Where ``run_request`` left the object *fingerprint* (an entry of its results' ``outputs``, or the
+    ``figure`` of one of its ``charts``)."""
     return store.path(workdir.resolve(), fingerprint)

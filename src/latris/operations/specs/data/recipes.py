@@ -118,7 +118,9 @@ class RecipeRun(_Shown):
     grid's folder) that weren't on this machine and were fetched from the project's remote, because a step
     read them or was reused. ``charts`` are the drawings of the steps' own charts this run recorded (in
     ``data/charts.jsonl``), and ``charts_reused`` names the steps whose stored figure was reused, their step's
-    output and their chart's code unchanged. Both are empty for a run a host's runner did: it draws no chart."""
+    output and their chart's code unchanged. Of a run a host's runner did, ``charts`` are the drawings it
+    returned that passed their checks (every chart is drawn there, as every step runs), and ``charts_reused``
+    is empty."""
 
     recipe: str
     succeeded: bool
@@ -126,7 +128,7 @@ class RecipeRun(_Shown):
     outputs: dict[str, str]
     reused: list[str]
     fetched: list[str]
-    charts: list[ChartRun] = []  # empty from a host's runner, which draws no chart
+    charts: list[ChartRun] = []
     charts_reused: list[str] = []
 
 

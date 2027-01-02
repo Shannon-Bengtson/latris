@@ -154,11 +154,17 @@ def identity(paths: ProjectPaths, step: Step, record: StepRun, commit: str) -> t
     """The code of *step*'s chart and the fingerprint of drawing it of *record*'s output: the output's and the
     inputs' fingerprints, the function as named, its code's files, and ``RULES``."""
     code = step_identity.code_identity(paths, [_file(paths, step)], commit)
-    assert record.output is not None
-    whole = {"rules": RULES, "chart": step.chart, "output": record.output, "inputs": dict(record.inputs),
-             "code": code.files}
+    assert record.output is not None and step.chart is not None
+    return code, drawing_fingerprint(step.chart, record.output, record.inputs, code.files)
+
+
+def drawing_fingerprint(chart: str, output: str, inputs: Mapping[str, str], files: Mapping[str, str]) -> str:
+    """The fingerprint of drawing *chart* (the function as the recipe names it) of a step's *output*, by
+    fingerprint, the step having been handed *inputs*, with the chart's code *files* (each by its path from
+    ``data/`` and its fingerprint), under ``RULES``."""
+    whole = {"rules": RULES, "chart": chart, "output": output, "inputs": dict(inputs), "code": dict(files)}
     digest = hashlib.sha256(step_identity.canonical(whole).encode("utf-8")).hexdigest()
-    return code, fingerprint_from_hex(digest)
+    return fingerprint_from_hex(digest)
 
 
 def list_drawings(paths: ProjectPaths) -> list[ChartRun]:
