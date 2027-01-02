@@ -8,6 +8,8 @@ Design: ARCHITECTURE.md → "Trust boundary".
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -112,7 +114,8 @@ def test_overlapping_requests_are_never_attributed_to_the_other_person(
     for sha_line in git.run_git(["log", f"-{len(jobs)}", "--format=%H%x1f%an"], cwd=project).stdout.splitlines():
         sha, author = sha_line.split("\x1f")
         added = [
-            line for line in git.run_git(["show", sha, "--format=", "-U0"], cwd=project).stdout.splitlines()
+            line
+            for line in git.run_git(["show", sha, "--format=", "-U0"], cwd=project).stdout.splitlines()
             if line.startswith("+") and "excludes item" in line
         ]
         assert len(added) == 1 and added[0].split("statement:")[1].split()[0].strip("'\"").title() in author, added
@@ -205,23 +208,85 @@ def test_identity_answers_with_the_caller(gated: TestClient, git_identity) -> No
     assert gated.get("/api/identity", headers=_as(None)).json() == {"name": git_identity[0], "email": git_identity[1]}
 
 
-@pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
-def test_a_name_outside_ascii_is_refused_not_guessed(
-    gated: TestClient, project: Path, git_identity, encoding: str
-) -> None:
-    """How a name outside ASCII travels is not settled yet, so nobody is recorded under a garbled one."""
+ZOE = ("Zoë Łukasiewicz 李", "zoe@example.invalid")
+
+
+def test_a_name_outside_ascii_travels_as_utf8(gated: TestClient, project: Path, git_identity) -> None:
+    """A name outside ASCII is sent as its UTF-8 bytes and recorded as it is (latris#595)."""
+    headers = [
+        (b"x-latris-token", TOKEN.encode()),
+        (b"x-latris-person-name", ZOE[0].encode("utf-8")),
+        (b"x-latris-person-email", ZOE[1].encode("utf-8")),
+    ]
+    resp = gated.post("/api/provenance/exclusions", json={"statement": "Named", "rationale": "r"}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["result"]["author"]["name"] == ZOE[0]
+    newest = _commits(project)[0]
+    assert (newest["author"], newest["author_email"]) == ZOE
+    assert (newest["committer"], newest["committer_email"]) == ZOE
+    assert _stored_authors(project) == {"Named": ZOE}
+    assert gated.get("/api/identity", headers=headers).json() == {"name": ZOE[0], "email": ZOE[1]}
+
+
+@pytest.mark.parametrize(
+    ("header", "value"),
+    [
+        (b"x-latris-person-name", "Zoë Example".encode("latin-1")),  # Latin-1: never guessed at
+        (b"x-latris-person-name", b"Zo\xc3"),  # a UTF-8 sequence cut short
+        (b"x-latris-agent", b"agent-\xff"),
+        (b"x-latris-role", b"\xc0\xafeditor"),  # an overlong encoding
+    ],
+)
+def test_a_value_that_is_not_utf8_is_refused(project: Path, git_identity, header: bytes, value: bytes) -> None:
+    """Sent straight to the app as raw ASGI headers: the test client would mend the bytes on the way."""
     before = _commits(project)
     headers = [
         (b"x-latris-token", TOKEN.encode()),
-        (b"x-latris-person-name", "Zoë Example".encode(encoding)),
+        (b"x-latris-person-name", b"Zoe Example"),
         (b"x-latris-person-email", b"zoe@example.invalid"),
+        (b"content-type", b"application/json"),
     ]
-    resp = gated.post(
-        "/api/provenance/exclusions", json={"statement": "Named", "rationale": "r"}, headers=headers
+    headers = [(k, v) for k, v in headers if k != header] + [(header, value)]
+    status, body = _raw_post(
+        create_app(project_root=project, access_token=TOKEN),
+        "/api/provenance/exclusions",
+        headers,
+        json.dumps({"statement": "Named", "rationale": "r"}).encode(),
     )
-    assert resp.status_code == 400
-    assert resp.json()["error"] == "bad_caller" and "ASCII" in resp.json()["detail"]
+    assert status == 400
+    assert body["error"] == "bad_caller" and "UTF-8" in body["detail"]
+    assert header.decode() in body["detail"]
     assert _commits(project) == before
+
+
+def _raw_post(app, path: str, headers: list[tuple[bytes, bytes]], body: bytes) -> tuple[int, dict]:
+    """POST to an ASGI app with exactly these header bytes; the status and the JSON answer."""
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [*headers, (b"content-length", str(len(body)).encode())],
+        "client": ("127.0.0.1", 1),
+        "server": ("testserver", 80),
+    }
+    sent: list[dict] = []
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    payload = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return start["status"], json.loads(payload)
 
 
 def test_a_header_sent_twice_is_refused(gated: TestClient, project: Path, git_identity) -> None:

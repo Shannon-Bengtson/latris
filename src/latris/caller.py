@@ -28,7 +28,7 @@ HEADERS = (PERSON_NAME_HEADER, PERSON_EMAIL_HEADER, AGENT_HEADER, ROLE_HEADER)
 
 class CallerHeaderError(ValueError):
     """What a request says about who it is from can't be read: a header sent more than once (which one the
-    proxy set can't be told), or a value outside ASCII."""
+    proxy set can't be told), or a value that isn't valid UTF-8."""
 
 
 @dataclass(frozen=True)
@@ -76,15 +76,13 @@ def acting_as(caller: Caller | None) -> Iterator[None]:
 
 
 def _text(name: str, raw: bytes) -> str:
-    """A header's value as text. Only ASCII is read: how a name outside it travels in a header is not
-    settled (latris#595), and guessing an encoding would record a person under a garbled name, so
-    such a value is refused."""
+    """A header's value as text, read as UTF-8 strictly (the founder's decision, latris#595): the proxy
+    sends a name's UTF-8 bytes as they are. Bytes that aren't valid UTF-8 are refused, never guessed at
+    (as Latin-1, say), since a garbled name would be recorded for good in the history."""
     try:
-        return raw.decode("ascii").strip()
+        return raw.decode("utf-8").strip()
     except UnicodeDecodeError:
-        raise CallerHeaderError(
-            f"the header {name} holds characters outside ASCII, which this server does not read yet"
-        ) from None
+        raise CallerHeaderError(f"the header {name} isn't valid UTF-8") from None
 
 
 def from_headers(headers: Iterable[tuple[bytes, bytes]]) -> Caller | None:
@@ -92,7 +90,7 @@ def from_headers(headers: Iterable[tuple[bytes, bytes]]) -> Caller | None:
 
     Only for a request that passed the access-token check: anyone can set a header. Raises
     :class:`CallerHeaderError` when one of the headers is sent twice (a proxy that added its own beside the
-    outside request's, instead of replacing it) or holds a value outside ASCII."""
+    outside request's, instead of replacing it) or holds a value that isn't valid UTF-8."""
     found: dict[str, str] = {}
     for raw_name, raw_value in headers:
         name = raw_name.decode("latin-1").lower()

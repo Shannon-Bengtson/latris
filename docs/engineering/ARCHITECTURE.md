@@ -751,10 +751,12 @@ server per user session, in containers that share a host):
     request it received from outside and set its own from the session it
     signed in. A header that arrives twice is refused (400, `bad_caller`):
     it means the outside request's copy was passed on beside the proxy's.
-  - **ASCII only, for now.** A value with a character outside ASCII is
-    refused the same way: how such a name travels in a header is an open
-    decision (latris#595), and a guessed encoding would record a
-    person under a garbled name.
+  - **UTF-8, strictly.** The proxy sends each value's UTF-8 bytes as
+    they are (a name such as Zoë travels as `Zo\xc3\xab`, not
+    percent-encoded), and the server reads them as UTF-8. A value that
+    isn't valid UTF-8 is refused the same way (400, `bad_caller`), never
+    guessed at, since a garbled name would be recorded for good
+    (latris#595).
 - **CORS** allows the localhost dev origins only — never `"null"`, which
   any web page can send from a sandboxed iframe.
 - **Errors** return a message and an `error_id`; tracebacks go to the
