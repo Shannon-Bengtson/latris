@@ -21,6 +21,8 @@ Latris is an evidence-native modelling workbench for building, reviewing, analys
 
 The header's top row is the project's areas: **Data**, **References**, **Model**, **Communicate** and **Use**, with **Versions and history** on the right, reachable from everywhere. **Project Home** is to their left. Go to the area for what you came for: the datasets, the sources, the model, the reports, or the code that calls the model.
 
+**Project Home** is where a project opens. It has one card for each area, in the header's order: what the area is for, where it stands (how many datasets, references and milestones there are, how large the model map is, which model types are chosen and where each still has work left), and a button that opens it. The Model card lists the pipeline's stages by name. Above the cards, **Next step** names the first thing in the way and links to where it is done: Frame while there is no modelling question or no model type is chosen, otherwise the stage before the first traffic light that isn't green. When every light is green it says the model is ready to share and links to Communicate.
+
 Inside **Model**, a second row shows the modelling pipeline, with a traffic light between each stage:
 
 1. **Frame** the question, its audience, and which model types to build.
