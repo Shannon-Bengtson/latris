@@ -42,8 +42,12 @@ def test_its_types_are_those_with_a_problem_and_no_tornado_of_their_own():
     types = tornado.model_types()
     assert types and all(formalisms.get(t).problem is not None for t in types)
     own = [f.model_type for f in formalisms.all_formalisms()
-           if any(r.step == "analyse.sensitivity" for r in f.results)]
-    assert not set(types) & set(own)
+           if any(r.step == "analyse.sensitivity" and "tornado" in r.methods for r in f.results)]
+    assert own and not set(types) & set(own)
+    # Another analysis of its own at the step isn't a tornado: the equation model's sweep leaves it this one.
+    swept = [f.model_type for f in formalisms.all_formalisms()
+             if any(r.step == "analyse.sensitivity" and "tornado" not in r.methods for r in f.results)]
+    assert swept and set(swept) <= set(types)
 
 
 def _fault_tree(base: Path) -> Path:

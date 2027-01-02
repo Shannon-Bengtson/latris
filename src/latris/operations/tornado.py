@@ -11,7 +11,8 @@ swung one way, so it is held at its point and listed; the Monte Carlo and Sobol 
 
 The payload has the shape system dynamics' tornado has (``sd_sensitivity.tornado``): ``parameters`` rows
 with ``low``/``high``, ``result_low``/``result_high`` and ``swing``, so one chart draws both. Types with a
-tornado of their own (one declared at the ``analyse.sensitivity`` step) keep it.
+tornado of their own (a result at the ``analyse.sensitivity`` step that offers the method ``tornado``) keep
+it; another analysis at that step (the equation model's sweep of one input) doesn't stand in for one.
 """
 
 from __future__ import annotations
@@ -78,7 +79,7 @@ def model_types() -> list[str]:
     from latris.operations import formalisms
 
     own = {f.model_type for f in formalisms.all_formalisms()
-           if any(r.step == "analyse.sensitivity" for r in f.results)}
+           if any(r.step == "analyse.sensitivity" and "tornado" in r.methods for r in f.results)}
     return [f.model_type for f in formalisms.all_formalisms() if f.problem is not None and f.model_type not in own]
 
 

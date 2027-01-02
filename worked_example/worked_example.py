@@ -4154,6 +4154,12 @@ def build_example(ex: WorkedExample) -> None:
     ex.run(["range", "set", "--type", "equation_model", "Bed slope", "uniform", "--min", "0.0008", "--max", "0.0012",
             "--rationale", "Survey accuracy."])
     ex.run(["analyse", "uncertainty", "--type", "equation_model", "--runs", "1000"])
+    ex.note("Which of the uncertain values matters most? A tornado moves each across its likely range with the "
+            "other held; Sobol indices vary them together and give each one's share of the spread; a Morris "
+            "screen ranks them in fewer runs.")
+    ex.run(["analyse", "sensitivity", "--type", "equation_model", "--method", "tornado"])
+    ex.run(["analyse", "sensitivity", "--type", "equation_model", "--method", "sobol", "-n", "128"])
+    ex.run(["analyse", "sensitivity", "--type", "equation_model", "--method", "morris"])
     ex.run(["interpret", "initialise"])
     ex.run(["interpret", "show", "evidence_gaps", "--model-type", "equation_model"])
 

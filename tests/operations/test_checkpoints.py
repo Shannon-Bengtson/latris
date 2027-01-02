@@ -291,7 +291,7 @@ def test_values_names_the_estimates_sensitivity_ranks_highest(sd_bathtub_root: P
         ("event_tree", {"gsa_event_tree", "tornado_event_tree"}),
         ("decision_tree", {"gsa_decision_tree", "tornado_decision_tree"}),
         ("markov", {"gsa_markov", "tornado_markov"}),
-        ("equation_model", {"sweep_equations"}),
+        ("equation_model", {"sweep_equations", "gsa_equation_model", "tornado_equation_model"}),
     ],
 )
 def test_sensitivity_tools_come_from_the_declared_step(model_type: str, expected: set[str]) -> None:

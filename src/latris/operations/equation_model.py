@@ -1082,6 +1082,29 @@ def uncertainty_problem(paths) -> Problem:  # noqa: ANN001
                    fixed=sorted(m.labels[i] for i in m.values if i not in ranges), units="value")
 
 
+def sensitivity_problem(paths) -> Problem:  # noqa: ANN001
+    """The same problem for the analyses that need every run (the tornado, Sobol indices, a Morris screen):
+    where the Monte Carlo leaves out a draw the formulas can't take and counts it, these have a design no run
+    can be dropped from, so such a value is refused, saying which formula and what to do.
+
+    Its result carries no one unit (each output has its own), so ``units`` is unset and these analyses word
+    a value as a bare number."""
+    from dataclasses import replace
+
+    prob = uncertainty_problem(paths)
+
+    def evaluate(x: dict[str, float]) -> dict[str, float]:
+        try:
+            return prob.evaluate(x)
+        except EquationError as exc:
+            raise ValueError(
+                f"the formulas can't be worked out at every value the ranges allow ({exc}); this analysis needs "
+                "every run, so narrow the range, or run the Monte Carlo (`latris analyse uncertainty`), which "
+                "leaves such runs out and counts them") from exc
+
+    return replace(prob, evaluate=evaluate, units=None)
+
+
 def monte_carlo(*, runs: int = 2000, seed: int = 1234, sampling: str = "lhs", target: str | None = None,
                 thresholds: list[str] | None = None, root: Path | None = None) -> dict[str, Any]:
     """Sample every input and parameter that has a range; summarise each output and rank what drives it

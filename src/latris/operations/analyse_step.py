@@ -48,6 +48,9 @@ def pick(step: str, model_type: str, method: str | None = None) -> Any:
     if method is None:
         if len(kinds) == 1:
             return kinds[0]
+        unnamed = [r for r in kinds if r.without_method]
+        if len(unnamed) == 1:
+            return unnamed[0]
         raise ValueError(f"say which method (--method): {', '.join(methods(step, model_type))}")
     chosen = [r for r in kinds if method in r.methods]
     if not chosen:

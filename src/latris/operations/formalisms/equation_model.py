@@ -18,6 +18,7 @@ from latris.operations.formalisms import (
     spec_checks,
 )
 from latris.operations.monte_carlo import driver_table, threshold_claims, threshold_table
+from latris.operations.uncertainty_problem import ProblemSource
 
 _ROLE_NAMES = {"input": "Input", "parameter": "Parameter", "computed": "Computed", "output": "Output"}
 
@@ -666,6 +667,12 @@ def _range_slot(paths, target: str, _options) -> Any:  # noqa: ANN001
     return InputSlot(tid, label, em.CELL, current.value, units=current.units or None)
 
 
+def _problem(paths, _options) -> Any:  # noqa: ANN001
+    from latris.operations import equation_model as em
+
+    return em.sensitivity_problem(paths)
+
+
 register(Formalism(
     model_type="equation_model",
     outcome_role="output",
@@ -701,7 +708,10 @@ register(Formalism(
                    render=_render_sweep, analysis="eq_sweep", run=_run_sweep, definition=_def_sweep,
                    claims=_claims_sweep, charts=lambda p: [("eq-response", {})], chart_kinds=("eq-response",),
                    reader_summary=_reader_sweep, reader_claims=_reader_claims_sweep,
-                   subtitle=lambda p: f"{p['target']} against {p['input']}", methods=("sweep",)),
+                   subtitle=lambda p: f"{p['target']} against {p['input']}", methods=("sweep",),
+                   # `latris analyse sensitivity --input X` was the sweep before this type had a tornado and
+                   # global sensitivity too, and still is.
+                   without_method=True),
         ResultKind(step="analyse.uncertainty", tool=ChatTool(*_TOOLS["eq-monte-carlo"]), kind="eq-monte-carlo",
                    title="Equation model: uncertainty (Monte Carlo)", render=_render_monte_carlo,
                    analysis="eq_monte_carlo", run=_run_monte_carlo, definition=_def_monte_carlo,
@@ -723,6 +733,9 @@ register(Formalism(
     spec_info=_info,
     chat_ops=_CHAT_OPS,
     mermaid=_mermaid,
+    # Its tornado and global sensitivity (``eq-tornado``, ``eq-gsa``) come from the shared analyses, which
+    # read this. Its Monte Carlo samples the ranges independently, so it takes no correlations.
+    problem=ProblemSource(_problem, "latris range set", short="eq", noun="Equation model"),
     range_slot=_range_slot,
     cli=("latris.cli.eq_cmd", "eq"),
     routes="latris.server.routes.equation_model",

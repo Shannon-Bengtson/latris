@@ -27,7 +27,7 @@ A Latris project contains:
 
 ## First practical path
 
-1. Create or open a project from the landing page.
-2. Set the modelling question in Frame (or on Project Home).
+1. Create or open a project from the landing page. It opens on Project Home: one card per area (Data, References, Model, Communicate, Use, Versions and history), each saying where the area stands and opening it, with **Next step** above them.
+2. Set the modelling question in Frame (or on Project Home). Until there is one, Next step sends you to Frame.
 3. Build the model map.
-4. Move through the stages: Frame, Build, Formalise, Analyse, Interpret, Communicate and Use. Data and References are always available as the evidence basis.
+4. Move through Model's stages: Frame, Build, Formalise, Analyse, Test and Interpret. Next step names the first stage with something left, in the words of the traffic light after it. Then Communicate and Use, each an area of its own. Data and References are always available as the evidence basis.
