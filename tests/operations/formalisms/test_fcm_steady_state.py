@@ -109,6 +109,32 @@ def test_a_change_smaller_than_the_stopping_threshold_is_not_called_a_move(town)
     assert "no factor that was left free moves by more than the run can tell apart" in _kind().reader_summary(still)
 
 
+def test_with_a_threshold_of_zero_a_factor_that_did_not_change_is_not_said_to_fall(town):
+    """Nothing is smaller than a threshold of zero, so the threshold lets every change through: a change of
+    exactly none is still not a move, in the report or for the reader."""
+    from latris.operations import nodes as node_ops
+
+    node_ops.add_node("Rainfall", root=town)  # no link reaches it: holding the fuel price can't move it
+    p = fcm_steady_state(clamp={"Fuel price": 0.9}, settings={"convergence_threshold": 0.0}, root=town)
+    assert p["settings"]["convergence_threshold"] == 0.0 and not p["converged"]
+    change = {a["label"]: a["change"] for a in p["activations"]}
+    assert change["Rainfall"] == 0.0 and change["Driving"] < 0
+    text = "\n".join(_kind().render(p))
+    against = next(line for line in text.splitlines() if line.startswith("Against the baseline"))
+    assert "Driving falls by" in against and "Rainfall" not in against and "by 0," not in against
+    assert "Rainfall" not in _claims(p)["answer_to_question"][1]
+    out = {k: [] for k in ("answer_to_question", "confidence_assessment", "assumptions_limitations")}
+    _kind().reader_claims(p, out)
+    assert "Rainfall" not in _kind().reader_summary(p)
+    assert "Rainfall" not in out["answer_to_question"][1]
+    assert out["answer_to_question"][1].endswith(
+        "The other 1 left free moves by less than the run can tell apart, or not at all.")
+    # With every free factor unchanged, nothing is said to move.
+    still = {**p, "activations": [{**a, "change": 0.0} for a in p["activations"]]}
+    assert "no free factor moves" in "\n".join(_kind().render(still))
+    assert "rises" not in _kind().reader_summary(still) and "falls" not in _kind().reader_summary(still)
+
+
 def test_the_reader_is_told_a_scenario_as_change_from_the_baseline(town):
     p = fcm_steady_state(clamp={"Fuel price": 0.9}, root=town)
     summary = _kind().reader_summary(p)

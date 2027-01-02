@@ -30,7 +30,9 @@ def _moved(p: dict[str, Any]) -> list[dict[str, Any]] | None:
     if p.get("baseline_converged") is None:
         return None
     least = p.get("settings", {}).get("convergence_threshold", FCMSettings().convergence_threshold)
-    return sorted((a for a in p["activations"] if not a["clamped"] and abs(a.get("change") or 0.0) >= least),
+    # No change is never a move, whatever the threshold: one of zero would otherwise let it through.
+    return sorted((a for a in p["activations"]
+                   if not a["clamped"] and a.get("change") and abs(a["change"]) >= least),
                   key=lambda a: -abs(a["change"]))
 
 
