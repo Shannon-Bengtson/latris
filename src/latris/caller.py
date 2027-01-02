@@ -27,7 +27,8 @@ HEADERS = (PERSON_NAME_HEADER, PERSON_EMAIL_HEADER, AGENT_HEADER, ROLE_HEADER)
 
 
 class CallerHeaderError(ValueError):
-    """A request says who it is from more than once, so which one the proxy set can't be told."""
+    """What a request says about who it is from can't be read: a header sent more than once (which one the
+    proxy set can't be told), or a value outside ASCII."""
 
 
 @dataclass(frozen=True)
@@ -74,13 +75,16 @@ def acting_as(caller: Caller | None) -> Iterator[None]:
         _CALLER.reset(token)
 
 
-def _text(raw: bytes) -> str:
-    """A header's value as text. A proxy sends a name as UTF-8; HTTP's own reading of the bytes (Latin-1)
-    is the fallback for a value that isn't."""
+def _text(name: str, raw: bytes) -> str:
+    """A header's value as text. Only ASCII is read: how a name outside it travels in a header is not
+    settled (latris#595), and guessing an encoding would record a person under a garbled name, so
+    such a value is refused."""
     try:
-        return raw.decode("utf-8").strip()
+        return raw.decode("ascii").strip()
     except UnicodeDecodeError:
-        return raw.decode("latin-1").strip()
+        raise CallerHeaderError(
+            f"the header {name} holds characters outside ASCII, which this server does not read yet"
+        ) from None
 
 
 def from_headers(headers: Iterable[tuple[bytes, bytes]]) -> Caller | None:
@@ -88,7 +92,7 @@ def from_headers(headers: Iterable[tuple[bytes, bytes]]) -> Caller | None:
 
     Only for a request that passed the access-token check: anyone can set a header. Raises
     :class:`CallerHeaderError` when one of the headers is sent twice (a proxy that added its own beside the
-    outside request's, instead of replacing it)."""
+    outside request's, instead of replacing it) or holds a value outside ASCII."""
     found: dict[str, str] = {}
     for raw_name, raw_value in headers:
         name = raw_name.decode("latin-1").lower()
@@ -96,7 +100,7 @@ def from_headers(headers: Iterable[tuple[bytes, bytes]]) -> Caller | None:
             continue
         if name in found:
             raise CallerHeaderError(f"the header {name} was sent more than once")
-        found[name] = _text(raw_value)
+        found[name] = _text(name, raw_value)
     if not found:
         return None
     return Caller(

@@ -20,11 +20,15 @@
 
 Before any commit, `operations/commit.py`:
 
-1. Runs `git config user.name` and `git config user.email` (project-local
-   first, then global).
-2. Refuses if either is empty.
+1. Finds the identity a commit would carry (`repo/git.py`,
+   `get_effective_identity`), the first of: the person the request running
+   now is from, on the server (below); git's own environment variables
+   (`GIT_AUTHOR_NAME` and the rest); `git config user.name` and `git config
+   user.email` (project-local first, then global).
+2. Refuses if the name or the email is empty.
 3. Refuses generic placeholders (`root`, `user`, `you@example.com`, `admin`).
-4. On refusal, prints a per-OS hint for `git config --global`.
+4. On refusal, says how to set it: the `git config --global` command for a
+   configured identity, the header to send for a person a request carries.
 
 The `latris doctor` command runs this same check proactively.
 

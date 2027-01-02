@@ -205,19 +205,23 @@ def test_identity_answers_with_the_caller(gated: TestClient, git_identity) -> No
     assert gated.get("/api/identity", headers=_as(None)).json() == {"name": git_identity[0], "email": git_identity[1]}
 
 
-def test_a_name_outside_ascii_is_read_as_utf8(gated: TestClient, project: Path, git_identity) -> None:
-    name = "Zoë Łukasiewicz 李"
+@pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
+def test_a_name_outside_ascii_is_refused_not_guessed(
+    gated: TestClient, project: Path, git_identity, encoding: str
+) -> None:
+    """How a name outside ASCII travels is not settled yet, so nobody is recorded under a garbled one."""
+    before = _commits(project)
     headers = [
         (b"x-latris-token", TOKEN.encode()),
-        (b"x-latris-person-name", name.encode("utf-8")),
+        (b"x-latris-person-name", "Zoë Example".encode(encoding)),
         (b"x-latris-person-email", b"zoe@example.invalid"),
     ]
     resp = gated.post(
         "/api/provenance/exclusions", json={"statement": "Named", "rationale": "r"}, headers=headers
     )
-    assert resp.status_code == 200
-    assert _commits(project)[0]["author"] == name
-    assert _stored_authors(project)["Named"] == (name, "zoe@example.invalid")
+    assert resp.status_code == 400
+    assert resp.json()["error"] == "bad_caller" and "ASCII" in resp.json()["detail"]
+    assert _commits(project) == before
 
 
 def test_a_header_sent_twice_is_refused(gated: TestClient, project: Path, git_identity) -> None:
